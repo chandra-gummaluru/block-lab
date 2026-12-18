@@ -314,8 +314,8 @@ function renderCourse() {
   for (const w of worlds) {
     const row = el('div', { className: 'worldRow' },
       el('span', { className: 'wname' }, w.title + (w.hidden ? ' (hidden)' : ''),
-        el('small', { className: 'when', textContent: w.hidden ? 'Students can\'t see it yet' : w.schedule === 'Any time' ? 'Open to students any time' : `Lab sessions: ${w.schedule}` })),
-      el('span', { className: 'dim', textContent: `${w.groups} groups · ${w.started} started · ${w.online} playing` }),
+        el('small', { className: 'when', textContent: w.hidden ? 'Students can\'t see it yet' : w.schedule === 'Any time' ? 'Open to students any time' : `Lab sessions: ${w.schedule}` }),
+        el('small', { className: 'when', textContent: `${w.groups} ${w.groups === 1 ? 'group' : 'groups'} · ${w.started} started · ${w.online} playing` })),
       button('Groups', '', () => { C.groupsWorld = w.id; C.groups = null; send({ t: 'groups', world: w.id }); showScreen('groupsScreen'); renderGroups(); }));
     const tpl = button('Template', '', () => send({ t: 'join', world: w.id, group: '__template__' }));
     tpl.title = 'Edit the world every group starts from (groups that have already started keep their own copy)';
