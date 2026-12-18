@@ -1,6 +1,6 @@
 // An entity has pos (feet, centre), vel, hw (half width), h (height).
 import './weather.js';   // load order: the module before this one runs first
-import { SOLID, getBlock } from './engine.js';
+import { SHAPE, SOLID, getBlock, getMeta, shapeBoxes } from './engine.js';
 export function moveAxis(e, axis, d) {
   if (!d) return false;
   const p = e.pos, hw = e.hw, H = e.h;
@@ -8,23 +8,43 @@ export function moveAxis(e, axis, d) {
   const x0 = Math.floor(p.x - hw), x1 = Math.floor(p.x + hw - 1e-7);
   const y0 = Math.floor(p.y), y1 = Math.floor(p.y + H - 1e-7);
   const z0 = Math.floor(p.z - hw), z1 = Math.floor(p.z + hw - 1e-7);
+  // every box the entity now overlaps pushes it back; the one that pushes furthest wins (with slabs and stairs the
+  // first box found isn't always the right one: settling onto a slab must stop on the slab, not the ground under it)
+  const ex0 = p.x - hw, ex1 = p.x + hw, ey0 = p.y, ey1 = p.y + H, ez0 = p.z - hw, ez1 = p.z + hw, E = 1e-6;
+  let hit = false, best = d > 0 ? Infinity : -Infinity;
+  const take = v => { hit = true; best = d > 0 ? Math.min(best, v) : Math.max(best, v); };
+  const box = (bx0, by0, bz0, bx1, by1, bz1) => {
+    if (ex1 <= bx0 + E || ex0 >= bx1 - E || ey1 <= by0 + E || ey0 >= by1 - E || ez1 <= bz0 + E || ez0 >= bz1 - E) return;
+    if (axis === 0) take(d > 0 ? bx0 - hw - 1e-6 : bx1 + hw + 1e-6);
+    else if (axis === 1) take(d > 0 ? by0 - H - 1e-6 : by1);
+    else take(d > 0 ? bz0 - hw - 1e-6 : bz1 + hw + 1e-6);
+  };
   for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
-    if (!SOLID[getBlock(x, y, z)]) continue;
-    if (axis === 0) p.x = d > 0 ? x - hw - 1e-6 : x + 1 + hw + 1e-6;
-    else if (axis === 1) p.y = d > 0 ? y - H - 1e-6 : y + 1;
-    else p.z = d > 0 ? z - hw - 1e-6 : z + 1 + hw + 1e-6;
-    return true;
+    const id = getBlock(x, y, z);
+    if (!SOLID[id]) continue;
+    if (SHAPE[id]) { for (const b of shapeBoxes(id, getMeta(x, y, z), x, y, z)) box(x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]); }
+    else box(x, y, z, x + 1, y + 1, z + 1);
   }
-  return false;
+  if (hit) p.setComponent(axis, best);
+  return hit;
+}
+/** Walking into something half a block high (a slab, a stair) steps up onto it instead of stopping. */
+function stepUp(e, axis, d) {
+  const save = e.pos.clone();
+  if (moveAxis(e, 1, 0.55)) { e.pos.copy(save); return false; }        // no headroom
+  if (moveAxis(e, axis, d)) { e.pos.copy(save); return false; }        // still blocked: it's taller than a step
+  moveAxis(e, 1, -0.6);                                                // settle onto the step
+  return true;
 }
 export function moveEntity(e, dt) {
   const dx = e.vel.x * dt, dy = e.vel.y * dt, dz = e.vel.z * dt;
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) / 0.4));
+  const canStep = e.stepUp && e.onGround;   // on the ground last step: allowed to step up onto a slab or stair
   e.onGround = false; let hitY = false, hitX = false, hitZ = false;
   for (let i = 0; i < steps; i++) {
     if (moveAxis(e, 1, dy / steps)) { hitY = true; if (dy < 0) e.onGround = true; }
-    if (moveAxis(e, 0, dx / steps)) hitX = true;
-    if (moveAxis(e, 2, dz / steps)) hitZ = true;
+    if (moveAxis(e, 0, dx / steps) && !(canStep && stepUp(e, 0, dx / steps))) hitX = true;
+    if (moveAxis(e, 2, dz / steps) && !(canStep && stepUp(e, 2, dz / steps))) hitZ = true;
   }
   if (hitY) e.vel.y = 0; if (hitX) e.vel.x = 0; if (hitZ) e.vel.z = 0;
   e.hitWall = hitX || hitZ;

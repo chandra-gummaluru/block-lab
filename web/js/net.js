@@ -78,6 +78,8 @@ async function handle(data) {
     case 'session': case 'codeSent': case 'invite': case 'groups': case 'notice': courseEvent(msg); break;
     case 'error': toast(msg.message); if (G.state === 'title') $('titleMsg').textContent = msg.message; break;
     case 'toast': toast(msg.message); break;
+    case 'station': hooks.stationJob?.(msg); break;   // a furnace or kiln's job (ui.js)
+    case 'stationTaken': hooks.stationTaken?.(msg); break;
     case 'rules':   // course staff changed what students can do here
       G.rules = msg.rules;
       if (msg.mode && msg.mode !== G.mode) setMode(msg.mode, false);

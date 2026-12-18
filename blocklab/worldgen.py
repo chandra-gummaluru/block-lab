@@ -40,8 +40,10 @@ SANDY = ('ocean', 'river', 'frozen_river', 'frozen_ocean', 'beach', 'snowy_beach
 class Generator:
     """Generates chunks for one seed and world type."""
 
-    def __init__(self, registry, seed, world_type='normal'):
-        self.reg, self.seed, self.world_type = registry, int(seed), world_type
+    def __init__(self, registry, seed, world_type='normal', geology=False):
+        """geology: real rock types underground, clay by water, sandstone under deserts (worlds made before it existed
+        keep plain stone, so their unchanged terrain stays the same)."""
+        self.reg, self.seed, self.world_type, self.geology = registry, int(seed), world_type, bool(geology)
         self.BI = {b['key']: i for i, b in enumerate(registry.biomes)}
         self.keys = [b['key'] for b in registry.biomes]
         self.column_info = lru_cache(maxsize=65536)(self._column_info)
@@ -160,13 +162,55 @@ class Generator:
     def generate(self, cx, cz):
         """Like _generate, but chunks are shared between worlds with the same seed and type: a course's group copies of
         one world all start the same, so each piece of terrain is made once. (Chunk copies what it keeps.)"""
-        key = (self.seed, self.world_type, cx, cz)
+        key = (self.seed, self.world_type, self.geology, cx, cz)
         hit = SHARED_CHUNKS.get(key)
         if hit is not None:
             SHARED_CHUNKS.move_to_end(key); return hit
         out = self._generate(cx, cz)
         SHARED_CHUNKS[key] = out
         if len(SHARED_CHUNKS) > SHARED_MAX: SHARED_CHUNKS.popitem(last=False)
+        return out
+
+    # Real rock: big underground bodies of granite, diorite, andesite, limestone, slate, shale and marble in the grey
+    # stone, basalt deep down, sandstone under deserts and beaches, clay under shallow water.
+    ROCKS = (('granite', 0.0, 0.15), ('diorite', 0.21, 0.26), ('andesite', 0.31, 0.37), ('limestone', 0.63, 0.70),
+             ('slate', 0.74, 0.80), ('shale', 0.83, 0.87), ('marble', 0.90, 0.93))
+
+    def _geology(self, out, y, h, depth, WX, Y, WZ, keys, surface):
+        B, S = self.reg.B, self.seed
+        if not all(n in B for n in ('granite', 'clay', 'sandstone', 'basalt')): return out
+        out = out.copy()
+        stone = out == B['stone']
+        if stone.any():
+            fx, fy, fz = WX[stone] / 44, Y[stone] / 22, WZ[stone] / 44
+            r = noise3_v(fx, fy, fz, S + 61)
+            kind = np.full(r.shape, B['stone'])
+            for name, lo, hi in self.ROCKS: kind = np.where((r >= lo) & (r < hi), B[name], kind)
+            deep = Y[stone] < 14
+            kind = np.where(deep & (noise3_v(fx * 1.6, fy, fz * 1.6, S + 67) < 0.36), B['basalt'], kind)
+            out[stone] = kind
+        # ore veins: small blobs, each kind at its real depth, more of one kind in some regions than others
+        veins = [(B[n], lo, hi, rarity) for n, lo, hi, rarity in getattr(self.reg, 'ore_veins', []) if n in B]
+        if veins:
+            rocky = (out != 0) & (out != B['water']) & (depth >= 3) & np.isin(out, [B['stone']] + [B[n] for n, *_ in self.ROCKS if n in B] + [B['basalt']])
+            if rocky.any():
+                vx, vy, vz = WX[rocky], Y[rocky], WZ[rocky]
+                blob = noise3_v(vx / 3.2, vy / 3.2, vz / 3.2, S + 83)
+                region = hash3_v(np.floor_divide(vx, 40), np.floor_divide(vy, 24), np.floor_divide(vz, 40), S + 89)   # one kind per region, evenly
+                pick = np.minimum((region * len(veins)).astype(np.int64), len(veins) - 1)
+                kinds = np.array([v[0] for v in veins]); lo = np.array([v[1] for v in veins]); hi = np.array([v[2] for v in veins])
+                thr = np.array([v[3] for v in veins])
+                ok = (blob > thr[pick]) & (vy >= lo[pick]) & (vy <= hi[pick])
+                vals = out[rocky]; vals[ok] = kinds[pick][ok]; out[rocky] = vals
+        # sandstone: the sand of deserts and beaches turns to rock a few blocks down
+        sandy = np.isin(keys, ('desert', 'beach'))[None, :]
+        out = np.where(sandy & (depth >= 4) & (depth <= 9) & (out != 0) & (out != B['water']), B['sandstone'], out)
+        bad = (keys == 'badlands')[None, :]
+        out = np.where(bad & (depth >= 3) & (depth <= 6) & (out == B['red_sand']), B['red_sandstone'], out)
+        # clay: in patches under shallow water and on low banks, just under the surface
+        patch = noise2_v(WX[0] / 9, WZ[0] / 9, S + 71) < 0.42
+        wet = (h <= SEA + 1) & (h >= SEA - 6) & patch & np.isin(surface, (B['sand'], B['gravel'], B['dirt'], B['grass']))
+        out = np.where(wet[None, :] & (depth >= 0) & (depth <= 2) & (out != 0) & (out != B['water']), B['clay'], out)
         return out
 
     def _generate(self, cx, cz):
@@ -179,7 +223,7 @@ class Generator:
         info = self.column_info_v(wx, wz)
         h, bio = info['h'], info['biome']
         tint = self.tints(info['t'], info['m'], info['swamp'], h)
-        data = np.zeros((HEIGHT, LAYER), dtype=np.uint8)
+        data = np.zeros((HEIGHT, LAYER), dtype=np.uint16)
         if self.world_type != 'normal':
             if self.world_type == 'flat':
                 data[0] = B['bedrock']; data[1:FLAT_H - 3] = B['stone']; data[FLAT_H - 3:FLAT_H] = B['dirt']; data[FLAT_H] = B['grass']
@@ -230,6 +274,7 @@ class Generator:
         water = np.where((y == SEA) & freeze[None, :], B['ice'], B['water'])
         out = np.where(y == 0, B['bedrock'], np.where(y <= h[None, :], np.where(cave, 0, solid), water))
         out = np.where(y <= top[None, :], out, 0)
+        if self.geology: out = self._geology(out, y, h, depth, WX, Y, WZ, keys, surface)
         data[:] = out
         flat = data.reshape(-1)
 
@@ -298,7 +343,24 @@ class Trees:
     """Tree shapes. put(x, y, z, id, only_air). hv(...) is a fixed random number for a position."""
 
     def __init__(self, gen, put):
-        self.g, self.put, self.B, self.S = gen, put, gen.reg.B, gen.seed
+        self.g, self._put, self.B, self.S = gen, put, gen.reg.B, gen.seed
+        self.swap = None   # log id -> the real species' log for the tree being built (worlds with geology)
+
+    def put(self, x, y, z, b, soft=False):
+        if self.swap: b = self.swap.get(b, b)
+        return self._put(x, y, z, b, soft)
+
+    # Which real species a tree is: groves of the same kind, with the world's first five trees most common.
+    SPECIES = {'log': ['log', 'log', 'log', 'maple_log', 'ash_log', 'beech_log', 'walnut_log', 'cherry_log'],
+               'spruce_log': ['spruce_log', 'spruce_log', 'pine_log', 'cedar_log', 'larch_log'],
+               'jungle_log': ['jungle_log', 'jungle_log', 'teak_log']}
+
+    def species(self, x, z):
+        B = self.B
+        gx, gz = x // 24, z // 24   # groves about 24 blocks across: neighbouring trees tend to be the same kind
+        grove = hash3(gx, 0, gz, self.S + 131) if self.hv(x, 9, z, 5) < 0.8 else self.hv(x, 10, z, 5)
+        pick = lambda names: B.get(names[min(len(names) - 1, int(grove * len(names)))], 0)
+        return {B[base]: pick(names) for base, names in self.SPECIES.items() if all(n in B for n in names)}
 
     def hv(self, x, y, z, k=0):
         return hash3(x, y, z, self.S + 101 + k)
@@ -431,6 +493,9 @@ class Trees:
 
     def place(self, bio, x, y, z, r2):
         B, k = self.B, self.g.keys[bio]
+        if self.g.geology:
+            self.swap = self.species(x, z)
+            if k in ('taiga', 'snowy_taiga', 'tundra', 'mountains') and 'pine_log' in B and r2 < 0.4: self.swap[B['spruce_log']] = B['pine_log']
         if k == 'plains':
             if r2 < 0.3: self.big_oak(x, y, z, 6 + int(r2 * 6))
             elif r2 < 0.55: self.bush(x, y, z)

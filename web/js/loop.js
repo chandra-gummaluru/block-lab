@@ -14,7 +14,7 @@ import { emit } from './scripting.js';
 import { netTick, renderOthers } from './net.js';
 export let last = performance.now(), fps = 0, fpsAcc = 0, fpsN = 0;
 let titleView = false;
-export const simActive = () => G.state === 'playing' || G.state === 'inventory' || G.state === 'console' || G.state === 'chat';
+export const simActive = () => G.state === 'playing' || G.state === 'inventory' || G.state === 'station' || G.state === 'console' || G.state === 'chat';
 export function tick() {   // one fixed step of the whole world
   setTickCount(tickCount + 1);
   player.prev.copy(player.pos); player.prevYaw = player.yaw;

@@ -3,7 +3,7 @@
 import { G, emptyEquip } from './state.js';
 import './ui.js';   // load order: the module before this one runs first
 import { DEFAULT_SETTINGS, HEIGHT, SOLID, blockAtPos, cap, chunks, getChunk, settings } from './engine.js';
-import { COLS, PACK_KEY, S, builtinCount, loadPackFromURL, packName, resetTextures, sheetFromAtlas, textureGuide } from './textures.js';
+import { PACK_COLS as COLS, PACK_KEY, S, builtinCount, loadPackFromURL, packName, resetTextures, sheetFromAtlas, textureGuide } from './textures.js';
 import { buildSpiral, dirtyQueue, disposeChunk } from './meshing.js';
 import { lights } from './render.js';
 import { initAudio } from './weather.js';

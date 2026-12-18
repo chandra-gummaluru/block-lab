@@ -1,13 +1,13 @@
 // UI: HUD, toasts, inventory and crafting screens, pause menu, keyboard and mouse handlers.
 import { G } from './state.js';
 import './survival.js';   // load order: the module before this one runs first
-import { DAY_LENGTH, ITEMS, RECIPES, SEED, TOOL_DUR, cap, matchRecipe, settings, tickCount } from './engine.js';
+import { DAY_LENGTH, ITEMS, RECIPES, SEED, STATIONS, TOOL_DUR, toolDur, cap, fits, hooks, matchRecipe, settings, tickCount } from './engine.js';
 import { ICONS, icon } from './icons.js';
 import { buildSpiral } from './meshing.js';
 import { canvas, shaderTime } from './render.js';
 import { initAudio, setWeather, weather, uiClick } from './weather.js';
 import { FRESH_STATS, keys, player } from './player.js';
-import { addItem, canAdd, packSlots, selectSlot, stackMax } from './inventory.js';
+import { addItem, canAdd, packSlots, selectSlot, stackMax, usableSlots } from './inventory.js';
 import { dropAtFeet, mouse, pickBlock, throwHeld } from './interaction.js';
 import { tempLabel } from './survival.js';
 import { quitToTitle, renderTitle, renderToggles, save } from './save.js';
@@ -19,7 +19,7 @@ export const hotbarEl = $('hotbar');
 for (let i = 0; i < 9; i++) { const d = document.createElement('div'); d.className = 'slot'; hotbarEl.appendChild(d); }
 export function slotBar(s) {   // freshness for food, wear for tools
   const it = ITEMS[s.item];
-  const maxDur = it.tool ? TOOL_DUR[it.tool.tier] : it.maxDur;
+  const maxDur = it.tool ? toolDur(it.tool) : it.maxDur;
   if (maxDur && s.dur !== undefined && settings.durability) { const f = s.dur / maxDur; return `<i class="bar" style="width:${Math.round(f * 100)}%;background:hsl(${f * 120},70%,45%)"></i>`; }
   const sp = it.info?.spoil;
   if (sp && s.age && settings.spoilage) { const f = 1 - s.age / (sp * DAY_LENGTH); return `<i class="bar" style="width:${Math.round(Math.max(0, f) * 100)}%;background:hsl(${f * 120},70%,45%)"></i>`; }
@@ -79,6 +79,8 @@ export function buildRecipeList() {
     return `<div class="rec">${grid}<span>→</span><span class="out"><img alt="" src="${icon(r.out[0])}">${r.out[1] > 1 ? '×' + r.out[1] : ''} ${ITEMS[r.out[0]].display}</span>${r.shapeless ? '<span class="small">any shape</span>' : ''}</div>`;
   }).join('');
 }
+function filterPalette() { const q = $('palSearch').value.trim().toLowerCase(); for (const d of $('palette').children) d.classList.toggle('hidden', !!q && !d.dataset.q.includes(q)); }
+$('palSearch').oninput = filterPalette;
 export function openInventory(size) {
   G.craftSize = size; G.craft = new Array(size * size).fill(null);
   G.state = 'inventory'; mouse.left = mouse.right = false; keys.clear();
@@ -88,8 +90,9 @@ export function openInventory(size) {
   const cg = $('craftGrid'); cg.style.gridTemplateColumns = `repeat(${size},var(--slot))`; makeSlots(cg, size * size, 'craft');
   layoutPack(); makeSlots($('hotInv'), 9, 'inv', 0);
   const pal = $('palette'); $('paletteWrap').classList.toggle('hidden', G.mode !== 'creative');
-  if (G.mode === 'creative' && !pal.children.length) Object.keys(ITEMS).forEach(n => { const d = document.createElement('div'); d.className = 'slot'; d.dataset.c = 'pal'; d.dataset.n = n; d.innerHTML = `<img alt="${ITEMS[n].display}" src="${icon(n)}">`; pal.appendChild(d); });
-  $('invScreen').classList.remove('hidden'); renderInv();
+  if (G.mode === 'creative' && !pal.children.length) Object.keys(ITEMS).forEach(n => { const d = document.createElement('div'); d.className = 'slot'; d.dataset.c = 'pal'; d.dataset.n = n; d.dataset.q = `${n} ${ITEMS[n].display}`.toLowerCase().replace(/_/g, ' '); d.title = ITEMS[n].display; d.innerHTML = `<img alt="${ITEMS[n].display}" src="${icon(n)}">`; pal.appendChild(d); });
+  filterPalette();
+  invTab('items'); $('invScreen').classList.remove('hidden'); renderInv();
 }
 export function closeInventory() {
   for (const s of G.craft) if (s) dropAtFeet(s.item, addItem(s.item, s.count));   // what doesn't fit lands at your feet
@@ -196,7 +199,7 @@ export function lockPointer() { lockAsked = performance.now(); try { const r = c
 // Losing the mouse while playing means the player pressed Esc: pause. But a release the game caused itself (opening
 // chat) can be reported just after the game asked for the mouse back, so ignore releases right after asking.
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.state === 'playing' && performance.now() - lockAsked > 250) pause(); });
-export function showScreen(id) { for (const s of ['title', 'worldsScreen', 'groupsScreen', 'createScreen', 'controlsScreen', 'pause', 'dead', 'invScreen', 'worldFile', 'texScreen', 'modsScreen']) $(s).classList.toggle('hidden', s !== id); }
+export function showScreen(id) { for (const s of ['title', 'worldsScreen', 'groupsScreen', 'createScreen', 'controlsScreen', 'pause', 'dead', 'invScreen', 'stationScreen', 'worldFile', 'texScreen', 'modsScreen']) $(s).classList.toggle('hidden', s !== id); }
 export function pause() { $('quitBtn').textContent = net.single ? 'Save and quit to title' : 'Leave the shared world'; G.state = 'paused'; keys.clear(); mouse.left = mouse.right = false; showScreen('pause'); $('rdVal').textContent = G.RENDER_DIST; $('soundBtn').textContent = (G.soundOn ? 'On' : 'Off'); $('pauseInfo').textContent = `Seed ${SEED} · ${cap(settings.worldType)} world · tick ${tickCount}. The world is saved automatically.`; save(); }
 export function resume() { showScreen(null); G.state = consoleOpen ? 'console' : 'playing'; initAudio(); if (!consoleOpen) lockPointer(); }
 export function die(why) { G.state = 'dead'; keys.clear(); mouse.left = mouse.right = false; if (document.pointerLockElement) document.exitPointerLock(); $('deathMsg').textContent = `${why || ''} Your inventory is kept.`; showScreen('dead'); }
@@ -212,16 +215,19 @@ document.addEventListener('mousemove', e => {
 // Buttons click
 document.addEventListener('pointerdown', e => { if (e.button === 0 && e.target.closest?.('button')) { initAudio(); uiClick(); } }, true);
 let controlsFrom = 'title';
-export function openControls(from) { controlsFrom = from; showScreen('controlsScreen'); guideTab('controls'); }
+export function openControls(from) { controlsFrom = from; showScreen('controlsScreen'); }
 
-// The guide's Recipes tab: every recipe the world has (mods' too), drawn as the crafting-table shape.
+// The inventory's Recipes tab: every recipe the world has (mods' too), drawn as the crafting-table shape, then what a campfire cooks.
 // Recipes that differ only in which kind of an ingredient they take (planks from any log) share one card whose icons take turns.
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const itemName = n => ITEMS[n]?.display ?? n;
+// A recipe can ask for a kind of thing (a tag such as 'fuel' or 'planks') instead of one item.
+const kinds = it => ITEMS[it] ? [it] : Object.keys(ITEMS).filter(k => ITEMS[k].tags?.includes(it));
+const itemName = n => ITEMS[n]?.display ?? (kinds(n).length ? `${n[0].toUpperCase()}${n.slice(1).replace(/_/g, ' ')} (${kinds(n).map(k => ITEMS[k].display).join(' or ')})` : n);
+const ingIcon = it => { const v = kinds(it); return `src="${icon(v[0] || it)}"${v.length > 1 ? ` data-v="${esc(v.join(','))}"` : ''}`; };
 function recipeCards() {
   const groups = new Map();
   for (const r of RECIPES) {
-    if (!ITEMS[r.out[0]]) continue;
+    if (!ITEMS[r.out[0]] || r.station) continue;   // workstation recipes get their own sections
     let w, cells;
     if (r.shapeless) { w = 0; cells = [...r.shapeless].sort(); }
     else { w = Math.max(...r.pattern.map(row => row.length)); cells = r.pattern.flatMap(row => [...row, ...Array(w - row.length).fill(null)]).map(x => x ?? null); }
@@ -240,7 +246,11 @@ function cellHTML(variants) {
 let recipesBuilt = false;
 function buildRecipes() {
   const cards = recipeCards();
-  $('recipeList').innerHTML = cards.map(c => {
+  const cookBy = new Map();   // what comes out -> what can go in (river or sea water both boil to clean water)
+  for (const n of Object.keys(ITEMS)) { const out = ITEMS[n].info?.cook; if (out && ITEMS[out]) cookBy.set(out, [...(cookBy.get(out) || []), n]); }
+  const cooks = [...cookBy.keys()].sort((a, b) => itemName(a).localeCompare(itemName(b)));
+  const section = (title, hint) => `<div class="rsec"><h3>${title}</h3><p class="small">${hint}</p></div>`;
+  $('recipeList').innerHTML = section('Make at a crafting table', 'Right-click a crafting table and lay the items out in this shape, anywhere in the grid.') + cards.map(c => {
     const ing = [...new Set(c.cells.flat())];
     const kinds = c.cells.some(v => v.length > 1);
     const grid = c.shapeless
@@ -248,32 +258,137 @@ function buildRecipes() {
       : `<div class="rgrid" style="grid-template-columns:repeat(${c.w},34px)">${c.cells.map(cellHTML).join('')}</div>`;
     const note = [c.shapeless && c.cells.length > 1 ? 'any arrangement' : '', kinds ? 'any kind works' : ''].filter(Boolean).join(' · ');
     const q = [c.out[0], itemName(c.out[0]), ...ing, ...ing.map(itemName)].join(' ').toLowerCase().replace(/_/g, ' ');
-    return `<div class="rcard" data-q="${esc(q)}">${grid}<span class="rarrow">→</span>
-      <span class="rout"><img alt="" src="${icon(c.out[0])}">${c.out[1] > 1 ? '×' + c.out[1] : ''}</span>
-      <span class="rname">${esc(itemName(c.out[0]))}${note ? `<span class="rnote">${note}</span>` : ''}</span></div>`;
-  }).join('') + '<p class="rnone hidden">No recipes match.</p>';
+    return `<div class="rcard" data-q="${esc(q)}"><div class="rhead"><span class="rname">${esc(itemName(c.out[0]))}</span>${note ? `<span class="rnote">${note}</span>` : ''}</div>
+      <div class="rbody">${grid}<span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(c.out[0])}">${c.out[1] > 1 ? '×' + c.out[1] : ''}</span></div></div>`;
+  }).join('') + Object.entries(STATIONS).map(([sid, info]) => {
+    const list = RECIPES.filter(r => r.station === sid && ITEMS[r.out[0]]).sort((a, b) => itemName(a.out[0]).localeCompare(itemName(b.out[0])));
+    if (!list.length) return '';
+    return section(`At the ${info.name.toLowerCase().replace("mason's", "mason's")}`, info.about) + list.map(r => {
+      const q = [r.out[0], itemName(r.out[0]), ...r.in.flatMap(([it]) => [it, itemName(it)]), sid, info.name].join(' ').toLowerCase().replace(/_/g, ' ');
+      return `<div class="rcard scard" data-q="${esc(q)}"><div class="rhead"><span class="rname">${esc(itemName(r.out[0]))}</span>${r.out[1] > 1 ? `<span class="rnote">makes ${r.out[1]}</span>` : ''}</div>
+        <div class="rbody"><span class="ins">${r.in.map(([it, n]) => `<i title="${esc(itemName(it))}"><img alt="${esc(itemName(it))}" ${ingIcon(it)}><b>${n > 1 ? n : ''}</b></i>`).join('')}</span><span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(r.out[0])}">${r.out[1] > 1 ? '×' + r.out[1] : ''}</span></div></div>`;
+    }).join('');
+  }).join('') + (cooks.length ? section('Cook at a campfire', 'Hold it in your hand and right-click a lit campfire.') + cooks.map(out => {
+    const ins = cookBy.get(out), q = [out, itemName(out), ...ins, ...ins.map(itemName), 'cook campfire'].join(' ').toLowerCase().replace(/_/g, ' ');
+    return `<div class="rcard" data-q="${esc(q)}"><div class="rhead"><span class="rname">${esc(itemName(out))}</span></div>
+      <div class="rbody"><span class="rcook">${cellHTML(ins)}${ITEMS.campfire ? `<img class="fire" alt="campfire" title="Campfire" src="${icon('campfire')}">` : ''}</span><span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(out)}"></span></div></div>`;
+  }).join('') : '') + '<p class="rnone hidden">No recipes match.</p>';
   recipesBuilt = true; filterRecipes();
 }
 function filterRecipes() {
   const q = $('recipeSearch').value.trim().toLowerCase(); let shown = 0;
   for (const c of $('recipeList').querySelectorAll('.rcard')) { const on = !q || c.dataset.q.includes(q); c.classList.toggle('hidden', !on); shown += on; }
+  for (const h of $('recipeList').querySelectorAll('.rsec')) {   // a heading stays only if something under it is shown
+    let n = h.nextElementSibling, any = false;
+    while (n && n.classList.contains('rcard')) { if (!n.classList.contains('hidden')) { any = true; break; } n = n.nextElementSibling; }
+    h.classList.toggle('hidden', !any);
+  }
   $('recipeList').querySelector('.rnone')?.classList.toggle('hidden', shown > 0);
 }
-function guideTab(which) {
-  document.querySelectorAll('.gtab').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.guide === which)));
-  $('guideControls').classList.toggle('hidden', which !== 'controls'); $('guideRecipes').classList.toggle('hidden', which !== 'recipes');
+export function invTab(which) {
+  document.querySelectorAll('.inv-tabs .gtab').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.inv === which)));
+  $('invCard').classList.toggle('showRecipes', which === 'recipes');
   if (which === 'recipes') { if (!recipesBuilt) buildRecipes(); $('recipeSearch').focus(); }
 }
-document.querySelectorAll('.gtab').forEach(b => { b.onclick = () => guideTab(b.dataset.guide); });
+document.querySelectorAll('.inv-tabs .gtab').forEach(b => { b.onclick = () => invTab(b.dataset.inv); });
 $('recipeSearch').oninput = filterRecipes;
 setInterval(() => {   // ingredients that come in kinds take turns, once a second
-  if ($('guideRecipes').classList.contains('hidden') || $('controlsScreen').classList.contains('hidden')) return;
-  for (const img of $('recipeList').querySelectorAll('img[data-v]')) {
+  if ((!$('invCard').classList.contains('showRecipes') || $('invScreen').classList.contains('hidden')) && !station) return;
+  for (const img of document.querySelectorAll('#recipeList img[data-v], #stationList img[data-v]')) {
     const v = img.dataset.v.split(','), k = ((+img.dataset.k || 0) + 1) % v.length;
     img.dataset.k = String(k); img.src = icon(v[k]);
   }
 }, 1000);
 export function recipesChanged() { recipesBuilt = false; }
+
+// ----- workstations: right-click a sawbench, mason's bench, kiln, furnace or dye vat to make what it makes -----
+let station = null, stationAt = null, job = null, jobSeen = 0, jobTimer = 0;   // job: what this furnace or kiln is making
+const haveCount = name => { let n = 0; for (const i of usableSlots()) { const s = G.inv[i]; if (s && fits(name, s.item)) n += s.count; } return n; };
+function takeItems(name, n) {   // remove n of an item (or anything tagged as it) from the hotbar and pack
+  for (const i of usableSlots()) { const s = G.inv[i]; if (!n) break; if (s && fits(name, s.item)) { const k = Math.min(n, s.count); s.count -= k; n -= k; if (!s.count) G.inv[i] = null; } }
+  G.invDirty = true;
+}
+const batches = r => G.mode === 'creative' ? 64 : Math.min(...r.in.map(([it, n]) => Math.floor(haveCount(it) / n)));
+export function openStation(id, at) {
+  station = id; stationAt = at || null; job = null;
+  if (stationAt) send({ t: 'stationGet', at: stationAt });
+  clearInterval(jobTimer); jobTimer = setInterval(showJob, 250); const info = STATIONS[id] || { name: id, about: '' };
+  $('stationTitle').textContent = info.name; $('stationAbout').textContent = info.about + (G.mode === 'creative' ? ' (Creative: nothing is used up.)' : '');
+  $('stationSearch').value = '';
+  G.state = 'station'; mouse.left = mouse.right = false; keys.clear();
+  if (document.pointerLockElement) document.exitPointerLock();
+  showScreen('stationScreen'); renderStation();
+}
+export function closeStation() { $('stationScreen').classList.add('hidden'); station = null; clearInterval(jobTimer); G.state = 'playing'; G.invDirty = true; lockPointer(); }
+// Ticks since the server said where the job was, counted on our own clock (20 a second).
+const jobTicks = () => job ? job.now + (performance.now() - jobSeen) / 50 - job.start : 0;
+function showJob() {
+  const el = $('stationJob'); if (!station) return;
+  el.classList.toggle('hidden', !job);
+  if (!job) return;
+  const [out, n] = job.out, left = Math.max(0, Math.ceil((job.dur - jobTicks()) / 20)), done = left <= 0, pct = Math.min(100, jobTicks() / job.dur * 100);
+  el.classList.toggle('done', done);
+  const html = `<img alt="" src="${icon(out)}"><div class="what"><b>${n} ${esc(itemName(out))}</b> <span class="small">${done ? 'ready' : `${left} s left`}</span><div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div></div>`
+    + (done ? '<button class="primary" id="jobTake">Take</button>' : '');
+  if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+}
+hooks.stationJob = msg => {
+  if (!stationAt || msg.at.join() !== stationAt.join()) return;
+  const had = !!job; job = msg.job ? { ...msg.job, now: msg.now } : null; jobSeen = performance.now();
+  showJob(); if (had !== !!job) renderStation();
+};
+hooks.stationTaken = msg => {
+  const [it, n] = msg.out;
+  if (!addItem(it, n)) toast(`Took ${n} ${itemName(it)}`);
+  renderStation();
+};
+$('stationJob').addEventListener('click', e => {
+  if (e.target.id !== 'jobTake' || !stationAt || !job) return;
+  if (!canAdd(job.out[0], job.out[1])) { toast('Make room first: ' + (packSlots() ? 'your backpack is full' : 'your hotbar is full')); return; }
+  send({ t: 'stationTake', at: stationAt });
+});
+function renderStation() {
+  if (!station) return;
+  const q = $('stationSearch').value.trim().toLowerCase(), onlyCan = $('stationCan').checked;
+  // one card per thing made; a card lists each way of making it (bricks from stone or from rubble)
+  const groups = new Map();
+  RECIPES.forEach((r, i) => { if (r.station !== station || !ITEMS[r.out[0]]) return; const k = r.out[0]; if (!groups.has(k)) groups.set(k, []); groups.get(k).push({ r, i, can: batches(r) }); });
+  const cards = [...groups.entries()].map(([out, ways]) => ({ out, ways, can: Math.max(...ways.map(w => w.can)) }))
+    .filter(c => (!onlyCan || c.can > 0) && (!q || [c.out, itemName(c.out), ...c.ways.flatMap(w => w.r.in.map(([it]) => itemName(it)))].join(' ').toLowerCase().replace(/_/g, ' ').includes(q)))
+    .sort((a, b) => (b.can > 0) - (a.can > 0) || itemName(a.out).localeCompare(itemName(b.out)));
+  $('stationList').innerHTML = cards.map(({ out, ways, can }) => {
+    const rows = ways.map(({ r, i, can }) => {
+      const ins = r.in.map(([it, n]) => { const short = G.mode !== 'creative' && haveCount(it) < n;
+        return `<i class="${short ? 'short' : ''}" title="${esc(itemName(it))}: you have ${haveCount(it)}"><img alt="${esc(itemName(it))}" ${ingIcon(it)}><b>${n}</b></i>`; }).join('');
+      const timed = r.time && G.mode !== 'creative' && stationAt, ok = can && !(timed && job), verb = timed ? 'Start' : 'Make';
+      return `<div class="rbody"><span class="ins">${ins}</span><span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(out)}">${r.out[1] > 1 ? '×' + r.out[1] : ''}${r.time ? `<span class="secs" title="Time for one batch">${r.time} s</span>` : ''}</span>
+        <span class="make"><button class="primary" data-make="${i}" data-n="1"${ok ? '' : ' disabled'}${timed && job ? ' title="This one is busy: take what it made first"' : ''}>${verb}</button>${ok && can > 1 ? `<button data-make="${i}" data-n="${Math.min(can, 16)}">×${Math.min(can, 16)}</button>` : ''}</span></div>`;
+    }).join('<div class="or">or</div>');
+    return `<div class="rcard scard${can ? '' : ' cant'}"><div class="rhead"><span class="rname">${esc(itemName(out))}</span></div>${rows}</div>`;
+  }).join('') || '<p class="small">Nothing here matches.</p>';
+}
+$('stationList').addEventListener('click', e => {
+  const b = e.target.closest('button[data-make]'); if (!b) return;
+  const r = RECIPES[+b.dataset.make]; let n = Math.min(+b.dataset.n, batches(r));
+  if (r.time && G.mode !== 'creative' && stationAt) {   // fired or smelted: the items go in, and it takes time
+    if (job || n < 1) return;
+    for (const [it, k] of r.in) takeItems(it, k * n);
+    send({ t: 'stationStart', at: stationAt, out: r.out[0], in: r.in, batches: n });
+    toast(`${STATIONS[station]?.name || 'It'} is making ${r.out[1] * n} ${itemName(r.out[0])}`);
+    return;
+  }
+  let made = 0;
+  for (; n > 0; n--) {
+    if (!canAdd(r.out[0], r.out[1])) { toast(packSlots() ? 'Your backpack is full' : 'No room: a pouch or backpack carries more.'); break; }
+    if (G.mode !== 'creative') for (const [it, k] of r.in) takeItems(it, k);
+    addItem(r.out[0], r.out[1]); made += r.out[1];
+  }
+  if (made) toast(`Made ${made} ${itemName(r.out[0])}`);
+  renderStation();
+});
+$('stationSearch').oninput = renderStation; $('stationCan').onchange = renderStation;
+$('stationClose').onclick = () => closeStation();
+hooks.openStation = openStation;
 if ($('controlsBtn')) $('controlsBtn').onclick = () => openControls('pause');
 $('controlsBack').onclick = () => showScreen(controlsFrom);
 $('respawnBtn').onclick = () => { Object.assign(player, { ...FRESH_STATS, health: 20, hunger: 20, air: 10, exhaustion: 0, fallPeak: null }); G.lastBars = ''; player.pos.set(...(G.spawn                            )); player.vel.set(0, 0, 0); resume(); };
@@ -297,7 +412,9 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyF' && G.mode === 'creative') { player.flying = !player.flying; player.vel.set(0, 0, 0); toast(player.flying ? 'Flying' : 'Walking'); }
     if (e.code === 'Escape') pause();
     if (e.code === 'Backquote') { e.preventDefault(); if (G.rules && !G.rules.console) toast('The script console is turned off in this world.'); else openConsole(); }
-  } else if (G.state === 'inventory' && (e.code === 'KeyE' || e.code === 'Escape')) closeInventory();
+  } else if (G.state === 'inventory' && e.code === 'KeyE' && ['recipeSearch', 'palSearch'].includes(document.activeElement?.id)) { /* typing a search */ }
+  else if (G.state === 'station' && (e.code === 'Escape' || (e.code === 'KeyE' && document.activeElement?.id !== 'stationSearch'))) closeStation();
+  else if (G.state === 'inventory' && (e.code === 'KeyE' || e.code === 'Escape')) closeInventory();
   else if (G.state === 'console' && e.code === 'Escape') { e.preventDefault(); closeConsole(); }
 });
 addEventListener('keyup', e => keys.delete(e.code));

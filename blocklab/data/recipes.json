@@ -1,16 +1,14 @@
 {
-  "_comment": "pattern: rows of item names (null = empty); shapeless: any arrangement. out: [item, count].",
+  "_comment": "pattern: rows of item names (null = empty); shapeless: any arrangement. out: [item, count]. An ingredient also matches items tagged with its name (any planks for planks). Workstation recipes are made in content.py.",
   "recipes": [
     {"shapeless": ["log"], "out": ["planks", 4]},
-    {"shapeless": ["birch_log"], "out": ["planks", 4]},
-    {"shapeless": ["spruce_log"], "out": ["planks", 4]},
-    {"shapeless": ["jungle_log"], "out": ["planks", 4]},
-    {"shapeless": ["acacia_log"], "out": ["planks", 4]},
+    {"shapeless": ["birch_log"], "out": ["birch_planks", 4]},
+    {"shapeless": ["spruce_log"], "out": ["spruce_planks", 4]},
+    {"shapeless": ["jungle_log"], "out": ["mahogany_planks", 4]},
+    {"shapeless": ["acacia_log"], "out": ["acacia_planks", 4]},
     {"pattern": [["planks"], ["planks"]], "out": ["stick", 4]},
     {"pattern": [["planks", "planks"], ["planks", "planks"]], "out": ["crafting_table", 1]},
     {"pattern": [["cobblestone", "cobblestone"], ["cobblestone", "cobblestone"]], "out": ["stone_bricks", 4]},
-    {"shapeless": ["raw_iron", "coal"], "out": ["iron_ingot", 1]},
-    {"shapeless": ["sand", "coal"], "out": ["glass", 2]},
     {"pattern": [[null, "stick", null], ["stick", "log", "stick"]], "out": ["campfire", 1]},
     {"pattern": [[null, "stick", null], ["stick", "birch_log", "stick"]], "out": ["campfire", 1]},
     {"pattern": [["coal"], ["stick"]], "out": ["torch", 4]},
@@ -29,9 +27,6 @@
     {"pattern": [["planks"], ["stick"], ["stick"]], "out": ["wooden_shovel", 1]},
     {"pattern": [["cobblestone", "cobblestone", "cobblestone"], [null, "stick", null], [null, "stick", null]], "out": ["stone_pickaxe", 1]},
     {"pattern": [["cobblestone", "cobblestone"], ["cobblestone", "stick"], [null, "stick"]], "out": ["stone_axe", 1]},
-    {"pattern": [["cobblestone"], ["stick"], ["stick"]], "out": ["stone_shovel", 1]},
-    {"pattern": [["iron_ingot", "iron_ingot", "iron_ingot"], [null, "stick", null], [null, "stick", null]], "out": ["iron_pickaxe", 1]},
-    {"pattern": [["iron_ingot", "iron_ingot"], ["iron_ingot", "stick"], [null, "stick"]], "out": ["iron_axe", 1]},
-    {"pattern": [["iron_ingot"], ["stick"], ["stick"]], "out": ["iron_shovel", 1]}
+    {"pattern": [["cobblestone"], ["stick"], ["stick"]], "out": ["stone_shovel", 1]}
   ]
 }

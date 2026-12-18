@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './inventory.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, BLOCKS, CROSS, ITEMS, REACH, SOLID, TOOL_DUR, biomeAtPos, blockAtPos, dropsOf, getBlock, hooks, rand, setBlock, setCause, settings } from './engine.js';
+import { B, BLOCKS, CROSS, ITEMS, REACH, SHAPE, SOLID, TOOL_DUR, toolDur, biomeAtPos, blockAtPos, dropsOf, getBlock, getMeta, hooks, placeMeta, rand, setBlock, setCause, settings, shapeBoxes } from './engine.js';
 import { CRACKS, camera, crack, crackMat, dayU, highlight, scene, shaderTime } from './render.js';
 import { splash } from './weather.js';
 import { EYE, player } from './player.js';
@@ -19,9 +19,24 @@ export function raycast(o, d, max, hitWater = false) {
   let ty = sy > 0 ? (y + 1 - o.y) * tdy : sy < 0 ? (o.y - y) * tdy : Infinity;
   let tz = sz > 0 ? (z + 1 - o.z) * tdz : sz < 0 ? (o.z - z) * tdz : Infinity;
   let normal = [0, 0, 0], t = 0;
+  const hit = (x, y, z, id, normal, t) => ({ x, y, z, id, normal, t, point: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t } });
   while (t <= max) {
     const id = getBlock(x, y, z);
-    if (id && (id !== B.water || hitWater)) return { x, y, z, id, normal, t };
+    if (id && SHAPE[id]) {   // a shaped block: the ray has to hit one of its boxes, not just enter the cell
+      let best = null;
+      for (const b of shapeBoxes(id, getMeta(x, y, z), x, y, z)) {
+        let t0 = -Infinity, t1 = Infinity, n0 = null;
+        for (let k = 0; k < 3; k++) {
+          const oc = [o.x, o.y, o.z][k], dc = [d.x, d.y, d.z][k], lo = [x, y, z][k] + b[k], hi = [x, y, z][k] + b[k + 3];
+          if (Math.abs(dc) < 1e-9) { if (oc < lo || oc > hi) { t0 = Infinity; break; } continue; }
+          let a = (lo - oc) / dc, c = (hi - oc) / dc, nn = [0, 0, 0]; nn[k] = -Math.sign(dc);
+          if (a > c) [a, c] = [c, a];
+          if (a > t0) { t0 = a; n0 = nn; } if (c < t1) t1 = c;
+        }
+        if (t0 <= t1 && t0 >= 0 && t0 <= max && (!best || t0 < best.t)) best = { t: t0, normal: n0 || normal };
+      }
+      if (best) return hit(x, y, z, id, best.normal, best.t);
+    } else if (id && (id !== B.water || hitWater)) return hit(x, y, z, id, normal, t);
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; normal = [-sx, 0, 0]; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; normal = [0, -sy, 0]; }
     else { z += sz; t = tz; tz += tdz; normal = [0, 0, -sz]; }
@@ -51,14 +66,15 @@ function buildingOff() {   // a course world where staff turned building off for
 }
 export function breakBlock(x, y, z) {   // the player breaks a block (water flows in by itself through block updates)
   if (buildingOff()) return;
-  const id = getBlock(x, y, z), b = BLOCKS[id];
+  const id = getBlock(x, y, z), b = BLOCKS[id], breakMeta = getMeta(x, y, z);
   if (!id || b.hardness < 0) return;
   if (emit('blockBreak', { x, y, z, block: b.name })) return;   // a script returned true: cancelled
   setCause('player');
   const ok = setBlock(x, y, z, id === B.ice ? B.water : 0);
   setCause('script');
   if (!ok) return;
-  if (G.mode === 'survival' && canHarvest(b)) for (const [name, n] of dropsOf(b)) spawnDrop(name, n, x + 0.5, y + 0.4, z + 0.5);
+  const twice = SHAPE[id] === 1 && breakMeta === 2;   // a double slab is two slabs
+  if (G.mode === 'survival' && canHarvest(b)) for (const [name, n] of dropsOf(b)) spawnDrop(name, twice ? n * 2 : n, x + 0.5, y + 0.4, z + 0.5);
   if (b.hardness > 0) wearTool();
   player.exhaustion += 0.005; player.noise = 2;
 }
@@ -71,6 +87,7 @@ export function useItem() {
     if (use) { let r; setCause('player'); try { r = use(G.target.x, G.target.y, G.target.z); } catch (e) { logError(e.message); } setCause('script'); if (r) return; }
     else if (def.usable) { hooks.use(G.target.x, G.target.y, G.target.z); return; }   // a mod block: its on_use runs on the server
     if (G.target.id === B.crafting_table && !G.control) { openInventory(3); return; }
+    if (def.station && !G.control) { hooks.openStation?.(def.station, [G.target.x, G.target.y, G.target.z]); return; }   // a workstation: its screen (ui.js)
   }
   // Water: drink with an empty hand, or fill an empty flask
   const held = G.inv[G.selected];
@@ -86,6 +103,15 @@ export function useItem() {
   }
   if (it.info) { consume(s, it); return; }
   if (it.block === undefined || !G.target) return;
+  if (SHAPE[it.block] === 1 && G.target.id === it.block) {   // a second slab on a slab of the same kind makes a full block
+    const m = getMeta(G.target.x, G.target.y, G.target.z), n = G.target.normal[1];
+    if ((m === 0 && n === 1) || (m === 1 && n === -1)) {
+      if (buildingOff() || emit('blockPlace', { x: G.target.x, y: G.target.y, z: G.target.z, block: s.item })) return;
+      setCause('player'); const ok = setBlock(G.target.x, G.target.y, G.target.z, it.block, 2); setCause('script');
+      if (ok && G.mode === 'survival') consumeSelected();
+      return;
+    }
+  }
   let x = G.target.x + G.target.normal[0], y = G.target.y + G.target.normal[1], z = G.target.z + G.target.normal[2];
   if (CROSS[G.target.id]) { x = G.target.x; y = G.target.y; z = G.target.z; }   // replace plants
   const cur = getBlock(x, y, z);
@@ -95,7 +121,7 @@ export function useItem() {
   if (emit('blockPlace', { x, y, z, block: s.item })) return;
   if (buildingOff()) return;
   setCause('player');
-  const placed = setBlock(x, y, z, it.block);
+  const placed = setBlock(x, y, z, it.block, placeMeta(it.block, G.target, player.yaw));
   setCause('script');
   if (placed && G.mode === 'survival') consumeSelected();
 }
@@ -195,7 +221,7 @@ export function trySleep(x, y, z) {
 }
 export function wearTool() {   // tools lose durability with use
   const [ts, hand] = handTool(), s = ts || G.inv[G.selected]; if (!s || !settings.durability || G.mode !== 'survival') return;
-  const t = ITEMS[s.item].tool, max = t ? TOOL_DUR[t.tier] : ITEMS[s.item].maxDur; if (!max) return;
+  const t = ITEMS[s.item].tool, max = t ? toolDur(t) : ITEMS[s.item].maxDur; if (!max) return;
   s.dur = (s.dur ?? max) - 1; G.invDirty = true;
   if (s.dur <= 0) { if (hand === 'left') G.equip.left = null; else G.inv[G.selected] = null; toast(`Your ${ITEMS[s.item].display} broke`); }
 }

@@ -10,7 +10,8 @@ import { B, cap, mulberry32 } from './engine.js';
 import { iconCache } from './icons.js';
 
 import { renderHUD } from './ui.js';
-export const S = 16, GUT = 8, CELL = S + GUT * 2, COLS = 8, ROWS = 24;   // 192 texture slots; spare ones are used by mods and game.defineBlock()
+export const S = 16, GUT = 8, CELL = S + GUT * 2, COLS = 32, ROWS = 32;   // 1024 texture slots in the atlas; generated materials and mods use the spare ones
+export const PACK_COLS = 8;   // texture packs: 8 tiles wide, in tile order (independent of the atlas layout)
 export const atlasCanvas = document.createElement('canvas');
 atlasCanvas.width = CELL * COLS; atlasCanvas.height = CELL * ROWS;
 export const actx = atlasCanvas.getContext('2d');
@@ -351,16 +352,16 @@ export function buildMips() {
 buildMips();
 
 // ----- Texture packs -----
-// A texture pack is one PNG: 16x16 tiles in a grid 8 tiles wide, in the order of tileNames (see the labelled
+// A texture pack is one PNG: 16x16 tiles in a grid 8 tiles wide (PACK_COLS), in the order of tileNames (see the labelled
 // guide). A fully transparent tile keeps the built-in one, so a pack can replace just a few blocks.
 // Tiles drawn in greys (grass_top, leaves, tall_grass, water) are coloured per biome by the game.
 export const TINTED_TILES = new Set(['grass_top', 'leaves', 'tall_grass', 'water', 'spruce_leaves', 'jungle_leaves', 'vine', 'fern', 'shrub']);
 export const PACK_KEY = 'blocklab.texturepack';
 export let builtinCount = 0, builtinSheet = null, packName = 'Built-in';
 export function sheetFromAtlas(n = tileCount) {   // current tiles as a pack image
-  const rows = Math.ceil(n / COLS), c = document.createElement('canvas'); c.width = COLS * S; c.height = rows * S;
+  const rows = Math.ceil(n / PACK_COLS), c = document.createElement('canvas'); c.width = PACK_COLS * S; c.height = rows * S;
   const g = c.getContext('2d');
-  for (let i = 0; i < n; i++) g.drawImage(atlasCanvas, (i % COLS) * CELL + GUT, Math.floor(i / COLS) * CELL + GUT, S, S, (i % COLS) * S, Math.floor(i / COLS) * S, S, S);
+  for (let i = 0; i < n; i++) g.drawImage(atlasCanvas, (i % COLS) * CELL + GUT, Math.floor(i / COLS) * CELL + GUT, S, S, (i % PACK_COLS) * S, Math.floor(i / PACK_COLS) * S, S, S);
   return c;
 }
 export function snapshotBuiltins() { builtinCount = tileCount; builtinSheet = sheetFromAtlas(); }
@@ -372,15 +373,15 @@ export function refreshTextureUsers() {   // icons and UI that copied pixels fro
   if (typeof renderHUD === 'function' && typeof G.inv !== 'undefined') renderHUD();
 }
 export function applySheet(img, name) {   // img: an image or canvas laid out as a pack
-  const tw = img.width / COLS;
-  if (!Number.isInteger(tw) || tw < 1) throw new Error(`A texture pack must be ${COLS} tiles wide (${COLS * S} pixels for 16-pixel tiles)`);
-  const c = document.createElement('canvas'); c.width = COLS * S; c.height = Math.round(img.height / tw) * S;
+  const tw = img.width / PACK_COLS;
+  if (!Number.isInteger(tw) || tw < 1) throw new Error(`A texture pack must be ${PACK_COLS} tiles wide (${PACK_COLS * S} pixels for 16-pixel tiles)`);
+  const c = document.createElement('canvas'); c.width = PACK_COLS * S; c.height = Math.round(img.height / tw) * S;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, c.width, c.height);   // larger tiles are scaled down to 16 pixels
   const rows = c.height / S, data = g.getImageData(0, 0, c.width, c.height).data; let changed = 0;
   for (let i = 0; i < builtinCount; i++) {
-    const tx = (i % COLS) * S, ty = Math.floor(i / COLS) * S;
+    const tx = (i % PACK_COLS) * S, ty = Math.floor(i / PACK_COLS) * S;
     putTile(i, builtinSheet, tx, ty);   // start from the built-in tile
-    if (Math.floor(i / COLS) >= rows) continue;
+    if (Math.floor(i / PACK_COLS) >= rows) continue;
     let empty = true;
     for (let y = 0; y < S && empty; y++) for (let x = 0; x < S; x++) if (data[((ty + y) * c.width + tx + x) * 4 + 3]) { empty = false; break; }
     if (!empty) { putTile(i, c, tx, ty); changed++; }
@@ -401,19 +402,19 @@ export function resetTextures() {
   return 'Built-in textures restored';
 }
 export function textureGuide() {   // a big labelled copy of the pack layout, for artists
-  const Z = 8, cw = S * Z + 24, ch = S * Z + 44, rows = Math.ceil(builtinCount / COLS);
-  const c = document.createElement('canvas'); c.width = COLS * cw + 24; c.height = rows * ch + 120;
+  const Z = 8, cw = S * Z + 24, ch = S * Z + 44, rows = Math.ceil(builtinCount / PACK_COLS);
+  const c = document.createElement('canvas'); c.width = PACK_COLS * cw + 24; c.height = rows * ch + 120;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   g.fillStyle = '#eceef1'; g.fillRect(0, 0, c.width, c.height);
   g.fillStyle = '#2b303a'; g.font = '700 26px "Pixelify Sans", monospace'; g.fillText('BlockLab texture pack layout', 24, 42);
   g.font = '15px system-ui, sans-serif';
-  g.fillText(`One PNG, ${COLS} tiles wide, each tile 16x16 pixels (${COLS * S} pixels wide). Tiles in this order, left to right, top to bottom.`, 24, 70);
+  g.fillText(`One PNG, ${PACK_COLS} tiles wide, each tile 16x16 pixels (${PACK_COLS * S} pixels wide). Tiles in this order, left to right, top to bottom.`, 24, 70);
   g.fillText('Leave a tile fully transparent to keep the built-in one. Tiles marked GREY are coloured per biome: draw them in greys.', 24, 92);
   const sheet = sheetFromAtlas(builtinCount);
   for (let i = 0; i < builtinCount; i++) {
-    const x = 24 + (i % COLS) * cw, y = 112 + Math.floor(i / COLS) * ch, name = tileNames[i];
+    const x = 24 + (i % PACK_COLS) * cw, y = 112 + Math.floor(i / PACK_COLS) * ch, name = tileNames[i];
     g.fillStyle = '#ffffff'; g.fillRect(x - 2, y - 2, S * Z + 4, S * Z + 4);
-    g.drawImage(sheet, (i % COLS) * S, Math.floor(i / COLS) * S, S, S, x, y, S * Z, S * Z);
+    g.drawImage(sheet, (i % PACK_COLS) * S, Math.floor(i / PACK_COLS) * S, S, S, x, y, S * Z, S * Z);
     g.fillStyle = '#2b303a'; g.font = '13px ui-monospace, Menlo, monospace';
     g.fillText(`${i} ${name}`, x, y + S * Z + 18);
     if (TINTED_TILES.has(name)) { g.fillStyle = '#3d6fd8'; g.fillText('GREY', x, y + S * Z + 34); }
@@ -681,8 +682,105 @@ export function resolveTiles(b                               ) {
   b.tiles = typeof t === 'string' ? Array(6).fill(id(t)) : [id(t.side), id(t.side), id(t.top), id(t.bottom ?? t.top), id(t.side), id(t.side)];
 }
 
-// ----- textures for mod blocks: a colour, or a 16x16 pixel grid, per face (block.texData, sent by the server) -----
+// ----- generated materials: a pattern painted in a ramp made from one real colour -----
+// ramp: five shades, dark to light, around the base colour (index 2), the same shape as the hand-made palettes
+export function ramp(hexCol) {
+  const c = hex(hexCol), k = [0.62, 0.8, 1, 1.12, 1.26];
+  return k.map(m => rgb(c.map(v => v * m + (m > 1 ? (255 - v) * (m - 1) * 0.35 : 0))));
+}
+const GEN = {
+  planks: (g, r, P) => paintPlanks(g, r, P),
+  log_top: (g, r, P, spec) => {   // growth rings inside a bark rim
+    const B = ramp(spec.rim || '#5a4030');
+    each((x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); px(g, x, y, d > 7.2 ? B[1] : d > 6.3 ? B[3] : [P[4], P[3], P[3], P[2]][Math.floor(d) % 4]); });
+    px(g, 7, 7, P[1]); px(g, 8, 8, P[1]);
+  },
+  bark: (g, r, P) => {   // vertical ridges with short breaks
+    fill(g, P[2]);
+    for (let x = 0; x < S; x += 4) { const o = ri(r, 3); for (let y = 0; y < S; y++) { px(g, x, y, P[3]); px(g, x + 1, y, P[2]); px(g, x + 2, y, P[1]); px(g, x + 3, y, P[0]); }
+      for (let k = 0; k < 2; k++) { const y = (o + k * 7 + ri(r, 3)) % S; px(g, x, y, P[1]); px(g, x + 1, y, P[1]); } }
+  },
+  rock: (g, r, P) => { strata(g, r, P); for (let i = 0; i < 10; i++) px(g, ri(r, S), ri(r, S), r() < 0.5 ? P[4] : P[0]); },
+  cobble: (g, r, P) => {   // rounded rubble in darker mortar
+    fill(g, P[0]);
+    for (const [x, y, w, h] of [[0, 0, 6, 5], [6, 0, 5, 4], [11, 0, 5, 5], [0, 5, 4, 5], [4, 4, 6, 6], [10, 5, 6, 4], [0, 10, 5, 6], [5, 10, 6, 6], [11, 9, 5, 7]])
+      lit(g, x + ri(r, 1), y, w, h, P, 2 + (r() < 0.3 ? -1 : 0));
+  },
+  polished: (g, r, P) => {   // a smooth dressed face with a bevelled edge
+    fill(g, P[2]); for (let i = 0; i < 14; i++) px(g, ri(r, S), ri(r, S), r() < 0.5 ? P[3] : P[1]);
+    for (let k = 0; k < S; k++) { px(g, k, 0, P[4]); px(g, 0, k, P[3]); px(g, k, S - 1, P[0]); px(g, S - 1, k, P[1]); }
+    for (let k = 2; k < S - 2; k++) { px(g, k, 2, P[3]); px(g, k, S - 3, P[1]); }
+  },
+  bricks: (g, r, P) => { fill(g, P[0]); for (const [x, y] of [[0, 0], [8, 0], [-4, 8], [4, 8], [12, 8]]) lit(g, x, y, 8, 8, P, 2); for (let i = 0; i < 6; i++) px(g, ri(r, S), ri(r, S), P[1]); },
+  bricks_clay: (g, r, P) => {   // fired bricks, four courses, in pale mortar
+    fill(g, '#cfc6b8');
+    for (let row = 0; row < 4; row++) for (let b = -1; b < 2; b++) {
+      const x = b * 8 + (row % 2) * 4, y = row * 4, sh = P[1 + ri(r, 3)];
+      for (let j = 0; j < 3; j++) for (let i = 0; i < 7; i++) px(g, x + i, y + j, j === 0 ? P[3] : j === 2 ? P[1] : sh);
+    }
+  },
+  clay: (g, r, P) => { fill(g, P[2]); clump(g, r, P, 5, [3, 5], 2); for (let i = 0; i < 12; i++) px(g, ri(r, S), ri(r, S), P[3]); },
+  wool: (g, r, P) => { fill(g, P[1]); for (let y = 0; y < S; y += 2) for (let x = 0; x < S; x += 4) sprite(g, ['hmmd', '.hd.'], { h: P[4], m: P[3], d: P[2] }, x, y); },
+  glass: (g, r, P) => {   // stained glass: the colour in a fine screen (every other pixel), a pale frame and glints
+    each((x, y) => { if ((x + y) % 2 === 0) px(g, x, y, P[2]); });
+    for (let k = 0; k < S; k++) { px(g, k, 0, P[4]); px(g, 0, k, P[4]); px(g, k, S - 1, P[1]); px(g, S - 1, k, P[1]); }
+    for (let k = 0; k < 4; k++) px(g, 3 + k, 7 - k, '#ffffff');
+  },
+  concrete: (g, r, P) => { fill(g, P[2]); for (let i = 0; i < 30; i++) px(g, ri(r, S), ri(r, S), r() < 0.5 ? P[1] : P[3]); for (let i = 0; i < 3; i++) px(g, ri(r, S), ri(r, S), P[0]); },
+  ore: (g, r, P) => {   // the mineral in clusters in grey stone
+    const St = ramp('#8c8c8c'); strata(g, r, St);
+    for (let k = 0; k < 5; k++) { const cx = 2 + ri(r, 12), cy = 2 + ri(r, 12);
+      for (let i = 0; i < 4; i++) { const x = cx + ri(r, 3) - 1, y = cy + ri(r, 3) - 1; px(g, x, y, P[2]); px(g, x + 1, y, P[1]); if (r() < 0.5) px(g, x, y - 1, P[4]); } }
+  },
+  metal: (g, r, P) => {   // a cast block: smooth, with a rim and a soft sheen
+    fill(g, P[2]);
+    each((x, y) => { if ((x + y) % 7 === 0 && x > 1 && y > 1 && x < 14 && y < 14) px(g, x, y, P[3]); });
+    for (let k = 0; k < S; k++) { px(g, k, 0, P[4]); px(g, 0, k, P[3]); px(g, k, S - 1, P[0]); px(g, S - 1, k, P[1]); }
+    for (let k = 3; k < 13; k++) { px(g, k, 3, P[3]); px(g, 3, k, P[3]); px(g, k, 12, P[1]); px(g, 12, k, P[1]); }
+  },
+  anvil_top: (g, r, P) => { fill(g, P[0]); for (let y = 3; y < 13; y++) for (let x = 1; x < 15; x++) px(g, x, y, y === 3 ? P[4] : y === 12 ? P[1] : P[2]); for (let x = 2; x < 14; x += 3) px(g, x, 7, P[3]); },
+  anvil_side: (g, r, P) => {   // the anvil's outline; the rest is see-through (the block is transparent)
+    sprite(g, ['hhhhhhhhhhhhhhhh', 'cccccccccccccccc', 'cccccccccccccccc', 'dddddddddddddddd', '....cccccccc....', '.....cccccc.....', '.....cccccc.....', '.....cccccc.....',
+      '.....cccccc.....', '....cccccccc....', '..cccccccccccc..', '..dddddddddddd..'], { h: P[4], c: P[2], d: P[0] }, 0, 3);
+  },
+  // workstations
+  sawbench_top: (g, r, P) => {
+    paintPlanks(g, r, P);
+    for (let x = 1; x < S - 1; x++) { px(g, x, 7, '#c8ccd4'); px(g, x, 8, '#8a909c'); if (x % 2) px(g, x, 9, '#6a707c'); }   // the blade across the bench
+  },
+  bench_side: (g, r, P) => { paintPlanks(g, r, P); for (let y = 6; y < S; y++) { px(g, 2, y, P[0]); px(g, 3, y, P[1]); px(g, 12, y, P[0]); px(g, 13, y, P[1]); } for (let x = 0; x < S; x++) px(g, x, 5, P[0]); },
+  mason_top: (g, r, P) => {
+    GEN.polished(g, r, P);
+    sprite(g, ['ssssssss', 'S.......'], { s: '#d0b060', S: '#8a7030' }, 2, 4);              // a square rule
+    sprite(g, ['hh', 'hh', '.w', '.w', '.w'], { h: '#7a5232', w: '#b8bcc4' }, 10, 8);      // a chisel
+  },
+  kiln_top: (g, r, P) => { GEN.bricks_clay(g, r, P); for (let y = 5; y < 11; y++) for (let x = 5; x < 11; x++) px(g, x, y, (x + y) % 3 ? '#2a1a14' : '#4a2a1a'); },
+  kiln_side: (g, r, P) => {
+    GEN.bricks_clay(g, r, P);
+    sprite(g, ['..dddd..', '.dddddd.', 'ddoooodd', 'dooyyood', 'doyyyyod', 'doooooood'.slice(0, 8)], { d: '#2a1a14', o: '#d0602a', y: '#ffd060' }, 4, 9);
+  },
+  furnace_top: (g, r, P) => { GEN.cobble(g, r, P); for (let y = 6; y < 10; y++) for (let x = 6; x < 10; x++) px(g, x, y, '#1e1e22'); },
+  furnace_side: (g, r, P) => {
+    GEN.cobble(g, r, P);
+    sprite(g, ['dddddddd', 'd......d', 'dooooood', 'doyyyyod', 'dddddddd'], { d: '#1e1e22', '.': null, o: '#d0602a', y: '#ffd060' }, 4, 7);
+    for (let y = 8; y < 9; y++) for (let x = 5; x < 11; x++) px(g, x, y, '#2a2a30');
+  },
+  vat_top: (g, r, P) => {
+    paintPlanks(g, r, P);
+    each((x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); if (d < 6.5) px(g, x, y, d < 5 ? ((x + y) % 4 ? '#5a3a8a' : '#7a5aaa') : P[0]); });
+  },
+  vat_side: (g, r, P) => {   // barrel staves with two iron hoops
+    each((x, y) => px(g, x, y, [P[3], P[2], P[2], P[1]][x % 4]));
+    for (const y of [3, 12]) for (let x = 0; x < S; x++) { px(g, x, y, '#5a5e6a'); px(g, x, y + 1, '#3a3e48'); }
+  },
+};
+// ----- textures for mod blocks: a colour, or a 16x16 pixel grid, per face (block.texData, sent by the server);
+// generated materials: { pattern, color } -----
 function paintSpec(spec) {
+  if (spec && typeof spec === 'object' && spec.pattern) {
+    const P = ramp(spec.color || '#888888'), fn = GEN[spec.pattern] || GEN.polished;
+    return (g, r) => fn(g, r, P, spec);
+  }
   if (typeof spec === 'string') {
     const base = hex(spec);
     return (g, r) => {
@@ -692,6 +790,7 @@ function paintSpec(spec) {
   }
   return g => { g.drawImage(drawGrid(spec), 0, 0); };
 }
+const GEN_CACHE = new Map();   // a generated material's tile, shared by every block made of it
 /** Make the tiles a mod block needs, once (a world opened again reuses them). Returns true if any were made. */
 export function modTiles(b) {
   if (!b.texData) return false;
@@ -699,10 +798,12 @@ export function modTiles(b) {
   for (const face of ['top', 'side', 'bottom']) {
     const spec = b.texData[face], k = JSON.stringify(spec), tname = `${b.name}#${face}`;
     if (T[tname] !== undefined) continue;
+    if (typeof spec === 'string' && spec.startsWith('tile:')) { T[tname] = T[spec.slice(5)] ?? 0; continue; }   // reuse a built-in texture
+    if (GEN_CACHE.has(k)) { T[tname] = GEN_CACHE.get(k); continue; }   // same material in another form (slab, stairs)
     if (seen.has(k)) { T[tname] = seen.get(k); continue; }
     if (tileCount >= COLS * ROWS) throw new Error('No texture space left for more mod blocks');
-    tile(tname, paintSpec(spec), { raw: typeof spec !== 'string' });   // pixel grids keep their exact colours
-    seen.set(k, T[tname]); made = true;
+    tile(tname, paintSpec(spec), { raw: typeof spec !== 'string' && !spec.pattern });   // pixel grids keep their exact colours
+    seen.set(k, T[tname]); if (spec && spec.pattern) GEN_CACHE.set(k, T[tname]); made = true;
   }
   return made;
 }

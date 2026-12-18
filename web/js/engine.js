@@ -10,7 +10,8 @@ export const TICK = 0.05;                 // seconds per tick (20 ticks per seco
 export const REACH = 5;                   // block reach in blocks
 export const MAX_ANIMALS = 60;
 export const PROTOCOL_VERSION = 2;
-export const TOOL_DUR = { 1: 60, 2: 130, 3: 250 };
+export const TOOL_DUR = { 1: 60, 2: 130, 3: 250, 4: 500 };   // uses per tier; a tool's own `dur` overrides
+export const toolDur = t => t.dur ?? TOOL_DUR[t.tier];
 export const FLAT4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export const DIRS6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
 export const DEFAULT_SETTINGS = { worldType: 'normal', weather: true, animals: true, predators: true, hunger: true, thirst: true, temperature: true, fatigue: true, spoilage: true, injuries: true, durability: true, daylight: true, fallDamage: true };
@@ -47,33 +48,100 @@ export const B = {};
 export const ITEMS = {};
 export const RECIPES = [];
 export const BIOMES = [];
-export const OPAQUE = new Uint8Array(256), SOLID = new Uint8Array(256), CROSS = new Uint8Array(256), SKY_PASS = new Float32Array(256).fill(1), LEAFY = new Uint8Array(256);
+export const MAX_BLOCKS = 4096;   // block ids are 16-bit; this sizes the lookup tables
+// Shapes other than a full cube: 1 slab, 2 stairs, 3 wall, 4 pane, 5 carpet (0: cube). See shapeBoxes.
+export const SHAPE = new Uint8Array(MAX_BLOCKS), SHAPE_CODE = { slab: 1, stairs: 2, wall: 3, pane: 4, carpet: 5 };
+export const STATIONS = {};   // workstation id -> { name, about } (from the server)
+export const OPAQUE = new Uint8Array(MAX_BLOCKS), SOLID = new Uint8Array(MAX_BLOCKS), CROSS = new Uint8Array(MAX_BLOCKS), SKY_PASS = new Float32Array(MAX_BLOCKS).fill(1), LEAFY = new Uint8Array(MAX_BLOCKS);
 const air = () => ({ id: 0, name: 'air', display: 'Air', tex: null, cross: false, opaque: false, solid: false, liquid: false, transparent: true, tiles: [0, 0, 0, 0, 0, 0], tint: [], hardness: 0 });
 /** Replace the definitions with the server's (when you join a world). Arrays and objects are refilled in place,
  *  so every module keeps seeing the current ones. */
 export function loadRegistry(reg) {
   BLOCKS.length = 0; BLOCKS.push(air());
   for (const k of Object.keys(B)) delete B[k]; B.air = 0;
-  OPAQUE.fill(0); SOLID.fill(0); CROSS.fill(0); SKY_PASS.fill(1); LEAFY.fill(0);
+  OPAQUE.fill(0); SOLID.fill(0); CROSS.fill(0); SKY_PASS.fill(1); LEAFY.fill(0); SHAPE.fill(0);
+  for (const k of Object.keys(STATIONS)) delete STATIONS[k]; Object.assign(STATIONS, reg.stations || {});
   for (const o of reg.blocks) {
     const id = BLOCKS.length, transparent = !!(o.transparent || o.cross), liquid = !!o.liquid;
     const tint = o.tint ? (o.tintTop ? [null, null, o.tint, null, null, null] : Array(6).fill(o.tint)) : Array(6).fill(null);
     const b = { ...o, id, tiles: [], tint, tintName: o.tint, hardness: o.hardness ?? 1, tool: o.tool ?? null, tier: o.tier ?? 0, liquid, transparent,
-      cross: !!o.cross, flat: !!o.flat, opaque: !transparent && !liquid, solid: o.solid ?? !(liquid || o.cross), light: o.light || 0, drops: o.drops };
+      cross: !!o.cross, flat: !!o.flat, opaque: !transparent && !liquid && !o.shape, solid: o.solid ?? !(liquid || o.cross), light: o.light || 0, drops: o.drops };
     BLOCKS.push(b); B[b.name] = id;
     OPAQUE[id] = b.opaque ? 1 : 0; SOLID[id] = b.solid ? 1 : 0; CROSS[id] = b.cross ? 1 : 0;
     SKY_PASS[id] = b.opaque ? 0 : b.liquid ? 0.8 : /leaves|bush|vine/.test(b.name) ? 0.45 : b.cross ? 0.95 : 1;
     LEAFY[id] = /leaves/.test(b.name) ? 1 : 0;
+    SHAPE[id] = SHAPE_CODE[o.shape] || 0;
+    if (SHAPE[id]) SKY_PASS[id] = SHAPE[id] === 5 ? 1 : SHAPE[id] === 4 ? 0.85 : 0.5;   // slabs and stairs shade what's under them a little
   }
   for (const k of Object.keys(ITEMS)) delete ITEMS[k];
   for (const it of reg.items) {
     const o = { ...it, stack: it.stack ?? 64 };
     if (it.icon) o.icon = [it.icon.rows, it.icon.pal];            // drawn by icons.js
+    else if (it.iconSpec) o.icon = specIcon(it.iconSpec);         // generated items: a dye bottle, a heap of powder
     if (it.food) { o.info = it.food; o.food = it.food.food || 0; }
     ITEMS[it.name] = o;
   }
   RECIPES.length = 0; RECIPES.push(...reg.recipes);
   BIOMES.length = 0; BIOMES.push(...reg.biomes);
+}
+// ----- shapes: each is a few boxes, in block units (0..1), used for drawing, collisions and aiming -----
+// meta: slab 0 bottom, 1 top, 2 double; stairs (meta & 3) the side that is high, 0 -z, 1 +x, 2 +z, 3 -x, plus 4 if upside down.
+const sx16 = v => v / 16;
+const STAIR_BACK = [[0, 0, 1, 0.5], [0.5, 0, 1, 1], [0, 0.5, 1, 1], [0, 0, 0.5, 1]];   // [x0, z0, x1, z1] of the high quarter
+/** Walls and panes join what's beside them: a full block, or another wall or pane. */
+export function connects(id, nid) {
+  if (!nid) return false;
+  if (OPAQUE[nid]) return true;
+  const s = SHAPE[id], ns = SHAPE[nid];
+  return (s === 3 && ns === 3) || (s === 4 && ns === 4);
+}
+export function shapeBoxes(id, meta, x, y, z, at = getBlock) {
+  switch (SHAPE[id]) {
+    case 1: return meta === 2 ? [[0, 0, 0, 1, 1, 1]] : meta === 1 ? [[0, 0.5, 0, 1, 1, 1]] : [[0, 0, 0, 1, 0.5, 1]];
+    case 2: {
+      const up = meta & 4, [a, b, c, d] = STAIR_BACK[meta & 3];
+      return up ? [[0, 0.5, 0, 1, 1, 1], [a, 0, b, c, 0.5, d]] : [[0, 0, 0, 1, 0.5, 1], [a, 0.5, b, c, 1, d]];
+    }
+    case 3: case 4: {
+      const wall = SHAPE[id] === 3, lo = wall ? sx16(5) : sx16(7), hi = wall ? sx16(11) : sx16(9), top = wall ? sx16(13) : 1;
+      const px = connects(id, at(x + 1, y, z)), nx = connects(id, at(x - 1, y, z)), pz = connects(id, at(x, y, z + 1)), nz = connects(id, at(x, y, z - 1));
+      const out = wall ? [[sx16(4), 0, sx16(4), sx16(12), 1, sx16(12)]] : [[lo, 0, lo, hi, 1, hi]];
+      if (!wall && !px && !nx && !pz && !nz) return [[0, 0, lo, 1, 1, hi]];   // a pane on its own spans the block
+      if (px) out.push([hi, 0, lo, 1, top, hi]); if (nx) out.push([0, 0, lo, lo, top, hi]);
+      if (pz) out.push([lo, 0, hi, hi, top, 1]); if (nz) out.push([lo, 0, 0, hi, top, lo]);
+      return out;
+    }
+    case 5: return [[0, 0, 0, 1, sx16(1), 1]];
+    default: return [[0, 0, 0, 1, 1, 1]];
+  }
+}
+/** The meta a shaped block gets when placed: which half of a slab, which way stairs face (away from you, so you walk up). */
+export function placeMeta(id, hit, yaw) {
+  const s = SHAPE[id]; if (!s) return 0;
+  const fy = hit.point.y - Math.floor(hit.point.y), upper = hit.normal[1] === -1 || (hit.normal[1] === 0 && fy > 0.5);
+  if (s === 1) return upper ? 1 : 0;
+  if (s === 2) {
+    const dx = -Math.sin(yaw), dz = -Math.cos(yaw);   // the way you are looking
+    const f = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : (dz > 0 ? 2 : 0);
+    return f | (upper ? 4 : 0);
+  }
+  return 0;
+}
+
+// Little pictures for generated items, coloured from one real colour.
+const ICON_ROWS = {
+  dye: ['', '', '......oooo', '......oOOo', '......oooo', '.......gg', '......gggg', '.....gwhccg', '....gwcccccg', '....ghcccccdg'.slice(0, 12), '....gcccccdg', '....gccccddg', '.....gccddg', '......gggg'],
+  plate: ['', '', '', '', '', '...hhhhhhhhhh', '..hccccccccch', '.hcccccccccd', '.hccccccccdd', '.ccccccccddd', '.dddddddddd'],
+  rod: ['', '', '............hh', '...........hcd', '..........hcd', '.........hcd', '........hcd', '.......hcd', '......hcd', '.....hcd', '....hcd', '...hcd', '..hcd', '..dd'],
+  wire: ['', '', '....hhhhhh', '...hc....ch', '..hc.hhhh.ch', '..c.hc..ch.c', '..c.c.hh.c.c', '..c.c.cd.c.c', '..c.d....c.d', '..dc.dddd.cd', '...dc....cd', '....dddddd'],
+  nails: ['', '', '..hhh....hhh', '..ccd....ccd', '...c......c', '...c......c', '...c..hhh.c', '...c..ccd.c', '...d...c..d', '.......c', '.......c', '.......d'],
+  powder: ['', '', '', '', '', '', '', '', '', '.......hhh', '.....hhcccch', '....hcccccccd', '...hccccccccdd', '..hcccccccccddd', '.cccccccccccdddd'],
+};
+function specIcon(spec) {
+  if (spec.rows) return [spec.rows, spec.pal];   // a picture copied from another item with its colours changed (content.py icon_from)
+  const c = [1, 3, 5].map(i => parseInt((spec.color || '#888888').slice(i, i + 2), 16));
+  const k = (m, add = 0) => c.map(v => Math.max(0, Math.min(255, v * m + add)));
+  return [ICON_ROWS[spec.pattern] || ICON_ROWS.powder, { c: k(1), h: k(1.15, 30), d: k(0.7), g: [190, 210, 220], w: [255, 255, 255], o: [110, 78, 48], O: [150, 110, 70] }];
 }
 /** What a block gives when broken: [[item, count], ...]. drops: [[item, min, max, chance], ...]; none = the block itself. */
 export function dropsOf(b) {
@@ -82,6 +150,8 @@ export function dropsOf(b) {
   for (const [item, lo, hi, chance] of b.drops) if (rand() < chance) { const n = lo + Math.floor(rand() * (hi - lo + 1)); if (n) out.push([item, n]); }
   return out;
 }
+/** Does the item `have` fill a recipe slot asking for `want`? Exactly, or through a tag (any planks for planks). */
+export const fits = (want, have) => want === have || (!!have && !!ITEMS[have]?.tags?.includes(want));
 export function matchRecipe(grid, size) {
   let minX = size, minY = size, maxX = -1, maxY = -1; const items = [];
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
@@ -90,22 +160,26 @@ export function matchRecipe(grid, size) {
   }
   if (!items.length) return null;
   const w = maxX - minX + 1, h = maxY - minY + 1;
-  for (const r of RECIPES) {
-    if (r.shapeless) {
-      if (r.shapeless.length !== items.length) continue;
-      const a = [...r.shapeless].sort(), b = [...items].sort();
-      if (a.every((v, i) => v === b[i])) return r;
-      continue;
-    }
-    const ph = r.pattern.length, pw = Math.max(...r.pattern.map(row => row.length));
-    if (ph !== h || pw !== w) continue;
-    for (const mirror of [false, true]) {   // a pattern also works mirrored left to right
-      let ok = true;
-      for (let y = 0; y < h && ok; y++) for (let x = 0; x < w; x++) {
-        const want = r.pattern[y][mirror ? w - 1 - x : x] ?? null, cell = grid[(minY + y) * size + minX + x];
-        if (want !== (cell ? cell.item : null)) { ok = false; break; }
+  for (const strict of [true, false]) {   // a recipe naming the exact items wins over one matching through tags
+    const ok2 = strict ? (a, b) => a === b : fits;
+    for (const r of RECIPES) {
+      if (r.station) continue;   // made at a workstation
+      if (r.shapeless) {
+        if (r.shapeless.length !== items.length) continue;
+        const left = [...items];
+        if ([...r.shapeless].sort((a, b) => (a === 'planks' || a === 'log') - (b === 'planks' || b === 'log')).every(want => { const k = left.findIndex(hv => ok2(want, hv)); if (k < 0) return false; left.splice(k, 1); return true; })) return r;
+        continue;
       }
-      if (ok) return r;
+      const ph = r.pattern.length, pw = Math.max(...r.pattern.map(row => row.length));
+      if (ph !== h || pw !== w) continue;
+      for (const mirror of [false, true]) {   // a pattern also works mirrored left to right
+        let ok = true;
+        for (let y = 0; y < h && ok; y++) for (let x = 0; x < w; x++) {
+          const want = r.pattern[y][mirror ? w - 1 - x : x] ?? null, cell = grid[(minY + y) * size + minX + x];
+          if (want === null ? cell : !ok2(want, cell ? cell.item : null)) { ok = false; break; }
+        }
+        if (ok) return r;
+      }
     }
   }
   return null;
@@ -152,15 +226,16 @@ export function columnInfo(x, z) {
   return { h: ch.top[col], t: ch.temp[col] / 255, biome: ch.biome[col] };
 }
 
-/** A chunk from the server: 'C', cx, cz (int32), then zlib of ids, meta, biomes, colours and temperatures. */
+/** A chunk from the server: 'C', cx, cz (int32), then zlib of ids (16-bit), meta, biomes, colours and temperatures. */
 export async function receiveChunk(buf) {
   const v = new DataView(buf), cx = v.getInt32(1, true), cz = v.getInt32(5, true);
   const body = new Uint8Array(await new Response(new Blob([buf.slice(9)]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
   const n = LAYER * HEIGHT;
-  const ch = { cx, cz, data: body.slice(0, n), meta: body.slice(n, 2 * n), biome: body.slice(2 * n, 2 * n + LAYER),
-    tint: new Float32Array(LAYER * 9), temp: body.slice(2 * n + LAYER + LAYER * 9, 2 * n + LAYER * 11), top: new Uint8Array(LAYER),
+  const ch = { cx, cz, data: new Uint16Array(body.buffer.slice(body.byteOffset, body.byteOffset + 2 * n)), meta: body.slice(2 * n, 3 * n),
+    biome: body.slice(3 * n, 3 * n + LAYER),
+    tint: new Float32Array(LAYER * 9), temp: body.slice(3 * n + LAYER + LAYER * 9, 3 * n + LAYER * 11), top: new Uint8Array(LAYER),
     generated: true, dirty: true, mesh: null, water: null, maxY: 0 };
-  const tint = body.subarray(2 * n + LAYER, 2 * n + LAYER + LAYER * 9);
+  const tint = body.subarray(3 * n + LAYER, 3 * n + LAYER + LAYER * 9);
   for (let i = 0; i < tint.length; i++) ch.tint[i] = Math.pow(tint[i] / 255, 2.2);   // colours arrive as sRGB; drawing uses linear
   for (let col = 0; col < LAYER; col++) {
     let y = HEIGHT - 1; while (y > 0 && !ch.data[col + y * LAYER]) y--;

@@ -5,6 +5,8 @@ queues updates for the block and its neighbours, and tells listeners (the server
 The world advances in ticks (20 per second): world.tick() runs due scheduled ticks and queued updates.
 """
 from collections import deque
+from array import array
+
 import numpy as np
 from .noise import Rng
 from .worldgen import Generator, CHUNK, HEIGHT, LAYER, SEA, FLAT_H
@@ -12,7 +14,7 @@ from . import rules
 
 DEFAULT_SETTINGS = {'worldType': 'normal', 'weather': True, 'animals': True, 'predators': True, 'hunger': True, 'thirst': True,
                     'temperature': True, 'fatigue': True, 'spoilage': True, 'injuries': True, 'durability': True, 'daylight': True,
-                    'fallDamage': True}
+                    'fallDamage': True, 'geology': True}
 MAX_UPDATES_PER_TICK = 4096
 DIRS6 = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 
@@ -22,7 +24,7 @@ class Chunk:
 
     def __init__(self, cx, cz, data, biome, tint, temp):
         self.cx, self.cz = cx, cz
-        self.data = bytearray(data.tobytes())       # block id per cell (x + z*16 + y*256)
+        self.data = array('H', np.ascontiguousarray(data, dtype='<u2').tobytes())   # block id per cell (x + z*16 + y*256), 16-bit
         self.meta = bytearray(len(self.data))       # a 0-255 state number per cell (water level, custom state)
         self.biome = bytes(biome.tobytes())         # biome index per column
         self.tint = np.clip(np.round(tint * 255), 0, 255).astype(np.uint8).tobytes()   # sRGB grass/foliage/water per column
@@ -31,7 +33,7 @@ class Chunk:
         self.max_y = 0
 
     def refresh_tops(self):
-        a = np.frombuffer(bytes(self.data), dtype=np.uint8).reshape(HEIGHT, LAYER)
+        a = np.frombuffer(self.data, dtype=np.uint16).reshape(HEIGHT, LAYER)
         filled = a != 0
         tops = np.where(filled.any(axis=0), HEIGHT - 1 - np.argmax(filled[::-1], axis=0), 0)
         self.top = bytearray(tops.astype(np.uint8).tobytes())
@@ -43,9 +45,10 @@ class World:
         self.reg = registry
         self.seed = int(seed)
         self.settings = {**DEFAULT_SETTINGS, **(settings or {})}
-        self.gen = Generator(registry, self.seed, self.settings['worldType'])
+        self.jobs = {}   # 'x,y,z' -> what a furnace or kiln there is making: {out: [item, n], start: tick, dur: ticks}
+        self.gen = Generator(registry, self.seed, self.settings['worldType'], self.settings.get('geology', True))
         self.chunks = {}                 # (cx, cz) -> Chunk
-        self.edits = {}                  # (cx, cz) -> {cell index: id | meta << 8}; the changes, saved with the world
+        self.edits = {}                  # (cx, cz) -> {cell index: id | meta << 16}; the changes, saved with the world
         self.tick_count = 0
         self.rng = Rng(self.seed ^ 0x5bd1e995)
         self.updates = deque()
@@ -65,7 +68,7 @@ class World:
             data, biome, tint, temp = self.gen.generate(cx, cz)
             ch = Chunk(cx, cz, data, biome, tint, temp)
             for i, v in self.edits.get((cx, cz), {}).items():
-                ch.data[i] = v & 255; ch.meta[i] = v >> 8
+                ch.data[i] = v & 0xFFFF; ch.meta[i] = v >> 16
             ch.refresh_tops()
             self.chunks[(cx, cz)] = ch
         return ch
@@ -109,7 +112,7 @@ class World:
             t = y
             while t > 0 and not ch.data[col + t * LAYER]: t -= 1
             ch.top[col] = t
-        self.edits.setdefault((x >> 4, z >> 4), {})[i] = id | (meta << 8)
+        self.edits.setdefault((x >> 4, z >> 4), {})[i] = id | (meta << 16)
         self.updates.append((x, y, z))
         for dx, dy, dz in DIRS6: self.updates.append((x + dx, y + dy, z + dz))
         for fn in self.listeners: fn(x, y, z, old, id, meta, self.cause)
@@ -174,24 +177,35 @@ class World:
     def edits_to_json(self):
         return {f'{cx},{cz}': [[i, v] for i, v in m.items()] for (cx, cz), m in self.edits.items()}
 
-    def edits_from_json(self, obj, block_names=None):
-        """Load saved changes. If the file lists block names, ids are translated to this registry's ids."""
+    def edits_from_json(self, obj, block_names=None, version=4):
+        """Load saved changes. If the file lists block names, ids are translated to this registry's ids.
+        Files before version 4 packed id | meta << 8 (one-byte ids); now it's id | meta << 16."""
         mp = [self.reg.B.get(n, 0) for n in block_names] if block_names else None
+        shift = 16 if version >= 4 else 8
+        mask = (1 << shift) - 1
         self.edits = {}
         for k, lst in (obj or {}).items():
             cx, cz = map(int, k.split(','))
-            self.edits[(cx, cz)] = {int(i): (mp[v & 255] | (v & ~255)) if mp else v for i, v in lst}
+            m = {}
+            for i, v in lst:
+                bid, meta = v & mask, v >> shift
+                if mp: bid = mp[bid] if bid < len(mp) else 0
+                m[int(i)] = bid | (meta << 16)
+            self.edits[(cx, cz)] = m
 
     def to_json(self):
-        return {'format': 'blocklab-world', 'version': 3, 'seed': self.seed, 'settings': self.settings, 'tick': self.tick_count,
-                'rng': self.rng.get_state(), 'edits': self.edits_to_json(), 'blockNames': self.reg.names()}
+        return {'format': 'blocklab-world', 'version': 4, 'seed': self.seed, 'settings': self.settings, 'tick': self.tick_count,
+                'rng': self.rng.get_state(), 'edits': self.edits_to_json(), 'blockNames': self.reg.names(), 'jobs': self.jobs}
 
     @classmethod
     def from_json(cls, registry, d):
-        w = cls(registry, d.get('seed', 1337), d.get('settings'))
+        settings = dict(d.get('settings') or {})
+        settings.setdefault('geology', False)   # worlds saved before real rock existed keep their plain stone
+        w = cls(registry, d.get('seed', 1337), settings)
         w.tick_count = int(d.get('tick', 0))
         if 'rng' in d: w.rng.set_state(d['rng'])
-        w.edits_from_json(d.get('edits'), d.get('blockNames'))
+        w.edits_from_json(d.get('edits'), d.get('blockNames'), int(d.get('version', 3)))
+        w.jobs = {k: j for k, j in (d.get('jobs') or {}).items() if isinstance(j, dict) and 'out' in j}
         return w
 
     # ----- finding places -----

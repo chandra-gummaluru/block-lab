@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 DATA = Path(__file__).parent / 'data'
+MAX_BLOCKS = 4096   # block ids are 16-bit in chunks and on the wire; this just sizes the lookup tables
 
 
 class BlockDef:
@@ -19,12 +20,13 @@ class BlockDef:
     on_use          a player right-clicked it; return True if it did something
     """
     def __init__(self, id, name, display='', tex=None, hardness=1, tool=None, tier=0, drops=None, liquid=False,
-                 transparent=False, cross=False, flat=False, solid=None, light=0, tint=None, tintTop=False, **extra):
+                 transparent=False, cross=False, flat=False, solid=None, light=0, tint=None, tintTop=False, shape=None, station=None, **extra):
         self.id, self.name, self.display = id, name, display or name.replace('_', ' ').capitalize()
         self.tex, self.hardness, self.tool, self.tier, self.drops = tex, hardness, tool, tier, drops
         self.liquid, self.cross, self.flat = bool(liquid), bool(cross), bool(flat)
         self.transparent = bool(transparent or cross)
-        self.opaque = not self.transparent and not self.liquid
+        self.shape, self.station = shape, station   # shape: slab, stairs, wall, pane, carpet (None: a full cube)
+        self.opaque = not self.transparent and not self.liquid and not shape
         self.solid = (not (self.liquid or self.cross)) if solid is None else bool(solid)
         self.light, self.tint, self.tint_top = light or 0, tint, bool(tintTop)
         self.on_update = self.on_tick = self.on_random_tick = self.on_use = None
@@ -44,6 +46,8 @@ class BlockDef:
         if self.solid != (not (self.liquid or self.cross)): o['solid'] = self.solid
         if self.tex_data: o['texData'] = self.tex_data
         if self.on_use: o['usable'] = True   # right-click goes to the server
+        if self.shape: o['shape'] = self.shape
+        if self.station: o['station'] = self.station
         return o
 
 
@@ -55,7 +59,7 @@ class Registry:
         self.items = {}
         self.recipes = []
         self.biomes = []
-        self.opaque = bytearray(256); self.solid = bytearray(256); self.cross = bytearray(256)
+        self.opaque = bytearray(MAX_BLOCKS); self.solid = bytearray(MAX_BLOCKS); self.cross = bytearray(MAX_BLOCKS)
 
     @classmethod
     def load(cls, data_dir=DATA):
@@ -69,11 +73,14 @@ class Registry:
             r.define_item(it.pop('name'), **it)
         r.recipes = json.loads((data_dir / 'recipes.json').read_text())['recipes']
         r.biomes = json.loads((data_dir / 'biomes.json').read_text())['biomes']
+        from . import content
+        r.ore_veins = []   # (ore block, lowest y, highest y): placed by world generation
+        content.build(r)   # the real-world material families: woods, rocks, clay, dyes, glass, concrete
         return r
 
     def define_block(self, name, **o):
         if name in self.B: raise ValueError(f'Block "{name}" already exists')
-        if len(self.blocks) >= 256: raise ValueError('No room for more blocks (256 at most)')
+        if len(self.blocks) >= MAX_BLOCKS: raise ValueError(f'No room for more blocks ({MAX_BLOCKS} at most)')
         b = BlockDef(len(self.blocks), name, **o)
         self.blocks.append(b); self.B[name] = b.id
         self.opaque[b.id], self.solid[b.id], self.cross[b.id] = b.opaque, b.solid, b.cross
@@ -94,26 +101,46 @@ class Registry:
 
     def to_client(self):
         """Everything a browser needs to draw and use blocks and items."""
+        from .content import STATIONS
         return {'blocks': [b.to_client() for b in self.blocks[1:]], 'items': list(self.items.values()),
-                'recipes': self.recipes, 'biomes': self.biomes}
+                'recipes': self.recipes, 'biomes': self.biomes,
+                'stations': {k: {'name': n, 'about': a} for k, (n, a) in STATIONS.items()}}
+
+    def fits(self, want, have):
+        """Does the item `have` satisfy a recipe slot asking for `want`? (exactly, or through a tag)"""
+        return want == have or (have is not None and want in self.items.get(have, {}).get('tags', ()))
+
+    def _shapeless_fits(self, wants, haves):
+        left = list(haves)
+        for w in sorted(wants, key=lambda w: w in ('planks', 'log')):   # exact names first, then tags
+            k = next((i for i, h in enumerate(left) if self.fits(w, h)), None)
+            if k is None: return False
+            left.pop(k)
+        return True
 
     def match_recipe(self, grid, size):
-        """grid: size*size item names (or None). Returns the recipe that makes something from it, or None."""
+        """grid: size*size item names (or None). Returns the recipe that makes something from it, or None.
+        A recipe naming the exact items wins over one that only matches through tags (any planks)."""
         cells = [(i % size, i // size, g) for i, g in enumerate(grid) if g]
         if not cells: return None
         xs, ys = [c[0] for c in cells], [c[1] for c in cells]
         x0, y0, w, h = min(xs), min(ys), max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
         items = sorted(c[2] for c in cells)
-        for r in self.recipes:
-            if 'shapeless' in r:
-                if sorted(r['shapeless']) == items: return r
-                continue
-            p = r['pattern']
-            if len(p) != h or max(len(row) for row in p) != w: continue
-            for mirror in (False, True):   # a pattern also works mirrored left to right
-                want = lambda y, x: (lambda row, i: row[i] if i < len(row) else None)(p[y], w - 1 - x if mirror else x)
-                if all(want(y, x) == grid[(y + y0) * size + x + x0] for y in range(h) for x in range(w)):
-                    return r
+        for strict in (True, False):
+            fits = (lambda a, b: a == b) if strict else self.fits
+            for r in self.recipes:
+                if 'station' in r: continue   # made at a workstation, not on the crafting grid
+                if 'shapeless' in r:
+                    if len(r['shapeless']) != len(items): continue
+                    if strict and sorted(r['shapeless']) == items: return r
+                    if not strict and self._shapeless_fits(r['shapeless'], items): return r
+                    continue
+                p = r['pattern']
+                if len(p) != h or max(len(row) for row in p) != w: continue
+                for mirror in (False, True):   # a pattern also works mirrored left to right
+                    want = lambda y, x: (lambda row, i: row[i] if i < len(row) else None)(p[y], w - 1 - x if mirror else x)
+                    if all(fits(want(y, x), grid[(y + y0) * size + x + x0]) for y in range(h) for x in range(w)):
+                        return r
         return None
 
 

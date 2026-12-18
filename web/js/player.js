@@ -7,7 +7,7 @@ import { moveEntity } from './physics.js';
 import { hurt } from './survival.js';
 
 export const EYE = 1.62;
-export const player = { noise: 0, prev: new THREE.Vector3(), prevYaw: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), hw: 0.3, h: 1.8, yaw: 0, pitch: 0, onGround: false, flying: false,
+export const player = { stepUp: true, noise: 0, prev: new THREE.Vector3(), prevYaw: 0, pos: new THREE.Vector3(), vel: new THREE.Vector3(), hw: 0.3, h: 1.8, yaw: 0, pitch: 0, onGround: false, flying: false,
   health: 20, hunger: 20, thirst: 20, energy: 20, bodyTemp: 37, wet: 0, poison: 0, bleed: 0, speedMul: 1, air: 10, exhaustion: 0, fallPeak: null, hitWall: false, inWater: false, headInWater: false, sprinting: false, moving: false };
 
 export const FRESH_STATS = { thirst: 20, energy: 20, bodyTemp: 37, wet: 0, poison: 0, bleed: 0, speedMul: 1 };

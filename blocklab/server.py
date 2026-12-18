@@ -40,7 +40,7 @@ class Server:
         self.log = log
         self.create = {'seed': seed, 'mode': mode}
         self.preview_reg = Registry.load()                   # the title screen's backdrop: a fixed world, no mods
-        self.preview_gen = Generator(self.preview_reg, 2024)
+        self.preview_gen = Generator(self.preview_reg, 2024, geology=True)
         self.preview_cache = {}
         if course: single = self.single = False
         elif not single:   # hosting: the world is open from the start

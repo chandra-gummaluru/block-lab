@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './icons.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SKY_PASS, chunks, getChunk, key } from './engine.js';
+import { B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SKY_PASS, chunks, getChunk, key, shapeBoxes } from './engine.js';
 import { R, S, px, tileUV } from './textures.js';
 import { lights, scene, solidMat, waterMat } from './render.js';
 import { player } from './player.js';
@@ -95,6 +95,33 @@ export function buildMesh(ch) {
         push(out, x + b[0], y + 1, z + b[1], u1, v1, 1.0, tr, tg, tb, 1, skTop);
         push(out, x + a[0], y + 1, z + a[1], u0, v1, 1.0, tr, tg, tb, 1, skTop);
         out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+      continue;
+    }
+    if (SHAPE[id]) {   // slabs, stairs, walls, panes, carpets: each box's faces, with the texture cut to fit
+      const boxes = shapeBoxes(id, getM(x, y, z), x, y, z, get), lo = [0, 0, 0], hi = [0, 0, 0];
+      for (const bx of boxes) {
+        lo[0] = bx[0]; lo[1] = bx[1]; lo[2] = bx[2]; hi[0] = bx[3]; hi[1] = bx[4]; hi[2] = bx[5];
+        for (let f = 0; f < 6; f++) {
+          const F = FACES[f], n = F.n, ax = n[0] ? 0 : n[1] ? 1 : 2, pos = n[ax] > 0;
+          const onEdge = pos ? hi[ax] === 1 : lo[ax] === 0;
+          let fs;
+          if (onEdge) {
+            const nid = get(x + n[0], y + n[1], z + n[2]);
+            if (OPAQUE[nid] || (nid === id && SHAPE[id] === 1 && getM(x + n[0], y + n[1], z + n[2]) === 2)) continue;
+            fs = skyAt(x + n[0], y + n[1], z + n[2]);
+          } else fs = skyAt(x, y, z);
+          const [u0, v0, u1, v1] = tileUV(def.tiles[f]), fc = F.c;
+          const ua = F.u[0] ? 0 : F.u[1] ? 1 : 2, us = F.u[ua], va = F.v[0] ? 0 : F.v[1] ? 1 : 2, vs = F.v[va];
+          const base = out.pos.length / 3;
+          for (let i = 0; i < 4; i++) {
+            const c = [0, 0, 0];
+            for (let k = 0; k < 3; k++) { const unit = F.o[k] + F.u[k] * CU[i] + F.v[k] * CV[i]; c[k] = unit ? hi[k] : lo[k]; }
+            const fu = us > 0 ? c[ua] : 1 - c[ua], fv = vs > 0 ? c[va] : 1 - c[va];
+            push(out, x + c[0], y + c[1], z + c[2], u0 + (u1 - u0) * fu, v0 + (v1 - v0) * fv, AO[3] * (onEdge ? 1 : 0.92), fc[0], fc[1], fc[2], 0, fs);
+          }
+          out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
       }
       continue;
     }

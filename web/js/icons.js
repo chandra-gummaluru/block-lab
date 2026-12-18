@@ -1,6 +1,6 @@
 // Item and status icons: little isometric cubes for blocks, pixel patterns for items, shaded hearts and bars for the HUD.
 import './textures.js';   // load order: the module before this one runs first
-import { BLOCKS, ITEMS } from './engine.js';
+import { BLOCKS, ITEMS, SHAPE, shapeBoxes } from './engine.js';
 import { CELL, COLS, GUT, S, TAU, atlasCanvas, fill, rgb } from './textures.js';
 
 import { on } from './scripting.js';
@@ -100,26 +100,40 @@ function pixelOutline(c) {
 }
 /** A block as a little isometric pixel-art cube: each face sampled from the block's own (simplified) texture. */
 function cubeArt(def, G) {
-  const w = G - 2, h = w / 2, q = w / 4;   // cube width, top-face height, rise per half width
-  const L = [1, 1 + q], T = [1 + w / 2, 1], R = [1 + w, 1 + q], B = [1 + w / 2, 1 + h], Ld = [1, 1 + q + h], Bd = [1 + w / 2, 1 + 2 * h], Rd = [1 + w, 1 + q + h];
-  const faces = [   // origin, u axis, v axis, tile face index, brightness
-    [L, T, B, 2, 1.06], [L, B, Ld, 4, 0.84], [B, R, Bd, 0, 0.66]];
+  // An isometric picture of the block's boxes (one box for a cube; a slab, stairs, a wall... for shaped blocks).
+  // Screen position of (X, Y, Z) in 0..1: x = 1 + w/2 + (X - Z) w/2, y = 1 + (X + Z) q + (1 - Y) h; the viewer looks
+  // along -(1, 1, 1), so of all the faces under a pixel the one with the largest X + Y + Z is in front.
+  const w = G - 2, h = w / 2, q = w / 4;
+  const sx = (X, Z) => 1 + w / 2 + (X - Z) * w / 2, sy = (X, Y, Z) => 1 + (X + Z) * q + (1 - Y) * h;
+  const id = def.id, shape = SHAPE[id];
+  const meta = shape === 2 ? 1 : 0;   // stairs: high side to the back right, steps coming towards you
+  const boxes = shape ? shapeBoxes(id, meta, 0, 0, 0, (ax, ay, az) => (az === 0 && ax !== 0 ? id : 0)) : [[0, 0, 0, 1, 1, 1]];
   const c = document.createElement('canvas'); c.width = c.height = G; const g = c.getContext('2d'), im = g.createImageData(G, G), d = im.data;
-  const tiles = faces.map(([, , , f]) => { const t = iconTile(def.tiles[f], ICON_TINT[def.tint[f]], 4); return t.getContext('2d').getImageData(0, 0, S, S).data; });
+  const faceTile = [2, 4, 0].map(f => iconTile(def.tiles[f], ICON_TINT[def.tint[f]], 4).getContext('2d').getImageData(0, 0, S, S).data);
+  const lits = [1.06, 0.84, 0.66];
   for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
     const px = x + 0.5, py = y + 0.5;
-    for (let k = 0; k < 3; k++) {
-      const [o, a, b, , lit] = faces[k], ax = a[0] - o[0], ay = a[1] - o[1], bx = b[0] - o[0], by = b[1] - o[1], det = ax * by - ay * bx;
-      const u = ((px - o[0]) * by - (py - o[1]) * bx) / det, v = (ax * (py - o[1]) - ay * (px - o[0])) / det;
-      if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
-      const tx = Math.min(S - 1, Math.floor(u * S)), ty = Math.min(S - 1, Math.floor(v * S)), ti = (ty * S + tx) * 4, td = tiles[k];
-      let r = td[ti], gg = td[ti + 1], bb = td[ti + 2], al = td[ti + 3];
-      if (al < 40 && !def.transparent) { r = td[0]; gg = td[1]; bb = td[2]; al = 255; }   // gaps in leaves: a solid leafy colour
-      if (al < 40) continue;
-      const o4 = (y * G + x) * 4;
-      d[o4] = Math.min(255, r * lit); d[o4 + 1] = Math.min(255, gg * lit); d[o4 + 2] = Math.min(255, bb * lit); d[o4 + 3] = Math.max(al, 150);
-      break;
+    let best = -1, bk = -1, bu = 0, bv = 0;
+    for (const b of boxes) {
+      const [x0, y0, z0, x1, y1, z1] = b;
+      // top face (Y = y1): solve for X, Z from the screen position
+      { const Y = y1, a = (px - 1 - w / 2) / (w / 2), s2 = (py - 1 - (1 - Y) * h) / q;   // a = X - Z, s2 = X + Z
+        const X = (s2 + a) / 2, Z = (s2 - a) / 2;
+        if (X >= x0 && X < x1 && Z >= z0 && Z < z1 && X + Y + Z > best) { best = X + Y + Z; bk = 0; bu = X; bv = Z; } }
+      // front-left face (Z = z1): X and Y vary
+      { const Z = z1, X = (px - 1 - w / 2) / (w / 2) + Z, Y = 1 - (py - 1 - (X + Z) * q) / h;
+        if (X >= x0 && X < x1 && Y >= y0 && Y < y1 && X + Y + Z > best) { best = X + Y + Z; bk = 1; bu = X; bv = 1 - Y; } }
+      // front-right face (X = x1): Z and Y vary
+      { const X = x1, Z = X - (px - 1 - w / 2) / (w / 2), Y = 1 - (py - 1 - (X + Z) * q) / h;
+        if (Z >= z0 && Z < z1 && Y >= y0 && Y < y1 && X + Y + Z > best) { best = X + Y + Z; bk = 2; bu = 1 - Z; bv = 1 - Y; } }
     }
+    if (bk < 0) continue;
+    const td = faceTile[bk], tx = Math.max(0, Math.min(S - 1, Math.floor(bu * S))), ty = Math.max(0, Math.min(S - 1, Math.floor(bv * S))), ti = (ty * S + tx) * 4;
+    let r = td[ti], gg = td[ti + 1], bb = td[ti + 2], al = td[ti + 3];
+    if (al < 40 && !def.transparent) { r = td[0]; gg = td[1]; bb = td[2]; al = 255; }   // gaps in leaves: a solid leafy colour
+    if (al < 40) continue;
+    const o4 = (y * G + x) * 4, lit = lits[bk];
+    d[o4] = Math.min(255, r * lit); d[o4 + 1] = Math.min(255, gg * lit); d[o4 + 2] = Math.min(255, bb * lit); d[o4 + 3] = Math.max(al, 150);
   }
   g.putImageData(im, 0, 0); return pixelOutline(c);
 }
