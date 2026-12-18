@@ -1,0 +1,399 @@
+"""The BlockLab server: serves the game to browsers and runs the world.
+
+    python -m blocklab                  play alone (this computer only), worlds in ./worlds
+    python -m blocklab --host           host a shared world that others on your network can join
+    python -m blocklab --course DIR     run a course's server: staff and students sign in, each group plays in its
+                                        own copy of each world (see docs/COURSE.md)
+    python -m blocklab --help           all the options
+
+Playing alone, the browser picks, creates and deletes worlds. Hosting, the world is fixed (--world) and
+everyone who opens the address joins it.
+"""
+import asyncio
+import json
+import re
+import signal
+from pathlib import Path
+
+from aiohttp import web, WSMsgType
+
+from .room import Room, PROTOCOL_VERSION, TICK, encode_chunk
+from .registry import Registry
+from .world import Chunk
+from .worldgen import Generator
+from .mods import ModError
+from .course import CourseError, group_file_name
+import shutil
+import time
+
+ROOT = Path(__file__).resolve().parent.parent
+WEB = ROOT / 'web'
+WORLD_NAME_RE = re.compile(r'^[\w -]{1,40}$')
+
+
+class Server:
+    def __init__(self, *, single, world, worlds_dir, mods_dir, mod_ids=None, seed=None, mode='survival', motd='', log=print, open_url=None, course=None):
+        self.single, self.world_name, self.open_url = single, world, open_url
+        self.course, self.mods_dir, self.mod_ids = course, mods_dir, mod_ids
+        self.rooms = {}          # course: (world id, group) -> Room, loaded while someone is in it
+        self.room = Room(worlds_dir, mods_dir, single=single, motd=motd, mod_ids=mod_ids, log=log)
+        self.log = log
+        self.create = {'seed': seed, 'mode': mode}
+        self.preview_reg = Registry.load()                   # the title screen's backdrop: a fixed world, no mods
+        self.preview_gen = Generator(self.preview_reg, 2024)
+        self.preview_cache = {}
+        if course: single = self.single = False
+        elif not single:   # hosting: the world is open from the start
+            exists = self.room.world_file(world).exists()
+            self.room.open(world, create=None if exists else self.create)
+
+    # ----- web -----
+    @staticmethod
+    async def _no_stale_files(request, response):
+        # Browsers must check for a newer copy of every game file (cheap: unchanged files answer 304). Without this a
+        # browser can mix a new page with old cached scripts after an update, and the game fails to start.
+        if request.path.endswith(('/', '.js', '.html', '.css', '.json', '.woff2')):
+            response.headers['Cache-Control'] = 'no-cache'
+    def app(self, prefix=''):
+        """The web app. With a prefix such as '/f26/csc258' everything is served under that path, so several courses can
+        share one site (the proxy in front passes the path through unchanged)."""
+        prefix = '/' + prefix.strip('/') if prefix.strip('/') else ''
+        app = web.Application(client_max_size=64 * 1024 * 1024)
+        app.router.add_get('/ws', self.ws)
+        app.router.add_get('/status', self.status)
+        app.router.add_get('/favicon.ico', lambda r: web.Response(status=204))
+        app.router.add_get('/mods/{id}/client.js', self.mod_client)
+        app.router.add_get('/', lambda r: web.FileResponse(WEB / 'index.html', headers={'Cache-Control': 'no-cache'}))
+        app.router.add_static('/', WEB, show_index=False, append_version=False)
+        app.on_response_prepare.append(self._no_stale_files)
+        app.on_startup.append(self._start)
+        app.on_shutdown.append(self._stop)
+        if not prefix: return app
+        root = web.Application(client_max_size=64 * 1024 * 1024)
+        async def to_slash(request): raise web.HTTPFound(prefix + '/' + (f'?{request.query_string}' if request.query_string else ''))
+        root.router.add_get(prefix, to_slash)
+        root.add_subapp(prefix, app)
+        return root
+
+    async def status(self, request):
+        if self.course:
+            return web.json_response({'course': self.course.name, 'protocol': PROTOCOL_VERSION,
+                                      'rooms': [{'world': w, 'group': g, 'players': len(r.players)} for (w, g), r in self.rooms.items()]})
+        r = self.room
+        return web.json_response({'world': r.name, 'players': [p.name for p in r.players.values()], 'single': self.single,
+                                  'tick': r.world.tick_count if r.world else None, 'protocol': PROTOCOL_VERSION})
+
+    async def mod_client(self, request):
+        mod_id = request.match_info['id']
+        found = self.room.available_mods.get(mod_id) or self.room.mods_on_disk().get(mod_id)
+        if not found or not (found[0] / 'client.js').is_file(): raise web.HTTPNotFound()
+        return web.FileResponse(found[0] / 'client.js', headers={'Content-Type': 'text/javascript', 'Cache-Control': 'no-cache'})
+
+    # ----- one WebSocket per browser -----
+    async def ws(self, request):
+        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=32 * 1024 * 1024)
+        await ws.prepare(request)
+        outbox = asyncio.Queue()
+        def send(msg):
+            outbox.put_nowait(msg if isinstance(msg, (bytes, str)) else json.dumps(msg, separators=(',', ':')))
+        async def writer():
+            while True:
+                m = await outbox.get()
+                if m is None: return
+                try:
+                    if isinstance(m, bytes): await ws.send_bytes(m)
+                    else: await ws.send_str(m)
+                except (ConnectionResetError, RuntimeError): return
+        wtask = asyncio.create_task(writer())
+        player = None
+        local = request.remote in ('127.0.0.1', '::1')
+        conn = {}   # course: who this browser is signed in as, and where they are
+        try:
+            async for raw in ws:
+                if raw.type != WSMsgType.TEXT: continue
+                try: msg = json.loads(raw.data)
+                except ValueError: continue
+                if not isinstance(msg, dict): continue
+                t = msg.get('t')
+                if t == 'preview':
+                    self.send_preview(msg.get('want', []), send); continue
+                if self.course:
+                    if t == 'hello' and msg.get('version') != PROTOCOL_VERSION:
+                        send({'t': 'error', 'message': f'The server speaks version {PROTOCOL_VERSION} and this page {msg.get("version")}. Reload the page.'}); break
+                    conn.setdefault('send', send); conn.setdefault('local', local)
+                    try: self.course_message(conn, msg)
+                    except CourseError as e: send({'t': 'error', 'message': str(e), 'keep': True})
+                    except Exception as e: self.log('[error] course', t, repr(e)); send({'t': 'error', 'message': 'Something went wrong on the server.', 'keep': True})
+                    continue
+                if t == 'hello':
+                    if msg.get('version') != PROTOCOL_VERSION:
+                        send({'t': 'error', 'message': f'The server speaks version {PROTOCOL_VERSION} and this page {msg.get("version")}. Reload the page.'}); break
+                    if self.single and not local:
+                        send({'t': 'error', 'message': 'This BlockLab is playing alone. Ask the host to start it with --host.'}); break
+                    send(self.lobby())
+                    if self.single and player is None: player = self.room.join('You', send, local, welcome=False)
+                    continue
+                if player is None:   # hosting: joining the shared world
+                    if t == 'join': player = self.room.join(msg.get('name', ''), send, local)
+                    continue
+                if t == 'leave' and not self.single:
+                    self.room.leave(player); player = None; send(self.lobby()); continue
+                if self.single and msg.get('t') in ('worlds', 'create', 'open', 'delete', 'import', 'export', 'close'):
+                    self.lobby_message(msg, send)
+                else:
+                    try: self.room.handle(player, msg)
+                    except Exception as e: self.log('[error] handling', msg.get('t'), repr(e))
+        finally:
+            if player: self.room.leave(player)
+            if conn.get('player'): conn['room'].leave(conn['player'])
+            outbox.put_nowait(None); await wtask
+        return ws
+
+    # ----- playing alone: choosing worlds -----
+    def lobby(self):
+        """What the title screen shows: playing alone, your worlds and the mods for new ones; hosting, the shared world."""
+        mods = self.room.mods_on_disk()
+        m = {'t': 'lobby', 'single': self.single, 'registry': self.preview_reg.to_client(),
+             'mods': [{'id': k, 'name': m['name'], 'version': m['version'], 'description': m.get('description', '')} for k, (_, m) in mods.items()]}
+        if self.single: m['worlds'] = self.room.list_worlds()
+        else: m.update({'world': self.room.name, 'motd': self.room.motd, 'players': [p.name for p in self.room.players.values()]})
+        return m
+
+    def send_preview(self, want, send):
+        for c in want[:64]:
+            try: cx, cz = int(c[0]), int(c[1])
+            except (TypeError, ValueError, IndexError): continue
+            if (cx, cz) not in self.preview_cache:
+                if len(self.preview_cache) > 400: self.preview_cache.clear()
+                data, biome, tint, temp = self.preview_gen.generate(cx, cz)
+                ch = Chunk(cx, cz, data, biome, tint, temp); ch.refresh_tops()
+                self.preview_cache[(cx, cz)] = b'P' + encode_chunk(None, ch)[1:]
+            send(self.preview_cache[(cx, cz)])
+
+    def lobby_message(self, msg, send):
+        t, r = msg['t'], self.room
+        try:
+            if t == 'worlds': send(self.lobby()); return
+            name = str(msg.get('name') or '').strip()
+            if t == 'create':
+                if not name:
+                    n = 1
+                    while r.world_file(f'World {n}').exists(): n += 1
+                    name = f'World {n}'
+                if not WORLD_NAME_RE.match(name): raise ValueError('World names use letters, digits, spaces, - and _')
+                r.open(name, create={'seed': msg.get('seed'), 'mode': msg.get('mode', 'survival'), 'settings': msg.get('settings'), 'mods': msg.get('mods')})
+            elif t == 'open':
+                if not r.world_file(name).exists(): raise ValueError(f'No world called "{name}"')
+                r.open(name)
+            elif t == 'import':
+                data = msg.get('data')
+                if not isinstance(data, dict) or data.get('format') != 'blocklab-world': raise ValueError('That is not a BlockLab world file')
+                if not name or not WORLD_NAME_RE.match(name): name = 'Imported world'
+                base, n = name, 2
+                while r.world_file(name).exists(): name, n = f'{base} {n}', n + 1
+                r.worlds_dir.mkdir(parents=True, exist_ok=True)
+                r.world_file(name).write_text(json.dumps(data), encoding='utf-8')
+                r.open(name)
+            elif t == 'export':
+                if r.world: r.save(); send({'t': 'worldFile', 'name': r.name, 'data': r.to_json()})
+                return
+            elif t == 'close':
+                r.close(); send(self.lobby()); return
+            elif t == 'delete':
+                if name == r.name: r.close()
+                f = r.world_file(name)
+                if f.exists(): f.unlink()
+                send(self.lobby())
+        except (ValueError, ModError) as e:
+            send({'t': 'error', 'message': str(e), 'keep': True})
+
+    # ----- a course: signing in, the lobby, and each group's copy of each world -----
+    def course_lobby(self, conn):
+        c, s = self.course, conn.get('session')
+        mods = self.room.mods_on_disk()
+        m = {'t': 'lobby', 'single': False, 'registry': self.preview_reg.to_client(), 'course': {'name': c.name, 'user': None},
+             'mods': [{'id': k, 'name': mm['name'], 'version': mm['version'], 'description': mm.get('description', '')} for k, (_, mm) in mods.items()]}
+        if not s: return m
+        m['course']['user'] = {'email': s['email'], 'name': s['name'], 'role': s['role']}
+        online = {}
+        for (w, g), r in self.rooms.items(): online.setdefault(w, {})[g] = len(r.players)
+        worlds = []
+        for w in c.worlds():
+            if w.get('hidden') and s['role'] == 'student': continue
+            if s['role'] == 'student':
+                worlds.append({'id': w['id'], 'title': w.get('title', w['id']), 'group': c.groups(w['id']).get(s['email'])})
+            else:
+                gl = c.group_list(w['id'])
+                worlds.append({'id': w['id'], 'title': w.get('title', w['id']), 'hidden': bool(w.get('hidden')),
+                               'groups': len(gl), 'started': sum(g['started'] for g in gl), 'online': sum(online.get(w['id'], {}).values())})
+        m['course']['worlds'] = worlds
+        if s['role'] == 'owner': m['course']['staff'] = c.staff_list()
+        return m
+
+    def course_room(self, wid, group):
+        """The Room for one group's copy of a world (or the template, group None), loading or making it as needed."""
+        key = (wid, group or '')
+        r = self.rooms.get(key)
+        if r: return r
+        c = self.course; w = c.world(wid); wd = c.world_dir(wid)
+        if group is None:
+            r = Room(wd, self.mods_dir, motd=f'{w.get("title", wid)}: the template every group starts from', mod_ids=self.mod_ids, log=self.log)
+            r.open('template')
+        else:
+            copies = wd / 'copies'; copies.mkdir(parents=True, exist_ok=True)
+            name = group_file_name(group); f = copies / f'{name}.json'
+            if not f.exists():
+                shutil.copyfile(wd / 'template.json', f)
+                self.log(f'[course] {wid}: made a copy for group {group}')
+            r = Room(copies, self.mods_dir, motd=f'{w.get("title", wid)} · group {group}', mod_ids=self.mod_ids, log=self.log)
+            r.open(name)
+        r.idle_since = None
+        self.rooms[key] = r
+        return r
+
+    def course_message(self, conn, msg):
+        c, t, send = self.course, msg.get('t'), conn['send']
+        s = conn.get('session')
+        if s and not c.session(conn.get('token')): s = conn['session'] = None   # expired or removed meanwhile
+        def signed_in(token, sess):
+            conn['token'], conn['session'] = token, sess
+            send({'t': 'session', 'token': token}); send(self.course_lobby(conn))
+        # signed out or in: these work from the title screen
+        if t == 'hello':
+            sess = c.session(msg.get('session'))
+            if sess: conn['token'], conn['session'] = msg.get('session'), sess
+            send(self.course_lobby(conn)); return
+        if conn.get('player'):   # in a world
+            p, r = conn['player'], conn['room']
+            if t == 'leave':
+                r.leave(p); conn['player'] = conn['room'] = None
+                if not r.players: r.idle_since = time.time()
+                send(self.course_lobby(conn)); return
+            try: r.handle(p, msg)
+            except Exception as e: self.log('[error] handling', t, repr(e))
+            return
+        if t == 'codeRequest':
+            c.send_code(msg.get('email'))
+            send({'t': 'codeSent', 'email': str(msg.get('email', '')).strip()}); return
+        if t == 'codeVerify':
+            signed_in(*c.check_code(msg.get('email'), msg.get('code'))); return
+        if t == 'staffSignIn':
+            signed_in(*c.staff_sign_in(msg.get('email'), msg.get('password'))); return
+        if t == 'inviteInfo':
+            inv = c.invite_info(msg.get('token')); send({'t': 'invite', 'email': inv['email']}); return
+        if t == 'inviteAccept':
+            signed_in(*c.accept_invite(msg.get('token'), msg.get('name'), msg.get('password'))); return
+        if t == 'worlds':
+            send(self.course_lobby(conn)); return
+        if not s: raise CourseError('Sign in first.')
+        if t == 'signOut':
+            c.sign_out(conn.get('token')); conn['token'] = conn['session'] = None
+            send(self.course_lobby(conn)); return
+        staff, owner = s['role'] in ('staff', 'owner'), s['role'] == 'owner'
+        if t == 'join':
+            wid = str(msg.get('world', ''))
+            w = c.world(wid)
+            if staff:
+                group = msg.get('group')
+                if group in (None, '', '__template__'): group = None
+                elif str(group) not in {g['id'] for g in c.group_list(wid)}: raise CourseError(f'No group "{group}" in {w.get("title", wid)}.')
+            else:
+                if w.get('hidden'): raise CourseError('That world is not open yet.')
+                group = c.groups(wid).get(s['email'])
+                if group is None: raise CourseError(f'You are not in a group for {w.get("title", wid)}. Contact your course staff.')
+            r = self.course_room(wid, None if group is None else str(group))
+            conn['room'], conn['player'] = r, r.join(s['name'], send, local=staff)
+            if group is not None and not staff: r.system_chat(f'You are in group {group}.', to=conn['player'])
+            return
+        if not staff: raise CourseError('Only course staff can do that.')
+        if t in ('groupSet', 'groupRemove', 'groupsUpload'):
+            wid = str(msg.get('world', '')); c.world(wid)
+            if t == 'groupSet':
+                email, group = str(msg.get('email', '')).strip(), str(msg.get('group', '')).strip()
+                old = c.set_group(wid, email, group)
+                note = f'Moved {email} from {old} to {group}.' if old and old != group else f'{email} is in group {group}.'
+            elif t == 'groupRemove':
+                c.remove_from_groups(wid, msg.get('email', '')); note = f'Took {msg.get("email")} out of the groups.'
+            else:
+                n, bad = c.import_groups(wid, msg.get('data'), replace=bool(msg.get('replace')))
+                note = f'{"Replaced the groups with" if msg.get("replace") else "Added"} {n} students.' + (f' Skipped {len(bad)} entries that were not an email and a group ID.' if bad else '')
+            self.log(f'[course] {s["email"]}: {note}')
+            send({'t': 'notice', 'message': note})
+            msg = {'t': 'groups', 'world': wid}; t = 'groups'
+        if t == 'groups':
+            wid = str(msg.get('world', '')); c.world(wid)
+            live = {g: len(r.players) for (w, g), r in self.rooms.items() if w == wid}
+            gl = [{**g, 'online': live.get(g['id'], 0)} for g in c.group_list(wid)]
+            send({'t': 'groups', 'world': wid, 'groups': gl}); return
+        if t == 'copyReset':   # throw a group's copy away; the next join starts again from the template
+            wid, group = str(msg.get('world', '')), str(msg.get('group', ''))
+            c.world(wid)
+            r = self.rooms.get((wid, group))
+            if r and r.players: raise CourseError(f'Group {group} is playing in that world right now.')
+            if r: self.rooms.pop((wid, group)); r.close()
+            f = c.world_dir(wid) / 'copies' / f'{group_file_name(group)}.json'
+            if f.exists(): f.rename(f.with_suffix(f'.reset-{int(time.time())}.json.bak'))
+            send({'t': 'notice', 'message': f'Group {group} starts fresh from the template next time.'}); return
+        if not owner: raise CourseError('Only the server owner can do that.')
+        if t == 'worldCreate':
+            title = str(msg.get('title', '')).strip()[:60]
+            if not title: raise CourseError('Give the world a title.')
+            wid = c.new_world_id(title); wd = c.world_dir(wid)
+            data = msg.get('data')
+            if data is not None:   # from a world file
+                if not isinstance(data, dict) or data.get('format') != 'blocklab-world': raise CourseError('That is not a BlockLab world file.')
+                wd.mkdir(parents=True, exist_ok=True); (wd / 'template.json').write_text(json.dumps(data), encoding='utf-8')
+            else:
+                r = Room(wd, self.mods_dir, mod_ids=self.mod_ids, log=self.log)
+                r.open('template', create={'seed': msg.get('seed'), 'mode': msg.get('mode', 'survival'), 'settings': msg.get('settings'), 'mods': msg.get('mods')})
+                r.close()
+            c.save_world(wid, {'title': title, 'hidden': True, 'created': time.time()})
+            send({'t': 'notice', 'message': f'Made "{title}". It is hidden from students until you show it.'}); send(self.course_lobby(conn)); return
+        if t == 'worldSet':
+            wid = str(msg.get('world', '')); w = c.world(wid)
+            if 'title' in msg: w['title'] = str(msg['title']).strip()[:60] or w.get('title', wid)
+            if 'hidden' in msg: w['hidden'] = bool(msg['hidden'])
+            c.save_world(wid, w); send(self.course_lobby(conn)); return
+        if t == 'invite':
+            c.invite(msg.get('email'), s['name'])
+            send({'t': 'notice', 'message': f'Invite sent to {str(msg.get("email", "")).strip()}.'}); send(self.course_lobby(conn)); return
+        if t == 'removeStaff':
+            c.remove_staff(msg.get('email')); send(self.course_lobby(conn)); return
+        raise CourseError('Unknown request.')
+
+    # ----- the clock -----
+    async def _start(self, app):
+        self._ticker = asyncio.create_task(self._tick_loop())
+        if self.open_url:   # the browser opens once the server is listening
+            import webbrowser
+            asyncio.get_running_loop().call_later(0.5, lambda: webbrowser.open(self.open_url))
+
+    async def _stop(self, app):
+        self._ticker.cancel()
+        for r in self.rooms.values(): r.save()
+        if self.rooms: self.log(f'{len(self.rooms)} world copies saved.')
+        if self.room.world is not None:
+            self.room.save(); self.log(f'World "{self.room.name}" saved.')
+
+    async def _tick_loop(self):
+        loop = asyncio.get_running_loop()
+        next_t, last_save = loop.time(), loop.time()
+        while True:
+            rooms = list(self.rooms.items()) if self.course else [(None, self.room)]
+            for key, r in rooms:
+                try: r.tick()
+                except Exception as e: self.log('[error] tick:', repr(e))
+            now = loop.time()
+            if now - last_save > 30:
+                for key, r in rooms:
+                    if r.dirty: r.save()
+                last_save = now
+            if self.course:   # copies nobody has been in for 2 minutes are saved and put away
+                for key, r in rooms:
+                    if r.players: r.idle_since = None
+                    elif (r.idle_since or 0) and time.time() - r.idle_since > 120:
+                        r.close(); self.rooms.pop(key, None); self.log(f'[course] put away {key[0]} / {key[1] or "template"}')
+                    elif not r.idle_since: r.idle_since = time.time()
+            next_t += TICK
+            if next_t < now - 1: next_t = now   # fell far behind (a slow chunk): don't try to catch up
+            await asyncio.sleep(max(0, next_t - loop.time()))

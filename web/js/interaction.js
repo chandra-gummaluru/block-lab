@@ -1,0 +1,315 @@
+// Interaction: what the player looks at, mining, placing, using blocks, hitting animals, fishing, sleeping.
+import { G } from './state.js';
+import './inventory.js';   // load order: the module before this one runs first
+import * as THREE from 'three';
+import { B, BLOCKS, CROSS, ITEMS, REACH, SOLID, TOOL_DUR, biomeAtPos, blockAtPos, dropsOf, getBlock, hooks, rand, setBlock, setCause, settings } from './engine.js';
+import { CRACKS, camera, crack, crackMat, dayU, highlight, scene, shaderTime } from './render.js';
+import { splash } from './weather.js';
+import { EYE, player } from './player.js';
+import { animals, attackAnimal, feedAnimal, rayBox } from './animals.js';
+import { addItem, canAdd, consumeSelected, selectSlot, stackMax } from './inventory.js';
+import { icon } from './icons.js';
+import { openInventory, toast } from './ui.js';
+import { emit, logError } from './scripting.js';
+export function raycast(o, d, max, hitWater = false) {
+  let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z);
+  const sx = Math.sign(d.x), sy = Math.sign(d.y), sz = Math.sign(d.z);
+  const tdx = sx ? Math.abs(1 / d.x) : Infinity, tdy = sy ? Math.abs(1 / d.y) : Infinity, tdz = sz ? Math.abs(1 / d.z) : Infinity;
+  let tx = sx > 0 ? (x + 1 - o.x) * tdx : sx < 0 ? (o.x - x) * tdx : Infinity;
+  let ty = sy > 0 ? (y + 1 - o.y) * tdy : sy < 0 ? (o.y - y) * tdy : Infinity;
+  let tz = sz > 0 ? (z + 1 - o.z) * tdz : sz < 0 ? (o.z - z) * tdz : Infinity;
+  let normal = [0, 0, 0], t = 0;
+  while (t <= max) {
+    const id = getBlock(x, y, z);
+    if (id && (id !== B.water || hitWater)) return { x, y, z, id, normal, t };
+    if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; normal = [-sx, 0, 0]; }
+    else if (ty < tz) { y += sy; t = ty; ty += tdy; normal = [0, -sy, 0]; }
+    else { z += sz; t = tz; tz += tdz; normal = [0, 0, -sz]; }
+  }
+  return null;
+}
+/** The tool you are using: the one in your right hand (the selected hotbar slot), or else the one in your left hand. */
+export function handTool() {
+  const r = G.inv[G.selected]; if (r && ITEMS[r.item]?.tool) return [r, 'right'];
+  const l = G.equip?.left; if (l && ITEMS[l.item]?.tool) return [l, 'left'];
+  return [null, 'right'];
+}
+export const heldTool = () => { const [s] = handTool(); return s ? ITEMS[s.item].tool : null; };
+export function canHarvest(b) { const tool = heldTool(); return !b.tier || (tool && tool.type === b.tool && tool.tier >= b.tier); }
+export function breakTime(id) {
+  const b = BLOCKS[id]; if (b.hardness < 0) return Infinity;
+  if (b.hardness === 0) return 0.05;
+  const tool = heldTool(), right = tool && tool.type === b.tool;
+  if (!canHarvest(b)) return b.hardness * 5;
+  return Math.max(0.05, b.hardness * 1.5 / (right ? tool.speed : 1));
+}
+export function breakBlock(x, y, z) {   // the player breaks a block (water flows in by itself through block updates)
+  const id = getBlock(x, y, z), b = BLOCKS[id];
+  if (!id || b.hardness < 0) return;
+  if (emit('blockBreak', { x, y, z, block: b.name })) return;   // a script returned true: cancelled
+  setCause('player');
+  const ok = setBlock(x, y, z, id === B.ice ? B.water : 0);
+  setCause('script');
+  if (!ok) return;
+  if (G.mode === 'survival' && canHarvest(b)) for (const [name, n] of dropsOf(b)) spawnDrop(name, n, x + 0.5, y + 0.4, z + 0.5);
+  if (b.hardness > 0) wearTool();
+  player.exhaustion += 0.005; player.noise = 2;
+}
+export function intersectsEntity(e, x, y, z) { const p = e.pos; return p.x - e.hw < x + 1 && p.x + e.hw > x && p.y < y + 1 && p.y + e.h > y && p.z - e.hw < z + 1 && p.z + e.hw > z; }
+export function useItem() {
+  if (G.target) {
+    const def = BLOCKS[G.target.id];
+    if (emit('use', { x: G.target.x, y: G.target.y, z: G.target.z, block: def.name, item: G.inv[G.selected]?.item ?? null })) return;
+    const use = USE[def.name];
+    if (use) { let r; setCause('player'); try { r = use(G.target.x, G.target.y, G.target.z); } catch (e) { logError(e.message); } setCause('script'); if (r) return; }
+    else if (def.usable) { hooks.use(G.target.x, G.target.y, G.target.z); return; }   // a mod block: its on_use runs on the server
+    if (G.target.id === B.crafting_table && !G.control) { openInventory(3); return; }
+  }
+  // Water: drink with an empty hand, or fill an empty flask
+  const held = G.inv[G.selected];
+  if (!held || held.item === 'flask_empty') {
+    eyeRay(); const w = raycast(eye, lookDir, REACH, true);
+    if (w && w.id === B.water && (!G.target || w.t <= G.target.t + 0.01)) { useWater(held); return; }
+  }
+  const s = held; if (!s) return;
+  const it = ITEMS[s.item];
+  if (s.item === 'bandage') {
+    if (G.mode === 'survival' && (player.bleed > 0 || player.health < 20)) { player.bleed = 0; player.health = Math.min(20, player.health + 3); consumeSelected(); toast('Bandaged'); }
+    return;
+  }
+  if (it.info) { consume(s, it); return; }
+  if (it.block === undefined || !G.target) return;
+  let x = G.target.x + G.target.normal[0], y = G.target.y + G.target.normal[1], z = G.target.z + G.target.normal[2];
+  if (CROSS[G.target.id]) { x = G.target.x; y = G.target.y; z = G.target.z; }   // replace plants
+  const cur = getBlock(x, y, z);
+  if (cur !== 0 && cur !== B.water && !CROSS[cur]) return;
+  if (SOLID[it.block] && (intersectsEntity(player, x, y, z) || animals.some(a => intersectsEntity(a, x, y, z)))) return;
+  if (CROSS[it.block] && !SOLID[getBlock(x, y - 1, z)] && !(it.block === B.lily_pad && getBlock(x, y - 1, z) === B.water) && it.block !== B.vine) return;
+  if (emit('blockPlace', { x, y, z, block: s.item })) return;
+  setCause('player');
+  const placed = setBlock(x, y, z, it.block);
+  setCause('script');
+  if (placed && G.mode === 'survival') consumeSelected();
+}
+export const salty = () => /ocean|beach/.test(biomeAtPos(player.pos.x, player.pos.z).key);
+export function useWater(held) {
+  if (held) { held.item = salty() ? 'flask_salt' : 'flask_dirty'; G.invDirty = true; toast(salty() ? 'Filled with sea water' : 'Filled with river water. Boil it at a campfire.'); return; }
+  if (G.mode !== 'survival' || !settings.thirst) return;
+  if (salty()) { player.thirst = Math.max(0, player.thirst - 2); toast('Salt water: that made you thirstier'); return; }
+  player.thirst = Math.min(20, player.thirst + 3);
+  if (rand() < 0.2) { player.poison = Math.max(player.poison, 15); toast('That water made you feel sick'); } else toast('You drank some water');
+}
+export function consume(s, it) {   // eat or drink the held item
+  const f = it.info, p = player;
+  if (G.mode !== 'survival') return;
+  const hungry = settings.hunger && f.food && p.hunger < 20, thirsty = settings.thirst && f.drink && p.thirst < 20;
+  if (!hungry && !thirsty && !(f.drink < 0)) { toast(f.drink ? 'You are not thirsty' : 'You are not hungry'); return; }
+  if (f.food && settings.hunger) p.hunger = Math.min(20, p.hunger + f.food);
+  if (f.drink && settings.thirst) p.thirst = Math.max(0, Math.min(20, p.thirst + f.drink));
+  if (f.empty) { s.item = f.empty; G.invDirty = true; } else consumeSelected();
+  if (f.poison && rand() < f.poison[0]) { p.poison = Math.max(p.poison, f.poison[1]); toast(`${it.display}: you feel sick`); }
+  else toast(f.drink < 0 ? 'Salt water: that made you thirstier' : `${f.drink && !f.food ? 'Drank' : 'Ate'} ${it.display}`);
+}
+export function cookHeld() {   // right-click a campfire while holding something cookable
+  const s = G.inv[G.selected]; if (!s) return false;
+  const out = ITEMS[s.item].info?.cook; if (!out) return false;
+  if (ITEMS[s.item].stack === 1) { s.item = out; s.age = 0; G.invDirty = true; }
+  else { consumeSelected(); addItem(out, 1); }
+  toast(`Cooked: ${ITEMS[out].display}`); return true;
+}
+// ----- Fishing: cast a bobber, wait for a bite, right-click while it dips to reel in a catch -----
+export const fishing = { active: false, pos: new THREE.Vector3(), vel: new THREE.Vector3(), inWater: false, landed: false, biteT: 0, biteWindow: 0 };
+export const bobber = new THREE.Group();
+{ const red = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.12, 0.16), new THREE.MeshLambertMaterial({ color: 0xd83030 }));
+  const white = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.08, 0.16), new THREE.MeshLambertMaterial({ color: 0xf2f2f2 })); white.position.y = 0.1; bobber.add(red, white); }
+export const lineGeo = new THREE.BufferGeometry(); lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
+export const fishLine = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x2a2a2a })); fishLine.frustumCulled = false;
+export const CATCH_EXTRA = ['stick', 'plant_fiber', 'nuts', 'coal', 'bandage', 'flask_empty'];
+export function castOrReel() {
+  if (!fishing.active) {
+    eyeRay();
+    Object.assign(fishing, { active: true, inWater: false, landed: false, biteT: 0, biteWindow: 0 });
+    fishing.pos.copy(eye).addScaledVector(lookDir, 0.6); fishing.vel.copy(lookDir).multiplyScalar(11); fishing.vel.y += 3;
+    scene.add(bobber, fishLine); return;
+  }
+  if (fishing.biteWindow > 0) {   // reeled in at the right moment
+    const r = rand(), sea = /ocean/.test(biomeAtPos(fishing.pos.x, fishing.pos.z).key);
+    const item = r < (sea ? 0.82 : 0.72) ? 'raw_fish' : CATCH_EXTRA[rand() * CATCH_EXTRA.length | 0];
+    addItem(item, 1); toast(`Caught: ${ITEMS[item].display}`); emit('fishCaught', { item });
+  } else if (fishing.inWater) toast('Nothing on the line');
+  wearTool(); endFishing();
+}
+export function endFishing() { fishing.active = false; scene.remove(bobber, fishLine); }
+export function fishingTick(dt) {
+  if (!fishing.active) return;
+  const f = fishing;
+  if (G.inv[G.selected]?.item !== 'fishing_rod' || f.pos.distanceTo(player.pos) > 24) { endFishing(); return; }
+  if (!f.inWater && !f.landed) {
+    f.vel.y -= 20 * dt; f.pos.addScaledVector(f.vel, dt);
+    const id = blockAtPos(f.pos.x, f.pos.y, f.pos.z);
+    if (id === B.water) {
+      f.inWater = true; f.vel.set(0, 0, 0); splash(f.pos.x, f.pos.y + 0.3, f.pos.z);
+      const fishNear = animals.some(a => a.sp.aquatic && a.pos.distanceTo(f.pos) < 10);
+      f.biteT = (4 + rand() * 14) * (fishNear ? 0.5 : 1);
+    } else if (SOLID[id] || f.pos.y < 0) { f.landed = true; f.pos.y = Math.floor(f.pos.y) + 1.02; f.vel.set(0, 0, 0); }
+    return;
+  }
+  if (f.landed) return;
+  let y = Math.floor(f.pos.y); while (getBlock(Math.floor(f.pos.x), y + 1, Math.floor(f.pos.z)) === B.water) y++;
+  f.pos.y = y + 0.86;
+  if (f.biteWindow > 0) { f.biteWindow -= dt; if (f.biteWindow <= 0) { f.biteT = 5 + rand() * 12; toast('It got away'); } }
+  else if ((f.biteT -= dt) <= 0) { f.biteWindow = 1.3; splash(f.pos.x, f.pos.y + 0.1, f.pos.z); splash(f.pos.x, f.pos.y + 0.1, f.pos.z); toast('Something is biting! Right-click to reel in'); }
+}
+export function renderFishing() {   // bobber bobs and dips; line runs from the rod tip
+  if (!fishing.active) return;
+  const dip = fishing.biteWindow > 0 ? -0.22 : 0, bob = fishing.inWater ? Math.sin(shaderTime.value * 3) * 0.03 : 0;
+  bobber.position.set(fishing.pos.x, fishing.pos.y + dip + bob, fishing.pos.z);
+  const fwd = new THREE.Vector3(), right = new THREE.Vector3();
+  camera.getWorldDirection(fwd); right.crossVectors(fwd, camera.up).normalize();
+  const tip = camera.position.clone().addScaledVector(fwd, 0.7).addScaledVector(right, 0.3); tip.y -= 0.18;
+  const arr = lineGeo.attributes.position.array; tip.toArray(arr, 0); bobber.position.toArray(arr, 3); arr[4] += 0.18;
+  lineGeo.attributes.position.needsUpdate = true;
+}
+export const isNight = () => Math.sin(G.dayTime * Math.PI * 2) < -0.04;
+export const sleepEl = () => document.getElementById('sleepFade');
+export function trySleep(x, y, z) {
+  if (G.mode !== 'survival') { toast('Sleeping is for survival mode'); return; }
+  const tired = settings.fatigue && player.energy < 12;
+  if (!isNight() && !tired) { toast('You can only sleep at night, or when tired'); return; }
+  if (animals.some(a => a.sp.predator && a.pos.distanceTo(player.pos) < 16)) { toast('You can\'t sleep with danger nearby'); return; }
+  G.spawn = [x + 0.5, y + 1, z + 0.5];
+  G.dayTime = isNight() ? 0.02 : (G.dayTime + 0.1) % 1;
+  player.energy = 20;
+  if (settings.hunger) player.hunger = Math.max(0, player.hunger - 3);
+  if (settings.thirst) player.thirst = Math.max(0, player.thirst - 4);
+  const el = sleepEl(); el.style.transition = 'none'; el.style.opacity = 1; requestAnimationFrame(() => { el.style.transition = 'opacity 1.6s'; el.style.opacity = 0; });
+  toast('You slept. Your spawn point is set here.');
+}
+export function wearTool() {   // tools lose durability with use
+  const [ts, hand] = handTool(), s = ts || G.inv[G.selected]; if (!s || !settings.durability || G.mode !== 'survival') return;
+  const t = ITEMS[s.item].tool, max = t ? TOOL_DUR[t.tier] : ITEMS[s.item].maxDur; if (!max) return;
+  s.dur = (s.dur ?? max) - 1; G.invDirty = true;
+  if (s.dur <= 0) { if (hand === 'left') G.equip.left = null; else G.inv[G.selected] = null; toast(`Your ${ITEMS[s.item].display} broke`); }
+}
+export function pickBlock() {
+  if (!G.target) return;
+  const name = BLOCKS[G.target.id].name;
+  const at = G.inv.findIndex((s, i) => i < 9 && s && s.item === name);
+  if (at >= 0) { selectSlot(at); return; }
+  if (G.mode === 'creative') { G.inv[G.selected] = { item: name, count: stackMax(name) }; selectSlot(G.selected); }
+}
+
+export const mouse = { wasUse: false, left: false, right: false, placeCd: 0, breakCd: 0, attackCd: 0, clicked: false, rightEdge: false };
+export const lookDir = new THREE.Vector3(), eye = new THREE.Vector3();
+export function eyeRay() {   // from the simulated player (not the smoothed camera), so results are reproducible
+  eye.set(player.pos.x, player.pos.y + EYE, player.pos.z);
+  lookDir.set(-Math.sin(player.yaw) * Math.cos(player.pitch), Math.sin(player.pitch), -Math.cos(player.yaw) * Math.cos(player.pitch));
+}
+
+export function updateInteraction(dt) {
+  if (G.control) {   // a script is driving: map its actions onto the mouse
+    mouse.left = !!G.control.attack; mouse.right = !!G.control.use;
+    if (G.control.attack && !G.prevAttack) { mouse.clicked = true; mouse.breakCd = 0; }
+    if (G.control.use && !mouse.wasUse) { mouse.placeCd = 0; mouse.rightEdge = true; }
+    G.prevAttack = !!G.control.attack; mouse.wasUse = !!G.control.use;
+  }
+  eyeRay();
+  G.target = raycast(eye, lookDir, REACH);
+  G.targetAnimal = null; let best = G.target ? G.target.t : REACH;
+  for (const a of animals) {
+    if (Math.abs(a.pos.x - player.pos.x) > 6 || Math.abs(a.pos.z - player.pos.z) > 6) continue;
+    const t = rayBox(eye, lookDir, a);
+    if (t < best) { best = t; G.targetAnimal = a; }
+  }
+  if (G.targetAnimal) G.target = null;
+  highlight.visible = !!G.target;
+  if (G.target) highlight.position.set(G.target.x + 0.5, G.target.y + 0.5, G.target.z + 0.5);
+  mouse.placeCd -= dt; mouse.breakCd -= dt; mouse.attackCd -= dt;
+  if (G.targetAnimal) {
+    G.mining = null;
+    if (mouse.clicked && mouse.attackCd <= 0) { attackAnimal(G.targetAnimal); mouse.attackCd = 0.4; }
+  } else if (mouse.left && G.target) {
+    if (G.mode === 'creative') { if (mouse.breakCd <= 0) { breakBlock(G.target.x, G.target.y, G.target.z); mouse.breakCd = 0.22; } G.mining = null; }
+    else {
+      if (!G.mining || G.mining.x !== G.target.x || G.mining.y !== G.target.y || G.mining.z !== G.target.z) G.mining = { x: G.target.x, y: G.target.y, z: G.target.z, progress: 0 };
+      const t = breakTime(G.target.id);
+      G.mining.progress = t === Infinity ? 0 : G.mining.progress + dt / t;
+      if (G.mining.progress >= 1) { breakBlock(G.target.x, G.target.y, G.target.z); G.mining = null; }
+    }
+  } else G.mining = null;
+  mouse.clicked = false;
+  crack.visible = !!(G.mining && G.mining.progress > 0);
+  if (crack.visible) { crack.position.set(G.mining.x + 0.5, G.mining.y + 0.5, G.mining.z + 0.5); crackMat.map = CRACKS[Math.min(CRACKS.length - 1, Math.floor(G.mining.progress * CRACKS.length))]; }
+  const holding = G.inv[G.selected]?.item;
+  if (holding === 'fishing_rod') { if (mouse.rightEdge) castOrReel(); }
+  else if (G.targetAnimal && mouse.rightEdge) feedAnimal(G.targetAnimal, holding, true);
+  else if (mouse.right && mouse.placeCd <= 0 && !G.targetAnimal) { useItem(); mouse.placeCd = 0.25; }
+  mouse.rightEdge = false;
+  fishingTick(dt);
+}
+
+// Blocks you can use with right-click (their rules live here because they touch the player and inventory)
+// Right-click actions of built-in blocks, by block name. Return true if something happened (so no block is placed).
+export const USE = {
+  berry_bush: (x, y, z) => { if (G.mode === 'creative') return false; setBlock(x, y, z, B.berry_bush_empty); addItem('berries', 1 + (rand() * 3 | 0)); toast('Picked berries'); return true; },
+  campfire: () => cookHeld(),
+  bedroll: (x, y, z) => { trySleep(x, y, z); return true; },
+};
+
+
+// ----- items on the ground: what breaking a block (or an animal) leaves behind, picked up by walking over it -----
+const DROPS = [], dropTex = {};
+const PICKUP_DIST = 1.4, PULL_DIST = 2.6, DESPAWN = 300;   // blocks, blocks, seconds
+function dropTexture(item) {
+  if (dropTex[item]) return dropTex[item];
+  const tex = new THREE.Texture(); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
+  const img = new Image(); img.onload = () => { tex.image = img; tex.needsUpdate = true; }; img.src = icon(item);
+  return dropTex[item] = tex;
+}
+/** Put an item on the ground at (x, y, z). It pops up a little, falls, and can be picked up after `delay` seconds. */
+export function spawnDrop(item, count, x, y, z, vel = null, delay = 0.4) {
+  if (!count || !ITEMS[item]) return;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dropTexture(item), alphaTest: 0.5 }));
+  sprite.scale.set(0.42, 0.42, 0.42); sprite.position.set(x, y, z); scene.add(sprite);
+  DROPS.push({ item, count, sprite, vel: vel || new THREE.Vector3((rand() - 0.5) * 2.2, 3.2, (rand() - 0.5) * 2.2), age: -delay, ground: false });
+  if (DROPS.length > 400) removeDrop(DROPS[0]);
+}
+function removeDrop(d) { scene.remove(d.sprite); d.sprite.material.dispose(); DROPS.splice(DROPS.indexOf(d), 1); }
+const solidAt = (x, y, z) => SOLID[getBlock(Math.floor(x), Math.floor(y), Math.floor(z))];
+export function updateDrops(dt) {
+  if (G.state === 'title') { while (DROPS.length) removeDrop(DROPS[0]); return; }
+  const feet = player.pos, light = Math.min(1, 0.3 + dayU.value);
+  for (const d of [...DROPS]) {
+    d.age += dt; const p = d.sprite.position;
+    if (d.age > DESPAWN) { removeDrop(d); continue; }
+    const dx = feet.x - p.x, dy = feet.y + 0.6 - p.y, dz = feet.z - p.z, dist = Math.hypot(dx, dy, dz);
+    const room = d.age > 0 && G.mode === 'survival' && canAdd(d.item, 1);
+    if (room && dist < PICKUP_DIST) {
+      const left = addItem(d.item, d.count);
+      if (!left) { removeDrop(d); continue; } else d.count = left;
+    }
+    if (room && dist < PULL_DIST) {   // pulled toward you
+      d.vel.set(dx / dist * 7, dy / dist * 7 + 1, dz / dist * 7); d.ground = false;
+      p.addScaledVector(d.vel, dt);
+    } else if (!d.ground) {
+      d.vel.y -= 20 * dt;
+      const nx = p.x + d.vel.x * dt, nz = p.z + d.vel.z * dt, ny = p.y + d.vel.y * dt;
+      if (solidAt(nx, p.y, p.z)) d.vel.x = 0; else p.x = nx;
+      if (solidAt(p.x, p.y, nz)) d.vel.z = 0; else p.z = nz;
+      if (d.vel.y < 0 && solidAt(p.x, ny - 0.21, p.z)) { p.y = Math.floor(ny - 0.21) + 1.21; d.vel.set(0, 0, 0); d.ground = true; }
+      else p.y = ny;
+      if (p.y < -10) { removeDrop(d); continue; }
+    } else if (!solidAt(p.x, p.y - 0.25, p.z)) d.ground = false;   // the block under it went
+    d.sprite.material.color.setScalar(light);
+  }
+}
+/** Throw the selected item (one, or the whole stack) the way you're looking. */
+export function throwHeld(all) {
+  const s = G.inv[G.selected]; if (!s) return;
+  const n = all ? s.count : 1, dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  s.count -= n; if (!s.count) G.inv[G.selected] = null; G.invDirty = true;
+  spawnDrop(s.item, n, camera.position.x + dir.x * 0.5, camera.position.y - 0.3 + dir.y * 0.5, camera.position.z + dir.z * 0.5,
+    new THREE.Vector3(dir.x * 6, dir.y * 6 + 2, dir.z * 6), 1.5);
+}
+/** Items that don't fit anywhere land at your feet instead of being lost. */
+export function dropAtFeet(item, count) { if (count) spawnDrop(item, count, player.pos.x, player.pos.y + 1.2, player.pos.z, null, 1.5); }

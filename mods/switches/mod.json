@@ -1,0 +1,7 @@
+{
+  "id": "switches",
+  "name": "Switches and Lamps",
+  "version": "2.0.0",
+  "description": "Levers, wires that carry a signal (weaker with each block), and lamps. A worked example of most of the mod API.",
+  "apiVersion": 1
+}

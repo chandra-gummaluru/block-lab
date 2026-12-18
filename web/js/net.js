@@ -1,0 +1,231 @@
+// The connection to the BlockLab server (Python). The server owns the world: it sends the definitions and chunks,
+// runs block rules, time and weather, and saves everything. This browser draws the world, moves the player and
+// sends what the player does. Playing alone and hosting work the same way; playing alone, the server is on this
+// computer and the title screen also lists your worlds.
+import './api.js';   // load order: the module before this one runs first
+import { G } from './state.js';
+import * as THREE from 'three';
+import { B, BLOCKS, PROTOCOL_VERSION, SEA, addChunk, chunks, getChunk, hooks, key, loadRegistry, receiveChunk, setBlock, setCause, setSeed, setTickCount, settings } from './engine.js';
+import { buildMips, modTiles, resolveTiles } from './textures.js';
+import { iconCache } from './icons.js';
+import { scene } from './render.js';
+import { chunkHooks } from './meshing.js';
+import { forceWeather } from './ui.js';
+import { setWeather, weather } from './weather.js';
+import { FRESH_STATS, player } from './player.js';
+import { $, showScreen, toast } from './ui.js';
+import { clearWorld, courseEvent, courseHello, enterWorld, renderTitle, savedSession } from './save.js';
+import { emit } from './scripting.js';
+import { lockPointer, setMode } from './ui.js';
+
+export const net = {
+  ws: null,
+  id: 0,
+  name: '',
+  url: '',
+  single: true,           // playing alone (the server is on this computer and lists your worlds)
+  lobby: null,            // the last title-screen information from the server
+  others: new Map(),
+  outgoing: [],
+  lastSent: '',
+  lastWant: '', wantAt: 0,
+  requested: new Map(),   // chunk key -> when we asked for it
+  chain: Promise.resolve(),
+  pending: new Map(),     // answers we're waiting for (findBiome)
+  nextAsk: 1,
+};
+
+// Filled in by mods.js (which loads after this module).
+export const netModHooks = { start: async (_list) => {}, message: (_mod, _type, _data) => {} };
+
+export const serverURL = () => new URL('ws', location.href).href.replace(/^http/, 'ws');
+export const send = msg => { if (net.ws?.readyState === 1) net.ws.send(JSON.stringify(msg)); };
+
+/** Connect to the server this page came from. Reconnects by itself if the connection drops. */
+export function connect() {
+  const ws = new WebSocket(serverURL()); ws.binaryType = 'arraybuffer';
+  net.ws = ws; net.url = serverURL();
+  ws.onopen = () => { $('connMsg').classList.add('hidden'); ws.send(JSON.stringify({ t: 'hello', version: PROTOCOL_VERSION, session: savedSession() })); courseHello(); };
+  ws.onclose = () => {
+    if (net.ws !== ws) return;
+    net.ws = null; const wasIn = G.online; G.online = false; clearOthers();
+    if (wasIn) { clearWorld(); G.state = 'title'; showScreen('title'); }
+    $('connMsg').textContent = 'Not connected to BlockLab. Is it still running? (Trying again…)'; $('connMsg').classList.remove('hidden');
+    setTimeout(connect, 2000);
+  };
+  // Messages are applied strictly in order, so a block change never overtakes the chunk it belongs to.
+  // Chunks start decompressing as soon as they arrive; only putting them in place waits its turn.
+  ws.onmessage = ev => {
+    const d = ev.data, ready = d instanceof ArrayBuffer ? receiveChunk(d).then(ch => [String.fromCharCode(new Uint8Array(d, 0, 1)[0]), ch]) : null;
+    net.chain = net.chain.then(() => ready ? ready.then(([kind, ch]) => placeChunk(kind, ch)) : handle(d)).catch(e => console.error(e));
+  };
+}
+hooks.use = (x, y, z) => send({ t: 'use', at: [x, y, z] });
+
+function placeChunk(kind, ch) {
+  net.requested.delete(key(ch.cx, ch.cz));
+  if ((kind === 'C' && G.online) || (kind === 'P' && G.state === 'title')) addChunk(ch);   // 'P': the title screen's backdrop
+}
+async function handle(data) {
+  const msg = JSON.parse(data);
+  switch (msg.t) {
+    case 'lobby':
+      net.lobby = msg; net.single = msg.single;
+      if (!G.online) { loadRegistry(msg.registry); applyTextures(); renderTitle(); }
+      break;
+    case 'welcome': await onWelcome(msg); break;
+    case 'session': case 'codeSent': case 'invite': case 'groups': case 'notice': courseEvent(msg); break;
+    case 'error': toast(msg.message); if (G.state === 'title') $('titleMsg').textContent = msg.message; break;
+    case 'blocks':
+      setCause('net');
+      for (const [x, y, z, name, meta] of msg.list) { const id = B[name]; if (id !== undefined) setBlock(x, y, z, id, meta); }
+      setCause('script');
+      break;
+    case 'join': addOther(msg.player); break;
+    case 'leave': { const o = net.others.get(msg.id); if (o) { scene.remove(o.group); net.others.delete(msg.id); } break; }
+    case 'poses':
+      for (const [id, x, y, z, yaw] of msg.list) { const o = net.others.get(id); if (o) { o.target.set(x, y, z); o.yaw = yaw; } }
+      break;
+    case 'chat': chatLine(msg.from, msg.text, msg.color); emit('chat', { from: msg.from, text: msg.text }); break;
+    case 'mod': netModHooks.message(msg.mod, msg.type, msg.data); break;
+    case 'clock':
+      G.dayTime = msg.dayTime; setTickCount(msg.tick);
+      if (msg.settings) applyServerSettings(msg.settings);
+      if (msg.weather && msg.weather !== weather.type) setWeather(msg.weather);   // a gentle change, not a jump
+      break;
+    case 'found': { const fn = net.pending.get(msg.id); net.pending.delete(msg.id); fn?.(msg.at); break; }
+    case 'worldFile': { const fn = net.pending.get('worldFile'); net.pending.delete('worldFile'); fn?.(msg); break; }
+  }
+}
+
+/** Ask the server something and wait for the answer (finding a biome). */
+export function ask(msg) {
+  const id = net.nextAsk++;
+  return new Promise(res => { net.pending.set(id, res); send({ ...msg, id }); });
+}
+
+function applyTextures() {
+  let made = false;
+  for (const b of BLOCKS) { if (modTiles(b)) made = true; resolveTiles(b); }
+  if (made) buildMips();
+  for (const k of Object.keys(iconCache)) delete iconCache[k];
+  $('palette').innerHTML = ''; $('recipes').innerHTML = '';
+}
+function applyServerSettings(s) {
+  Object.assign(settings, s);
+  if (!net.single) { settings.animals = false; settings.predators = false; }   // animals live in each browser, so a shared world has none for now
+}
+
+async function onWelcome(msg) {
+  clearWorld(); clearOthers(); net.requested.clear();
+  loadRegistry(msg.registry); applyTextures();
+  net.id = msg.id; net.name = msg.name; net.single = msg.single; G.online = true;
+  const w = msg.world;
+  setSeed(w.seed); setTickCount(w.tick); applyServerSettings(w.settings);
+  G.mode = w.mode || 'survival'; G.dayTime = w.dayTime; forceWeather(w.weather);
+  for (const p of msg.players) addOther(p);
+  await netModHooks.start(msg.mods || []);
+  enterWorld(msg.you, msg.spawn, w);
+  if (msg.motd) chatLine('', msg.motd);
+  if (!msg.single) chatLine('', 'Press Enter to chat. /who lists players.');
+}
+
+// ----- sending: block changes this player makes (batched once per tick), where the player is, chunks we need -----
+hooks.blockChange = (x, y, z, from, to, meta, cause) => {
+  emit('blockChange', { x, y, z, from: BLOCKS[from].name, to: BLOCKS[to].name, meta, cause });
+  if (G.online && cause !== 'net') net.outgoing.push([x, y, z, BLOCKS[to].name, meta]);
+};
+export function netTick(tick) {
+  if (!G.online || !net.ws || net.ws.readyState !== 1) return;
+  if (net.outgoing.length) { send({ t: 'set', list: net.outgoing }); net.outgoing = []; }
+  if (tick % 2 === 0) {
+    const p = player.pos, s = `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${player.yaw.toFixed(2)},${player.pitch.toFixed(2)}`;
+    if (s !== net.lastSent) { net.lastSent = s; send({ t: 'move', p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], yaw: +player.yaw.toFixed(2), pitch: +player.pitch.toFixed(2) }); }
+  }
+}
+/** The chunks we'd like, nearest first (meshing.js asks every frame; we tell the server when the list changes). */
+export function wantChunks(list, preview) {
+  const now = performance.now();
+  const ask = list.filter(c => !(now - (net.requested.get(key(c[0], c[1])) ?? -1e9) < 10000)).slice(0, preview ? 32 : 300);   // not ones already on their way
+  if (!ask.length || now - net.wantAt < 250) return;
+  net.wantAt = now;
+  for (const c of ask) net.requested.set(key(c[0], c[1]), now);
+  send(preview ? { t: 'preview', want: ask } : { t: 'chunks', want: list.slice(0, 300) });   // the server keeps the whole list, nearest first
+}
+export function droppedChunk(cx, cz) { if (G.online) send({ t: 'chunks', want: [], drop: [[cx, cz]] }); }
+chunkHooks.want = wantChunks; chunkHooks.dropped = droppedChunk;
+export function say(text) {
+  if (!net.ws) throw new Error('Not connected');
+  const m = /^\/mode\s+(survival|creative)\s*$/.exec(String(text));   // switching game mode is handled here, then told to the server
+  if (m) { setMode(m[1]); return; }
+  send({ t: 'chat', text: String(text) });
+}
+
+// ----- other players: a simple figure in their colour with a name tag, moving smoothly between updates -----
+function nameTag(name        ) {
+  const c = document.createElement('canvas'), g = c.getContext('2d');
+  g.font = '600 28px "Pixelify Sans", monospace'; const w = Math.ceil(g.measureText(name).width) + 20;
+  c.width = w; c.height = 40; g.font = '600 28px "Pixelify Sans", monospace';
+  g.fillStyle = 'rgba(30,34,44,0.6)'; g.fillRect(0, 0, w, 40); g.fillStyle = '#fff'; g.textBaseline = 'middle'; g.fillText(name, 10, 21);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: false, transparent: true }));
+  s.scale.set(w / 80, 0.5, 1); s.renderOrder = 10; return s;
+}
+function addOther(info            ) {
+  if (info.id === net.id || net.others.has(info.id)) return;
+  const col = new THREE.Color(info.color), group = new THREE.Group();
+  const mat = (c                           ) => new THREE.MeshLambertMaterial({ color: c });
+  // a field scientist: lab coat over a shirt in the player's colour, cargo trousers, explorer hat with goggles
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.8, 0.32), mat(0xe9edf0)); body.position.y = 1.05;
+  const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.02), mat(col)); shirt.position.set(0, 1.2, -0.17);
+  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.65, 0.3), mat(0x7d7356)); legs.position.y = 0.33;
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), mat(0xf1d6b8)); head.position.y = 1.66;
+  const hat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.46), mat(0xb89b62)); hat.position.y = 1.93;
+  const brim = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.04, 0.66), mat(0x9c8250)); brim.position.y = 1.86;
+  const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.02), mat(0x7fd6e6)); goggles.position.set(0, 1.79, -0.215);
+  const tag = nameTag(info.name); tag.position.y = 2.35;
+  group.add(body, shirt, legs, head, hat, brim, goggles, tag);
+  const [, x, y, z, yaw] = info.pose; group.position.set(x, y, z); group.rotation.y = yaw;
+  scene.add(group);
+  net.others.set(info.id, { info, group, target: new THREE.Vector3(x, y, z), yaw });
+}
+function clearOthers() { for (const o of net.others.values()) scene.remove(o.group); net.others.clear(); }
+export function renderOthers(dt        ) {
+  const k = 1 - Math.exp(-dt * 12);
+  for (const o of net.others.values()) {
+    o.group.position.lerp(o.target, k);
+    let d = o.yaw - o.group.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.group.rotation.y += d * k;
+  }
+}
+
+// ----- chat: Enter opens a line at the bottom left; messages fade after a while -----
+export function chatLine(from        , text        , color         ) {
+  const log = $('chatLog'), d = document.createElement('div');
+  if (from) { const b = document.createElement('b'); b.textContent = from + ': '; if (color) b.style.color = color; d.appendChild(b); } else d.className = 'sys';
+  d.appendChild(document.createTextNode(text));
+  log.appendChild(d); while (log.children.length > 8) log.firstChild.remove();
+  setTimeout(() => d.classList.add('old'), 12000);
+}
+function openChat() {
+  G.state = 'chat'; $('chatInput').classList.remove('hidden'); $('chatLog').classList.add('open');
+  document.exitPointerLock?.(); $('chatInput').focus();   // the key that opened chat is prevented, so it isn't typed
+}
+function closeChat() {
+  $('chatInput').value = ''; $('chatInput').classList.add('hidden'); $('chatLog').classList.remove('open');
+  G.state = 'playing'; lockPointer();
+}
+addEventListener('keydown', e => {
+  if (G.state === 'playing' && (e.code === 'Enter' || e.code === 'KeyT')) { e.preventDefault(); e.stopImmediatePropagation(); openChat(); return; }
+  if (G.state !== 'chat') return;
+  e.stopImmediatePropagation();
+  if (e.code === 'Escape') { e.preventDefault(); closeChat(); }
+  else if (e.code === 'Enter') { e.preventDefault(); const t = $('chatInput').value.trim(); if (t) try { say(t); } catch (err) { toast(err.message); } closeChat(); }
+}, true);
+
+// ----- hosting: the title screen's "Join" -----
+export function joinShared(name) {
+  try { localStorage.setItem('blocklab.name', name); } catch (e) { /* storage blocked */ }
+  send({ t: 'join', name });
+}
+export function leaveShared() { send({ t: 'leave' }); }
+connect();

@@ -1,0 +1,92 @@
+// Each need can be switched off in settings. Values are 0..20 like health; body temperature is in °C.
+import { G } from './state.js';
+import './interaction.js';   // load order: the module before this one runs first
+import { DAY_LENGTH, ITEMS, SEA, biomeAtPos, columnInfo, settings, tickCount, topAt } from './engine.js';
+import { lightAt, lights, sun } from './render.js';
+import { weather } from './weather.js';
+import { player } from './player.js';
+
+
+import { die, toast } from './ui.js';
+
+export function ambientTemp() {   // how warm it is where the player stands
+  const p = player, x = Math.floor(p.pos.x), z = Math.floor(p.pos.z);
+  let t = -8 + columnInfo(x, z).t * 46;                         // biome: about -8 °C in tundra to 38 °C in deserts
+  const sun = Math.sin(G.dayTime * Math.PI * 2);
+  t += sun > 0 ? sun * 6 : sun * 10;                             // warm days, cold nights
+  if (p.pos.y > SEA + 30) t -= (p.pos.y - SEA - 30) * 0.35;      // colder higher up
+  const open = topAt(x, z) < p.pos.y + 1.5;
+  if (open && weather.intensity > 0.3 && (weather.precip === 'rain' || weather.precip === 'snow')) t -= 6 * weather.intensity;
+  if (!open) t += 3;
+  if (p.wet > 0) t -= 8;
+  for (const l of lights.values()) {                             // fires and torches warm you up
+    const d = Math.hypot(l[0] - p.pos.x, l[1] - (p.pos.y + 1), l[2] - p.pos.z);
+    if (l[3] >= 12 && d < 6) t += 24 * (1 - d / 6); else if (d < 2.5) t += 5;
+  }
+  const warmth = Object.values(G.equip || {}).reduce((w, s) => w + (s ? ITEMS[s.item]?.warmth || 0 : 0), 0);   // clothes you wear keep the cold off
+  if (t < 18 && warmth) t = Math.min(18, t + warmth);
+  return t;
+}
+export function tempLabel(b) { return b < 34 ? 'Freezing' : b < 35.5 ? 'Cold' : b > 39.5 ? 'Overheating' : b > 38.2 ? 'Hot' : ''; }
+export function updateSurvival(dt) {
+  const p = player;
+  if (G.mode === 'creative') { p.air = 10; p.speedMul = 1; return; }
+  const hot = p.bodyTemp > 38.2, cold = p.bodyTemp < 35.5;
+  // hunger
+  if (!settings.hunger) { p.hunger = 20; p.exhaustion = 0; }
+  else p.exhaustion += dt * (0.012 + (p.moving ? 0.012 : 0) + (p.sprinting ? 0.06 : 0) + (cold ? 0.02 : 0));
+  if (p.exhaustion >= 1) { p.exhaustion -= 1; if (p.hunger > 0) p.hunger--; }
+  // thirst: faster when hot, sprinting or in a desert
+  if (!settings.thirst) p.thirst = 20;
+  else {
+    const dry = biomeAtPos(p.pos.x, p.pos.z).precip === 'none' ? 1.6 : 1;
+    p.thirst = Math.max(0, p.thirst - dt * (1 / 40) * dry * (p.sprinting ? 2.2 : 1) * (hot ? 2 : 1));
+  }
+  // energy: drains while awake, sleep in a bedroll to restore it
+  if (!settings.fatigue) p.energy = 20;
+  else p.energy = Math.max(0, p.energy - dt * (1 / 42) * (p.sprinting ? 2 : 1));
+  // body temperature drifts toward what the surroundings push it to
+  p.wet = p.inWater ? 30 : Math.max(0, p.wet - dt * (lightAt(p.pos.x, p.pos.y + 1, p.pos.z, 0.5) ? 6 : 1));
+  if (!settings.temperature) p.bodyTemp = 37;
+  else if ((G.survT += dt) >= 0.5) {
+    const amb = ambientTemp(), target = amb < 8 ? 37 - (8 - amb) * 0.22 : amb > 30 ? 37 + (amb - 30) * 0.25 : 37;
+    p.bodyTemp += (target - p.bodyTemp) * Math.min(1, G.survT * 0.03); G.survT = 0;
+  }
+  // status effects
+  if (p.poison > 0) p.poison = Math.max(0, p.poison - dt);
+  if (p.bleed > 0) { if (!settings.injuries) p.bleed = 0; else p.bleed = Math.max(0, p.bleed - dt); }
+  // speed: tired, exhausted, freezing
+  p.speedMul = (settings.fatigue && p.energy < 1 ? 0.6 : settings.fatigue && p.energy < 5 ? 0.85 : 1) * (p.bodyTemp < 34 ? 0.8 : 1);
+  // damage and healing, checked every few seconds
+  G.regenT += dt; G.starveT += dt;
+  if (G.starveT >= 4) {
+    G.starveT = 0;
+    if (settings.hunger && p.hunger === 0 && p.health > 1) hurt(1, 'You starved.');
+    if (settings.thirst && p.thirst < 0.5) hurt(1, 'You died of thirst.');
+    if (p.bodyTemp < 34) hurt(1, 'You froze.');
+    if (p.bodyTemp > 39.5) hurt(1, 'You overheated.');
+    if (p.poison > 0) { if (settings.hunger) p.hunger = Math.max(0, p.hunger - 1); if (p.health > 2) hurt(1, 'Poisoned.'); }
+    if (p.bleed > 0) hurt(1, 'You bled out.');
+  }
+  const canHeal = (!settings.hunger || p.hunger >= 16) && (!settings.thirst || p.thirst >= 12) && p.poison <= 0 && p.bleed <= 0 && (!settings.fatigue || p.energy >= 1);
+  if (canHeal && p.health < 20 && G.regenT >= 3) { p.health++; p.exhaustion += 0.4; G.regenT = 0; }
+  if (p.headInWater) {
+    p.air = Math.max(0, p.air - dt);
+    if (p.air === 0 && (G.drownT += dt) >= 1) { G.drownT = 0; hurt(2, 'You drowned.'); }
+  } else p.air = Math.min(10, p.air + dt * 5);
+  if (p.noise > 0) p.noise -= dt;
+  // food spoils once a second
+  if (settings.spoilage && Math.floor(tickCount % 20) === 0) for (let i = 0; i < G.inv.length; i++) {
+    const s = G.inv[i], sp = s && ITEMS[s.item].info?.spoil; if (!sp) continue;
+    s.age = (s.age || 0) + 1;
+    if (s.age >= sp * DAY_LENGTH) { G.inv[i] = { item: 'rotten_food', count: s.count }; toast(`Your ${ITEMS[s.item].display} rotted`); }
+    G.invDirty = true;
+  }
+}
+export const hurtEl = document.getElementById('hurt');
+export function hurt(n, why) {
+  if (G.mode === 'creative' || G.state === 'dead') return;
+  player.health -= n; hurtEl.style.opacity = 1; setTimeout(() => hurtEl.style.opacity = 0, 150);
+  if (player.health <= 0) { player.health = 0; die(why); }
+}
+

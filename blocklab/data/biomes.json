@@ -1,0 +1,24 @@
+{
+  "biomes": [
+    {"key": "ocean", "name": "Ocean", "animals": ["fish"], "precip": "rain"},
+    {"key": "deep_ocean", "name": "Deep Ocean", "animals": ["fish"], "precip": "rain"},
+    {"key": "frozen_ocean", "name": "Frozen Ocean", "animals": ["fish"], "precip": "snow"},
+    {"key": "river", "name": "River", "animals": ["fish"], "predators": ["crocodile"], "precip": "rain"},
+    {"key": "frozen_river", "name": "Frozen River", "animals": [], "precip": "snow"},
+    {"key": "beach", "name": "Beach", "animals": [], "precip": "rain"},
+    {"key": "snowy_beach", "name": "Snowy Beach", "animals": ["penguin"], "precip": "snow"},
+    {"key": "plains", "name": "Plains", "animals": ["cow", "sheep", "rabbit"], "predators": ["wolf"], "precip": "rain"},
+    {"key": "forest", "name": "Forest", "animals": ["deer", "rabbit", "sheep"], "predators": ["wolf", "wolf", "bear"], "precip": "rain"},
+    {"key": "birch_forest", "name": "Birch Forest", "animals": ["deer", "rabbit"], "predators": ["wolf"], "precip": "rain"},
+    {"key": "taiga", "name": "Taiga", "animals": ["deer", "rabbit"], "predators": ["wolf", "wolf", "bear"], "precip": "rain"},
+    {"key": "snowy_taiga", "name": "Snowy Taiga", "animals": ["deer", "rabbit"], "predators": ["wolf"], "precip": "snow"},
+    {"key": "tundra", "name": "Snowy Tundra", "animals": ["rabbit", "penguin"], "predators": ["wolf"], "precip": "snow"},
+    {"key": "desert", "name": "Desert", "animals": ["rabbit"], "predators": ["snake"], "precip": "none"},
+    {"key": "badlands", "name": "Badlands", "animals": ["rabbit"], "predators": ["snake"], "precip": "none"},
+    {"key": "savanna", "name": "Savanna", "animals": ["cow", "rabbit"], "predators": ["snake"], "precip": "none"},
+    {"key": "jungle", "name": "Jungle", "animals": ["capybara"], "predators": ["crocodile", "snake"], "precip": "rain"},
+    {"key": "swamp", "name": "Swamp", "animals": ["frog", "capybara"], "predators": ["crocodile"], "precip": "rain"},
+    {"key": "mountains", "name": "Mountains", "animals": ["goat"], "predators": ["wolf"], "precip": "rain"},
+    {"key": "peaks", "name": "Snowy Peaks", "animals": ["goat"], "precip": "snow"}
+  ]
+}

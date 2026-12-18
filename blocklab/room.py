@@ -1,0 +1,370 @@
+"""One open world and the players in it. The room owns the world: it streams chunks to players, applies their
+block changes, runs the block rules, time of day and weather, chat commands and mods, and saves everything.
+
+The room is plain Python with no networking: each player has a send(message) function (the server puts one
+on every WebSocket; tests use a list). Messages are dicts (sent as JSON) or bytes (chunks).
+"""
+import json
+import math
+import os
+import random
+import re
+import time
+import zlib
+from pathlib import Path
+
+from .registry import Registry
+from .world import World, make_world, DEFAULT_SETTINGS
+from .worldgen import CHUNK, HEIGHT, LAYER
+from .mods import ModHost, find_mods, ModError
+from . import rules
+
+PROTOCOL_VERSION = 2
+TICK = 0.05                    # seconds per tick: 20 ticks per second
+DAY_LENGTH = 600               # seconds for a whole day and night
+COLORS = ['#e0546a', '#3d8ee8', '#f2b33d', '#46a35a', '#9b6ad6', '#e07a3c', '#2fb3a6', '#d65aa6']
+WEATHER_TIMES = {'clear': (180, 480), 'rain': (60, 180), 'storm': (40, 100)}
+TIMES = {'sunrise': 0, 'day': 0.05, 'morning': 0.1, 'noon': 0.25, 'afternoon': 0.38, 'sunset': 0.48, 'dusk': 0.52, 'night': 0.75, 'midnight': 0.75}
+CHUNK_BUDGET = 0.030           # seconds per tick spent making chunks for players
+KEEP_RADIUS = 3                # chunks around each player kept loaded so block rules run there
+NAME_RE = re.compile(r'[^\w _-]')
+
+
+def encode_chunk(world, ch):
+    """A chunk for the browser: 'C', cx, cz (int32), then zlib of block ids, meta, biomes, colours and temperatures."""
+    body = zlib.compress(bytes(ch.data) + bytes(ch.meta) + ch.biome + ch.tint + ch.temp, 6)
+    return b'C' + ch.cx.to_bytes(4, 'little', signed=True) + ch.cz.to_bytes(4, 'little', signed=True) + body
+
+
+class Player:
+    def __init__(self, id, name, send, local=False):
+        self.id, self.name, self.send, self.local = id, name, send, local
+        self.color = COLORS[id % len(COLORS)]
+        self.pos, self.yaw, self.pitch = (0.5, 80.0, 0.5), 0.0, 0.0
+        self.moved = False
+        self.set_budget = 400
+        self.wanted = []            # chunks the player asked for, nearest first
+        self.sent = set()           # chunks the player has
+
+    def ref(self):
+        return PlayerRef(self)
+
+
+class PlayerRef:
+    """What mods see of a player."""
+    def __init__(self, p): self.id, self.name, self.pos = p.id, p.name, p.pos
+    def __repr__(self): return f'<player {self.id} {self.name}>'
+
+
+class Room:
+    def __init__(self, worlds_dir, mods_dir, *, single=False, motd='', mod_ids=None, log=print):
+        self.worlds_dir, self.mods_dir = Path(worlds_dir), Path(mods_dir)
+        self.single, self.motd, self.log = single, motd, log
+        self.allowed_mods = mod_ids          # None: every mod in mods/
+        self.available_mods = {}
+        self.players = {}
+        self.next_id = 1
+        self.world = None
+        self.name = None
+
+    # ----- worlds -----
+    def mods_on_disk(self):
+        found = find_mods(self.mods_dir)
+        if self.allowed_mods is not None:
+            missing = [m for m in self.allowed_mods if m not in found]
+            if missing: raise ModError(f'No mod {", ".join(missing)} in {self.mods_dir}')
+            found = {k: v for k, v in found.items() if k in self.allowed_mods}
+        self.available_mods = found
+        return found
+
+    def world_file(self, name):
+        return self.worlds_dir / f'{name}.json'
+
+    def list_worlds(self):
+        out = []
+        for f in sorted(self.worlds_dir.glob('*.json'), key=lambda f: -f.stat().st_mtime):
+            try: d = json.loads(f.read_text(encoding='utf-8'))
+            except ValueError: continue
+            out.append({'name': f.stem, 'seed': d.get('seed'), 'mode': d.get('mode', 'survival'), 'worldType': d.get('settings', {}).get('worldType', 'normal'),
+                        'mods': [m['id'] for m in d.get('mods', [])], 'modified': f.stat().st_mtime})
+        return out
+
+    def open(self, name, *, create=None):
+        """Open the world called `name`, making it first if `create` is given: {seed, mode, settings, mods}."""
+        if self.world is not None: self.save()
+        self.worlds_dir.mkdir(parents=True, exist_ok=True)
+        f = self.world_file(name)
+        d = json.loads(f.read_text(encoding='utf-8')) if f.exists() and not create else None
+        if d is None and create is None: create = {}
+        available = self.mods_on_disk()
+        if create is not None:
+            wanted = create.get('mods')
+            mod_ids = list(available) if wanted is None else [m for m in wanted if m in available]
+        else:
+            mod_ids = [m['id'] for m in d.get('mods', [])]
+            missing = [m for m in mod_ids if m not in available]
+            if missing: self.log(f'World "{name}" was saved with mods that are not here: {", ".join(missing)}. Their blocks become air.')
+            mod_ids = [m for m in mod_ids if m in available]
+
+        self.registry = Registry.load()
+        rules.install(self.registry)
+        self.mods = ModHost(self)
+        self.world = None
+        for mid in mod_ids:   # mods first: saved blocks are translated by name, so mod blocks must exist
+            folder, manifest = available[mid]
+            self.mods.load(mid, folder, manifest)
+        if create is not None:
+            seed = create.get('seed')
+            seed = int(seed) if seed not in (None, '') else random.randrange(2 ** 31)
+            settings = {**DEFAULT_SETTINGS, **(create.get('settings') or {})}
+            self.world = World(self.registry, seed, settings)
+            self.mode = create.get('mode', 'survival')
+            self.day_time, self.weather, self.players_saved = 0.05, 'clear', {}
+            self.mods.data = {}
+        else:
+            self.world = World.from_json(self.registry, d)
+            self.mode = d.get('mode', 'survival')
+            self.day_time, self.weather = d.get('dayTime', 0.05), d.get('weather', 'clear')
+            self.players_saved = d.get('players', {})
+            self.mods.data = d.get('modData', {})
+        self.name = name
+        self.world.listeners.append(self._on_block)
+        self.world.on_error = lambda m: self.log_error(f'rule {m}')
+        self.weather_left = 300
+        self.pending, self.dirty = [], create is not None
+        self.mod_ids = mod_ids
+        self.log(f'World "{name}" seed {self.world.seed} ({"new" if create is not None else "loaded"}){", mods: " + ", ".join(mod_ids) if mod_ids else ""}')
+        self.mods.emit('world_start')
+        if create is not None: self.save()
+        for p in self.players.values(): self.welcome(p)
+
+    def close(self):
+        """Save and close the open world (playing alone: back to the title screen)."""
+        if self.world is None: return
+        self.save(); self.world = None; self.name = None
+
+    def to_json(self):
+        d = self.world.to_json()
+        d.update({'dayTime': self.day_time, 'weather': self.weather, 'mode': self.mode, 'players': self.players_saved,
+                  'mods': [{'id': m, 'version': self.available_mods[m][1]['version']} for m in self.mod_ids if m in self.available_mods],
+                  'modData': self.mods.data})
+        return d
+
+    def save(self):
+        if self.world is None: return
+        self.worlds_dir.mkdir(parents=True, exist_ok=True)
+        f = self.world_file(self.name); tmp = f.with_suffix('.tmp')
+        tmp.write_text(json.dumps(self.to_json(), separators=(',', ':')), encoding='utf-8')
+        os.replace(tmp, f)
+        self.dirty = False
+
+    # ----- players -----
+    def join(self, name, send, local=False, welcome=True):
+        """A player arrives. With welcome=False (playing alone, before a world is chosen) they wait in the lobby."""
+        pid = self.next_id; self.next_id += 1
+        name = NAME_RE.sub('', str(name or '')).strip()[:16] or f'Player {pid}'
+        if any(p.name == name for p in self.players.values()): name = f'{name} {pid}'
+        p = Player(pid, name, send, local)
+        self.players[pid] = p
+        if self.world is not None and welcome:
+            self.welcome(p)
+            self.broadcast({'t': 'join', 'player': self.info(p)}, p)
+            self.system_chat(f'{name} joined')
+            self.mods.emit('player_join', p.ref())
+        self.log(f'+ {name} ({len(self.players)} here)')
+        return p
+
+    def welcome(self, p):
+        saved = self.players_saved.get(p.name)
+        x, y, z = saved['pos'] if saved and 'pos' in saved else self.world.spawn_point()
+        p.pos, p.wanted, p.sent = (x, y, z), [], set()
+        p.send({'t': 'welcome', 'id': p.id, 'name': p.name, 'single': self.single, 'world': self.world_info(),
+                'registry': self.registry.to_client(), 'players': [self.info(q) for q in self.players.values() if q is not p],
+                'motd': self.motd or (f'Welcome to {self.name}' if not self.single else ''), 'spawn': [x, y, z], 'you': saved,
+                'mods': [{'id': m, 'name': self.available_mods[m][1]['name'], 'version': self.available_mods[m][1]['version'],
+                          'client': f'mods/{m}/client.js' if self.available_mods[m][1]['hasClient'] else None} for m in self.mod_ids]})
+
+    def world_info(self):
+        w = self.world
+        return {'name': self.name, 'seed': w.seed, 'settings': w.settings, 'tick': w.tick_count, 'dayTime': self.day_time,
+                'weather': self.weather, 'mode': self.mode}
+
+    def leave(self, p):
+        if self.players.pop(p.id, None) is None: return
+        if self.world is not None:
+            self.broadcast({'t': 'leave', 'id': p.id})
+            self.system_chat(f'{p.name} left')
+            self.mods.emit('player_leave', p.ref())
+        self.log(f'- {p.name} ({len(self.players)} here)')
+
+    def info(self, p):
+        return {'id': p.id, 'name': p.name, 'color': p.color, 'pose': [p.id, *p.pos, p.yaw, p.pitch]}
+
+    def player_refs(self):
+        return [p.ref() for p in self.players.values()]
+
+    # ----- messages from a player -----
+    def handle(self, p, msg):
+        t = msg.get('t')
+        if self.world is None: return
+        if t == 'move':
+            v = msg.get('p', [])
+            if len(v) == 3 and all(isinstance(a, (int, float)) and math.isfinite(a) for a in (*v, msg.get('yaw', 0), msg.get('pitch', 0))):
+                p.pos, p.yaw, p.pitch, p.moved = tuple(v), msg.get('yaw', 0), msg.get('pitch', 0), True
+        elif t == 'chunks':
+            want = [(int(c[0]), int(c[1])) for c in msg.get('want', [])[:400] if isinstance(c, list) and len(c) == 2]
+            p.wanted = [c for c in want if c not in p.sent]
+            for c in msg.get('drop', []):
+                p.sent.discard((int(c[0]), int(c[1])))
+        elif t == 'set':
+            for c in msg.get('list', [])[:512]:
+                if p.set_budget <= 0 and not self.single: break   # a simple flood limit, refilled every tick
+                try: x, y, z, name, meta = c
+                except (TypeError, ValueError): continue
+                bid = self.registry.B.get(name)
+                if bid is None or not all(isinstance(a, int) for a in (x, y, z)) or not 0 <= y < HEIGHT: continue
+                self.world.chunk(x >> 4, z >> 4)
+                self.world.cause = 'player'
+                self.world.set_block(x, y, z, bid, int(meta or 0) & 255)
+                self.world.cause = 'script'
+                p.set_budget -= 1
+        elif t == 'use':
+            x, y, z = (int(v) for v in msg.get('at', (0, -1, 0)))
+            b = self.registry.blocks[self.world.get_block(x, y, z)]
+            if b.on_use:
+                self.world.cause = 'player'
+                try: b.on_use(self.world, x, y, z)
+                except Exception as e: self.log_error(f'{b.name}.on_use: {e!r}')
+                self.world.cause = 'script'
+        elif t == 'chat':
+            text = str(msg.get('text', '')).strip()[:240]
+            if not text: return
+            if text.startswith('/'): self.command(p, text)
+            elif not self.mods.emit('chat', p.ref(), text):
+                self.broadcast({'t': 'chat', 'from': p.name, 'text': text, 'color': p.color})
+        elif t == 'mod':
+            if isinstance(msg.get('mod'), str) and isinstance(msg.get('type'), str):
+                self.mods.deliver(msg['mod'], msg['type'], msg.get('data'), p.ref()); self.dirty = True
+        elif t == 'state':   # the player's own things (inventory, health, where they are), kept with the world
+            if isinstance(msg.get('data'), dict) and len(json.dumps(msg['data'])) < 200_000:
+                self.players_saved[p.name] = msg['data']; self.dirty = True
+        elif t == 'admin' and (self.single or p.local):
+            op, v = msg.get('op'), msg.get('value')
+            if op == 'time' and isinstance(v, (int, float)): self.day_time = float(v) % 1; self.clock()
+            elif op == 'weather' and v in WEATHER_TIMES: self.set_weather(v)
+            elif op == 'mode' and v in ('survival', 'creative'): self.mode = v; self.dirty = True
+            elif op == 'settings' and isinstance(v, dict): self.world.settings.update(v); self.dirty = True; self.clock()
+            elif op == 'find':   # find a biome: answer with a place
+                p.send({'t': 'found', 'id': msg.get('id'), 'at': self.find_biome(str(v), p.pos)})
+
+    def command(self, p, text):
+        cmd, *args = text[1:].split() or ['']
+        arg = args[0] if args else ''
+        reply = lambda s: p.send({'t': 'chat', 'from': '', 'text': s})
+        if cmd == 'who': reply('Here: ' + ', '.join(q.name for q in self.players.values()))
+        elif cmd == 'time' and arg in TIMES:
+            self.day_time = TIMES[arg]; self.clock(); self.system_chat(f'{p.name} set the time to {arg}')
+        elif cmd == 'weather' and arg in WEATHER_TIMES:
+            self.set_weather(arg); self.system_chat(f'{p.name} set the weather to {arg}')
+        elif self.mods.run_command(text, p.ref(), reply): self.dirty = True
+        else:
+            lines = ['Commands: /who, /time day|noon|sunset|night, /weather clear|rain|storm, /mode survival|creative']
+            lines += [f'/{n}: {c[1]}' for n, c in self.mods.commands.items()]
+            reply('\n'.join(lines))
+
+    def find_biome(self, key, near):
+        g = self.world.gen
+        if key not in g.BI: return None
+        x0, z0 = int(near[0]), int(near[2])
+        for r in range(0, 4000, 16):
+            n = max(1, r // 8)
+            for k in range(n):
+                a = k / n * math.pi * 2
+                x, z = x0 + int(math.cos(a) * r), z0 + int(math.sin(a) * r)
+                info = g.column_info(x, z)
+                if g.keys[info[7]] == key: return [x + 0.5, max(info[0], 40) + 2, z + 0.5]
+        return None
+
+    # ----- the world clock -----
+    def tick(self):
+        """20 times a second: chunks for players, block rules, time and weather, and sending changes."""
+        if self.world is None: return
+        w = self.world
+        for p in self.players.values(): p.set_budget = min(400, p.set_budget + 40)
+        self._stream_chunks()
+        self.mods.emit('tick', w.tick_count)
+        w.tick()
+        for p in self.players.values():
+            cx, cz = int(p.pos[0]) >> 4, int(p.pos[2]) >> 4
+            w.random_ticks(cx, cz, KEEP_RADIUS)
+        if w.settings.get('daylight', True): self.day_time = (self.day_time + TICK / DAY_LENGTH) % 1
+        if w.settings.get('weather', True):
+            self.weather_left -= TICK
+            if self.weather_left <= 0: self.set_weather('clear' if self.weather != 'clear' else 'storm' if random.random() < 0.25 else 'rain')
+        if self.pending:
+            self.broadcast({'t': 'blocks', 'list': self.pending}); self.pending = []
+        if w.tick_count % 2 == 0:
+            moved = [p for p in self.players.values() if p.moved]
+            if moved:
+                self.broadcast({'t': 'poses', 'list': [[p.id, *p.pos, p.yaw, p.pitch] for p in moved]})
+                for p in moved: p.moved = False
+        if w.tick_count % 40 == 0: self.clock()
+        if w.tick_count % 200 == 0: self._unload_far()
+
+    def _stream_chunks(self):
+        """Send players the chunks they asked for, making new ones within a time budget."""
+        t0 = time.perf_counter()
+        for p in self.players.values():
+            sent = 0
+            while p.wanted and sent < 24:
+                c = p.wanted[0]
+                if c not in self.world.chunks and time.perf_counter() - t0 > CHUNK_BUDGET: break
+                p.wanted.pop(0)
+                ch = self.world.chunk(*c)
+                p.send(encode_chunk(self.world, ch)); p.sent.add(c); sent += 1
+        # chunks right around each player stay loaded so rules (water, growth) run there
+        for p in self.players.values():
+            cx, cz = int(p.pos[0]) >> 4, int(p.pos[2]) >> 4
+            for dz in range(-KEEP_RADIUS, KEEP_RADIUS + 1):
+                for dx in range(-KEEP_RADIUS, KEEP_RADIUS + 1):
+                    if (cx + dx, cz + dz) not in self.world.chunks:
+                        if time.perf_counter() - t0 > CHUNK_BUDGET: return
+                        self.world.chunk(cx + dx, cz + dz)
+
+    def _unload_far(self):
+        near = [(int(p.pos[0]) >> 4, int(p.pos[2]) >> 4) for p in self.players.values()]
+        for k in list(self.world.chunks):
+            if not any(abs(k[0] - cx) <= 12 and abs(k[1] - cz) <= 12 for cx, cz in near): del self.world.chunks[k]
+
+    def set_weather(self, w):
+        self.weather = w
+        a, b = WEATHER_TIMES[w]
+        self.weather_left = a + random.random() * (b - a)
+        self.clock()
+
+    def clock(self):
+        self.broadcast({'t': 'clock', 'tick': self.world.tick_count, 'dayTime': self.day_time, 'weather': self.weather, 'settings': self.world.settings})
+
+    # ----- sending -----
+    def _on_block(self, x, y, z, old, new, meta, cause):
+        reg = self.registry
+        self.pending.append([x, y, z, reg.blocks[new].name, meta]); self.dirty = True
+        if self.mods.events.get('block_change'):
+            self.mods.emit('block_change', {'x': x, 'y': y, 'z': z, 'from': reg.blocks[old].name, 'to': reg.blocks[new].name, 'meta': meta, 'cause': cause})
+
+    def broadcast(self, msg, except_=None):
+        for p in self.players.values():
+            if p is not except_: p.send(msg)
+
+    def system_chat(self, text, to=None):
+        m = {'t': 'chat', 'from': '', 'text': text}
+        if to is None: self.broadcast(m)
+        elif to in self.players: self.players[to].send(m)
+
+    def send_mod(self, mod, type, data, to=None):
+        m = {'t': 'mod', 'mod': mod, 'type': type, 'data': data}
+        if to is None: self.broadcast(m)
+        elif to in self.players: self.players[to].send(m)
+
+    def log_error(self, msg):
+        self.log('[error]', msg)

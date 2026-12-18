@@ -1,0 +1,80 @@
+// Main loop: fixed 20 Hz ticks for the simulation, every frame for drawing.
+import { G } from './state.js';
+import './scripting.js';   // load order: the module before this one runs first
+import { BLOCKS, DAY_LENGTH, SEA, SEED, TICK, biomeAtPos, chunks, columnInfo, setTickCount, settings, tickCount } from './engine.js';
+import { buildSpiral, flushDirty, updateChunks } from './meshing.js';
+import { camera, crack, highlight, renderer, scene, shaderTime, updateLightUniforms, updateSky } from './render.js';
+import { updateWeather, weatherLabel } from './weather.js';
+import { EYE, keys, player, readInput, updatePlayer } from './player.js';
+import { animals, nightSpawns, renderAnimals, updateAnimals, updateFloaters } from './animals.js';
+import { renderFishing, updateDrops, updateInteraction } from './interaction.js';
+import { updateSurvival } from './survival.js';
+import { $, renderHUD } from './ui.js';
+import { emit } from './scripting.js';
+import { netTick, renderOthers } from './net.js';
+export let last = performance.now(), fps = 0, fpsAcc = 0, fpsN = 0;
+let titleView = false;
+export const simActive = () => G.state === 'playing' || G.state === 'inventory' || G.state === 'console' || G.state === 'chat';
+export function tick() {   // one fixed step of the whole world
+  setTickCount(tickCount + 1);
+  player.prev.copy(player.pos); player.prevYaw = player.yaw;
+  updatePlayer(TICK, readInput());
+  if (G.state === 'playing' || G.control) updateInteraction(TICK); else { highlight.visible = false; crack.visible = false; }
+  if (G.state === 'playing' || G.control || G.state === 'title') updateDrops(TICK);
+  updateSurvival(TICK);
+  if (settings.animals) { updateAnimals(TICK); nightSpawns(TICK); }
+  // block rules, weather and the clock run on the server; between its clock messages the day moves on here too
+  if (settings.daylight) G.dayTime = (G.dayTime + TICK / DAY_LENGTH) % 1;
+  netTick(tickCount);
+  emit('tick', tickCount);
+}
+export function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  fpsAcc += dt; fpsN++; if (fpsAcc > 0.5) { fps = Math.round(fpsN / fpsAcc); fpsAcc = 0; fpsN = 0; }
+  if (G.state === 'title') {          // slowly orbit the menu background
+    if (!titleView) { titleView = true; player.pos.set(0, 70, 0); buildSpiral(); }   // the server sends a fixed world for the backdrop
+    player.yaw += dt * 0.05; player.pitch = -0.15;
+    const target = Math.max(columnInfo(Math.floor(player.pos.x), Math.floor(player.pos.z)).h + 14, SEA + 14);
+    player.pos.y += (target - player.pos.y) * Math.min(1, dt * 2);
+    player.prev.copy(player.pos); player.prevYaw = player.yaw;
+  } else if (simActive()) {
+    titleView = false;
+    if (G.state === 'playing') {      // arrow keys look around (handy when the mouse can't be captured)
+      if (keys.has('ArrowLeft')) player.yaw += 2.2 * dt; if (keys.has('ArrowRight')) player.yaw -= 2.2 * dt;
+      if (keys.has('ArrowUp')) player.pitch += 1.6 * dt; if (keys.has('ArrowDown')) player.pitch -= 1.6 * dt;
+      player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch));
+    }
+    if (!G.simFrozen) {
+      G.acc += dt * G.simSpeed; let n = 0;
+      while (G.acc >= TICK && n < 10) { tick(); G.acc -= TICK; n++; }
+      if (n === 10) G.acc = 0;        // too slow to keep up: drop the backlog rather than spiral
+    }
+  }
+  const alpha = G.simFrozen || !simActive() ? 1 : Math.min(1, G.acc / TICK);
+  updateChunks(); flushDirty();
+  camera.position.lerpVectors(player.prev, player.pos, alpha); camera.position.y += EYE;
+  camera.rotation.set(player.pitch, player.yaw, 0);
+  renderAnimals(alpha); updateFloaters(dt); renderFishing(); renderOthers(dt);
+  if (G.state !== 'paused') shaderTime.value += dt;
+  updateWeather(G.state === 'paused' ? 0 : dt);
+  updateSky(dt);
+  updateLightUniforms();
+  $('waterTint').classList.toggle('hidden', !player.headInWater || G.state === 'title');
+  // menus over the world: draw it at a fraction of the resolution and let the browser stretch it smoothly, which
+  // looks like a soft, out-of-focus background and costs a small part of a full frame
+  const scale = G.state === 'title' ? 0.5 : (G.state === 'playing' || G.state === 'chat' || G.state === 'console' || G.control) ? 1 : 0.5;
+  if (renderer.getPixelRatio() !== scale) { renderer.setPixelRatio(scale); renderer.domElement.style.imageRendering = scale < 1 ? 'auto' : ''; }
+  renderer.render(scene, camera);
+  if (G.state !== 'title') renderHUD();
+  $('hud').style.visibility = $('crosshair').style.visibility = $('weatherHud').style.visibility = G.state === 'title' ? 'hidden' : 'visible';
+  if (!$('debug').classList.contains('hidden')) {
+    const p = player.pos, h = (G.dayTime * 24 + 6) % 24;
+    $('debug').textContent = `BlockLab  ${fps} fps\nXYZ ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}\nChunk ${Math.floor(p.x) >> 4}, ${Math.floor(p.z) >> 4}  loaded ${chunks.size}  animals ${animals.length}\n` +
+      `Tick ${tickCount}${G.simFrozen ? ' (paused)' : G.simSpeed !== 1 ? ` (×${G.simSpeed})` : ''}\n` +
+      `Biome ${biomeAtPos(p.x, p.z).name}  World ${settings.worldType}\nWeather ${weatherLabel()}\nTime ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor(h % 1 * 60)).padStart(2, '0')}  Seed ${SEED}\n` +
+      `Mode ${G.mode}${player.flying ? ' (flying)' : ''}${G.control ? ' (scripted)' : ''}  Target ${G.targetAnimal ? G.targetAnimal.sp.name : G.target ? BLOCKS[G.target.id].name + ` @ ${G.target.x} ${G.target.y} ${G.target.z}` : 'none'}`;
+  }
+}
+requestAnimationFrame(frame);
+

@@ -1,0 +1,321 @@
+"""Mods: how courses and projects add to BlockLab without changing its code.
+
+A mod is a folder in mods/ with:
+    mod.json     {"id": "lamps", "name": "Lamps", "version": "1.0.0", "description": "..."}
+    mod.py       def setup(api): ...           (blocks, items, recipes, rules, commands, events, messages)
+    client.js    export default function setup(api) { ... }   (optional: panels, keys and toasts in the browser)
+
+Names a mod defines get its id as a prefix ("lamps:lamp"); inside the mod the short name works too.
+See docs/MODS.md for a guide, and ModAPI below for everything a mod can use.
+"""
+import importlib.util
+import json
+import re
+import sys
+import traceback
+from pathlib import Path
+
+ID_RE = re.compile(r'^[a-z0-9_-]+$')
+NAME_RE = re.compile(r'^[a-z0-9_]+$')
+API_VERSION = 1
+
+
+class ModError(Exception):
+    pass
+
+
+def find_mods(mods_dir):
+    """The mods in a folder: {id: (folder, manifest)}. Folders starting with _ or . are skipped."""
+    out = {}
+    d = Path(mods_dir)
+    if not d.is_dir(): return out
+    for sub in sorted(d.iterdir()):
+        if sub.name[0] in '_.' or not (sub / 'mod.json').is_file(): continue
+        try: m = json.loads((sub / 'mod.json').read_text(encoding='utf-8'))
+        except ValueError as e: raise ModError(f'{sub / "mod.json"}: {e}')
+        m.setdefault('id', sub.name); m.setdefault('name', m['id']); m.setdefault('version', '0.0.0')
+        if not ID_RE.match(m['id']): raise ModError(f'{sub / "mod.json"}: id "{m["id"]}" must use lowercase letters, digits, - and _')
+        if m.get('apiVersion', 1) > API_VERSION: raise ModError(f'Mod {m["id"]} needs mod API {m["apiVersion"]}; this BlockLab has {API_VERSION}')
+        m['hasClient'] = (sub / 'client.js').is_file()
+        out[m['id']] = (sub, m)
+    return out
+
+
+def load_module(folder, mod_id):
+    """Import a mod's mod.py (once per process). Returns the module, or None if the mod has no Python part."""
+    f = folder / 'mod.py'
+    if not f.is_file(): return None
+    name = f'blocklab_mod_{mod_id.replace("-", "_")}'
+    if name in sys.modules: return sys.modules[name]
+    spec = importlib.util.spec_from_file_location(name, f, submodule_search_locations=[str(folder)])
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    sys.path.insert(0, str(folder))   # so a mod can import its own helper files
+    try: spec.loader.exec_module(module)
+    except Exception as e:
+        del sys.modules[name]
+        raise ModError(f'Mod {mod_id} could not be imported: {e!r}\n{traceback.format_exc(limit=3)}')
+    finally: sys.path.remove(str(folder))
+    return module
+
+
+class ModHost:
+    """The mods running in one world: their definitions, events, commands, messages and saved data.
+    The room (multiplayer world) supplies players, chat and message sending."""
+
+    def __init__(self, room):
+        self.room = room
+        self.mods = {}          # id -> ModAPI
+        self.events = {}        # event name -> [(mod id, fn)]
+        self.commands = {}      # name -> (mod id, help, fn)
+        self.handlers = {}      # (mod id, type) -> fn
+        self.data = {}          # mod id -> dict, saved with the world
+
+    def load(self, mod_id, folder, manifest):
+        if mod_id in self.mods: return self.mods[mod_id]
+        api = ModAPI(self, manifest)
+        self.mods[mod_id] = api
+        module = load_module(folder, mod_id)
+        if module is not None:
+            setup = getattr(module, 'setup', None)
+            if not callable(setup): raise ModError(f'Mod {mod_id}: mod.py needs a setup(api) function')
+            try: setup(api)
+            except ModError: raise
+            except Exception as e:
+                del self.mods[mod_id]
+                raise ModError(f'Mod {mod_id} failed to start: {e!r}\n{traceback.format_exc(limit=4)}')
+        return api
+
+    # ----- events -----
+    def emit(self, event, *args):
+        """Tell mods something happened. Returns True if a handler returned True (meaning: handled / cancel)."""
+        handled = False
+        for mod_id, fn in list(self.events.get(event, ())):
+            try:
+                if fn(*args) is True: handled = True
+            except Exception as e:
+                self.room.log_error(f'mod {mod_id}, on("{event}"): {e!r}')
+        return handled
+
+    def run_command(self, text, player, reply):
+        name, *args = text.lstrip('/').split()
+        cmd = self.commands.get(name)
+        if not cmd: return False
+        try:
+            r = cmd[2](args, CommandContext(player, reply))
+            if isinstance(r, str): reply(r)
+        except Exception as e:
+            reply(f'/{name} failed: {e}')
+            self.room.log_error(f'mod {cmd[0]}, /{name}: {e!r}')
+        return True
+
+    def deliver(self, mod_id, type, data, player):
+        fn = self.handlers.get((mod_id, type))
+        if not fn: return
+        try: fn(data, player)
+        except Exception as e: self.room.log_error(f'mod {mod_id}, message "{type}": {e!r}')
+
+
+class CommandContext:
+    def __init__(self, player, reply):
+        self.player, self.reply = player, reply
+
+
+class ModWorld:
+    """The world, by block name. Short names are looked up in the mod first, then among built-in blocks."""
+
+    def __init__(self, api):
+        self._api = api
+
+    @property
+    def _w(self): return self._api._host.room.world
+
+    def get_block(self, x, y, z):
+        return self._w.block_name(int(x), int(y), int(z))
+
+    def set_block(self, x, y, z, name, meta=0):
+        return self._w.set_block(int(x), int(y), int(z), self._api._block_id(name), meta)
+
+    def get_meta(self, x, y, z):
+        return self._w.get_meta(int(x), int(y), int(z))
+
+    def set_meta(self, x, y, z, meta):
+        x, y, z = int(x), int(y), int(z)
+        return self._w.set_block(x, y, z, self._w.get_block(x, y, z), meta)
+
+    def schedule_tick(self, x, y, z, delay=1):
+        """Run this block's on_tick after `delay` ticks (20 ticks = 1 second)."""
+        self._w.schedule_tick(int(x), int(y), int(z), delay)
+
+    def is_near(self, x, y, z, name):
+        """True if any of the 6 neighbours is `name`."""
+        b = self._api._block_id(name)
+        return any(self._w.get_block(x + dx, y + dy, z + dz) == b for dx, dy, dz in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)))
+
+    def random(self):
+        """Seeded random number in [0, 1): use this, not the random module, so runs repeat exactly."""
+        return self._w.random()
+
+    def top(self, x, z):
+        """The y of the highest block in a column."""
+        return self._w.top_at(int(x), int(z))
+
+    def biome(self, x, z):
+        return self._w.biome_at(x, z)['key']
+
+    @property
+    def tick(self): return self._w.tick_count
+
+
+class _Blocks:
+    def __init__(self, api): self._api = api
+
+    def define(self, name, display=None, texture='#b07ce0', hardness=1, tool=None, drops=None, transparent=False, cross=False,
+               solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None):
+        """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or {'top':..,'side':..,'bottom':..}.
+        Rules are functions rule(x, y, z, world). on_use runs when a player right-clicks; return True if it did something.
+        drops: an item name, a list of (item, count) pairs, or a function returning such a list. Default: the block itself."""
+        a = self._api
+        if not NAME_RE.match(name): raise ModError('Block names use lowercase letters, digits and _')
+        full = a._full(name)
+        faces = _faces(texture, full)
+        reg = a._host.room.registry
+        drop_data = None
+        if isinstance(drops, str): drop_data = [[a._item_name(drops), 1, 1, 1]]
+        elif isinstance(drops, (list, tuple)): drop_data = [[a._item_name(i), c, c, 1] for i, c in drops]
+        b = reg.define_block(full, display=display or name.replace('_', ' ').capitalize(), tex={f: f'{full}#{f}' for f in ('top', 'side', 'bottom')} if not cross else f'{full}#side',
+                             hardness=hardness, tool=tool, drops=drop_data, transparent=transparent, cross=cross, solid=solid, light=light,
+                             mod=a.id, tex_data=faces)
+        world = a.world
+        def wrap(fn): return (lambda w, x, y, z: fn(x, y, z, world)) if fn else None
+        b.on_update, b.on_tick, b.on_random_tick, b.on_use = wrap(on_update), wrap(on_tick), wrap(on_random_tick), wrap(on_use)
+        return full
+
+    def exists(self, name):
+        return self._api._block_name(name) in self._api._host.room.registry.B
+
+
+class _Items:
+    def __init__(self, api): self._api = api
+
+    def define(self, name, display=None, stack=64, icon=None, food=0):
+        """Add an item. icon: {'pal': {'a': '#ff0000', ...}, 'rows': [16 rows of 16 characters]}. food: hunger restored when eaten."""
+        a = self._api
+        if not NAME_RE.match(name): raise ModError('Item names use lowercase letters, digits and _')
+        full = a._full(name)
+        o = {'display': display or name.replace('_', ' ').capitalize(), 'stack': stack, 'mod': a.id}
+        if icon:
+            o['icon'] = {'rows': icon['rows'], 'pal': {k: [int(v[1:3], 16), int(v[3:5], 16), int(v[5:7], 16)] for k, v in icon['pal'].items()}}
+        if food: o['food'] = {'food': food}
+        a._host.room.registry.define_item(full, **o)
+        return full
+
+
+class _Recipes:
+    def __init__(self, api): self._api = api
+
+    def add(self, out, shape=None, key=None, shapeless=None):
+        """shape: rows of single characters, key: character -> item. Or shapeless: a list of items.
+        out: (item, count)."""
+        a, reg = self._api, self._api._host.room.registry
+        item, count = (out, 1) if isinstance(out, str) else out
+        item = a._item_name(item)
+        if item not in reg.items: raise ModError(f'Recipe makes unknown item "{out}"')
+        if shapeless: reg.recipes.append({'shapeless': [a._item_name(i) for i in shapeless], 'out': [item, count]})
+        elif shape:
+            k = {c: a._item_name(v) for c, v in (key or {}).items()}
+            reg.recipes.append({'pattern': [[None if c in ' .' else k.get(c) for c in row] for row in shape], 'out': [item, count]})
+        else: raise ModError('A recipe needs shape and key, or shapeless')
+
+
+class _Commands:
+    def __init__(self, api): self._api = api
+
+    def add(self, name, help, fn):
+        a = self._api
+        if not ID_RE.match(name): raise ModError('Command names use lowercase letters, digits, - and _')
+        owner = a._host.commands.get(name)
+        if owner and owner[0] != a.id: raise ModError(f'Command /{name} already belongs to mod {owner[0]}')
+        a._host.commands[name] = (a.id, help, fn)
+
+
+class _Net:
+    def __init__(self, api): self._api = api
+
+    def on(self, type, fn=None):
+        """Handle messages of this type from browsers: fn(data, player). Works as a decorator too."""
+        if fn is None: return lambda f: (self.on(type, f), f)[1]
+        self._api._host.handlers[(self._api.id, type)] = fn
+
+    def send(self, type, data=None, to=None):
+        """Send to the browsers: everyone, or one player (a player or player id)."""
+        self._api._host.room.send_mod(self._api.id, type, data, getattr(to, 'id', to))
+
+
+class ModAPI:
+    """Everything a mod can use. Passed to the mod's setup(api)."""
+
+    def __init__(self, host, manifest):
+        self._host, self.manifest, self.id = host, manifest, manifest['id']
+        self.world = ModWorld(self)
+        self.blocks, self.items, self.recipes = _Blocks(self), _Items(self), _Recipes(self)
+        self.commands, self.net = _Commands(self), _Net(self)
+
+    def log(self, *args):
+        print(f'[{self.id}]', *args)
+
+    @property
+    def data(self):
+        """A JSON-friendly dict saved with the world. Put the mod's own state here."""
+        return self._host.data.setdefault(self.id, {})
+
+    def on(self, event, fn=None):
+        """Listen to an event: tick, block_change, player_join, player_leave, chat, world_start.
+        Works as a decorator too: @api.on('tick')."""
+        if fn is None: return lambda f: (self.on(event, f), f)[1]
+        self._host.events.setdefault(event, []).append((self.id, fn))
+        return fn
+
+    def command(self, name, help=''):
+        """Decorator for a chat command: @api.command('hello', 'Say hello') def hello(args, ctx): return 'Hi'"""
+        return lambda f: (self.commands.add(name, help, f), f)[1]
+
+    def players(self):
+        return self._host.room.player_refs()
+
+    def chat(self, text, to=None):
+        self._host.room.system_chat(str(text), getattr(to, 'id', to))
+
+    # ----- names -----
+    def _full(self, n): return n if ':' in n else f'{self.id}:{n}'
+
+    def _block_name(self, n):
+        if ':' in n: return n
+        return f'{self.id}:{n}' if f'{self.id}:{n}' in self._host.room.registry.B else n
+
+    def _item_name(self, n):
+        if ':' in n: return n
+        return f'{self.id}:{n}' if f'{self.id}:{n}' in self._host.room.registry.items else n
+
+    def _block_id(self, n):
+        b = self._host.room.registry.B.get(self._block_name(n))
+        if b is None: raise ModError(f'No block named "{n}"')
+        return b
+
+
+def _check_texture(t, block):
+    if isinstance(t, str):
+        if not re.match(r'^#[0-9a-fA-F]{6}$', t): raise ModError(f'{block}: colour "{t}" should look like #a1b2c3')
+        return t
+    rows = t.get('rows') if isinstance(t, dict) else None
+    if not isinstance(rows, list) or len(rows) != 16 or any(not isinstance(r, str) or len(r) != 16 for r in rows):
+        raise ModError(f'{block}: a texture needs 16 rows of 16 characters')
+    return {'pal': t.get('pal', {}), 'rows': rows}
+
+
+def _faces(texture, block):
+    if isinstance(texture, str) or (isinstance(texture, dict) and 'rows' in texture):
+        t = _check_texture(texture, block); return {'top': t, 'side': t, 'bottom': t}
+    top, side, bottom = texture.get('top'), texture.get('side'), texture.get('bottom')
+    side = side or top or '#b07ce0'; top = top or side; bottom = bottom or top
+    return {'top': _check_texture(top, block), 'side': _check_texture(side, block), 'bottom': _check_texture(bottom, block)}

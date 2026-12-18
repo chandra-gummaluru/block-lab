@@ -1,0 +1,135 @@
+# Running BlockLab for a course
+
+One BlockLab server runs one course. Staff sign in with a password; students sign in with their institutional email and a
+one-time code that is emailed to them. Each world is a **template**: the first time someone in a group joins it, the
+group gets its own **copy**, and from then on everyone in that group plays in that copy. Staff can enter any group's
+copy, or the template itself.
+
+```
+python -m blocklab --course ~/blocklab-csc258 --setup     once: make the course folder and your owner account
+python -m blocklab --course ~/blocklab-csc258             run the server
+```
+
+## 1. Set up the course (once)
+
+On the machine that will run the server (for example teach.cs):
+
+```
+git clone <your BlockLab copy> ~/blocklab && cd ~/blocklab
+python3 -m venv ~/.blocklab-venv && ~/.blocklab-venv/bin/pip install -r requirements.txt
+~/.blocklab-venv/bin/python -m blocklab --course ~/blocklab-csc258 --setup
+```
+
+`--setup` asks for:
+
+- **Course name**, shown on the sign-in screen (e.g. `CSC258 Fall 2026`).
+- **Roster file**: a file on this machine with the students' emails. Any format works: a CSV with an email column, or
+  one email per line. Every email address in the file is on the roster. The file is re-read when it changes, so you
+  can keep updating it during the term.
+- **Address** students will open, e.g. `https://blocklab258.teach.cs.toronto.edu`. It is used in staff invite links.
+- **Your email, name and password**: you become the **server owner**.
+
+This makes the course folder:
+
+```
+course.json        settings (below)
+staff.json         staff accounts and open invites (passwords are stored as scrypt hashes)
+sessions.json      who is signed in
+worlds/<id>/       one folder per world: world.json, template.json, copies/<group>.json
+```
+
+## 2. How sign-in codes are emailed
+
+Edit `"email"` in `course.json`:
+
+| `"method"` | What it does |
+|---|---|
+| `"console"` | Doesn't email anyone: codes are printed in the server's console. For trying things out. |
+| `"sendmail"` | Uses the machine's own mail program (`/usr/sbin/sendmail`; change it with `"sendmail": "/path"`). Usually the easiest on a department server. |
+| `"smtp"` | Sends through an SMTP server: set `"host"`, `"port"` (587), `"user"`, and put the password in the environment variable named by `"password_env"` (default `BLOCKLAB_SMTP_PASSWORD`), never in the file. `"ssl": true` for port 465. |
+
+Set `"from"` to the address emails should come from, e.g. `"CSC258 BlockLab <csc258-blocklab@cs.toronto.edu>"`.
+Whatever the method, every email is also printed in the console.
+
+## 3. Run it
+
+```
+~/.blocklab-venv/bin/python -m blocklab --course ~/blocklab-csc258 --port 8787
+```
+
+To keep it running after you log out, start it in `tmux` or `screen`, or as a user service. Each group's copy is saved
+every 30 seconds, when nobody has been in it for two minutes, and when the server stops (Ctrl+C).
+
+**Use HTTPS.** Students type codes and staff type passwords, so don't run it over plain HTTP outside a test. Either:
+
+- put it behind the department's web server or a reverse proxy that handles HTTPS (forward both normal requests and
+  WebSockets on `/ws` to `http://localhost:8787`), and start BlockLab with `--bind 127.0.0.1`; or
+- give BlockLab a certificate directly: `--cert fullchain.pem --key privkey.pem`.
+
+Ask your systems staff which ports and certificates you can use on teach.cs.
+
+**Several courses on one site.** `--courses DIR` runs every course in DIR from one server, each at its own path:
+`DIR/w27/csc258` is served at `/w27/csc258`, and `/` lists the courses. Use the full address
+(`https://blocklab.changapp.net/w27/csc258`) as the course's address in `--setup`. Each course keeps its own sign-ins,
+even in the same browser. Restart the server after making a new course.
+
+**On teach.cs** (the way Lectern and Beamer+ run). BlockLab is a git repo; clone it once:
+
+```
+git clone <the repo> ~/blocklab
+git -C ~/blocklab config core.fileMode false && chmod +x ~/blocklab/deploy/*.sh
+```
+
+- `deploy/blocklab.sh` starts the server in a tmux session called `blocklab` on port 5004, for every course in
+  `~/blocklab-courses`. Add it to `changapp.sh`.
+- `deploy/new-course.sh w27 csc258` makes a course (name, roster, your account) and restarts the server.
+- `deploy/update.sh` pulls the latest version from git and restarts. Courses in `~/blocklab-courses` are untouched.
+- The Cloudflare tunnel needs one rule, added once, that sends `blocklab.changapp.net` to `http://localhost:5004`
+  (`deploy/tunnel-rule.sh` adds it). New courses don't need tunnel changes.
+
+## 4. Staff
+
+Sign in on the title screen with **Course staff? Sign in with your password**. As the owner you can open **Staff** to
+invite TAs and instructors by email. They get a link (valid for 7 days) where they choose their name and password.
+You can remove staff there too.
+
+## 5. Worlds and groups
+
+As the owner, open **New world** on the title screen: give it a title (e.g. `Lab 1: Logic gates`) and pick normal,
+flat or empty, or **From a world file** to start from a world you built playing alone (pause menu, World file).
+
+New worlds start **hidden** from students. Use **Template** to go into the template and build the lab (place the
+circuits, signs and so on). Then press **Groups** next to the world to put students in groups:
+
+- **Add to group**: type a student's email and a group ID (like `g01`). Adding someone who's already in a group moves
+  them. The **×** next to an email takes them out.
+- **Upload groups JSON**: adds everyone in the file (tick **Replace all current groups** to start over). Either form
+  works:
+
+  ```json
+  {"ann.lee@mail.utoronto.ca": "g01", "bob.ng@mail.utoronto.ca": "g01", "cat.wu@mail.utoronto.ca": "g02"}
+  ```
+  ```json
+  {"g01": ["ann.lee@mail.utoronto.ca", "bob.ng@mail.utoronto.ca"], "g02": ["cat.wu@mail.utoronto.ca"]}
+  ```
+- **Download** saves the world's groups as a file, to keep or to upload to another world.
+
+Any staff member can edit groups. A student working alone is a group of one. Students who aren't in a world's groups
+can't join that world and are told to contact course staff. Anyone you put in a group can sign in, even if they're not
+on the roster file. When the groups are ready, go back, press **Edit**, then **Show to students**.
+
+A world can be used for more than one lab. Groups keep their copies, so work carries over between labs. If a later lab
+needs different groups, make a second world from the same template (save it as a world file and use **From a world
+file**) and give it its own groups.
+
+## 6. During a lab
+
+Students sign in, see the worlds that are open with their group ID, and press **Join**. They land in their group's
+copy; groupmates see each other there.
+
+Staff press **Groups** next to a world to see every group, its members, whether its copy has been started and how many
+are playing now. Search by group ID or email, then **Enter** to join that copy (staff can change time, weather and
+game mode there). **Reset** throws a group's copy away so they start again from the template next time; the old copy
+is kept in the copies folder as a `.bak` file. Changes to the template only affect groups that haven't started yet.
+
+`http://<server>/status` lists which copies are loaded and how many people are in each.

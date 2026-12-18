@@ -1,0 +1,214 @@
+"""A world: its chunks, the changes made to it, and the rules that run on it.
+
+Everything that changes the world goes through World.set_block, which records the change (so it is saved),
+queues updates for the block and its neighbours, and tells listeners (the server sends changes to players).
+The world advances in ticks (20 per second): world.tick() runs due scheduled ticks and queued updates.
+"""
+from collections import deque
+import numpy as np
+from .noise import Rng
+from .worldgen import Generator, CHUNK, HEIGHT, LAYER, SEA, FLAT_H
+from . import rules
+
+DEFAULT_SETTINGS = {'worldType': 'normal', 'weather': True, 'animals': True, 'predators': True, 'hunger': True, 'thirst': True,
+                    'temperature': True, 'fatigue': True, 'spoilage': True, 'injuries': True, 'durability': True, 'daylight': True,
+                    'fallDamage': True}
+MAX_UPDATES_PER_TICK = 4096
+DIRS6 = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+
+
+class Chunk:
+    __slots__ = ('cx', 'cz', 'data', 'meta', 'biome', 'tint', 'temp', 'top', 'max_y')
+
+    def __init__(self, cx, cz, data, biome, tint, temp):
+        self.cx, self.cz = cx, cz
+        self.data = bytearray(data.tobytes())       # block id per cell (x + z*16 + y*256)
+        self.meta = bytearray(len(self.data))       # a 0-255 state number per cell (water level, custom state)
+        self.biome = bytes(biome.tobytes())         # biome index per column
+        self.tint = np.clip(np.round(tint * 255), 0, 255).astype(np.uint8).tobytes()   # sRGB grass/foliage/water per column
+        self.temp = np.clip(np.round(temp * 255), 0, 255).astype(np.uint8).tobytes()   # temperature per column, 0..255
+        self.top = bytearray(LAYER)                 # highest non-air y per column
+        self.max_y = 0
+
+    def refresh_tops(self):
+        a = np.frombuffer(bytes(self.data), dtype=np.uint8).reshape(HEIGHT, LAYER)
+        filled = a != 0
+        tops = np.where(filled.any(axis=0), HEIGHT - 1 - np.argmax(filled[::-1], axis=0), 0)
+        self.top = bytearray(tops.astype(np.uint8).tobytes())
+        self.max_y = int(tops.max())
+
+
+class World:
+    def __init__(self, registry, seed=1337, settings=None):
+        self.reg = registry
+        self.seed = int(seed)
+        self.settings = {**DEFAULT_SETTINGS, **(settings or {})}
+        self.gen = Generator(registry, self.seed, self.settings['worldType'])
+        self.chunks = {}                 # (cx, cz) -> Chunk
+        self.edits = {}                  # (cx, cz) -> {cell index: id | meta << 8}; the changes, saved with the world
+        self.tick_count = 0
+        self.rng = Rng(self.seed ^ 0x5bd1e995)
+        self.updates = deque()
+        self.scheduled = {}              # tick -> (set of positions, list of positions)
+        self.cause = 'script'            # who is changing blocks right now: 'player', 'update', 'script'
+        self.listeners = []              # fn(x, y, z, old_id, new_id, meta, cause)
+        self.on_error = lambda msg: print('[rule]', msg)
+
+    # ----- reading -----
+    def random(self):
+        """Seeded random number in [0, 1). Rules use this, never Python's random module, so runs repeat exactly."""
+        return self.rng()
+
+    def chunk(self, cx, cz, generate=True):
+        ch = self.chunks.get((cx, cz))
+        if ch is None and generate:
+            data, biome, tint, temp = self.gen.generate(cx, cz)
+            ch = Chunk(cx, cz, data, biome, tint, temp)
+            for i, v in self.edits.get((cx, cz), {}).items():
+                ch.data[i] = v & 255; ch.meta[i] = v >> 8
+            ch.refresh_tops()
+            self.chunks[(cx, cz)] = ch
+        return ch
+
+    def get_block(self, x, y, z):
+        if y < 0: return self.reg.B['bedrock']
+        if y >= HEIGHT: return 0
+        ch = self.chunks.get((x >> 4, z >> 4))
+        return ch.data[(x & 15) + (z & 15) * CHUNK + y * LAYER] if ch else 0
+
+    def get_meta(self, x, y, z):
+        if y < 0 or y >= HEIGHT: return 0
+        ch = self.chunks.get((x >> 4, z >> 4))
+        return ch.meta[(x & 15) + (z & 15) * CHUNK + y * LAYER] if ch else 0
+
+    def block_name(self, x, y, z):
+        return self.reg.blocks[self.get_block(x, y, z)].name
+
+    def top_at(self, x, z):
+        ch = self.chunk(x >> 4, z >> 4)
+        return ch.top[(x & 15) + (z & 15) * CHUNK]
+
+    def biome_at(self, x, z):
+        return self.reg.biomes[self.gen.column_info(int(x), int(z))[7]]
+
+    # ----- changing -----
+    def set_block(self, x, y, z, id, meta=0):
+        """Change a block. Returns False if it is outside the world or in a chunk that isn't loaded."""
+        if not (0 <= y < HEIGHT) or not (0 <= id < len(self.reg.blocks)): return False
+        x, y, z, meta = int(x), int(y), int(z), int(meta) & 255
+        ch = self.chunks.get((x >> 4, z >> 4))
+        if ch is None: return False
+        col = (x & 15) + (z & 15) * CHUNK
+        i = col + y * LAYER
+        old = ch.data[i]
+        if old == id and ch.meta[i] == meta: return True
+        ch.data[i] = id; ch.meta[i] = meta
+        if y > ch.max_y: ch.max_y = y
+        if id and y > ch.top[col]: ch.top[col] = y
+        elif not id and y == ch.top[col]:
+            t = y
+            while t > 0 and not ch.data[col + t * LAYER]: t -= 1
+            ch.top[col] = t
+        self.edits.setdefault((x >> 4, z >> 4), {})[i] = id | (meta << 8)
+        self.updates.append((x, y, z))
+        for dx, dy, dz in DIRS6: self.updates.append((x + dx, y + dy, z + dz))
+        for fn in self.listeners: fn(x, y, z, old, id, meta, self.cause)
+        return True
+
+    def schedule_tick(self, x, y, z, delay=1):
+        t = self.tick_count + max(1, int(delay))
+        seen, lst = self.scheduled.setdefault(t, (set(), []))
+        if (x, y, z) not in seen: seen.add((x, y, z)); lst.append((x, y, z))
+
+    def clear_updates(self):
+        self.updates.clear(); self.scheduled.clear()
+
+    # ----- time -----
+    def _run(self, b, hook, x, y, z):
+        fn = getattr(b, hook)
+        try:
+            fn(self, x, y, z)
+        except Exception as e:
+            self.on_error(f'{b.name}.{hook} at {x} {y} {z}: {e!r}')
+            if b.mod: setattr(b, hook, None)   # a broken mod rule is switched off rather than failing every tick
+
+    def process_updates(self):
+        """Scheduled ticks that are due, then up to MAX_UPDATES_PER_TICK queued updates."""
+        prev, self.cause = self.cause, 'update'
+        due = self.scheduled.pop(self.tick_count, None)
+        if due:
+            for x, y, z in due[1]:
+                b = self.reg.blocks[self.get_block(x, y, z)]
+                if b.on_tick: self._run(b, 'on_tick', x, y, z)
+        budget = MAX_UPDATES_PER_TICK
+        while self.updates and budget > 0:
+            budget -= 1
+            x, y, z = self.updates.popleft()
+            b = self.reg.blocks[self.get_block(x, y, z)]
+            if b.on_update: self._run(b, 'on_update', x, y, z)
+        self.cause = prev
+
+    def random_ticks(self, cx, cz, radius):
+        """A few random blocks in the chunks around (cx, cz) get a chance to grow or decay."""
+        prev, self.cause = self.cause, 'update'
+        for dz in range(-radius, radius + 1):
+            for dx in range(-radius, radius + 1):
+                ch = self.chunks.get((cx + dx, cz + dz))
+                if ch is None: continue
+                n = LAYER * (ch.max_y + 1)
+                for _ in range(12):
+                    i = int(self.rng() * n); id = ch.data[i]
+                    if not id: continue
+                    b = self.reg.blocks[id]
+                    if not b.on_random_tick: continue
+                    col = i % LAYER
+                    self._run(b, 'on_random_tick', ch.cx * CHUNK + (col & 15), i // LAYER, ch.cz * CHUNK + (col >> 4))
+        self.cause = prev
+
+    def tick(self):
+        """Advance one tick: block rules. (The server adds time of day, weather and players around this.)"""
+        self.process_updates()
+        self.tick_count += 1
+
+    # ----- saving -----
+    def edits_to_json(self):
+        return {f'{cx},{cz}': [[i, v] for i, v in m.items()] for (cx, cz), m in self.edits.items()}
+
+    def edits_from_json(self, obj, block_names=None):
+        """Load saved changes. If the file lists block names, ids are translated to this registry's ids."""
+        mp = [self.reg.B.get(n, 0) for n in block_names] if block_names else None
+        self.edits = {}
+        for k, lst in (obj or {}).items():
+            cx, cz = map(int, k.split(','))
+            self.edits[(cx, cz)] = {int(i): (mp[v & 255] | (v & ~255)) if mp else v for i, v in lst}
+
+    def to_json(self):
+        return {'format': 'blocklab-world', 'version': 3, 'seed': self.seed, 'settings': self.settings, 'tick': self.tick_count,
+                'rng': self.rng.get_state(), 'edits': self.edits_to_json(), 'blockNames': self.reg.names()}
+
+    @classmethod
+    def from_json(cls, registry, d):
+        w = cls(registry, d.get('seed', 1337), d.get('settings'))
+        w.tick_count = int(d.get('tick', 0))
+        if 'rng' in d: w.rng.set_state(d['rng'])
+        w.edits_from_json(d.get('edits'), d.get('blockNames'))
+        return w
+
+    # ----- finding places -----
+    def spawn_point(self):
+        """A dry place near the middle of the world to start."""
+        if self.settings['worldType'] != 'normal': return (0.5, FLAT_H + 1, 0.5)
+        for r in range(0, 400, 8):
+            for k in range(max(1, r // 4)):
+                import math
+                a = k / max(1, r // 4) * math.pi * 2
+                x, z = round(math.cos(a) * r), round(math.sin(a) * r)
+                h = self.gen.column_info(x, z)[0]
+                if h > SEA + 1: return (x + 0.5, h + 1, z + 0.5)
+        return (0.5, SEA + 2, 0.5)
+
+
+def make_world(registry, seed=1337, settings=None):
+    w = World(registry, seed, settings)
+    rules.install(registry)
+    return w

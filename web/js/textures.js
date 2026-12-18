@@ -1,0 +1,708 @@
+// BlockLab's own pixel style: a limited palette and its own block designs (clover grass, a straight turf
+// band on grass sides, layered-rock stone, pebbled dirt, rippled sand, knotted logs, scaled leaves).
+// Each tile is drawn pixel by pixel, then copied into the atlas with a 2-pixel padded border so
+// mipmapped textures don't bleed into their neighbours.
+// Tiles marked "neutral" are drawn in greys and coloured per biome at mesh time.
+import { G } from './state.js';
+import './state.js';
+import * as THREE from 'three';
+import { B, cap, mulberry32 } from './engine.js';
+import { iconCache } from './icons.js';
+
+import { renderHUD } from './ui.js';
+export const S = 16, GUT = 8, CELL = S + GUT * 2, COLS = 8, ROWS = 24;   // 192 texture slots; spare ones are used by mods and game.defineBlock()
+export const atlasCanvas = document.createElement('canvas');
+atlasCanvas.width = CELL * COLS; atlasCanvas.height = CELL * ROWS;
+export const actx = atlasCanvas.getContext('2d');
+export const T = {}; export let tileCount = 0;
+export const c255 = v => Math.max(0, Math.min(255, v | 0));
+export const rgb = (c, k = 1) => `rgb(${c255(c[0] * k)},${c255(c[1] * k)},${c255(c[2] * k)})`;
+export const hex = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+export const each = f => { for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) f(x, y); };
+export const tileTmp = document.createElement('canvas'); tileTmp.width = tileTmp.height = S;
+export const tctx = tileTmp.getContext('2d', { willReadFrequently: true });
+// One colour grade over every tile: softer contrast, lighter, and a little cooler.
+export const GRADE = { contrast: 0.8, lift: 0.14, r: 0.95, g: 0.99, b: 1.03, bAdd: 8 };
+export const WARM = new Set(['planks', 'log_side', 'log_top', 'table_top', 'table_side', 'bedroll_side', 'birch_side']);
+export function grade(g, name) {
+  const d = g.getImageData(0, 0, S, S), p = d.data; let sum = 0, n = 0;
+  for (let k = 0; k < p.length; k += 4) if (p[k + 3]) { sum += p[k] * 0.3 + p[k + 1] * 0.59 + p[k + 2] * 0.11; n++; }
+  if (!n) return; const m = sum / n, sprite = n < S * S;   // plants and other cut-out sprites keep more of their colour
+  const con = sprite ? 0.95 : GRADE.contrast, lift = sprite ? 0.06 : GRADE.lift;
+  for (let k = 0; k < p.length; k += 4) {
+    if (!p[k + 3]) continue;
+    for (let c = 0; c < 3; c++) { let v = m + (p[k + c] - m) * con; v += (255 - v) * lift; p[k + c] = v; }
+    const w = WARM.has(name) ? 0.25 : 1;   // how much of the cool shift to apply
+    p[k] = p[k] * (1 - (1 - GRADE.r) * w); p[k + 1] = p[k + 1] * (1 - (1 - GRADE.g) * w); p[k + 2] = Math.min(255, p[k + 2] * (1 + (GRADE.b - 1) * w) + GRADE.bAdd * w);
+  }
+  g.putImageData(d, 0, 0);
+}
+export function putTile(i, src, sx = 0, sy = 0) {   // copy a 16x16 image into atlas cell i, wrapped into its gutter
+  const cx = (i % COLS) * CELL, cy = Math.floor(i / COLS) * CELL, G = GUT, a = actx;
+  tctx.clearRect(0, 0, S, S); tctx.drawImage(src, sx, sy, S, S, 0, 0, S, S);
+  a.clearRect(cx, cy, CELL, CELL);
+  a.save(); a.beginPath(); a.rect(cx, cy, CELL, CELL); a.clip();
+  for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) a.drawImage(tileTmp, cx + G + dx * S, cy + G + dy * S);
+  a.restore();
+}
+export const tileNames = [];   // tile index -> name, in texture-pack order
+export function tile(name, draw, opts      = {}) {   // opts.raw: hand-drawn, skip the colour grade
+  const i = tileCount++; T[name] = i; tileNames[i] = name;
+  tctx.clearRect(0, 0, S, S); tctx.save(); draw(tctx, mulberry32(i * 7919 + 17)); tctx.restore(); tctx.globalAlpha = 1;
+  if (!opts.raw) grade(tctx, name);
+  const keep = document.createElement('canvas'); keep.width = keep.height = S; keep.getContext('2d').drawImage(tileTmp, 0, 0);
+  putTile(i, keep);
+}
+export const tileUVs = [];
+export function tileUV(t) {   // [u0, v0, u1, v1] of a tile's drawn area (v0 = bottom)
+  if (tileUVs[t]) return tileUVs[t];
+  const W = CELL * COLS, H = CELL * ROWS, x = (t % COLS) * CELL + GUT, y = Math.floor(t / COLS) * CELL + GUT, e = 0.02;
+  return tileUVs[t] = [(x + e) / W, 1 - (y + S - e) / H, (x + S - e) / W, 1 - (y + e) / H];
+}
+// ----- pixel helpers -----
+export const TAU = Math.PI * 2;
+export const pick = (r, list) => list[r() * list.length | 0];
+export const ri = (r, n) => r() * n | 0;
+export const wrap = v => ((v % S) + S) % S;
+export function px(g, x, y, c) { g.fillStyle = c; g.fillRect(wrap(x), wrap(y), 1, 1); }
+export function fill(g, c) { g.fillStyle = c; g.fillRect(0, 0, S, S); }
+export function speckle(g, r, n, cols) { for (let i = 0; i < n; i++) px(g, ri(r, S), ri(r, S), pick(r, cols)); }
+export function sprite(g, rows, pal, ox = 0, oy = 0) {   // draw a pattern of characters; '.' is see-through
+  rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) { const c = pal[row[x]]; if (c) { g.fillStyle = c; g.fillRect(ox + x, oy + y, 1, 1); } } });
+}
+// ----- shared painters -----
+// Each material has a ramp of 5 tones, darkest first. Shadows lean cooler, highlights lean warmer,
+// and everything is lit from the top left. Shapes are drawn as clusters, not single-pixel noise.
+export const R = {
+  dirt:  ['#4a2a2a', '#6b3d32', '#8a5340', '#a86b4e', '#c98b62'],
+  turf:  ['#1f5a46', '#2f7a4c', '#46994f', '#68b55a', '#9ad36e'],
+  stone: ['#40434e', '#5a5e6a', '#767a86', '#9499a3', '#b8bcc4'],
+  cobble:['#383a44', '#52555f', '#6d717c', '#8b8f99', '#b0b4bc'],
+  sand:  ['#b88a52', '#d0a566', '#e3bd7c', '#efd298', '#f8e7bc'],
+  rsand: ['#8f4426', '#b05a32', '#c97342', '#de8e58', '#f0ad78'],
+  bark:  ['#3e2a20', '#56392a', '#6e4b35', '#876044', '#a07656'],
+  wood:  ['#74492e', '#93603c', '#ad774a', '#c48f5c', '#dbab76'],
+  bush:  ['#173f36', '#215643', '#2f7350', '#47925c', '#6db06a'],
+  grey:  ['#8a8a86', '#a6a6a2', '#bdbdb9', '#d3d3cf', '#ebebe7'],   // neutral, tinted per biome
+};
+export const lit = (g, x, y, w, h, ramp, base = 2) => {   // a lit rounded block: highlight top/left, shadow bottom/right, clipped corners
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    if ((i === 0 || i === w - 1) && (j === 0 || j === h - 1) && w > 2 && h > 2) continue;
+    let k = base;
+    if (j === 0 || i === 0) k = base + 1;
+    if (j === h - 1 || i === w - 1) k = base - 1;
+    if (j === 0 && i > 0 && i < w * 0.5) k = Math.min(4, base + 2);
+    px(g, x + i, y + j, ramp[Math.max(0, Math.min(4, k))]);
+  }
+};
+export const clump = (g, r, ramp, n, size = [2, 4], base = 2) => {
+  for (let i = 0; i < n; i++) { const w = size[0] + ri(r, size[1] - size[0] + 1), h = Math.max(2, w - ri(r, 2)); lit(g, ri(r, S), ri(r, S), w, h, ramp, base); }
+};
+export const paintDirt = (g, r, P = R.dirt) => {   // soft clods, a few pebbles
+  fill(g, P[2]);
+  clump(g, r, P, 9, [2, 4], 2);
+  for (let i = 0; i < 10; i++) { const x = ri(r, S), y = ri(r, S); px(g, x, y, P[1]); px(g, x + 1, y, P[1]); }
+  for (let i = 0; i < 1 + ri(r, 2); i++) { const x = ri(r, S), y = ri(r, S); px(g, x, y, '#a89c92'); px(g, x + 1, y, '#8c8078'); px(g, x, y + 1, '#6e625c'); px(g, x + 1, y + 1, P[0]); }
+};
+export const turf = (g, r, P, deep = 4) => {   // grass band with a scalloped lower edge (rounded lobes, not drips) and a shadow line
+  const lobes = []; for (let x = 0; x < S; x++) lobes.push(deep + (Math.sin((x + 0.5) * Math.PI / 4) > 0.3 ? 1 : 0));
+  for (let x = 0; x < S; x++) {
+    const d = lobes[x];
+    for (let y = 0; y < d; y++) px(g, x, y, y === 0 ? P[4] : y === 1 ? P[3] : y === d - 1 ? P[1] : P[2]);
+    px(g, x, d, '#3a2420');   // dark rim under the grass
+  }
+  for (let x = ri(r, 3); x < S; x += 3 + ri(r, 2)) { px(g, x, 1, P[4]); px(g, x + 1, 2, P[3]); }
+};
+export const STONE = R.stone;
+export const strata = (g, r, P = R.stone) => {   // rough rock: overlapping low-contrast lumps, a faint seam, a crack or two
+  fill(g, P[2]);
+  for (let i = 0; i < 26; i++) { const x = ri(r, S), y = ri(r, S); px(g, x, y, P[1]); px(g, x + 1, y, P[1]); }
+  for (let i = 0; i < 9; i++) { const w = 3 + ri(r, 4), h = 2 + ri(r, 2), x = ri(r, S), y = ri(r, S);
+    for (let i2 = 0; i2 < w; i2++) { px(g, x + i2, y, P[3]); px(g, x + i2, y + h, P[1]); } px(g, x, y, P[4]); }
+  const sy = ri(r, S); for (let x = 0; x < S; x++) if (r() < 0.7) px(g, x, sy + (x > 8 ? 1 : 0), P[1]);
+  for (let i = 0; i < 2; i++) { let x = ri(r, S), yy = ri(r, S); for (let k = 0; k < 3; k++) { px(g, x, yy, P[0]); x += r() < 0.5 ? 1 : 0; yy++; } }
+};
+export const paintPlanks = (g, r, P = R.wood) => {   // four boards: lit top edge, soft grain, a shadow line, one joint per board
+  for (let b = 0; b < 4; b++) {
+    const y0 = b * 4, joint = [11, 4, 13, 7][b];
+    for (let x = 0; x < S; x++) { px(g, x, y0, P[3]); px(g, x, y0 + 1, P[2]); px(g, x, y0 + 2, P[2]); px(g, x, y0 + 3, P[0]); }
+    for (let k = 0; k < 2; k++) { const gy = y0 + 1 + k, gx = ri(r, S), len = 3 + ri(r, 4); for (let i = 0; i < len; i++) px(g, gx + i, gy, P[1]); }
+    px(g, ri(r, S), y0, P[4]); px(g, ri(r, S), y0, P[4]);
+    for (let j = 0; j < 3; j++) px(g, joint, y0 + j, P[0]);
+    px(g, joint + 1, y0, P[4]);
+  }
+};
+export const leafCluster = (g, x, y, P) => {   // a small leaf: 3x3 diamond-ish with a lit tip
+  sprite(g, ['.b.', 'bcb', '.a.'], { a: P[1], b: P[2], c: P[3] }, x - 1, y - 1);
+  px(g, x - 1, y - 1, P[4]);
+};
+export const paintScales = (g, r, P, berries ) => {   // foliage: dark gaps behind, lit leaf clusters on top
+  fill(g, P[0]);
+  for (let i = 0; i < 30; i++) { const x = ri(r, S), y = ri(r, S); sprite(g, ['bb', 'ab'], { a: P[1], b: P[2] }, x, y); }
+  for (let i = 0; i < 14; i++) leafCluster(g, ri(r, S), ri(r, S), P);
+  if (berries) for (let i = 0; i < berries.n; i++) { const x = ri(r, S), y = ri(r, S); sprite(g, ['hc', 'cd'], { h: berries.hi, c: berries.c, d: berries.d }, x, y); }
+};
+export const paintOre = (g, r, c) => {   // stone with faceted gem clusters and a sparkle
+  strata(g, r);
+  for (let i = 0; i < 3; i++) {
+    const x = 1 + ri(r, 12), y = 1 + ri(r, 12);
+    sprite(g, ['.ab.', 'abbc', '.bcc', '..c.'], { a: c[0], b: c[1], c: c[2] }, x, y);
+  }
+  px(g, 3 + ri(r, 10), 3 + ri(r, 10), '#ffffff');
+};
+export const plantStem = (g, x, y0, y1, c) => { for (let y = y0; y < y1; y++) px(g, x, y, c); };
+
+// ----- the tiles -----
+tile('grass_top', (g, r) => {   // neutral: little V-shaped tufts with lit tips over darker roots, a few clover leaves
+  const P = R.grey; fill(g, P[2]);
+  for (let i = 0; i < 18; i++) { const x = ri(r, S), y = ri(r, S); px(g, x, y, P[1]); px(g, x + 1, y, P[1]); px(g, x + 1, y + 1, P[0]); }
+  for (let i = 0; i < 16; i++) { const x = ri(r, S), y = ri(r, S); px(g, x, y, P[4]); px(g, x + 2, y, P[3]); px(g, x + 1, y + 1, P[3]); px(g, x + 1, y + 2, P[1]); }
+});
+tile('grass_side', (g, r) => { paintDirt(g, r); turf(g, r, R.turf); });
+tile('dirt', (g, r) => paintDirt(g, r));
+tile('stone', (g, r) => strata(g, r));
+tile('cobblestone', (g, r) => {   // rounded rubble stones in dark mortar
+  const P = R.cobble; fill(g, P[0]);
+  const spots = [[0, 0, 6, 5], [6, 0, 5, 4], [11, 0, 5, 5], [0, 5, 4, 5], [4, 4, 6, 6], [10, 5, 6, 4], [0, 10, 5, 6], [5, 10, 6, 6], [11, 9, 5, 7]];
+  for (const [x, y, w, h] of spots) lit(g, x + ri(r, 1), y, w, h, P, 2 + (r() < 0.3 ? -1 : 0) + (r() < 0.2 ? 1 : 0));
+});
+tile('sand', (g, r) => {   // gentle ripples and clustered grains
+  const P = R.sand; fill(g, P[2]);
+  for (let y = 2; y < S; y += 5) for (let x = 0; x < S; x++) { const yy = y + (Math.sin((x + y) * 0.55) > 0 ? 1 : 0); px(g, x, yy, P[1]); px(g, x, yy - 1, P[3]); }
+  for (let i = 0; i < 8; i++) { const x = ri(r, S), y = ri(r, S); px(g, x, y, P[4]); }
+  for (let i = 0; i < 5; i++) { const x = ri(r, S), y = ri(r, S); px(g, x, y, P[0]); }
+});
+tile('log_side', (g, r) => {   // bark: even vertical ridges (lit stripe, mid, dark groove), short breaks across them
+  const P = R.bark, cols = [3, 2, 3, 2, 3, 3]; let x = 0;
+  for (const w of cols) {
+    for (let y = 0; y < S; y++) for (let i = 0; i < w; i++) px(g, x + i, y, i === 0 ? P[3] : i === w - 1 ? P[1] : P[2]);
+    const y = ri(r, S); for (let i = 1; i < w; i++) { px(g, x + i, y, P[1]); px(g, x + i, y + 1, P[2]); }   // one short break per ridge
+    x += w;
+  }
+});
+tile('log_top', (g, r) => {   // round growth rings inside a bark rim
+  const W = R.wood, B = R.bark;
+  each((x, y) => { const d = Math.hypot(x - 7.5, y - 7.5);
+    const c = d > 7.2 ? B[1] : d > 6.3 ? B[3] : [W[4], W[3], W[3], W[2]][Math.floor(d) % 4];
+    px(g, x, y, c); });
+  px(g, 7, 7, W[1]); px(g, 8, 8, W[1]); px(g, 8, 7, W[2]);
+});
+tile('planks', (g, r) => paintPlanks(g, r));
+tile('leaves', (g, r) => paintScales(g, r, ['#6c6c68', '#8e8e8a', '#b0b0ac', '#d0d0cc', '#ecece8']));   // neutral
+tile('water', (g, r) => {   // neutral: short wave crests with a soft shadow under each
+  fill(g, '#dfe4e9');
+  for (let i = 0; i < 14; i++) { const x = ri(r, S), y = ri(r, S); px(g, x, y, '#d0d6dc'); px(g, x + 1, y, '#d0d6dc'); }
+  for (let i = 0; i < 5; i++) { const x = ri(r, S), y = ri(r, S); sprite(g, ['.ww.', 'w..w'], { w: '#ffffff' }, x, y); px(g, x + 1, y + 1, '#c2cad2'); px(g, x + 2, y + 1, '#c2cad2'); }
+});
+tile('snow', (g, r) => { fill(g, '#eef3fa'); clump(g, r, ['#b8c8de', '#d2deee', '#eef3fa', '#f8fbff', '#ffffff'], 6, [3, 5], 2); for (let i = 0; i < 4; i++) px(g, ri(r, S), ri(r, S), '#ffffff'); });
+tile('snow_side', (g, r) => { paintDirt(g, r); turf(g, r, ['#9fb2cc', '#c6d4e6', '#e4ecf6', '#f4f8fc', '#ffffff']); });
+tile('cactus_side', (g, r) => {   // ribs with lit ridges and little spines
+  const P = ['#1d5a3c', '#2c7a48', '#3f9852', '#62b45e', '#94d07a'];
+  each((x, y) => px(g, x, y, P[[1, 3, 4, 3, 2, 2, 1, 0][(x + 8) % 8 === x % 8 ? x % 8 : 0]]));
+  for (let y = 2; y < S; y += 4) { px(g, 2, y, '#f6f0e0'); px(g, 10, y + 2, '#f6f0e0'); }
+});
+tile('cactus_top', (g, r) => {
+  const P = ['#1d5a3c', '#2c7a48', '#3f9852', '#62b45e', '#94d07a'];
+  fill(g, P[1]); lit(g, 1, 1, 14, 14, P, 2); lit(g, 4, 4, 8, 8, P, 3);
+  sprite(g, ['.p.', 'pyp', '.p.'], { p: '#f07aa8', y: '#ffe066' }, 6, 6);
+});
+tile('glass', (g, r) => {   // pale frame with two glints
+  g.fillStyle = '#d8eef6'; g.fillRect(0, 0, S, 1); g.fillRect(0, 0, 1, S); g.fillStyle = '#a8cad8'; g.fillRect(0, S - 1, S, 1); g.fillRect(S - 1, 0, 1, S);
+  for (let k = 0; k < 4; k++) px(g, 3 + k, 7 - k, '#ffffff'); for (let k = 0; k < 2; k++) px(g, 5 + k, 8 - k, '#ffffff'); for (let k = 0; k < 3; k++) px(g, 10 + k, 13 - k, '#eaf6fb');
+});
+tile('table_top', (g, r) => {
+  paintPlanks(g, r);
+  g.fillStyle = R.wood[0]; g.fillRect(0, 0, S, 1); g.fillRect(0, S - 1, S, 1); g.fillRect(0, 0, 1, S); g.fillRect(S - 1, 0, 1, S);
+  g.fillStyle = '#4a3a34'; g.fillRect(3, 3, 10, 10); g.fillStyle = '#6a5a52'; g.fillRect(4, 4, 8, 8);   // a cutting mat
+  g.fillStyle = '#8a7a70'; g.fillRect(4, 7, 8, 1); g.fillRect(7, 4, 1, 8);
+});
+tile('table_side', (g, r) => {
+  paintPlanks(g, r); g.fillStyle = R.wood[0]; g.fillRect(0, 0, S, 2);
+  sprite(g, ['hhhh', 'HHHH', '.s..', '.s..', '.s..', '.S..'], { h: '#b4bdcf', H: '#717b94', s: '#986642', S: '#5e3a28' }, 2, 5);
+  sprite(g, ['bbbbb', 'bbbbB', 'BBBB.', '...s.', '...S.'], { b: '#d6dce6', B: '#8f99b0', s: '#986642', S: '#5e3a28' }, 9, 5);
+});
+tile('coal_ore', (g, r) => paintOre(g, r, ['#5a5e70', '#2a2c38', '#15161c']));
+tile('iron_ore', (g, r) => paintOre(g, r, ['#ffe6cc', '#e4a47c', '#a0603c']));
+tile('bedrock', (g, r) => { fill(g, '#2a2d38'); clump(g, r, ['#15161c', '#22242e', '#3a3e4c', '#525868', '#6a7084'], 9, [2, 5], 2); });
+tile('berry_bush', (g, r) => paintScales(g, r, R.bush, { n: 5, c: '#e0546a', d: '#8e2238', hi: '#ffc0c8' }));
+tile('stone_bricks', (g, r) => {   // two rows of big bricks, bevelled
+  const P = R.stone; fill(g, P[0]);
+  for (const [x, y] of [[0, 0], [8, 0], [-4, 8], [4, 8], [12, 8]]) lit(g, x, y, 8, 8, P, 2);
+  for (let i = 0; i < 2; i++) { const x = ri(r, S), y = ri(r, S); px(g, x, y, P[1]); px(g, x + 1, y + 1, P[1]); }
+});
+tile('birch_side', (g, r) => {   // pale bark with faint rings and short dark lenticels
+  fill(g, '#ece7dc');
+  for (let y = 1; y < S; y += 3) for (let x = 0; x < S; x++) if ((x + y) % 5) px(g, x, y, '#ddd6c8');
+  for (let y = 0; y < S; y++) { px(g, 0, y, '#f8f5ee'); px(g, S - 1, y, '#cfc7b6'); }
+  for (const [x, y, w] of [[2, 2, 3], [9, 4, 4], [4, 8, 2], [11, 10, 3], [1, 13, 4], [8, 14, 2]]) { for (let k = 0; k < w; k++) px(g, x + k, y, '#45403c'); px(g, x, y + 1, '#9a9086'); }
+});
+tile('red_sand', (g, r) => {
+  const P = R.rsand; fill(g, P[2]);
+  for (let y = 2; y < S; y += 5) for (let x = 0; x < S; x++) { const yy = y + (Math.sin((x + y) * 0.55) > 0 ? 1 : 0); px(g, x, yy, P[1]); px(g, x, yy - 1, P[3]); }
+  for (let i = 0; i < 8; i++) px(g, ri(r, S), ri(r, S), P[4]);
+});
+export const paintClay = (P) => (g, r) => {   // banded clay: a thin dark seam under a lit band
+  fill(g, P[2]);
+  for (let y = 0; y < S; y += 5) for (let x = 0; x < S; x++) { px(g, x, y, P[3]); px(g, x, y + 4, P[1]); }
+  for (let i = 0; i < 6; i++) { const x = ri(r, S), y = ri(r, S); px(g, x, y, P[1]); px(g, x + 1, y, P[1]); }
+};
+tile('terracotta', paintClay(['#6e3a26', '#8e5136', '#b06c4a', '#c48260', '#d89a78']));
+tile('terracotta_red', paintClay(['#6e1e18', '#952f20', '#bc4632', '#d06048', '#e07a60']));
+tile('terracotta_light', paintClay(['#a8845a', '#c9a476', '#e2c49a', '#f0d8b4', '#faeacc']));
+tile('gravel', (g, r) => {   // lit round pebbles of mixed greys
+  fill(g, '#4a4440');
+  const ramps = [['#3e3934', '#6a635d', '#8d857c', '#aca59c', '#c8c0b6'], ['#3e3934', '#5e5850', '#7c736a', '#9a8f84', '#b8aca0']];
+  for (let i = 0; i < 30; i++) lit(g, ri(r, S), ri(r, S), 3 + ri(r, 2), 3, pick(r, ramps), 2);
+});
+tile('ice', (g, r) => {   // clear blue with long diagonal cracks and glints
+  fill(g, '#a8d4f0'); clump(g, r, ['#7ab4dc', '#90c4e6', '#a8d4f0', '#c4e4f8', '#e2f4fc'], 4, [4, 6], 2);
+  for (let i = 0; i < 2; i++) { const x = ri(r, S), y = ri(r, S); for (let k = 0; k < 6; k++) px(g, x + k, y - k, '#ffffff'); }
+});
+tile('wool', (g, r) => {   // knitted: columns of V stitches
+  fill(g, '#cfc4b0');
+  for (let y = 0; y < S; y += 2) for (let x = 0; x < S; x += 4) sprite(g, ['hmmd', '.hd.'], { h: '#fbf8f2', m: '#ece4d6', d: '#d8ceba' }, x, y);
+});
+tile('tall_grass', (g, r) => {   // neutral: curved blades, lit on one side
+  for (let i = 0; i < 6; i++) {
+    const x = 2 + ri(r, 12), h = 7 + ri(r, 7), lean = r() < 0.5 ? -1 : 1;
+    for (let k = 0; k < h; k++) { const xx = x + (k > h * 0.5 ? lean : 0) + (k > h * 0.85 ? lean : 0); px(g, xx, S - 1 - k, k > h - 3 ? '#ecece8' : k < 3 ? '#9a9a96' : '#c4c4c0'); }
+  }
+});
+export const flower = (petal, dark, center) => (g, r) => {
+  plantStem(g, 7, 8, 16, '#2f7a4c'); sprite(g, ['ll.', '.L.'], { l: '#68b55a', L: '#46994f' }, 4, 11); sprite(g, ['.ll', '.L.'], { l: '#68b55a', L: '#46994f' }, 8, 12);
+  sprite(g, ['..hp..', '.hppp.', 'hpccpp', 'ppccpd', '.pdpd.', '..dd..'], { p: petal, d: dark, c: center, h: '#ffffff' }, 4, 2);
+};
+tile('flower_red', flower('#e0546a', '#9e2a40', '#f2d65c'));
+tile('flower_yellow', flower('#f2d65c', '#c49a2a', '#c0662a'));
+tile('flower_blue', flower('#7e8cf0', '#4a52b8', '#ffffff'));
+tile('dead_bush', (g, r) => {
+  sprite(g, ['b......b..', '.b....B...', '..b..B..b.', '...bB..B..', '....BBB...', '.....B....', '.....B....', '.....B....'], { b: '#b08458', B: '#7a5634' }, 3, 8);
+});
+tile('campfire', (g, r) => {
+  sprite(g, ['......y.....', '.....yo.....', '....yooy....', '....orro....', '...orrrro...', '...orrrro...', '....orro....', '.LL.wwww.LL.', '..LLLwwLLL..', '.lll.ll.lll.', 'ssssssssssss'],
+    { y: '#ffe066', o: '#ff9a2e', r: '#e4502a', w: '#fff0a8', L: '#986642', l: '#5e3a28', s: '#717b94' }, 2, 5);
+});
+tile('torch', (g, r) => {
+  plantStem(g, 7, 6, 16, '#bd8654'); plantStem(g, 8, 6, 16, '#7d4f32');
+  sprite(g, ['.y.', 'yoy', 'ror', '.r.'], { y: '#fff0a0', o: '#ffb43a', r: '#ef6a24' }, 6, 2);
+});
+export const mushroom = (cap, dark, spots) => (g, r) => {
+  sprite(g, ['..hccccc..', '.hcccccccc', 'cccccccccc', 'dddddddddd', '...sssS...', '...sssS...', '...sssS...', '...sssS...'],
+    { c: cap, d: dark, h: '#ffffff', s: '#f3efe6', S: '#cfc6b2' }, 3, 7);
+  if (spots) for (const [x, y] of [[7, 8], [10, 8], [9, 9], [5, 9], [11, 9]]) px(g, x, y, '#fff8ee');
+};
+tile('mushroom_brown', mushroom('#b07a4c', '#7a4c33', false));
+tile('mushroom_red', mushroom('#e04a44', '#9e2a2a', true));
+tile('wild_carrot', (g, r) => {
+  sprite(g, ['w.w.w', '.lll.', 'l.l.l', '..l..', '..L..', '.hoo.', '.ooO.', '..O..'], { w: '#faf6ee', l: '#68b55a', L: '#2f7a4c', o: '#f08a3a', O: '#c0602a', h: '#ffc080' }, 5, 7);
+});
+tile('wild_potato', (g, r) => {
+  sprite(g, ['f...f...', '.l.l..f.', 'lllll.l.', '.LLlll..', '..LLl...', 'hp..hp..', 'pP..pP..'], { f: '#f2eefa', l: '#68b55a', L: '#2f7a4c', p: '#d9b874', P: '#a8884e', h: '#f0d8a0' }, 4, 8);
+});
+tile('fallen_apple', (g, r) => {
+  sprite(g, ['...sl.', '.rrsrr', 'rwrrrr', 'rrrrrr', 'rrrrrd', '.rddd.'], { s: '#5e3a27', l: '#68b55a', r: '#e0546a', d: '#9e2a40', w: '#ffd0d6' }, 5, 9);
+});
+tile('nut_pile', (g, r) => {
+  sprite(g, ['...cc.......', '..hbbb.cc...', '..bbbd.hbbb.', 'cc.dd..bbbd.', 'hbbb.cc.dd..', 'bbbd.hbbb...', '.dd..bbbd...', '......dd....'], { c: '#7a4c33', b: '#c08a56', h: '#e0b07a', d: '#8a5a34' }, 2, 8);
+});
+tile('berry_bush_empty', (g, r) => paintScales(g, r, R.bush));
+tile('bedroll_top', (g, r) => {
+  fill(g, '#b8443a'); for (let x = 1; x < S; x += 4) for (let y = 0; y < S; y++) px(g, x, y, '#d0644e');
+  for (let y = 0; y < S; y++) px(g, S - 1, y, '#8a2e28');
+  g.fillStyle = '#f3efe6'; g.fillRect(2, 1, 12, 4); g.fillStyle = '#d8d0c0'; g.fillRect(2, 4, 12, 1); g.fillStyle = '#ffffff'; g.fillRect(2, 1, 6, 1);
+});
+tile('bedroll_side', (g, r) => {
+  paintPlanks(g, r); g.fillStyle = '#b8443a'; g.fillRect(0, 0, S, 6); g.fillStyle = '#f3efe6'; g.fillRect(0, 6, S, 2);
+  for (let x = 1; x < S; x += 4) for (let y = 0; y < 6; y++) px(g, x, y, '#d0644e');
+});// Trees and plants added later: slots at the end so older texture packs still line up. Drawn by HAND_TILES below.
+for (const n of ['spruce_log_side', 'jungle_log_side', 'acacia_log_side', 'spruce_leaves', 'jungle_leaves', 'vine', 'fern', 'shrub', 'cattail', 'lily_pad']) tile(n, () => {}, { raw: true });
+
+
+export const atlas = new THREE.CanvasTexture(atlasCanvas);
+atlas.magFilter = THREE.NearestFilter; atlas.minFilter = THREE.NearestMipmapLinearFilter;
+atlas.colorSpace = THREE.SRGBColorSpace;
+// Hand-built mipmaps: each tile is shrunk on its own and wrapped into its own cell at every level, so distant
+// blocks never pick up colour from the neighbouring tile in the atlas.
+export function buildMips() {
+  const W = atlasCanvas.width, H = atlasCanvas.height, mips = [atlasCanvas];
+  let tiles = [];
+  for (let i = 0; i < tileCount; i++) {
+    const c = document.createElement('canvas'); c.width = c.height = S;
+    c.getContext('2d').drawImage(atlasCanvas, (i % COLS) * CELL + GUT, Math.floor(i / COLS) * CELL + GUT, S, S, 0, 0, S, S); tiles.push(c);
+  }
+  for (let L = 1; (W >> L) >= 1 || (H >> L) >= 1; L++) {
+    const w = Math.max(1, W >> L), h = Math.max(1, H >> L), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const g = cv.getContext('2d'), cell = CELL >> L;
+    if (cell >= 1) {
+      const s = Math.max(1, S >> L), gut = (cell - s) / 2;
+      tiles = tiles.map(t => { const c = document.createElement('canvas'); c.width = c.height = s; const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(t, 0, 0, s, s); return c; });
+      tiles.forEach((t, i) => {
+        const cx = (i % COLS) * cell, cy = Math.floor(i / COLS) * cell;
+        g.save(); g.beginPath(); g.rect(cx, cy, cell, cell); g.clip();
+        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) g.drawImage(t, cx + gut + dx * s, cy + gut + dy * s);
+        g.restore();
+      });
+    } else { g.imageSmoothingEnabled = true; g.drawImage(mips[L - 1], 0, 0, w, h); }
+    mips.push(cv);
+    if (w === 1 && h === 1) break;
+  }
+  atlas.mipmaps = mips; atlas.generateMipmaps = false; atlas.needsUpdate = true;
+}
+buildMips();
+
+// ----- Texture packs -----
+// A texture pack is one PNG: 16x16 tiles in a grid 8 tiles wide, in the order of tileNames (see the labelled
+// guide). A fully transparent tile keeps the built-in one, so a pack can replace just a few blocks.
+// Tiles drawn in greys (grass_top, leaves, tall_grass, water) are coloured per biome by the game.
+export const TINTED_TILES = new Set(['grass_top', 'leaves', 'tall_grass', 'water', 'spruce_leaves', 'jungle_leaves', 'vine', 'fern', 'shrub']);
+export const PACK_KEY = 'blocklab.texturepack';
+export let builtinCount = 0, builtinSheet = null, packName = 'Built-in';
+export function sheetFromAtlas(n = tileCount) {   // current tiles as a pack image
+  const rows = Math.ceil(n / COLS), c = document.createElement('canvas'); c.width = COLS * S; c.height = rows * S;
+  const g = c.getContext('2d');
+  for (let i = 0; i < n; i++) g.drawImage(atlasCanvas, (i % COLS) * CELL + GUT, Math.floor(i / COLS) * CELL + GUT, S, S, (i % COLS) * S, Math.floor(i / COLS) * S, S, S);
+  return c;
+}
+export function snapshotBuiltins() { builtinCount = tileCount; builtinSheet = sheetFromAtlas(); }
+export function refreshTextureUsers() {   // icons and UI that copied pixels from the atlas
+  buildMips();
+  for (const k in iconCache) delete iconCache[k];
+  const pal = document.getElementById('palette'); if (pal) pal.innerHTML = '';
+  const rec = document.getElementById('recipes'); if (rec) rec.innerHTML = '';
+  if (typeof renderHUD === 'function' && typeof G.inv !== 'undefined') renderHUD();
+}
+export function applySheet(img, name) {   // img: an image or canvas laid out as a pack
+  const tw = img.width / COLS;
+  if (!Number.isInteger(tw) || tw < 1) throw new Error(`A texture pack must be ${COLS} tiles wide (${COLS * S} pixels for 16-pixel tiles)`);
+  const c = document.createElement('canvas'); c.width = COLS * S; c.height = Math.round(img.height / tw) * S;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, c.width, c.height);   // larger tiles are scaled down to 16 pixels
+  const rows = c.height / S, data = g.getImageData(0, 0, c.width, c.height).data; let changed = 0;
+  for (let i = 0; i < builtinCount; i++) {
+    const tx = (i % COLS) * S, ty = Math.floor(i / COLS) * S;
+    putTile(i, builtinSheet, tx, ty);   // start from the built-in tile
+    if (Math.floor(i / COLS) >= rows) continue;
+    let empty = true;
+    for (let y = 0; y < S && empty; y++) for (let x = 0; x < S; x++) if (data[((ty + y) * c.width + tx + x) * 4 + 3]) { empty = false; break; }
+    if (!empty) { putTile(i, c, tx, ty); changed++; }
+  }
+  packName = name || 'Custom'; refreshTextureUsers();
+  return changed;
+}
+export function loadPackFromURL(url, name, remember = true) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => { try { const n = applySheet(img, name); if (remember) try { localStorage.setItem(PACK_KEY, JSON.stringify({ name: packName, url: sheetFromAtlas(builtinCount).toDataURL() })); } catch (e) { /* storage full or blocked */ } res(`${packName}: ${n} tiles replaced`); } catch (e) { rej(e); } };
+    img.onerror = () => rej(new Error('Could not read that image'));
+    img.src = url;
+  });
+}
+export function resetTextures() {
+  applySheet(builtinSheet, 'Built-in'); try { localStorage.removeItem(PACK_KEY); } catch (e) { /* ignore */ }
+  return 'Built-in textures restored';
+}
+export function textureGuide() {   // a big labelled copy of the pack layout, for artists
+  const Z = 8, cw = S * Z + 24, ch = S * Z + 44, rows = Math.ceil(builtinCount / COLS);
+  const c = document.createElement('canvas'); c.width = COLS * cw + 24; c.height = rows * ch + 120;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  g.fillStyle = '#eceef1'; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = '#2b303a'; g.font = '700 26px "Pixelify Sans", monospace'; g.fillText('BlockLab texture pack layout', 24, 42);
+  g.font = '15px system-ui, sans-serif';
+  g.fillText(`One PNG, ${COLS} tiles wide, each tile 16x16 pixels (${COLS * S} pixels wide). Tiles in this order, left to right, top to bottom.`, 24, 70);
+  g.fillText('Leave a tile fully transparent to keep the built-in one. Tiles marked GREY are coloured per biome: draw them in greys.', 24, 92);
+  const sheet = sheetFromAtlas(builtinCount);
+  for (let i = 0; i < builtinCount; i++) {
+    const x = 24 + (i % COLS) * cw, y = 112 + Math.floor(i / COLS) * ch, name = tileNames[i];
+    g.fillStyle = '#ffffff'; g.fillRect(x - 2, y - 2, S * Z + 4, S * Z + 4);
+    g.drawImage(sheet, (i % COLS) * S, Math.floor(i / COLS) * S, S, S, x, y, S * Z, S * Z);
+    g.fillStyle = '#2b303a'; g.font = '13px ui-monospace, Menlo, monospace';
+    g.fillText(`${i} ${name}`, x, y + S * Z + 18);
+    if (TINTED_TILES.has(name)) { g.fillStyle = '#3d6fd8'; g.fillText('GREY', x, y + S * Z + 34); }
+  }
+  return c;
+}
+// ----- Hand-drawn tiles -----
+// Each is a 16x16 grid: one character per pixel, looked up in the tile's palette ('.' is see-through). These replace
+// the generated versions of the same blocks. Edit a row to change pixels, or a palette entry to recolour every pixel using it.
+// Leaves, grass tops, vines, ferns and shrubs are drawn in greys because the game colours them per biome.
+export const HAND_TILES = {
+  grass_top: { pal: { 'b': '#c9c9c5', 'h': '#eaeae6', 'l': '#dadad6', 'd': '#b2b2ae', 'D': '#a2a29e' }, rows: [
+    'bbhbbbbbbbbbbbbd', 'bbdbbbDbblbbbbbb',
+    'bDbbbbbbbdbbbhbb', 'bbbbblbbbbbDbdbb',
+    'bbbbbdbbbbbbbbbD', 'hbbbbbbbbbblbbbb',
+    'dbbbDbbhbbbdbbbb', 'bbbbbbbdbbbbbDbb',
+    'bbblbbbbDbbbbbhb', 'DbbdbDbbblbbbbdb',
+    'bbbbbbbbbdbDbbbb', 'bhbbbblbbbbbbbbb',
+    'bdbbbbdbbbbbhbDb', 'bbDbbbbbDbbbdbbb',
+    'bbbblbbbbbhbbbbb', 'bbbbdbbbbbdbDbbl',
+  ] },
+  dirt: { pal: { 'm': '#9c7364', 'l': '#b08676', 'h': '#c29a88', 'd': '#876152', 'D': '#704f44', 'p': '#b8a69c', 'q': '#8e7a70' }, rows: [
+    'mmmhmmmDmmmmdmmm', 'mmmmdmmmmmmlmmmm',
+    'DmmmmmmmmmmmDmmm', 'mmmmmmmlmmmmmmmm',
+    'mmmmDmmmdmmmmmhm', 'mlmmmmmmmDmmmmmd',
+    'mmdmmmmmmmmmpmmm', 'mmmmmmmmmmlmqqmm',
+    'mmmmmhmmmmmdmmmD', 'mDmmmmdmmmmmmmmm',
+    'mmmmmmmDmmmmmlmm', 'mmlmmmmmmmmDmmdm',
+    'mmmdmmmmhmmmmmmm', 'mmmmDmmmmdmmmmml',
+    'dmmmmlmmmmmmmmmm', 'mmmmmmdmmmmhmDmm',
+  ] },
+  grass_side: { pal: { 'm': '#9c7364', 'l': '#b08676', 'h': '#c29a88', 'd': '#876152', 'D': '#704f44', 'p': '#b8a69c', 'q': '#8e7a70', '3': '#a6d39a', '2': '#86c07e', '1': '#6aa867', '0': '#558f58', 'r': '#5e4540' }, rows: [
+    '3333233333332333', '2222222322222222',
+    '1112111111121111', 'r001r000r001r000',
+    'mrrrmmrrrmrrrmrr', 'mlmmmmmmmDmmmmmd',
+    'mmdmmmmmmmmmpmmm', 'mmmmmmmmmmlmqqmm',
+    'mmmmmhmmmmmdmmmD', 'mDmmmmdmmmmmmmmm',
+    'mmmmmmmDmmmmmlmm', 'mmlmmmmmmmmDmmdm',
+    'mmmdmmmmhmmmmmmm', 'mmmmDmmmmdmmmmml',
+    'dmmmmlmmmmmmmmmm', 'mmmmmmdmmmmhmDmm',
+  ] },
+  stone: { pal: { 's': '#9b9fa8', 'l': '#adb1b9', 'h': '#bdc1c8', 'd': '#8a8e98', 'D': '#7b7f8a' }, rows: [
+    'sssshlssssssdsss', 'sssdddsssssllsss',
+    'lssssssssssddsss', 'dsssslhsssssssls',
+    'sssssdddsssshlsd', 'ssllssssssssddss',
+    'sddsssssllssssss', 'sssssssssdddssss',
+    'hlssssdssssssllh', 'ddssssssssssssdd',
+    'sssssssddsssssss', 'sssslhssssslssss',
+    'lsssdddssshddssl', 'dsssssssssssssds',
+    'sslssssdssssllss', 'ssddsssssssssdds',
+  ] },
+  cobblestone: { pal: { 'm': '#6e727c', 'a': '#c0c4ca', 'b': '#a5a9b1', 'c': '#8d919a' }, rows: [
+    'mabbbcmmabbbbcmm', 'abbbbbcmbbbbbbcm',
+    'bbbbbbcmbbbbbbcm', 'cbbbbccmcbbbbccm',
+    'mccccmmmmccccmmm', 'mmmabbbbcmmabbbc',
+    'bcmbbbbbbcmbbbbb', 'bcmbbbbbbcmbbbbb',
+    'ccmcbbbbccmcbbbc', 'mmmmccccmmmmcccm',
+    'abbcmmabbbbcmmab', 'bbbbcmbbbbbbcmbb',
+    'bbbbcmbbbbbbcmbb', 'cbbccmcbbbbccmcb',
+    'mccmmmmcccccmmmc', 'mmmmabbbmmmmmabm',
+  ] },
+  sand: { pal: { 's': '#e8d7b0', 'l': '#f3e6c6', 'd': '#d9c49a', 'g': '#c9b38a', 'w': '#faf2de' }, rows: [
+    'ssssssssssdddgss', 'lllssslsssssssss',
+    'dddlllwsssssssss', 'sssdddssslllssss',
+    'sssssssssddgllls', 'ssgsssssssssddds',
+    'sssslllsssllssws', 'ssssdddllgddssss',
+    'sssssssdddssssss', 'swlsssssssssllls',
+    'lldsssssssssdddl', 'ddllsssssssssssd',
+    'sdddlllssswssssg', 'ssssdddsssssssss',
+    'ssssssslllssslls', 'sssssgsdddllldds',
+  ] },
+  log_side: { pal: { 'a': '#a88262', 'b': '#8c6649', 'c': '#6e4e37', 'd': '#4f3726' }, rows: [
+    'accbbdabbbbbbcbb', 'cdcbbdabbbbbbbbc',
+    'cccbcdabbbbbccbc', 'dabccdabbbbbbdab',
+    'dabdbdabbbcbbdab', 'dabdacdabbdacdab',
+    'dabdaccbbbdabdab', 'dacdabbbbcdacdab',
+    'dacdabcbbbdabdab', 'cbbdabdabbdacdab',
+    'bbbdabdabcdabcbb', 'cbcdabdabdabbdab',
+    'dabdabdabdabbdac', 'dacdacdabdabbdac',
+    'daccbbdabdabbdac', 'dabbbdabbcbbbdab',
+  ] },
+  log_top: { pal: { 'x': '#4f3726', 'y': '#6e4e37', 'o': '#dcb48a', 'p': '#c9a077', 'q': '#a98159' }, rows: [
+    'xxxxxxxxxxxxxxxx', 'xyyyyyyyyyyyyyyx',
+    'xyqqppqqqqppqqyx', 'xyqpqqqppqqqpqyx',
+    'xypqqpoqqopqqpyx', 'xypqpqqooqqpqpyx',
+    'xyqqoqpqqpqoqqyx', 'xyqpqoqqqqoqpqyx',
+    'xyqpqoqqqqoqpqyx', 'xyqqoqpqqpqoqqyx',
+    'xypqpqqooqqpqpyx', 'xypqqpoqqopqqpyx',
+    'xyqpqqqppqqqpqyx', 'xyqqppqqqqppqqyx',
+    'xyyyyyyyyyyyyyyx', 'xxxxxxxxxxxxxxxx',
+  ] },
+  planks: { pal: { 'h': '#d8b088', 'a': '#c49c74', 'b': '#b58d66', 'g': '#a27b57', 'd': '#7d5a40' }, rows: [
+    'hhhhhhhhhhhdhhhh', 'aaaggaaaaaadaaaa',
+    'aaaaaaaabbbdaaaa', 'dddddddddddddddd',
+    'hhhhdhhhhhhhhhhh', 'aaaadaaagggaaaaa',
+    'abbbdaaaaaaaaaaa', 'dddddddddddddddd',
+    'hhhhhhhhhhhhhdhh', 'aaaaaagggaaaadaa',
+    'aaaaaaaaaaabbdaa', 'dddddddddddddddd',
+    'hhhhhhhdhhhhhhhh', 'aaggaaadaaaaaaaa',
+    'aaaaaaadaaaabbba', 'dddddddddddddddd',
+  ] },
+  leaves: { pal: { 'k': '#6e6e6a', 'm': '#9a9a96', 'n': '#b8b8b4', 'h': '#dadad6' }, rows: [
+    'nnnnnknknhmh..hk', 'nnnnnknknnnnh.hn',
+    'nnmnnknknnnmkhmk', 'knmmknkkknkk.hkn',
+    'nknknnnnnnnn.hkn', 'nnnnnk.hmnk...hm',
+    'nnnkn.hnnnk...hm', 'mmk..hknnnk....h',
+    'hk..hknnnmk.....', '....hnknkkn.....',
+    'hh..hnnknnk....h', 'nk..hmmnnmk...hn',
+    'nk..hnnmnn...hnn', 'nkhhnnkkk....hnn',
+    'knmknknnn....hnm', 'nnknnnnmn.h..hkk',
+  ] },
+  birch_side: { pal: { 'w': '#eeeae2', 'v': '#ddd8cd', 'e': '#c9c3b6', 'k': '#3f3a36', 'g': '#8f877e' }, rows: [
+    'wwwwwwwwwwwwwwve', 'wwwwwwwwwwkkkkke',
+    'vwwwwwwwwwwgggwe', 'wwwwwwwwwwwwwwwe',
+    'wwwkkwwwwwwwwwve', 'wwwwwwwwwwwwwwwe',
+    'wwwwwwwwwwwwwwve', 'kkkkkwwwwwwwwwwe',
+    'wgggwwwwwwwwwwve', 'wwwwwwwwwwwwvwve',
+    'wwkkkkkwwwwwwwve', 'wwwgggwwwwwwwwve',
+    'wwwwwwwwwwwwwwve', 'wwwwwwwwwwwwwwve',
+    'wwwwkkkkkwwwwwwe', 'wwwwwgggwwwwwwwe',
+  ] },
+  gravel: { pal: { 'm': '#7a736e', 'a': '#beb6ad', 'b': '#a1988f', 'c': '#867d76', 'e': '#b0aaa8', 'f': '#928e8c', 'g': '#6a6460' }, rows: [
+    'mabbgmmeffgmabgm', 'mbccgmefffgmbcgm',
+    'mgggmabbgggmggga', 'effgmbccgmabbgmb',
+    'fffgmgggmmbccgmc', 'gggmmabbgmgggmeg',
+    'abbgmbccgeffgmfg', 'bccgmgggmfffgmgg',
+    'gggmabbgmgggmabb', 'meffbccgmmabbbcc',
+    'mfffgggmeffbccgg', 'mgggmmmmfffgggmm',
+    'abbgmabgggggmeff', 'bccgmbcgmabbgfff',
+    'gggmmggmmbccgggg', 'meffgmmmmgggmmab',
+  ] },
+  snow: { pal: { 's': '#f1f5fa', 'w': '#ffffff', 'd': '#dde5ef', 'b': '#cad5e3' }, rows: [
+    'ssssssssdsssssss', 'sswwssssssssssss',
+    'sssdsssssswwssss', 'sssssssssssdssss',
+    'sssssssssssssdss', 'ssssssssssssbsss',
+    'dssssswwssssssss', 'sssssssdssssssww',
+    'sssssssssssssssd', 'ssssdsssssssssss',
+    'swwsssssssssdsss', 'ssdsssssswwsssss',
+    'ssssssssssdsssss', 'sssbssssssssssss',
+    'ssssswwsssssswss', 'ssssssdsssssssss',
+  ] },
+  snow_side: { pal: { 'm': '#9c7364', 'l': '#b08676', 'h': '#c29a88', 'd': '#d6dfeb', 'D': '#704f44', 'p': '#b8a69c', 'q': '#8e7a70', 'w': '#ffffff', 's': '#eef3f9', 'r': '#5e4540' }, rows: [
+    'wwwwswwwwwwwswww', 'ssssssswssssssss',
+    'sdsssssssssdssss', 'rssdrsssrssdrsss',
+    'mrrrmmrrrmrrrmrr', 'mlmmmmmmmDmmmmmd',
+    'mmdmmmmmmmmmpmmm', 'mmmmmmmmmmlmqqmm',
+    'mmmmmhmmmmmdmmmD', 'mDmmmmdmmmmmmmmm',
+    'mmmmmmmDmmmmmlmm', 'mmlmmmmmmmmDmmdm',
+    'mmmdmmmmhmmmmmmm', 'mmmmDmmmmdmmmmml',
+    'dmmmmlmmmmmmmmmm', 'mmmmmmdmmmmhmDmm',
+  ] },
+  spruce_log_side: { pal: { 'a': '#7a5a44', 'b': '#634936', 'c': '#4d3829', 'd': '#35261c' }, rows: [
+    'dabbdabbcdabbbbc', 'dccbdabbcdabbbbc',
+    'dbdbdabbcdabbbbb', 'dbddabbcddabbcbc',
+    'dbddabbbddabcdab', 'dbddabbcddabbdab',
+    'dbddabbcddabbdab', 'dcddabbbddabcdbc',
+    'cbddabbbddabbdac', 'bbdcbbbbbdabbdab',
+    'cbdabbbbddaaccab', 'dcdabbbbccbcdcab',
+    'dcdbcbbbbbbcccac', 'dbccdabbbcbbcdab',
+    'dabbdabbbdabbcbc', 'dabbdabbbdabbbbc',
+  ] },
+  jungle_log_side: { pal: { 'a': '#a6865f', 'b': '#8c6c4e', 'c': '#71553d', 'd': '#54402e' }, rows: [
+    'dabbdabbdabbbbbb', 'cbbbdabbdabbbbbb',
+    'bbbbdabbdabbcbbb', 'bbbbcbbbdabbdabb',
+    'bbbbcbbbdaccdabb', 'cbbbdabbacccdabc',
+    'dabbdabbcdccdabb', 'dabbdabbcccbdabb',
+    'dabbdabbdabcdabb', 'dabbdabbdabcdabb',
+    'dabbdabcdabbdabb', 'dabbdabbdabbdabb',
+    'dabbdabbcbbbdabb', 'dabbdabbcbbbcbbb',
+    'dabbdabcdabbdabb', 'dabcdabbdabccbbb',
+  ] },
+  acacia_log_side: { pal: { 'a': '#aaa296', 'b': '#8f877c', 'c': '#746d63', 'd': '#58534c' }, rows: [
+    'cdbdabbdccbbbdac', 'cdcdabbcbbbcdacc',
+    'bdbcbbbbbbbbdcdc', 'bcbbbbbbbcbbdccc',
+    'bbbcbbbccdacdabb', 'bbbdabbdbdacdabb',
+    'bbbdabcdbdabdabb', 'bbcdabcdbdabdabb',
+    'cbbdabbdbdabcbbc', 'dabdabbdbdabbbbb',
+    'dacdabbdbdabbcbb', 'dacdabbdbcbbbdab',
+    'dabcbbcdbdabbdab', 'dabdabbdbdabbdab',
+    'dabdabcdbdabbdab', 'cdbdabbdbdabcdab',
+  ] },
+  spruce_leaves: { pal: { 'k': '#4e4e4a', 'm': '#6e6e6a', 'n': '#8c8c88', 'h': '#acaca8' }, rows: [
+    'mnnnknnnknnnh..h', 'nnnnknnnknknk.hn',
+    'nnkkk.hkknnkk.nk', 'nn........hnn.hk',
+    'nkh.......nk...h', 'hknh....hhkn....',
+    '.hnk.h.hnnnnh...', '.hnnhnknkknnnh..',
+    'hkkkk.kknnnnnn.h', 'nk....hnnnknnnhk',
+    'n.....hnnnknnnnk', 'nnh....hnnn.hnnk',
+    'nknh...h....hnnk', 'nnn..hhmh...hnnn',
+    'knn.hnkkkh...hnk', 'nnnhnnnnnnhh..hn',
+  ] },
+  jungle_leaves: { pal: { 'k': '#76766f', 'm': '#a2a29c', 'n': '#c0c0ba', 'h': '#e2e2dc' }, rows: [
+    'nnnnnnnh....hkkn', '.hmkkkkmh..hnnnn',
+    '..hnnnnnk..hnnk.', '..hmnnmn...hnnmh',
+    '.hmnnnmk...hmmk.', '.hmnnnmk....hk..',
+    '.hnmnmknh..hnn..', '.hnkkknkkhhmmmh.',
+    '.hnknnknnnnnnnk.', '.hnnknknmnnnnnmh',
+    'hmmmnnknnknnnnkn', 'nnnnknknk.hmmmkn',
+    'nnnnkknkn..hkknm', 'nnnmknnnk....hnm',
+    'mmmknnkk....hknm', 'kkknmnn.....hnkn',
+  ] },
+  vine: { pal: { '.': null, 'm': '#a2a29e', 'n': '#c4c4c0', 'h': '#e2e2de', 'k': '#86867f' }, rows: [
+    '.m....n....m....', '.m...nhn...mk...',
+    'nhn...n...nhn...', '.m....m....m....',
+    '.k...nm....k..n.', '.m...mhn...m.nhn',
+    'nhn..m....nhn.m.', '.m...k.....m..m.',
+    '.m...m.....k..k.', '.kn..nhn...m..m.',
+    'nhn..m.....m.nhn', '.m...m....nhn.m.',
+    '.k...k.....m..k.', '.m..nhn....k..m.',
+    '.m...m.....m..m.', '..........nhn...',
+  ] },
+  fern: { pal: { '.': null, 'k': '#8a8a86', 'm': '#aaaaa6', 'n': '#c8c8c4', 'h': '#e4e4e0' }, rows: [
+    '................', '.......h........',
+    '..h....n....h...', '..n...hmh...n...',
+    '..mn..nmn..nm...', 'h..mn.nmn.nm..h.',
+    'nh..mnnmnnm..hn.', '.nn..mmmmm..nn..',
+    '..mmn.mmm.nmm...', '....mnmkmnm.....',
+    '.hnn.mmkmm.nnh..', '...mmm.k.mmm....',
+    '......mkm.......', '.......k........',
+    '.......k........', '......kkk.......',
+  ] },
+  shrub: { pal: { '.': null, 'k': '#7e7e7a', 'm': '#a2a29e', 'n': '#c0c0bc', 'h': '#dcdcd8' }, rows: [
+    '................', '................',
+    '................', '.....hn.hn......',
+    '....hnnmnnmh....', '...hnnmmnnnm....',
+    '..hnnmnhnmnnmh..', '..nnmnnnnmnnnm..',
+    '.hnmmnhnmmnhnmn.', '.nnmnnnnmnnnnmmk',
+    '.mmnnmnmmnmnnmkk', '.kmmmmmkmmmmmmk.',
+    '..kmmkkkmkkmmk..', '...kk..k...kk...',
+    '.......k........', '......kkk.......',
+  ] },
+  cattail: { pal: { '.': null, 'g': '#5e9a58', 'G': '#447a42', 'l': '#86b870', 'b': '#7a4e32', 'B': '#5c3a26', 'h': '#9a6a44' }, rows: [
+    '....g......g....', '...hb.....hb....',
+    '...bB.....bB....', '...bB..g..bB....',
+    '...bB..g..BB..g.', '...BB..g...g..g.',
+    '....g..lg..g.lg.', '.l..g..g...g.g..',
+    '.g..g.lg..gg.g..', '.gl.g.g...g.lg..',
+    '..g.Gg..g.g.g...', '..g.G...glG.g...',
+    '..gg.G..g.G.G...', '...g.G.g..GG....',
+    '...gG.GG..G.....', '....GGG..GG.....',
+  ] },
+  lily_pad: { pal: { '.': null, 'a': '#4f9a52', 'b': '#3f8446', 'c': '#6cb466', 'v': '#2f6a3a', 'p': '#f2a2c0', 'w': '#ffffff', 'y': '#f2d65c' }, rows: [
+    '................', '................',
+    '.....aaaaa......', '...aaccaaaaa....',
+    '..accaaavaaaa...', '..aaaabvbaaab...',
+    '.aaaabbv.bbaab..', '.aaabbbv..babb..',
+    '.aaaaaav...bbb..', '.aaaaavaaaaabb..',
+    '..aaavaaapwpab..', '..baavaaawywbb..',
+    '...bbbaaapwpb...', '....bbbbbbbb....',
+    '................', '................',
+  ] },
+};
+export function drawGrid(t) {
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  t.rows.forEach((row, y) => { for (let x = 0; x < S; x++) { const col = t.pal[row[x]]; if (!col) continue; g.fillStyle = col; g.fillRect(x, y, 1, 1); } });
+  return c;
+}
+for (const [name, t] of Object.entries(HAND_TILES)) if (T[name] !== undefined) putTile(T[name], drawGrid(t));
+snapshotBuiltins();
+
+// Blocks name their textures (tex); this turns those names into tile numbers per face: +x, -x, +y (top), -y (bottom), +z, -z.
+export function resolveTiles(b                               ) {
+  const t = b.tex, id = (n        ) => { if (T[n] === undefined) throw new Error(`No texture tile named "${n}"`); return T[n]; };
+  if (!t) { b.tiles = [0, 0, 0, 0, 0, 0]; return; }
+  b.tiles = typeof t === 'string' ? Array(6).fill(id(t)) : [id(t.side), id(t.side), id(t.top), id(t.bottom ?? t.top), id(t.side), id(t.side)];
+}
+
+// ----- textures for mod blocks: a colour, or a 16x16 pixel grid, per face (block.texData, sent by the server) -----
+function paintSpec(spec) {
+  if (typeof spec === 'string') {
+    const base = hex(spec);
+    return (g, r) => {
+      fill(g, rgb(base)); speckle(g, r, 40, [rgb(base, 0.88)]); speckle(g, r, 16, [rgb(base, 1.1)]);
+      for (let x = 0; x < S; x++) { px(g, x, 0, rgb(base, 1.1)); px(g, x, S - 1, rgb(base, 0.82)); }
+    };
+  }
+  return g => { g.drawImage(drawGrid(spec), 0, 0); };
+}
+/** Make the tiles a mod block needs, once (a world opened again reuses them). Returns true if any were made. */
+export function modTiles(b) {
+  if (!b.texData) return false;
+  let made = false; const seen = new Map();
+  for (const face of ['top', 'side', 'bottom']) {
+    const spec = b.texData[face], k = JSON.stringify(spec), tname = `${b.name}#${face}`;
+    if (T[tname] !== undefined) continue;
+    if (seen.has(k)) { T[tname] = seen.get(k); continue; }
+    if (tileCount >= COLS * ROWS) throw new Error('No texture space left for more mod blocks');
+    tile(tname, paintSpec(spec), { raw: typeof spec !== 'string' });   // pixel grids keep their exact colours
+    seen.set(k, T[tname]); made = true;
+  }
+  return made;
+}

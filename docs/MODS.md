@@ -1,0 +1,154 @@
+# Writing mods
+
+A mod adds things to BlockLab without changing BlockLab's own code: blocks, items, recipes, block rules, chat
+commands, and panels on screen. Anything specific to one course (logic gates for a hardware course, a robot for
+an AI course, a grading check) belongs in a mod, so the core stays the same for everyone.
+
+Mods are written in **Python** and run on the server, where the world lives. A mod can also have a small
+**JavaScript** file for things on screen (a panel, a key), which runs in each player's browser.
+
+## A first mod
+
+Copy `mods/hello` to `mods/<your-id>` and edit it. A mod is a folder:
+
+`mods/beacon/mod.json`
+
+```json
+{
+  "id": "beacon",
+  "name": "Beacon",
+  "version": "1.0.0",
+  "description": "A pad that lights up while someone stands on it."
+}
+```
+
+`mods/beacon/mod.py`
+
+```python
+def setup(api):
+    api.blocks.define('pad', display='Beacon Pad', texture='#3d8ee8')
+    api.blocks.define('pad_lit', display='Beacon Pad (lit)', texture='#ffe27a', light=15, drops='pad')
+
+    @api.on('tick')
+    def light_pads(tick):
+        for p in api.players():
+            x, y, z = (int(v // 1) for v in p.pos)
+            if api.world.get_block(x, y - 1, z) == 'beacon:pad':
+                api.world.set_block(x, y - 1, z, 'pad_lit')
+```
+
+Then start BlockLab. Playing alone, new worlds get every mod in `mods/` (choose under **Mods** on the title
+screen); a saved world keeps the mods it was made with. Hosting, the server runs every mod in `mods/`, or only
+some: `python -m blocklab --host --mods beacon,switches`. Restart BlockLab after changing a mod.
+
+`mods/switches` is a bigger worked example: levers, wire that carries a weakening signal, lamps, recipes, saved
+counts, a chat command, and a panel (in `client.js`) that asks the server for numbers.
+
+## Names
+
+Everything a mod defines is named `<mod id>:<name>`, so two mods can both have a `lamp`. Inside your mod, short
+names find your own things first, then BlockLab's (`'lamp'` means `'switches:lamp'` inside the switches mod, and
+`'stone'` is still stone). Other mods' things need the full name. `api.world.get_block` always returns full names.
+
+## The API (mod.py)
+
+Everything comes through the `api` object passed to `setup(api)`.
+
+### Blocks, items, recipes
+
+```python
+api.blocks.define('name',
+    display='Shown Name',
+    texture='#a1b2c3',                 # a colour: drawn as a lightly textured block
+    # or a 16x16 pixel grid: {'pal': {'a': '#3a3e45', 'b': '#ff8a4a'}, 'rows': [16 strings of 16 characters]}
+    #   ('.' or a character not in pal is see-through)
+    # or per face: {'top': ..., 'side': ..., 'bottom': ...}
+    hardness=1, tool='pickaxe',        # how long it takes to break, and which tool is fast
+    drops='other_item',                # or [('item', count), ...]; default: the block itself
+    transparent=False, cross=False, solid=True, light=0,
+    on_update=fn,                      # this block or a neighbour changed
+    on_tick=fn,                        # a tick asked for with world.schedule_tick came due
+    on_random_tick=fn,                 # now and then, at random (growth, decay)
+    on_use=fn)                         # a player right-clicked it
+# each rule is fn(x, y, z, world)
+api.blocks.exists('name')
+
+api.items.define('name', display='...', stack=64, food=0, icon={'pal': {'a': '#ff0000'}, 'rows': [...]})
+
+api.recipes.add(('lever', 1), shape=['s', 'c'], key={'s': 'stick', 'c': 'cobblestone'})
+api.recipes.add(('wire', 8), shapeless=['coal', 'iron_ingot'])
+```
+
+Every block is also an item.
+
+### The world
+
+```python
+api.world.get_block(x, y, z)                  # 'stone', 'switches:lamp', ...
+api.world.set_block(x, y, z, 'name', meta=0)  # meta: a number 0-255 stored with the block
+api.world.get_meta(x, y, z) / set_meta(x, y, z, meta)
+api.world.schedule_tick(x, y, z, delay)       # run the block's on_tick after `delay` ticks (20 per second)
+api.world.is_near(x, y, z, 'name')            # is any of the 6 neighbours that block?
+api.world.top(x, z) / api.world.biome(x, z)   # highest block in a column; biome key ('forest', ...)
+api.world.random()                            # seeded random number in [0, 1)
+api.world.tick                                # ticks since the world began
+```
+
+The world is 128 blocks high; sea level is 40. Use `api.world.random()` rather than Python's `random` in
+anything that changes the world: it is seeded with the world, so a run can be repeated exactly.
+
+### Events, commands, players
+
+```python
+@api.on('tick')                 # fn(tick)
+@api.on('block_change')         # fn(e): e['x'], e['y'], e['z'], e['from'], e['to'], e['meta'], e['cause']
+@api.on('player_join')          # fn(player)      also 'player_leave'
+@api.on('chat')                 # fn(player, text); return True to stop the message being shown
+@api.on('world_start')          # fn()
+
+@api.command('score', 'Show the score')     # players type /score in chat
+def score(args, ctx):
+    return f'Score for {ctx.player.name}: {api.data.get("score", 0)}'   # returned text is the reply
+
+api.players()                   # [player]: player.id, player.name, player.pos (x, y, z)
+api.chat('text', to=None)       # to everyone, or to one player
+api.log('debugging output')     # printed in the server window
+```
+
+`/help` (or any unknown command) lists every command with its help text.
+
+### Saved data
+
+`api.data` is a dict saved with the world. Keep it JSON-friendly (numbers, strings, lists, dicts).
+
+### Messages between Python and the browser
+
+```python
+@api.net.on('ask')                         # a browser sent {'type': 'ask'}
+def ask(data, player):
+    api.net.send('answer', {'n': 42}, to=player)   # to one player; leave out `to` for everyone
+```
+
+A mod's own files can be imported in `mod.py` (`from textures import LEVER`), as `switches` does.
+
+## The browser half (client.js, optional)
+
+```js
+export default function setup(api) {
+  const panel = api.panel('Scores');               // a box on the right of the screen; panel.el is an HTML element
+  api.net.on('answer', data => { panel.el.textContent = `The answer is ${data.n}`; });
+  api.key('KeyG', () => { panel.toggle(); api.net.send('ask'); }, 'Show scores');   // W A S D E F T are taken
+}
+```
+
+`api` here has: `panel(title)` (with `el`, `show()`, `hide()`, `toggle()`, `visible`, `setTitle()`),
+`key(code, fn, help)`, `toast(text)`, `net.on(type, fn)` / `net.send(type, data)` (to and from your mod.py),
+`me()` (position, view, inventory), `target()` (the block being looked at), `give(item, count)`.
+
+## Good to know
+
+- **A world remembers its mods.** If a mod is missing when the world is opened, its blocks turn into air. Renaming
+  a block has the same effect, so treat block names as permanent once students have saved worlds.
+- **Errors** in a mod's block rule switch that rule off and are printed in the server window. A mod that fails in
+  `setup` stops BlockLab from opening that world, with the reason.
+- Mods are trusted code: they run with the same access as BlockLab. Only run mods you or your course staff wrote.

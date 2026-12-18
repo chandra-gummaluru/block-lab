@@ -1,0 +1,8 @@
+# Keep Linux line endings in scripts the server runs, even when committed from Windows.
+* text=auto
+*.sh text eol=lf
+*.py text eol=lf
+*.bat text eol=crlf
+*.woff2 binary
+*.png binary
+*.jpg binary

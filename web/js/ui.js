@@ -1,0 +1,260 @@
+// UI: HUD, toasts, inventory and crafting screens, pause menu, keyboard and mouse handlers.
+import { G } from './state.js';
+import './survival.js';   // load order: the module before this one runs first
+import { DAY_LENGTH, ITEMS, RECIPES, SEED, TOOL_DUR, cap, matchRecipe, settings, tickCount } from './engine.js';
+import { ICONS, icon } from './icons.js';
+import { buildSpiral } from './meshing.js';
+import { canvas, shaderTime } from './render.js';
+import { initAudio, setWeather, weather, uiClick } from './weather.js';
+import { FRESH_STATS, keys, player } from './player.js';
+import { addItem, canAdd, packSlots, selectSlot, stackMax } from './inventory.js';
+import { dropAtFeet, mouse, pickBlock, throwHeld } from './interaction.js';
+import { tempLabel } from './survival.js';
+import { quitToTitle, renderTitle, renderToggles, save } from './save.js';
+import { closeConsole, consoleOpen, openConsole } from './scripting.js';
+import { net, send } from './net.js';   // net.js loads later: used only inside functions here
+export const $ = (id        )      => document.getElementById(id);
+
+export const hotbarEl = $('hotbar');
+for (let i = 0; i < 9; i++) { const d = document.createElement('div'); d.className = 'slot'; hotbarEl.appendChild(d); }
+export function slotBar(s) {   // freshness for food, wear for tools
+  const it = ITEMS[s.item];
+  const maxDur = it.tool ? TOOL_DUR[it.tool.tier] : it.maxDur;
+  if (maxDur && s.dur !== undefined && settings.durability) { const f = s.dur / maxDur; return `<i class="bar" style="width:${Math.round(f * 100)}%;background:hsl(${f * 120},70%,45%)"></i>`; }
+  const sp = it.info?.spoil;
+  if (sp && s.age && settings.spoilage) { const f = 1 - s.age / (sp * DAY_LENGTH); return `<i class="bar" style="width:${Math.round(Math.max(0, f) * 100)}%;background:hsl(${f * 120},70%,45%)"></i>`; }
+  return '';
+}
+export const slotHTML = s => s ? `<img src="${icon(s.item)}" alt="${ITEMS[s.item]?.display ?? ''}" draggable="false">${s.count > 1 ? `<span class="cnt">${s.count}</span>` : ''}${slotBar(s)}` : '';
+/** Put an item's picture in a slot, but only if it changed: rebuilding images is what makes a screen stutter. */
+export function setSlot(d, html) { if (d._html !== html) { d._html = html; d.innerHTML = html; } }
+export let toastTimer = 0;
+export function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.toggle('on', !!msg); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 1800); }
+
+export function renderHUD() {
+  if (G.invDirty) {
+    [...hotbarEl.children].forEach((d, i) => { setSlot(d, slotHTML(G.inv[i])); d.classList.toggle('sel', i === G.selected); d.title = G.inv[i] ? ITEMS[G.inv[i].item].display : ''; });
+    G.invDirty = false;
+    if (G.state === 'inventory') renderInv();
+  }
+  const surv = G.mode === 'survival', p = player;
+  const chips = [];
+  if (surv) {
+    const tl = settings.temperature ? tempLabel(p.bodyTemp) : '';
+    if (tl) chips.push([tl, p.bodyTemp < 36 ? 'cold' : 'hot']);
+    if (p.wet > 0 && settings.temperature) chips.push(['Wet', 'cold']);
+    if (p.poison > 0) chips.push(['Poisoned', 'bad']);
+    if (p.bleed > 0) chips.push(['Bleeding: use a bandage', 'bad']);
+    if (settings.fatigue && p.energy < 5) chips.push([p.energy < 1 ? 'Exhausted' : 'Tired', 'warn']);
+    if (settings.thirst && p.thirst < 4) chips.push(['Thirsty', 'warn']);
+    if (settings.hunger && p.hunger < 4) chips.push(['Starving', 'warn']);
+  }
+  const sig = `${surv}|${p.health}|${p.hunger}|${Math.ceil(p.thirst)}|${Math.ceil(p.energy)}|${Math.ceil(p.air)}|${p.headInWater}|${chips.map(c => c[0]).join()}|${settings.temperature ? p.bodyTemp.toFixed(1) : ''}`;
+  $('poisonTint').style.opacity = surv && p.poison > 0 ? 0.35 + 0.15 * Math.sin(shaderTime.value * 2) : 0;
+  $('coldTint').style.opacity = surv && settings.temperature ? Math.max(0, Math.min(1, (35.5 - p.bodyTemp) / 2)) : 0;
+  $('hotTint').style.opacity = surv && settings.temperature ? Math.max(0, Math.min(1, (p.bodyTemp - 38.2) / 1.5)) : 0;
+  if (sig === G.lastBars) return; G.lastBars = sig;
+  // one panel, top left: an icon and a percentage for each need, then body temperature and any warnings
+  const pct = (v, max) => Math.max(0, Math.min(100, Math.round(v / max * 100)));
+  const rows = [];
+  if (surv) {
+    rows.push(['heartFull', 'Health', pct(p.health, 20) + '%', p.health <= 4]);
+    if (settings.hunger) rows.push(['foodFull', 'Food', pct(p.hunger, 20) + '%', p.hunger < 4]);
+    if (settings.thirst) rows.push(['dropFull', 'Water', pct(p.thirst, 20) + '%', p.thirst < 4]);
+    if (settings.fatigue) rows.push(['boltFull', 'Energy', pct(p.energy, 20) + '%', p.energy < 4]);
+    if (settings.temperature) rows.push(['thermo', 'Body temperature', p.bodyTemp.toFixed(1) + '°C', p.bodyTemp < 35.5 || p.bodyTemp > 38.2, p.bodyTemp < 36 ? 'cold' : p.bodyTemp > 38 ? 'hot' : '']);
+    if (p.headInWater || p.air < 10) rows.push(['bubble', 'Air', pct(p.air, 10) + '%', p.air < 3]);
+  }
+  $('vitals').classList.toggle('hidden', !surv);
+  $('vitals').innerHTML = rows.map(([ic, name, val, low, k]) => `<div class="vital${low ? ' low' : ''}${k ? ' ' + k : ''}" title="${name}"><img alt="${name}" src="${ICONS[ic]}"><b>${val}</b></div>`).join('')
+    + chips.map(([t, k]) => `<div class="vnote ${k}">${t}</div>`).join('');
+}
+
+// Inventory screen
+export function makeSlots(el, n, c, start = 0) { el.innerHTML = ''; for (let i = 0; i < n; i++) { const d = document.createElement('div'); d.className = 'slot'; d.dataset.c = c; d.dataset.i = String(start + i); el.appendChild(d); } }
+export function buildRecipeList() {
+  const mini = (cells, cols) => `<div class="mini" style="grid-template-columns:repeat(${cols},18px)">${cells.map(n => `<i>${n ? `<img alt="" src="${icon(n)}" title="${ITEMS[n].display}">` : ''}</i>`).join('')}</div>`;
+  $('recipes').innerHTML = RECIPES.map(r => {
+    const grid = r.shapeless ? mini(r.shapeless, r.shapeless.length) : mini(r.pattern.flat(), Math.max(...r.pattern.map(x => x.length)));
+    return `<div class="rec">${grid}<span>→</span><span class="out"><img alt="" src="${icon(r.out[0])}">${r.out[1] > 1 ? '×' + r.out[1] : ''} ${ITEMS[r.out[0]].display}</span>${r.shapeless ? '<span class="small">any shape</span>' : ''}</div>`;
+  }).join('');
+}
+export function openInventory(size) {
+  G.craftSize = size; G.craft = new Array(size * size).fill(null);
+  G.state = 'inventory'; mouse.left = mouse.right = false; keys.clear();
+  if (document.pointerLockElement) document.exitPointerLock();
+  $('craftWrap').classList.toggle('hidden', !size);   // the inventory (E) has no crafting: that happens at a crafting table
+  $('equipWrap').classList.toggle('hidden', !!size);
+  const cg = $('craftGrid'); cg.style.gridTemplateColumns = `repeat(${size},var(--slot))`; makeSlots(cg, size * size, 'craft');
+  layoutPack(); makeSlots($('hotInv'), 9, 'inv', 0);
+  const pal = $('palette'); $('paletteWrap').classList.toggle('hidden', G.mode !== 'creative');
+  if (G.mode === 'creative' && !pal.children.length) Object.keys(ITEMS).forEach(n => { const d = document.createElement('div'); d.className = 'slot'; d.dataset.c = 'pal'; d.dataset.n = n; d.innerHTML = `<img alt="${ITEMS[n].display}" src="${icon(n)}">`; pal.appendChild(d); });
+  $('invScreen').classList.remove('hidden'); renderInv();
+}
+export function closeInventory() {
+  for (const s of G.craft) if (s) dropAtFeet(s.item, addItem(s.item, s.count));   // what doesn't fit lands at your feet
+  if (G.cursor) dropAtFeet(G.cursor.item, addItem(G.cursor.item, G.cursor.count));
+  G.cursor = null; G.craft = []; $('invScreen').classList.add('hidden'); $('cursorStack').innerHTML = '';
+  G.state = 'playing'; G.invDirty = true; lockPointer();
+}
+const EQ_LABEL = { head: 'head', body: 'body', legs: 'legs', feet: 'feet', back: 'back', left: 'left hand' };
+/** Backpack slots: as many as the pack on your back gives. */
+export function layoutPack() {
+  const n = packSlots(), b = G.equip.back;
+  makeSlots($('mainInv'), n, 'inv', 9);
+  $('mainInv').classList.toggle('hidden', !n); $('packEmpty').classList.toggle('hidden', !!n);
+  $('packTitle').textContent = b ? `${ITEMS[b.item].display.replace(/ \(.*\)/, '')} · ${n} slots` : 'Backpack';
+}
+const packEmptyFrom = n => G.inv.slice(9 + n, 36).every(x => !x);   // nothing kept beyond the first n backpack slots
+const firstColour = it => { const pal = it?.icon?.[1]; const c = pal && (pal.w || pal.b || pal.f || Object.values(pal)[0]); return c ? `rgb(${c.join(',')})` : null; };
+/** Click on an equipment slot: wear it, take it off, or swap. */
+export function clickEquip(k, shift) {
+  const cur = G.equip[k], cursor = G.cursor;
+  if (shift || !cursor) {   // take it off: to the cursor, or with shift straight into the hotbar or backpack
+    if (!cur) return;
+    if (k === 'back' && !packEmptyFrom(0)) { toast('Empty your backpack before taking it off'); return; }
+    if (shift) { const left = addItem(cur.item, cur.count); if (left) cur.count = left; else G.equip[k] = null; }
+    else { G.cursor = cur; G.equip[k] = null; }
+  } else {
+    const it = ITEMS[cursor.item];
+    if (k !== 'left' && it.wear !== k) { toast(`${it.display.replace(/ \(.*\)/, '')} doesn't go on your ${EQ_LABEL[k]}`); return; }
+    if (k === 'back' && !packEmptyFrom(it.slots || 0)) { toast('Empty the backpack slots that would be lost first'); return; }
+    if (k === 'left') {   // the left hand holds a stack of anything, like a hotbar slot
+      if (cur && cur.item === cursor.item) { const mv = Math.min(cursor.count, stackMax(cur.item) - cur.count); cur.count += mv; cursor.count -= mv; if (!cursor.count) G.cursor = null; }
+      else { G.equip[k] = cursor; G.cursor = cur; }
+    } else if (!cur) { G.equip[k] = { ...cursor, count: 1 }; if (!--cursor.count) G.cursor = null; }
+    else if (cursor.count === 1) { G.equip[k] = cursor; G.cursor = cur; }
+  }
+  if (k === 'back') layoutPack();
+}
+export function renderInv() {
+  document.querySelectorAll('#invScreen .slot[data-c="eq"]').forEach(d => { const x = G.equip[d.dataset.k]; setSlot(d, slotHTML(x)); d.title = x ? '' : `Nothing on your ${EQ_LABEL[d.dataset.k]}`; });
+  const rh = G.inv[G.selected]; setSlot($('rightHand'), slotHTML(rh));
+  // the figure wears what you wear
+  const col = k => firstColour(G.equip[k] && ITEMS[G.equip[k].item]);
+  $('fgHair').setAttribute('fill', col('head') || '#b89b62'); $('fgBrim').setAttribute('fill', col('head') || '#9c8250');   // the explorer hat, or what you wear on your head
+  $('fgBody').setAttribute('fill', col('body') || '#e9edf0');   // the lab coat, or what you wear over it
+  for (const a of ['fgArmR', 'fgArmL']) $(a).setAttribute('fill', col('body') || '#e9edf0');
+  $('fgLegs').setAttribute('fill', col('legs') || '#7d7356');
+  for (const f of ['fgFeetR', 'fgFeetL']) $(f).setAttribute('fill', col('feet') || '#5a3a22');
+  document.querySelectorAll     ('#invScreen .slot[data-c="inv"]').forEach(d => { const s = G.inv[+d.dataset.i]; setSlot(d, slotHTML(s)); d.title = s ? ITEMS[s.item].display : ''; });
+  document.querySelectorAll     ('#invScreen .slot[data-c="craft"]').forEach(d => setSlot(d, slotHTML(G.craft[+d.dataset.i])));
+  const r = G.craftSize ? matchRecipe(G.craft, G.craftSize) : null;
+  setSlot($('craftOut'), r ? slotHTML({ item: r.out[0], count: r.out[1] }) : '');
+  $('craftOut').title = r ? ITEMS[r.out[0]].display : '';
+  setSlot($('cursorStack'), slotHTML(G.cursor));
+}
+export function takeCraft(shift) {
+  for (let n = 0; n < (shift ? 64 : 1); n++) {
+    const r = G.craftSize ? matchRecipe(G.craft, G.craftSize) : null; if (!r) break;
+    const [item, count] = r.out;
+    if (shift) { if (!canAdd(item, count)) break; }
+    else if (G.cursor && (G.cursor.item !== item || G.cursor.count + count > stackMax(item))) break;
+    for (let i = 0; i < G.craft.length; i++) if (G.craft[i] && --G.craft[i].count <= 0) G.craft[i] = null;
+    if (shift) addItem(item, count); else if (G.cursor) G.cursor.count += count; else G.cursor = { item, count };
+  }
+}
+export function clickSlot(arr, i, button, shift) {
+  const s = arr[i];
+  if (shift && s) {
+    if (arr === G.inv) {
+      const w = ITEMS[s.item].wear;
+      if (w && !G.equip[w] && s.count === 1 && !(w === 'back' && i >= 9)) { G.equip[w] = s; G.inv[i] = null; if (w === 'back') layoutPack(); return; }
+      const range = i < 9 ? [9, 9 + packSlots()] : [0, 9]; const max = stackMax(s.item);
+      for (let j = range[0]; j < range[1] && s.count; j++) { const t = G.inv[j]; if (t && t.item === s.item && t.count < max) { const mv = Math.min(s.count, max - t.count); t.count += mv; s.count -= mv; } }
+      for (let j = range[0]; j < range[1] && s.count; j++) if (!G.inv[j]) { G.inv[j] = { item: s.item, count: s.count }; s.count = 0; }
+      if (!s.count) G.inv[i] = null;
+    } else { const left = addItem(s.item, s.count); if (left) s.count = left; else arr[i] = null; }
+    return;
+  }
+  if (button === 0) {
+    if (!G.cursor) { G.cursor = s; arr[i] = null; }
+    else if (!s) { arr[i] = G.cursor; G.cursor = null; }
+    else if (s.item === G.cursor.item) { const mv = Math.min(G.cursor.count, stackMax(s.item) - s.count); s.count += mv; G.cursor.count -= mv; if (!G.cursor.count) G.cursor = null; }
+    else { arr[i] = G.cursor; G.cursor = s; }
+  } else if (button === 2) {
+    if (!G.cursor && s) { const h = Math.ceil(s.count / 2); G.cursor = { item: s.item, count: h }; s.count -= h; if (!s.count) arr[i] = null; }
+    else if (G.cursor && (!s || (s.item === G.cursor.item && s.count < stackMax(s.item)))) { if (!s) arr[i] = { item: G.cursor.item, count: 1 }; else s.count++; if (!--G.cursor.count) G.cursor = null; }
+  }
+}
+$('invScreen').addEventListener('mousedown', e => {
+  const d = (e.target       ).closest('.slot'); if (!d) return;
+  e.preventDefault();
+  const c = d.dataset.c;
+  if (c === 'inv') clickSlot(G.inv, +d.dataset.i, e.button, e.shiftKey);
+  else if (c === 'craft') clickSlot(G.craft, +d.dataset.i, e.button, e.shiftKey);
+  else if (c === 'eq') clickEquip(d.dataset.k, e.shiftKey);
+  else if (c === 'out') takeCraft(e.shiftKey);
+  else if (c === 'pal') { if (G.cursor) G.cursor = null; else if (e.shiftKey) addItem(d.dataset.n, stackMax(d.dataset.n)); else G.cursor = { item: d.dataset.n, count: stackMax(d.dataset.n) }; }
+  G.invDirty = true; renderInv();
+});
+addEventListener('contextmenu', e => e.preventDefault());
+
+// Screens and pointer lock
+let lockAsked = 0;   // when the game last asked for the mouse
+export function lockPointer() { lockAsked = performance.now(); try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* sandboxed frame: mouse look still works by moving the mouse */ } }
+// Losing the mouse while playing means the player pressed Esc: pause. But a release the game caused itself (opening
+// chat) can be reported just after the game asked for the mouse back, so ignore releases right after asking.
+document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.state === 'playing' && performance.now() - lockAsked > 250) pause(); });
+export function showScreen(id) { for (const s of ['title', 'worldsScreen', 'groupsScreen', 'createScreen', 'controlsScreen', 'pause', 'dead', 'invScreen', 'worldFile', 'texScreen', 'modsScreen']) $(s).classList.toggle('hidden', s !== id); }
+export function pause() { $('quitBtn').textContent = net.single ? 'Save and quit to title' : 'Leave the shared world'; G.state = 'paused'; keys.clear(); mouse.left = mouse.right = false; showScreen('pause'); $('rdVal').textContent = G.RENDER_DIST; $('soundBtn').textContent = (G.soundOn ? 'On' : 'Off'); $('pauseInfo').textContent = `Seed ${SEED} · ${cap(settings.worldType)} world · tick ${tickCount}. The world is saved automatically.`; save(); }
+export function resume() { showScreen(null); G.state = consoleOpen ? 'console' : 'playing'; initAudio(); if (!consoleOpen) lockPointer(); }
+export function die(why) { G.state = 'dead'; keys.clear(); mouse.left = mouse.right = false; if (document.pointerLockElement) document.exitPointerLock(); $('deathMsg').textContent = `${why || ''} Your inventory is kept.`; showScreen('dead'); }
+$('resumeBtn').onclick = resume;
+// Item names: a tooltip that follows the mouse over any slot with an item in it
+const tip = document.createElement('div'); tip.id = 'tip'; tip.className = 'hidden'; document.body.appendChild(tip);
+document.addEventListener('mousemove', e => {
+  const img = e.target.closest?.('.slot')?.querySelector('img[alt]:not([alt=""])');
+  if (!img || G.cursor) { tip.classList.add('hidden'); return; }
+  tip.textContent = img.alt; tip.classList.remove('hidden');
+  tip.style.left = Math.min(innerWidth - tip.offsetWidth - 4, e.clientX + 16) + 'px'; tip.style.top = Math.max(4, e.clientY - 30) + 'px';
+});
+// Buttons click
+document.addEventListener('pointerdown', e => { if (e.button === 0 && e.target.closest?.('button')) { initAudio(); uiClick(); } }, true);
+let controlsFrom = 'title';
+export function openControls(from) { controlsFrom = from; showScreen('controlsScreen'); }
+$('controlsBtn').onclick = () => openControls('pause');
+$('controlsBack').onclick = () => showScreen(controlsFrom);
+$('respawnBtn').onclick = () => { Object.assign(player, { ...FRESH_STATS, health: 20, hunger: 20, air: 10, exhaustion: 0, fallPeak: null }); G.lastBars = ''; player.pos.set(...(G.spawn                            )); player.vel.set(0, 0, 0); resume(); };
+$('quitBtn').onclick = () => quitToTitle();
+$('rdMinus').onclick = () => { G.RENDER_DIST = Math.max(2, G.RENDER_DIST - 1); buildSpiral(); $('rdVal').textContent = G.RENDER_DIST; };
+$('rdPlus').onclick = () => { G.RENDER_DIST = Math.min(12, G.RENDER_DIST + 1); buildSpiral(); $('rdVal').textContent = G.RENDER_DIST; };
+$('soundBtn').onclick = () => { G.soundOn = !G.soundOn; $('soundBtn').textContent = (G.soundOn ? 'On' : 'Off'); };
+document.querySelectorAll('[data-time]').forEach(b => b.onclick = () => { G.dayTime = +b.dataset.time; send({ t: 'admin', op: 'time', value: G.dayTime }); });
+document.querySelectorAll('[data-weather]').forEach(b => b.onclick = () => { forceWeather(b.dataset.weather); send({ t: 'admin', op: 'weather', value: b.dataset.weather }); });
+export function forceWeather(type        , seconds         ) { setWeather(type, seconds); weather.intensity = type === 'clear' ? 0 : 1; weather.storminess = type === 'storm' ? 1 : 0; }
+export function setMode(m) { G.mode = m; send({ t: 'admin', op: 'mode', value: m }); if (m === 'survival') player.flying = false; G.lastBars = ''; $('palette').innerHTML = ''; toast(m === 'creative' ? 'Creative mode' : 'Survival mode'); }
+
+addEventListener('keydown', e => {
+  if (e.code === 'F3') { e.preventDefault(); $('debug').classList.toggle('hidden'); return; }
+  if (G.state === 'playing') {
+    keys.add(e.code);
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
+    if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 9) selectSlot(n - 1); }
+    if (e.code === 'KeyE') openInventory(0);
+    if (e.code === 'KeyQ') throwHeld(e.ctrlKey || e.metaKey);
+    if (e.code === 'KeyF' && G.mode === 'creative') { player.flying = !player.flying; player.vel.set(0, 0, 0); toast(player.flying ? 'Flying' : 'Walking'); }
+    if (e.code === 'Escape') pause();
+    if (e.code === 'Backquote') { e.preventDefault(); openConsole(); }
+  } else if (G.state === 'inventory' && (e.code === 'KeyE' || e.code === 'Escape')) closeInventory();
+  else if (G.state === 'console' && e.code === 'Escape') { e.preventDefault(); closeConsole(); }
+});
+addEventListener('keyup', e => keys.delete(e.code));
+addEventListener('blur', () => { keys.clear(); mouse.left = mouse.right = false; });
+addEventListener('mousemove', e => {
+  if (G.state === 'playing') {
+    player.yaw -= e.movementX * 0.0025; player.pitch -= e.movementY * 0.0025;
+    player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch));
+  } else if (G.state === 'inventory') { const c = $('cursorStack'); c.style.left = e.clientX + 'px'; c.style.top = e.clientY + 'px'; }
+});
+canvas.addEventListener('mousedown', e => {
+  if (G.state !== 'playing') return;
+  initAudio();
+  if (!document.pointerLockElement) lockPointer();
+  if (e.button === 0) { mouse.left = true; mouse.clicked = true; mouse.breakCd = 0; }
+  if (e.button === 2) { mouse.right = true; mouse.placeCd = 0; mouse.rightEdge = true; }
+  if (e.button === 1) { e.preventDefault(); pickBlock(); }
+});
+addEventListener('mouseup', e => { if (e.button === 0) mouse.left = false; if (e.button === 2) mouse.right = false; });
+addEventListener('wheel', e => { if (G.state === 'playing') selectSlot(G.selected + Math.sign(e.deltaY)); }, { passive: true });
+

@@ -1,0 +1,195 @@
+// Rendering: the three.js scene, block materials and their shaders (wind, waves, torch light, sky light), sky dome, sun, moon, clouds, day/night.
+import { G } from './state.js';
+import './meshing.js';   // load order: the module before this one runs first
+import * as THREE from 'three';
+import { BLOCKS, CHUNK, HEIGHT, mulberry32, smooth } from './engine.js';
+import { atlas } from './textures.js';
+
+import { weather } from './weather.js';
+import { player } from './player.js';
+
+
+export const canvas = document.getElementById('c');
+export const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+renderer.setPixelRatio(1);   // a pixel-art game needs no extra screen resolution: high-DPI screens would draw up to 4x the pixels
+atlas.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+export const scene = new THREE.Scene();
+export const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 900);
+camera.rotation.order = 'YXZ';
+scene.fog = new THREE.Fog(0x87ceeb, 40, 80);
+export const solidMat = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, alphaTest: 0.5, side: THREE.FrontSide });
+export const waterMat = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
+// Wind and waves: vertices with a "sway" weight are moved in the vertex shader (plants, leaves, water surface)
+export const shaderTime = { value: 0 }, windAmp = { value: 0.04 }, waveAmp = { value: 0.025 };
+// Light: daylight scales everything; up to MAX_LIGHTS nearby torches and fires add warm light on top
+export const SKY_MIN = 0.28;   // daylight left in places that see no sky (deep shade, caves)
+export const MAX_LIGHTS = 16, lightU = { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4()) }, lightCountU = { value: 0 }, dayU = { value: 1 };
+export function addSway(mat, body) {
+  mat.onBeforeCompile = sh => {
+    sh.uniforms.uTime = shaderTime; sh.uniforms.uAmp = body === 'wave' ? waveAmp : windAmp;
+    sh.uniforms.uLights = lightU; sh.uniforms.uLightCount = lightCountU; sh.uniforms.uDay = dayU;
+    sh.fragmentShader = `uniform vec4 uLights[${MAX_LIGHTS}];\nuniform int uLightCount;\nuniform float uDay;\nvarying vec3 vWorld;\nvarying float vSky;\n` + sh.fragmentShader.replace('#include <opaque_fragment>', `
+      float tl = 0.0;
+      for (int i = 0; i < ${MAX_LIGHTS}; i++) { if (i >= uLightCount) break; tl = max(tl, clamp(1.0 - length(vWorld - uLights[i].xyz) / uLights[i].w, 0.0, 1.0)); }
+      tl = tl * tl * (3.0 - 2.0 * tl);
+      float lit = uDay * mix(${SKY_MIN.toFixed(2)}, 1.0, vSky * vSky * (3.0 - 2.0 * vSky));   // shaded places get less daylight
+      outgoingLight *= vec3(lit) + vec3(1.0, 0.8, 0.55) * tl * (1.05 - lit);
+      #include <opaque_fragment>`);
+    sh.vertexShader = 'varying vec3 vWorld;\nattribute float sky;\nvarying float vSky;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n      vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vSky = sky;');
+    sh.vertexShader = 'attribute float sway;\nuniform float uTime;\nuniform float uAmp;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      if (sway > 0.0) {
+        vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;
+        ${body === 'wave'
+          ? 'transformed.y += (sin(uTime * 1.7 + wp.x * 0.8 + wp.z * 0.55) + sin(uTime * 2.3 - wp.x * 0.45 + wp.z * 0.9)) * 0.5 * sway * uAmp;'
+          : 'float ph = uTime * 2.2 + wp.x * 0.37 + wp.z * 0.23 + wp.y * 0.1; transformed.x += (sin(ph) + 0.4 * sin(ph * 2.7)) * sway * uAmp; transformed.z += cos(ph * 0.83) * sway * uAmp * 0.6;'}
+      }`);
+  };
+}
+addSway(solidMat, 'wind'); addSway(waterMat, 'wave');
+export const lights = new Map();   // "x,y,z" -> [cx, cy, cz, radius] for every light-giving block that is loaded
+export function trackLight(x, y, z, id) { const k = x + ',' + y + ',' + z, r = BLOCKS[id].light; if (r) lights.set(k, [x + 0.5, y + 0.5, z + 0.5, r]); else lights.delete(k); }
+export const lightAt = (x, y, z, f = 1) => { for (const l of lights.values()) { const dx = l[0] - x, dy = l[1] - y, dz = l[2] - z; if (dx * dx + dy * dy + dz * dz < (l[3] * f) ** 2) return l; } return null; };
+export function updateLightUniforms() {
+  const c = camera.position, list = [];
+  for (const l of lights.values()) { const d = (l[0] - c.x) ** 2 + (l[1] - c.y) ** 2 + (l[2] - c.z) ** 2; if (d < 70 * 70) list.push([d, l]); }
+  if ((G.inv[G.selected]?.item === 'torch' || G.equip?.left?.item === 'torch') && G.state !== 'title') list.push([0, [player.pos.x, player.pos.y + 1.2, player.pos.z, 8]]);   // a torch in hand lights your way
+  list.sort((a, b) => a[0] - b[0]);
+  const n = Math.min(MAX_LIGHTS, list.length);
+  for (let i = 0; i < n; i++) lightU.value[i].set(...(list[i][1]                                    ));
+  lightCountU.value = n;
+}
+// Sky dome: a gradient from a deep zenith to a warm, hazy horizon, with a soft glow around the sun
+export const skyU = { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, ground: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, glow: { value: new THREE.Color() } };
+export const skyDome = new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), new THREE.ShaderMaterial({
+  uniforms: skyU, side: THREE.BackSide, depthWrite: false, fog: false,
+  vertexShader: 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 ground; uniform vec3 sunDir; uniform vec3 glow; varying vec3 vDir;
+    void main() {
+      float h = vDir.y;
+      vec3 c = h > 0.0 ? mix(horizon, top, pow(h, 0.55)) : mix(horizon, ground, clamp(-h * 4.0, 0.0, 1.0));
+      float s = max(dot(normalize(vDir), sunDir), 0.0);
+      c += glow * (pow(s, 6.0) * 0.35 + pow(s, 60.0) * 0.6);
+      gl_FragColor = vec4(c, 1.0);
+      #include <colorspace_fragment>
+    }`,
+}));
+skyDome.renderOrder = -10; skyDome.frustumCulled = false; scene.add(skyDome);
+// Sun and moon: chunky pixel discs (16x16) with a stepped glow
+export function discTexture(core, edge, halo) {
+  const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d');
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) * 0.55 + Math.hypot(x - 7.5, y - 7.5) * 0.45;
+    const col = d < 2.6 ? core : d < 4.2 ? edge : d < 6.4 ? halo : null;
+    if (col) { g.fillStyle = col; g.fillRect(x, y, 1, 1); }
+  }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = THREE.NearestFilter; t.minFilter = THREE.NearestFilter; return t;
+}
+export const sun = new THREE.Sprite(new THREE.SpriteMaterial({ map: discTexture('#fffbe8', '#ffe39a', 'rgba(255,214,140,0.35)'), fog: false, transparent: true, depthWrite: false }));
+export const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: discTexture('#f4f6ff', '#d6deef', 'rgba(190,205,240,0.18)'), fog: false, transparent: true, depthWrite: false }));
+sun.scale.setScalar(150); moon.scale.setScalar(90); sun.renderOrder = moon.renderOrder = -9;
+scene.add(sun, moon);
+export const starGeo = new THREE.BufferGeometry(); { const a = [], r = mulberry32(5); for (let i = 0; i < 600; i++) { const th = r() * Math.PI * 2, ph = Math.acos(r() * 2 - 1); a.push(Math.sin(ph) * Math.cos(th) * 450, Math.abs(Math.cos(ph)) * 450, Math.sin(ph) * Math.sin(th) * 450); } starGeo.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); }
+export const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false, transparent: true, depthWrite: false }));
+scene.add(stars);
+// Pixel clouds: chunky rounded-rectangle puffs on a big plane that follows the camera (one texel = 4 m)
+export const cloudCanvas = document.createElement('canvas'); cloudCanvas.width = cloudCanvas.height = 128;
+{ const g = cloudCanvas.getContext('2d'), r = mulberry32(77), N = 128;
+  const put = (x, y, c) => { g.fillStyle = c; g.fillRect(((x % N) + N) % N, ((y % N) + N) % N, 1, 1); };
+  for (let i = 0; i < 16; i++) {
+    const cx = r() * N | 0, cy = r() * N | 0, w = 6 + (r() * 10 | 0), h = 4 + (r() * 4 | 0);
+    for (let k = 0; k < 3; k++) {
+      const ox = cx + (r() * w | 0) - (w >> 1), oy = cy + (r() * 2 | 0), ww = 3 + (r() * w | 0), hh = h + (r() * 2 | 0);
+      for (let y = 0; y < hh; y++) for (let x = 0; x < ww; x++) {
+        if ((y === 0 || y === hh - 1) && (x === 0 || x === ww - 1)) continue;   // clipped corners
+        put(ox + x, oy + y, y === hh - 1 ? 'rgba(214,224,238,0.95)' : 'rgba(255,255,255,0.97)');
+      }
+    }
+  } }
+export const cloudTex = new THREE.CanvasTexture(cloudCanvas); cloudTex.colorSpace = THREE.SRGBColorSpace; cloudTex.magFilter = THREE.NearestFilter; cloudTex.minFilter = THREE.NearestFilter;
+cloudTex.wrapS = cloudTex.wrapT = THREE.RepeatWrapping; cloudTex.repeat.set(3, 3);
+export const cloudMat = new THREE.MeshBasicMaterial({ map: cloudTex, transparent: true, opacity: 0.9, depthWrite: false, fog: false, side: THREE.DoubleSide });
+export const clouds = new THREE.Mesh(new THREE.PlaneGeometry(1200, 1200), cloudMat);
+clouds.rotation.x = -Math.PI / 2; scene.add(clouds);
+export const CLOUD_Y = HEIGHT + 12, CLOUD_TILE = 1200 / 3;
+export let cloudDrift = 0;
+// Lights only affect the animals (the world uses baked vertex lighting)
+export const ambient = new THREE.AmbientLight(0xffffff, 0.7), sunLight = new THREE.DirectionalLight(0xffffff, 0.6);
+scene.add(ambient, sunLight, sunLight.target);
+export const highlight = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.006, 1.006, 1.006)), new THREE.LineBasicMaterial({ color: 0xfff6dc, transparent: true, opacity: 0.85 }));
+// Breaking a block shows cracks spreading across it in 10 stages, as pixel art (the same cracks every time).
+function makeCracks(stages = 10) {
+  const S = 16, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  let seed = 9; const r = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  // a few crack lines start near the middle and grow outwards, one pixel at a time, sometimes forking
+  const cracks = [[7, 7, 1, -1], [8, 8, -1, 1], [8, 7, 1, 1]];   // x, y, direction x, direction y
+  const out = [];
+  for (let st = 0; st < stages; st++) {
+    for (const k of cracks.slice()) {
+      for (let n = 0; n < 2; n++) {
+        if (r() < 0.5) k[0] += k[2]; else k[1] += k[3];        // a jagged diagonal
+        if (k[0] < 0 || k[0] >= S || k[1] < 0 || k[1] >= S) break;
+        g.fillStyle = 'rgba(20,16,12,0.85)'; g.fillRect(k[0], k[1], 1, 1);
+      }
+      if (st > 1 && r() < 0.3 && cracks.length < 9) cracks.push([k[0], k[1], r() < 0.5 ? k[2] : -k[2], r() < 0.5 ? -k[3] : k[3]]);   // fork
+    }
+    const snap = document.createElement('canvas'); snap.width = snap.height = S; snap.getContext('2d').drawImage(c, 0, 0);
+    const tex = new THREE.CanvasTexture(snap); tex.magFilter = THREE.NearestFilter; tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
+    out.push(tex);
+  }
+  return out;
+}
+export const CRACKS = makeCracks();
+export const crackMat = new THREE.MeshBasicMaterial({ map: CRACKS[0], transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1 });
+export const crack = new THREE.Mesh(new THREE.BoxGeometry(1.008, 1.008, 1.008), crackMat);
+scene.add(highlight, crack);
+export function resize() { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }
+addEventListener('resize', resize); resize();
+
+  // 0 = sunrise, 0.25 = noon, 0.5 = sunset, 0.75 = midnight
+       // lightning flash, fades out
+export const NIGHT = new THREE.Color(0.03, 0.04, 0.12), DAY = new THREE.Color(0.42, 0.68, 0.95), DUSK = new THREE.Color(1.0, 0.5, 0.32), OVERCAST = new THREE.Color(0.52, 0.55, 0.6);
+export const WARM_HAZE = new THREE.Color(1.0, 0.93, 0.8), skyTop = new THREE.Color(), skyHorizon = new THREE.Color();
+export const sky = new THREE.Color(), tmp = new THREE.Vector3();
+export let worldLight = 1;
+export function updateSky(dt) {
+  const a = G.dayTime * Math.PI * 2, elev = Math.sin(a), wI = weather.intensity, storm = weather.storminess;
+  let light = (0.1 + 0.9 * smooth(-0.12, 0.3, elev)) * (1 - 0.3 * wI - 0.2 * storm);   // nights are dark: bring a torch
+  sky.copy(NIGHT).lerp(DAY, smooth(-0.2, 0.3, elev));
+  sky.lerp(DUSK, Math.max(0, 1 - Math.abs(elev) / 0.25) * 0.5 * (1 - wI));
+  sky.lerp(OVERCAST.clone().multiplyScalar(0.2 + 0.8 * smooth(-0.2, 0.3, elev) * (1 - 0.4 * storm)), wI * 0.85);
+  G.flash = Math.max(0, G.flash - dt * 4);
+  light = Math.min(1.2, light + G.flash * 0.9); sky.lerp(new THREE.Color(0.85, 0.88, 1), G.flash * 0.8);
+  worldLight = light;
+  dayU.value = light;
+  ambient.intensity = 0.6 + 1.2 * light; sunLight.intensity = 1.6 * light * (1 - wI * 0.6);
+  tmp.set(Math.cos(a), elev, 0.25).normalize();
+  sunLight.position.copy(camera.position).addScaledVector(tmp, elev > 0 ? 50 : -50); sunLight.target.position.copy(camera.position);
+  sun.position.copy(camera.position).addScaledVector(tmp, 400);
+  moon.position.copy(camera.position).addScaledVector(tmp, -400);
+  sun.material.opacity = moon.material.opacity = 1 - wI * 0.9;
+  skyU.sunDir.value.copy(tmp); skyDome.position.copy(camera.position);
+  stars.position.copy(camera.position); stars.material.opacity = (1 - smooth(-0.3, 0.1, elev)) * (1 - wI);
+  cloudDrift += dt * (1.5 + Math.abs(weather.wind) * 1.5);
+  clouds.position.set(camera.position.x, CLOUD_Y, camera.position.z);
+  cloudTex.offset.set((camera.position.x + cloudDrift) / CLOUD_TILE, -camera.position.z / CLOUD_TILE);
+  cloudMat.color.setScalar(Math.min(1, light * (1 - wI * 0.45) + 0.05)).lerp(new THREE.Color(1, 0.72, 0.55), Math.max(0, 1 - Math.abs(elev) / 0.3) * 0.5 * (1 - wI)); cloudMat.opacity = 0.85 + wI * 0.12;
+  if (player.headInWater) {
+    scene.background = new THREE.Color(0.08, 0.2, 0.45).multiplyScalar(light);
+    (scene.fog             ).color.copy(scene.background); (scene.fog             ).near = 0.1; (scene.fog             ).far = 16;
+    skyU.top.value.copy(scene.background); skyU.horizon.value.copy(scene.background); skyU.ground.value.copy(scene.background); skyU.glow.value.setRGB(0, 0, 0);
+  } else {
+    const dustI = weather.precip === 'dust' ? wI : 0, blizz = weather.precip === 'snow' ? wI * (0.4 + 0.6 * storm) : 0;
+    sky.lerp(new THREE.Color(0.8, 0.66, 0.46).multiplyScalar(0.3 + 0.7 * light), dustI * 0.85);
+    sky.lerp(new THREE.Color(0.86, 0.89, 0.93).multiplyScalar(0.3 + 0.7 * light), blizz * 0.6);
+    // the zenith is deeper; the horizon is a warm haze (orange at sunrise/sunset), and the fog matches it
+    const dusk = Math.max(0, 1 - Math.abs(elev) / 0.3) * (1 - wI);
+    skyTop.copy(sky).multiplyScalar(0.78).lerp(new THREE.Color(0.12, 0.2, 0.5), 0.15 * smooth(-0.1, 0.4, elev));
+    skyHorizon.copy(sky).lerp(WARM_HAZE.clone().multiplyScalar(0.25 + 0.75 * smooth(-0.15, 0.3, elev)), 0.45 * (1 - wI)).lerp(DUSK, dusk * 0.75);
+    skyU.top.value.copy(skyTop); skyU.horizon.value.copy(skyHorizon); skyU.ground.value.copy(skyHorizon).multiplyScalar(0.8);
+    skyU.glow.value.setRGB(1, 0.78, 0.5).multiplyScalar(smooth(-0.15, 0.1, elev) * (1 - wI) * (0.6 + dusk));
+    scene.background = skyHorizon; (scene.fog             ).color.copy(skyHorizon);
+    (scene.fog             ).far = G.RENDER_DIST * CHUNK * (1 - 0.4 * wI) * (1 - 0.65 * dustI) * (1 - 0.55 * blizz);
+    (scene.fog             ).near = (scene.fog             ).far * Math.max(0.02, 0.55 - 0.4 * wI - 0.3 * dustI - 0.3 * blizz);
+  }
+}
+

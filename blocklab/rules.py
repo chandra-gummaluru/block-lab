@@ -1,0 +1,101 @@
+"""The built-in block rules: water flow, falling sand, plants needing ground, grass spreading, berries growing back.
+
+Each rule is a function rule(world, x, y, z), attached to a block in install(). Mods add rules the same way.
+"""
+FLAT4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
+WATER_DELAY = 5   # ticks between steps of flowing water
+
+
+def install(reg):
+    B, blocks, solid, cross, opaque = reg.B, reg.blocks, reg.solid, reg.cross, reg.opaque
+    water = B['water']
+
+    def can_fall_into(id):
+        return id == 0 or id == water or cross[id]
+
+    # sand and gravel fall
+    def fall_check(w, x, y, z):
+        if y > 0 and can_fall_into(w.get_block(x, y - 1, z)): w.schedule_tick(x, y, z, 2)
+
+    def fall(w, x, y, z):
+        id = w.get_block(x, y, z)
+        if y > 0 and can_fall_into(w.get_block(x, y - 1, z)):
+            w.set_block(x, y, z, 0); w.set_block(x, y - 1, z, id)
+    for n in ('sand', 'red_sand', 'gravel'):
+        blocks[B[n]].on_update, blocks[B[n]].on_tick = fall_check, fall
+
+    # plants need ground under them
+    def needs_ground(w, x, y, z):
+        if not solid[w.get_block(x, y - 1, z)]: w.set_block(x, y, z, 0)
+    for n in ('tall_grass', 'flower_red', 'flower_yellow', 'flower_blue', 'dead_bush', 'berry_bush', 'berry_bush_empty', 'campfire', 'torch',
+              'mushroom_brown', 'mushroom_red', 'wild_carrot', 'wild_potato', 'fallen_apple', 'nut_pile'):
+        blocks[B[n]].on_update = needs_ground
+
+    def needs_ground_or_cattail(w, x, y, z):
+        b = w.get_block(x, y - 1, z)
+        if not solid[b] and b != B['cattail']: w.set_block(x, y, z, 0)
+    for n in ('fern', 'shrub', 'cattail'):
+        blocks[B[n]].on_update = needs_ground_or_cattail
+
+    def vine(w, x, y, z):   # vines hang from something above, or cling to a trunk beside them
+        up = w.get_block(x, y + 1, z)
+        if up == B['vine'] or (up and not cross[up] and not blocks[up].liquid): return
+        if any(solid[w.get_block(x + dx, y, z + dz)] for dx, dz in FLAT4): return
+        w.set_block(x, y, z, 0)
+    blocks[B['vine']].on_update = vine
+
+    def lily(w, x, y, z):   # floats on water
+        if w.get_block(x, y - 1, z) != water: w.set_block(x, y, z, 0)
+    blocks[B['lily_pad']].on_update = lily
+
+    def berries_regrow(w, x, y, z):
+        if w.random() < 0.2: w.set_block(x, y, z, B['berry_bush'])
+    blocks[B['berry_bush_empty']].on_random_tick = berries_regrow
+
+    def dirt(w, x, y, z):   # grass spreads onto lit dirt next to it
+        if opaque[w.get_block(x, y + 1, z)]: return
+        dx, dy, dz = int(w.random() * 3) - 1, int(w.random() * 3) - 1, int(w.random() * 3) - 1
+        if w.get_block(x + dx, y + dy, z + dz) == B['grass']: w.set_block(x, y, z, B['grass'])
+    blocks[B['dirt']].on_random_tick = dirt
+
+    def grass(w, x, y, z):   # grass dies under cover; now and then something sprouts on it
+        above = w.get_block(x, y + 1, z)
+        if opaque[above]: w.set_block(x, y, z, B['dirt']); return
+        if above != 0 or w.random() > 0.0015: return
+        k, r = w.biome_at(x, z)['key'], w.random()
+        if any(s in k for s in ('forest', 'taiga', 'swamp')):
+            pick = 'mushroom_brown' if r < 0.25 else 'mushroom_red' if r < 0.32 else ('fallen_apple' if k == 'forest' else 'nut_pile') if r < 0.42 else 'tall_grass'
+        else:
+            pick = 'wild_carrot' if r < 0.06 else 'wild_potato' if r < 0.1 else 'flower_yellow' if r < 0.18 else 'tall_grass'
+        w.set_block(x, y + 1, z, B[pick])
+    blocks[B['grass']].on_random_tick = grass
+
+    # Water. meta 0 = source, 1..7 = flowing (distance from a source), 8 = falling
+    def water_update(w, x, y, z):
+        w.schedule_tick(x, y, z, WATER_DELAY)
+
+    def water_tick(w, x, y, z):
+        m = w.get_meta(x, y, z)
+        if m != 0:   # flowing water must be fed from above or from a lower level beside it
+            want = -1
+            if w.get_block(x, y + 1, z) == water: want = 8
+            else:
+                for dx, dz in FLAT4:
+                    if w.get_block(x + dx, y, z + dz) == water:
+                        nm = w.get_meta(x + dx, y, z + dz)
+                        lvl = 1 if nm in (0, 8) else nm + 1
+                        if lvl <= 7 and (want == -1 or lvl < want): want = lvl
+            if want == -1: w.set_block(x, y, z, 0); return
+            if want != m: w.set_block(x, y, z, water, want); return
+        below = w.get_block(x, y - 1, z) if y > 0 else B['bedrock']
+        if below == 0 or cross[below]: w.set_block(x, y - 1, z, water, 8); return
+        if below == water and m != 0: return
+        nxt = 1 if m in (0, 8) else m + 1
+        if nxt > 7: return
+        for dx, dz in FLAT4:
+            n = w.get_block(x + dx, y, z + dz)
+            if n == 0 or cross[n]: w.set_block(x + dx, y, z + dz, water, nxt)
+            elif n == water:
+                nm = w.get_meta(x + dx, y, z + dz)
+                if nm not in (0, 8) and nm > nxt: w.set_block(x + dx, y, z + dz, water, nxt)
+    blocks[water].on_update, blocks[water].on_tick = water_update, water_tick

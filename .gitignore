@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# your own single-player worlds stay on your computer
+worlds/*.json
+worlds/*.tmp
+# the earlier TypeScript version is kept in the folder, not in the repo
+old-typescript-version/
+*.tgz

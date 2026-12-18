@@ -1,0 +1,168 @@
+"""The course server: sign-in, groups, and each group's own copy of a world."""
+import json
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+from blocklab.course import Course, CourseError, setup
+from blocklab.server import Server, ROOT
+
+
+class CourseTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / 'roster.csv').write_text('utorid,email,name\nann1,Ann.Lee@mail.utoronto.ca,Ann\nbob2,bob.ng@mail.utoronto.ca,Bob\ncat3,cat.wu@mail.utoronto.ca,Cat\n')
+        (self.tmp / 'groups.json').write_text(json.dumps({'ann.lee@mail.utoronto.ca': 'g01', 'bob.ng@mail.utoronto.ca': 'g01'}))
+        self.mail = []
+        setup(self.tmp / 'course', name='CSC258 Test', owner_email='prof@utoronto.ca', owner_name='Prof', password='correct horse', roster=str(self.tmp / 'roster.csv'))
+        self.course = Course(self.tmp / 'course', log=self.mail.append)
+        self.srv = Server(single=False, world=None, worlds_dir=self.tmp / 'unused', mods_dir=ROOT / 'mods', mod_ids=[], course=self.course, log=lambda *a: None)
+
+    def code_for(self, email):
+        """The code from the (console) email."""
+        sent = [m for m in self.mail if m.startswith(f'[email to {email}]')]
+        return re.search(r'code: (\d{6})', sent[-1]).group(1)
+
+    def conn(self):
+        out = []
+        return {'send': out.append, 'local': False, 'out': out}
+
+    def msg(self, conn, **m):
+        conn['out'].clear()
+        try: self.srv.course_message(conn, m)
+        except CourseError as e: return str(e)
+        return conn['out']
+
+    def test_roster_and_codes(self):
+        c = self.course
+        self.assertEqual(c.roster(), {'ann.lee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca', 'cat.wu@mail.utoronto.ca'})
+        c.send_code('ANN.lee@mail.utoronto.ca')
+        code = self.code_for('ann.lee@mail.utoronto.ca')
+        with self.assertRaises(CourseError): c.check_code('ann.lee@mail.utoronto.ca', '000000' if code != '000000' else '111111')
+        token, s = c.check_code('ann.lee@mail.utoronto.ca', code)
+        self.assertEqual(s['role'], 'student')
+        self.assertEqual(c.session(token)['email'], 'ann.lee@mail.utoronto.ca')
+        with self.assertRaises(CourseError): c.check_code('ann.lee@mail.utoronto.ca', code)   # used up
+        # not on the roster: no email is sent, and the reply does not say so
+        n = len(self.mail); c.send_code('stranger@gmail.com'); self.assertFalse(any(m.startswith('[email to stranger') for m in self.mail[n:]))
+        # too many tries
+        c.send_code('bob.ng@mail.utoronto.ca')
+        for _ in range(5):
+            with self.assertRaises(CourseError): c.check_code('bob.ng@mail.utoronto.ca', 'nope')
+        with self.assertRaisesRegex(CourseError, 'Too many'): c.check_code('bob.ng@mail.utoronto.ca', self.code_for('bob.ng@mail.utoronto.ca'))
+
+    def test_staff_and_invites(self):
+        c = self.course
+        with self.assertRaises(CourseError): c.staff_sign_in('prof@utoronto.ca', 'wrong password')
+        token, s = c.staff_sign_in('PROF@utoronto.ca', 'correct horse')
+        self.assertEqual(s['role'], 'owner')
+        link = c.invite('ta@utoronto.ca', 'Prof')
+        inv = link.split('invite=')[1]
+        self.assertEqual(c.invite_info(inv)['email'], 'ta@utoronto.ca')
+        token, s = c.accept_invite(inv, 'Tess', 'ta password!')
+        self.assertEqual((s['role'], s['name']), ('staff', 'Tess'))
+        with self.assertRaises(CourseError): c.invite_info(inv)   # used
+        c.remove_staff('ta@utoronto.ca')
+        self.assertIsNone(c.session(token))
+        self.assertIn('scrypt$', (self.tmp / 'course' / 'staff.json').read_text())
+        self.assertNotIn('ta password', (self.tmp / 'course' / 'staff.json').read_text())
+
+    def test_staff_edit_groups(self):
+        c, wid = self.course, 'lab-1-circuits'
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab 1: Circuits', settings={'worldType': 'flat'})
+        self.assertEqual(c.groups(wid), {})
+        # upload, in either format; adds to what's there unless replace is set
+        out = self.msg(owner, t='groupsUpload', world=wid, data={'ann.lee@mail.utoronto.ca': 'g01', 'bob.ng@mail.utoronto.ca': 'g01'})
+        self.assertIn('Added 2', out[0]['message']); self.assertEqual(out[1]['t'], 'groups')
+        self.msg(owner, t='groupsUpload', world=wid, data={'g02': ['Cat.Wu@mail.utoronto.ca', 'not an email']})
+        self.assertEqual(c.groups(wid), {'ann.lee@mail.utoronto.ca': 'g01', 'bob.ng@mail.utoronto.ca': 'g01', 'cat.wu@mail.utoronto.ca': 'g02'})
+        self.msg(owner, t='groupsUpload', world=wid, data={'g03': ['ann.lee@mail.utoronto.ca']}, replace=True)
+        self.assertEqual(c.groups(wid), {'ann.lee@mail.utoronto.ca': 'g03'})
+        self.assertIsInstance(self.msg(owner, t='groupsUpload', world=wid, data=['nope']), str)
+        # one at a time: add, move, remove
+        self.assertIn('is in group g01', self.msg(owner, t='groupSet', world=wid, email='Bob.Ng@mail.utoronto.ca', group='g01')[0]['message'])
+        self.assertIn('Moved', self.msg(owner, t='groupSet', world=wid, email='bob.ng@mail.utoronto.ca', group='g03')[0]['message'])
+        self.assertIsInstance(self.msg(owner, t='groupSet', world=wid, email='bob', group='g01'), str)
+        self.assertIsInstance(self.msg(owner, t='groupSet', world=wid, email='a@b.ca', group='bad group!'), str)
+        self.msg(owner, t='groupRemove', world=wid, email='ann.lee@mail.utoronto.ca')
+        self.assertEqual(c.groups(wid), {'bob.ng@mail.utoronto.ca': 'g03'})
+        self.assertEqual(json.loads((c.world_dir(wid) / 'groups.json').read_text()), {'bob.ng@mail.utoronto.ca': 'g03'})
+        # a student added by hand can sign in without being on the roster file
+        self.msg(owner, t='groupSet', world=wid, email='dee.new@mail.utoronto.ca', group='g04')
+        self.sign_in_student('dee.new@mail.utoronto.ca')
+
+    def test_older_worlds_with_a_groups_file(self):
+        c = self.course
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'})
+        w = c.world('lab-1'); w['groups'] = str(self.tmp / 'groups.json'); c.save_world('lab-1', w)
+        self.assertEqual(c.groups('lab-1'), {'ann.lee@mail.utoronto.ca': 'g01', 'bob.ng@mail.utoronto.ca': 'g01'})
+        self.msg(owner, t='groupSet', world='lab-1', email='cat.wu@mail.utoronto.ca', group='g02')   # editing copies it into the world
+        self.assertEqual(len(c.groups('lab-1')), 3); self.assertNotIn('groups', c.world('lab-1'))
+
+    def sign_in_student(self, email):
+        conn = self.conn(); self.msg(conn, t='codeRequest', email=email)
+        out = self.msg(conn, t='codeVerify', email=email, code=self.code_for(email))
+        self.assertEqual(out[0]['t'], 'session')
+        return conn
+
+    def test_copies(self):
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'})
+        self.msg(owner, t='groupsUpload', world='lab-1', data=json.loads((self.tmp / 'groups.json').read_text()))
+        wd = self.tmp / 'course' / 'worlds' / 'lab-1'
+        self.assertTrue((wd / 'template.json').exists())
+
+        ann = self.sign_in_student('ann.lee@mail.utoronto.ca')
+        lobby = ann['out'][-1]
+        self.assertEqual(lobby['course']['worlds'], [])   # new worlds start hidden from students
+        self.assertIn('not open yet', self.msg(ann, t='join', world='lab-1'))
+        self.msg(owner, t='worldSet', world='lab-1', hidden=False)
+        self.msg(ann, t='worlds')
+        self.assertEqual(ann['out'][-1]['course']['worlds'], [{'id': 'lab-1', 'title': 'Lab 1', 'group': 'g01'}])
+
+        out = self.msg(ann, t='join', world='lab-1')
+        self.assertEqual(out[0]['t'], 'welcome')
+        self.assertTrue((wd / 'copies' / 'g01.json').exists())
+        ann_room = ann['room']
+        ann_room.handle(ann['player'], {'t': 'set', 'x': 3, 'y': 5, 'z': 3, 'id': 1})   # a stone block in group g01's copy
+
+        bob = self.sign_in_student('bob.ng@mail.utoronto.ca')
+        self.msg(bob, t='join', world='lab-1')
+        self.assertIs(bob['room'], ann_room)            # same group, same copy
+
+        cat = self.sign_in_student('cat.wu@mail.utoronto.ca')
+        self.assertIn('not in a group', self.msg(cat, t='join', world='lab-1'))   # on the roster, not in the groups file
+        self.assertIn('staff', self.msg(cat, t='groups', world='lab-1'))
+
+        ta = self.conn(); self.msg(ta, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        groups = self.msg(ta, t='groups', world='lab-1')[0]
+        self.assertEqual(groups['groups'], [{'id': 'g01', 'members': ['ann.lee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca'], 'started': True, 'online': 2}])
+        self.assertIn('No group', self.msg(ta, t='join', world='lab-1', group='g99'))
+        self.msg(ta, t='join', world='lab-1', group='g01')
+        self.assertIs(ta['room'], ann_room)
+        self.assertTrue(ta['player'].local)              # staff get admin powers in the copy
+        self.msg(ta, t='leave'); self.msg(ta, t='join', world='lab-1', group='__template__')
+        self.assertIsNot(ta['room'], ann_room)            # the template is its own world
+        self.msg(ta, t='leave')
+
+        # reset: not while the group is playing; afterwards the copy starts again from the template
+        self.assertIn('playing', self.msg(owner, t='copyReset', world='lab-1', group='g01'))
+        self.msg(ann, t='leave'); self.msg(bob, t='leave')
+        self.msg(owner, t='copyReset', world='lab-1', group='g01')
+        self.assertFalse((wd / 'copies' / 'g01.json').exists())
+
+    def test_students_cannot_do_staff_things(self):
+        ann = self.sign_in_student('ann.lee@mail.utoronto.ca')
+        for m in ({'t': 'worldCreate', 'title': 'x'}, {'t': 'invite', 'email': 'a@b.ca'}, {'t': 'copyReset', 'world': 'x', 'group': 'g'},
+                  {'t': 'groupSet', 'world': 'x', 'email': 'ann.lee@mail.utoronto.ca', 'group': 'g9'}, {'t': 'groupsUpload', 'world': 'x', 'data': {}}):
+            self.assertIsInstance(self.msg(ann, **m), str)
+        ta_link = self.course.invite('ta@utoronto.ca', 'Prof')
+        ta = self.conn(); self.msg(ta, t='inviteAccept', token=ta_link.split('invite=')[1], name='Tess', password='12345678')
+        self.assertIn('owner', self.msg(ta, t='invite', email='x@y.ca'))
+
+
+if __name__ == '__main__':
+    unittest.main()

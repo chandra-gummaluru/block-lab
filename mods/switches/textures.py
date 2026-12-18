@@ -1,0 +1,133 @@
+"""16x16 textures: one character per pixel, looked up in the palette (pal). "." would be see-through."""
+
+LAMP_OFF = {
+    'pal': {"o": "#4b5058", "g": "#6d737c", "w": "#8a8f86", "y": "#9d9a7f", "h": "#7c7a66"},
+    'rows': [
+        'oooooooooooooooo',
+        'oggggggggggggggo',
+        'ogwwwwwwwwwwwwgo',
+        'ogwyyyyyyyyyywgo',
+        'ogwyyyyyyyyyywgo',
+        'ogwyyhhhhhhyywgo',
+        'ogwyyhwwwwhyywgo',
+        'ogwyyhwwwwhyywgo',
+        'ogwyyhwwwwhyywgo',
+        'ogwyyhwwwwhyywgo',
+        'ogwyyhhhhhhyywgo',
+        'ogwyyyyyyyyyywgo',
+        'ogwyyyyyyyyyywgo',
+        'ogwwwwwwwwwwwwgo',
+        'oggggggggggggggo',
+        'oooooooooooooooo',
+    ],
+}
+
+LAMP_ON = {
+    'pal': {"o": "#4b5058", "g": "#6d737c", "w": "#fff6cf", "y": "#ffe27a", "h": "#ffc94a"},
+    'rows': [
+        'oooooooooooooooo',
+        'oggggggggggggggo',
+        'ogwwwwwwwwwwwwgo',
+        'ogwyyyyyyyyyywgo',
+        'ogwyyyyyyyyyywgo',
+        'ogwyyhhhhhhyywgo',
+        'ogwyyhwwwwhyywgo',
+        'ogwyyhwwwwhyywgo',
+        'ogwyyhwwwwhyywgo',
+        'ogwyyhwwwwhyywgo',
+        'ogwyyhhhhhhyywgo',
+        'ogwyyyyyyyyyywgo',
+        'ogwyyyyyyyyyywgo',
+        'ogwwwwwwwwwwwwgo',
+        'oggggggggggggggo',
+        'oooooooooooooooo',
+    ],
+}
+
+LEVER_OFF = {
+    'pal': {"o": "#5b626c", "g": "#8b929c", "l": "#a9b0b9", "d": "#474d55", "k": "#7a5634", "b": "#3b3f46"},
+    'rows': [
+        'oooooooooooooooo',
+        'olllllllllllllgo',
+        'olggggggggggggdo',
+        'olggggggggggggdo',
+        'olgggggkkgggggdo',
+        'olgggggkkgggggdo',
+        'olgggggkkgggggdo',
+        'olggggbkkbggggdo',
+        'olgggbbkkbbgggdo',
+        'olgggbbbbbbgggdo',
+        'olgggbbbbbbgggdo',
+        'olggggbbbbggggdo',
+        'olggggggggggggdo',
+        'olggggggggggggdo',
+        'ogdddddddddddddo',
+        'oooooooooooooooo',
+    ],
+}
+
+LEVER_ON = {
+    'pal': {"o": "#5b626c", "g": "#8b929c", "l": "#a9b0b9", "d": "#474d55", "k": "#ffd36b", "b": "#d9493b"},
+    'rows': [
+        'oooooooooooooooo',
+        'olllllllllllllgo',
+        'olggggggggggggdo',
+        'olggggggggggggdo',
+        'olgggggkkgggggdo',
+        'olgggggkkgggggdo',
+        'olgggggkkgggggdo',
+        'olggggbkkbggggdo',
+        'olgggbbkkbbgggdo',
+        'olgggbbbbbbgggdo',
+        'olgggbbbbbbgggdo',
+        'olggggbbbbggggdo',
+        'olggggggggggggdo',
+        'olggggggggggggdo',
+        'ogdddddddddddddo',
+        'oooooooooooooooo',
+    ],
+}
+
+WIRE = {
+    'pal': {"d": "#3a3e45", "m": "#4a4f57", "c": "#b06a3a", "e": "#8a5230"},
+    'rows': [
+        'dddddddddddddddd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'ccccccccccccccce',
+        'ccccccccccccccce',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dddddddddddddddd',
+    ],
+}
+
+WIRE_ON = {
+    'pal': {"d": "#3a3e45", "m": "#4a4f57", "c": "#ff8a4a", "e": "#ffb36b"},
+    'rows': [
+        'dddddddddddddddd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'ccccccccccccccce',
+        'ccccccccccccccce',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dmmmmmmmmmmmmmmd',
+        'dddddddddddddddd',
+    ],
+}
