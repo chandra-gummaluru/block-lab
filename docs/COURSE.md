@@ -73,19 +73,20 @@ Ask your systems staff which ports and certificates you can use on teach.cs.
 (`https://blocklab.changapp.net/w27/csc258`) as the course's address in `--setup`. Each course keeps its own sign-ins,
 even in the same browser. Restart the server after making a new course.
 
-**On teach.cs** (the way Lectern and Beamer+ run). BlockLab is a git repo; clone it once:
+**On teach.cs** (alongside Lectern and Beamer+, started by `changapp.sh`): clone the repo into `~/apps/block-lab`,
+install its packages into the shared environment, and add it to `changapp.sh` like the other apps:
 
 ```
-git clone <the repo> ~/blocklab
-git -C ~/blocklab config core.fileMode false && chmod +x ~/blocklab/deploy/*.sh
+start_app blocklab "$HOME/apps/block-lab" 5004 \
+    "python -m blocklab --courses $HOME/blocklab-courses --port 5004 --bind 127.0.0.1" || failures=$((failures + 1))
 ```
 
-- `deploy/blocklab.sh` starts the server in a tmux session called `blocklab` on port 5004, for every course in
-  `~/blocklab-courses`. Add it to `changapp.sh`.
-- `deploy/new-course.sh w27 csc258` makes a course (name, roster, your account) and restarts the server.
-- `deploy/update.sh` pulls the latest version from git and restarts. Courses in `~/blocklab-courses` are untouched.
-- The Cloudflare tunnel needs one rule, added once, that sends `blocklab.changapp.net` to `http://localhost:5004`
-  (`deploy/tunnel-rule.sh` adds it). New courses don't need tunnel changes.
+Every run of `changapp.sh` pulls the latest version, like the other apps. Courses live in `~/blocklab-courses`, outside
+the repo. `bash ~/apps/block-lab/deploy/new-course.sh w27 csc258` makes a course; rerun `changapp.sh` to load it.
+The Cloudflare tunnel needs one rule, added once, sending `blocklab.changapp.net` to `http://localhost:5004`
+(`deploy/tunnel-rule.sh` adds it). New courses don't need tunnel changes.
+
+Without a `changapp.sh`, `deploy/blocklab.sh` starts BlockLab in its own tmux session instead.
 
 ## 4. Staff
 
