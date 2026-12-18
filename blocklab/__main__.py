@@ -73,6 +73,26 @@ def run_courses(a, mod_ids, ssl_ctx):
     web.run_app(app, host=a.bind, port=a.port, print=None, access_log=None, ssl_context=ssl_ctx)
 
 
+def add_mods(course_dir, mods_dir, world_id, ids):
+    """Add mods to a course world's template and its group copies (the server must be stopped)."""
+    import json
+    from .mods import find_mods
+    available = find_mods(mods_dir)
+    ids = [m.strip() for m in ids.split(',') if m.strip()]
+    unknown = [m for m in ids if m not in available]
+    if unknown: print(f'No such mods in {mods_dir}: {", ".join(unknown)}'); sys.exit(1)
+    wd = Path(course_dir) / 'worlds' / world_id
+    files = [wd / 'template.json', *sorted((wd / 'copies').glob('*.json'))]
+    files = [f for f in files if f.exists()]
+    if not files: print(f'No world "{world_id}" in {course_dir} (look in its worlds folder for the id)'); sys.exit(1)
+    for f in files:
+        d = json.loads(f.read_text(encoding='utf-8'))
+        have = {m['id'] for m in d.get('mods', [])}
+        d.setdefault('mods', []).extend({'id': m, 'version': available[m][1]['version']} for m in ids if m not in have)
+        f.write_text(json.dumps(d), encoding='utf-8')
+        print(f'{f}: mods {", ".join(m["id"] for m in d["mods"])}')
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog='python -m blocklab', description='Run BlockLab: a voxel sandbox for teaching.')
     ap.add_argument('--host', action='store_true', help='host a shared world others on your network can join (default: play alone)')
@@ -93,7 +113,13 @@ def main(argv=None):
     ap.add_argument('--prefix', default='', help="serve under this path, e.g. /f26/csc258, so several courses can share one site")
     ap.add_argument('--cert', help='HTTPS certificate file (PEM); with --key, the server uses HTTPS')
     ap.add_argument('--key', help='HTTPS private key file (PEM)')
+    ap.add_argument('--add-mods', nargs=2, metavar=('WORLD', 'MODS'),
+                    help='with --course: turn on mods (comma-separated ids) in a world that already exists, for its template and '
+                         'every group copy, then stop. Run it while the server is stopped.')
     a = ap.parse_args(argv)
+    if a.add_mods:
+        if not a.course: print('--add-mods needs --course DIR'); sys.exit(1)
+        return add_mods(a.course, a.mods_dir, *a.add_mods)
 
     mod_ids = None if a.mods is None else [m.strip() for m in a.mods.split(',') if m.strip()]
     ssl_ctx = None

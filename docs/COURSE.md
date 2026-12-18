@@ -155,3 +155,15 @@ game mode there). **Reset** throws a group's copy away so they start again from 
 is kept in the copies folder as a `.bak` file. Changes to the template only affect groups that haven't started yet.
 
 `http://<server>/status` lists which copies are loaded and how many people are in each.
+
+## Adding mods to a world that already exists
+
+A world keeps the mods it was made with. To turn more on later (for example the circuits and outpost mods for
+CSC258), stop the server and run:
+
+```
+~/.blocklab-venv/bin/python -m blocklab --course ~/blocklab-csc258 --add-mods <world id> circuits,outpost
+```
+
+The world id is the name of its folder in `worlds/`. This changes the template and every group's copy; start the
+server again afterwards.
