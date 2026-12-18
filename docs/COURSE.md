@@ -122,11 +122,27 @@ circuits, signs and so on). Then press **Groups** next to the world to put stude
 
 Any staff member can edit groups. A student working alone is a group of one. Students who aren't in a world's groups
 can't join that world and are told to contact course staff. Anyone you put in a group can sign in, even if they're not
-on the roster file. When the groups are ready, go back, press **Edit**, then **Show to students**.
+on the roster file. When the groups are ready, go back, press **Settings**, tick **Students can see this world** and save.
 
 A world can be used for more than one lab. Groups keep their copies, so work carries over between labs. If a later lab
 needs different groups, make a second world from the same template (save it as a world file and use **From a world
 file**) and give it its own groups.
+
+## World settings: when students can play, and what they can do
+
+Any staff member can press **Settings** next to a world:
+
+- **Title**, and **Students can see this world** (new worlds start hidden).
+- **When students can play**: *Any time*, or *Only during lab sessions*. A session is some days of the week and a start
+  and end time (e.g. Tu, Th 14:00–16:00); add as many as you need, and optionally the dates the sessions run between
+  (e.g. the term). Outside the sessions students see when the world opens next and can't join. Five minutes and one
+  minute before a session ends they're warned; when it ends they're sent back to the title screen, and their group's
+  work is saved. Times are in the course's time zone (`"timezone"` in `course.json`, default `America/Toronto`).
+- **What students can do**: the game mode (creative or survival), whether they can build and break blocks, chat, open
+  the script console, and which chat commands they can use (`/who`, `/time`, `/weather`, `/mode`, and any that mods add).
+
+Changes apply straight away, also to students who are playing. Staff are never limited. The server enforces the
+schedule, chat, commands and building; the game mode and the script console are applied in each player's browser.
 
 ## 6. During a lab
 

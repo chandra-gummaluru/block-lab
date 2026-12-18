@@ -61,6 +61,7 @@ export function connect() {
   };
 }
 hooks.use = (x, y, z) => send({ t: 'use', at: [x, y, z] });
+hooks.toast = m => toast(m);
 
 function placeChunk(kind, ch) {
   net.requested.delete(key(ch.cx, ch.cz));
@@ -76,6 +77,16 @@ async function handle(data) {
     case 'welcome': await onWelcome(msg); break;
     case 'session': case 'codeSent': case 'invite': case 'groups': case 'notice': courseEvent(msg); break;
     case 'error': toast(msg.message); if (G.state === 'title') $('titleMsg').textContent = msg.message; break;
+    case 'toast': toast(msg.message); break;
+    case 'rules':   // course staff changed what students can do here
+      G.rules = msg.rules;
+      if (msg.mode && msg.mode !== G.mode) setMode(msg.mode, false);
+      toast('Course staff changed the rules for this world');
+      break;
+    case 'kicked':   // the session is over: back to the title screen (the lobby follows)
+      G.online = false; G.rules = null; clearWorld(); G.state = 'title'; showScreen('title');
+      net.kickedMsg = msg.message; $('titleMsg').textContent = msg.message; toast(msg.message);
+      break;
     case 'blocks':
       setCause('net');
       for (const [x, y, z, name, meta] of msg.list) { const id = B[name]; if (id !== undefined) setBlock(x, y, z, id, meta); }
@@ -123,6 +134,7 @@ async function onWelcome(msg) {
   const w = msg.world;
   setSeed(w.seed); setTickCount(w.tick); applyServerSettings(w.settings);
   G.mode = w.mode || 'survival'; G.dayTime = w.dayTime; forceWeather(w.weather);
+  G.rules = msg.rules || null;   // a course world's limits for students; null for staff and playing alone
   for (const p of msg.players) addOther(p);
   await netModHooks.start(msg.mods || []);
   enterWorld(msg.you, msg.spawn, w);
@@ -157,7 +169,9 @@ chunkHooks.want = wantChunks; chunkHooks.dropped = droppedChunk;
 export function say(text) {
   if (!net.ws) throw new Error('Not connected');
   const m = /^\/mode\s+(survival|creative)\s*$/.exec(String(text));   // switching game mode is handled here, then told to the server
+  if (m && G.rules && !(G.rules.commands || []).includes('mode')) { chatLine('', '/mode is turned off in this world.'); return; }
   if (m) { setMode(m[1]); return; }
+  if (G.rules && !G.rules.chat && !String(text).startsWith('/')) { chatLine('', 'Chat is turned off in this world.'); return; }
   send({ t: 'chat', text: String(text) });
 }
 

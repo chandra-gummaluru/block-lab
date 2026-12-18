@@ -160,10 +160,6 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
     <h2>Paused</h2>
     <div class="stack">
       <button class="primary" id="resumeBtn">Resume</button>
-      <button id="controlsBtn">Controls</button>
-      <button id="consoleBtn">Script console</button>
-      <button id="fileBtn">World file</button>
-      <button id="texBtn">Textures</button>
       <button id="quitBtn">Save and quit to title</button>
     </div>
     <div class="row prefs"><span>Render distance</span><button id="rdMinus" aria-label="Decrease">−</button><b id="rdVal">5</b><button id="rdPlus" aria-label="Increase">+</button></div>
@@ -480,6 +476,20 @@ input::placeholder,textarea::placeholder{color:#8a97a8}
 #course select{flex:1;min-width:0;font:inherit;font-size:15px;min-height:42px;margin:6px 4px;padding:0 10px;border:0;border-radius:0;background:#17161c;color:var(--text,#eee);box-shadow:0 0 0 3px #0c0b10,inset 3px 3px 0 #000;cursor:pointer}
 #course select option{background:#17161c;color:#eee}
 #course a{color:var(--gold,#e3b448);text-decoration:underline;text-underline-offset:3px}#course a:hover{color:#ffde82}
+.worldRow .gtag{white-space:nowrap;flex:none}
+#course .wname small.when{display:block;font-size:12px;color:var(--muted,#aaa);margin-top:2px;font-weight:400}#course .wname small.when.open{color:#9fe08a}
+#course .check{display:flex;align-items:center;gap:10px;margin:8px 2px;cursor:pointer}#course .check input{appearance:auto;-webkit-appearance:checkbox;accent-color:#e3b448;width:17px;height:17px;min-height:0;padding:0;margin:0;box-shadow:none;flex:none}
+#course .check small{font-size:12px}
+#course input[type=time],#course input[type=date]{color-scheme:dark;width:auto;min-width:0}
+.wsettings .inv-h{margin-top:14px}.wsettings .row.opts{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.wsettings .row{display:flex;align-items:center;gap:12px}
+.wsettings .session{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;padding:8px;background:rgba(0,0,0,.18)}
+.wsettings .days{display:flex;gap:4px}.wsettings button.day{min-width:0;width:38px;padding:0;font-size:13px;min-height:34px}
+.wsettings .times{display:flex;align-items:center;gap:6px}.wsettings .times input{margin:4px 0}
+.wsettings .range{display:flex;gap:10px;flex-wrap:wrap}.wsettings .range .cfield{flex:1;min-width:200px}
+.wsettings .cmds{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 12px}
+#course button:disabled{opacity:.55;cursor:not-allowed}
+.wsettings .toggle[aria-pressed=true]{background:#e3b448;color:#1d1c22;text-shadow:none;box-shadow:inset -3px -3px 0 #a77d1f,inset 3px 3px 0 #ffde82,0 0 0 3px #0c0b10}
+.wsettings .toggle[aria-pressed=false]{opacity:.8}
 .courseSub{font:600 34px/1 "Pixelify Sans",ui-monospace,monospace;color:#ffde82;text-shadow:3px 3px 0 #0c0b10;letter-spacing:2px;margin:-6px 0 14px;text-align:center}
 .courseSub small{display:block;font-size:20px;font-weight:500;color:#fffaee;margin-top:4px;letter-spacing:.5px}
 .cform{display:flex;flex-direction:column;gap:8px}

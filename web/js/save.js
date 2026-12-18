@@ -130,7 +130,7 @@ const MENU_ICONS = {
 const iconButton = (label, icon, cls, fn) => { const b = button('', cls, fn); b.classList.add('withIcon'); b.innerHTML = `${icon}<span>${label}</span>`; return b; };
 
 export function renderTitle() {
-  const L = net.lobby, btns = $('titleBtns'); btns.innerHTML = ''; $('titleMsg').textContent = '';
+  const L = net.lobby, btns = $('titleBtns'); btns.innerHTML = ''; $('titleMsg').textContent = net.kickedMsg || ''; net.kickedMsg = '';
   if (!L) { $('titleMsg').textContent = 'Connecting to BlockLab…'; return; }
   $('hostJoin').classList.toggle('hidden', L.single || !!L.course);
   $('course').classList.toggle('hidden', !L.course);
@@ -232,14 +232,14 @@ $('wfCopy').onclick = async () => { try { await navigator.clipboard.writeText($(
 $('wfLoad').onclick = () => { try { importWorld($('wfText').value, wfName); } catch (e) { $('wfMsg').textContent = `Could not load: ${e.message}`; } };
 $('wfFile').onchange = async e => { const f = e.target.files[0]; if (!f) return; $('wfText').value = await f.text(); wfName = f.name.replace(/\.json$/i, ''); $('wfMsg').textContent = `Loaded ${f.name}. Press "Load this world" to open it.`; };
 $('wfBack').onclick = () => { if (worldFileFrom === 'pause') pause(); else { G.state = 'title'; showScreen('title'); } };
-$('fileBtn').onclick = () => openWorldFile(true);
+if ($('fileBtn')) $('fileBtn').onclick = () => openWorldFile(true);
 // Textures screen: download the current pack or the labelled layout, load a pack image, or go back to built-in
 export const texMsg = t => { $('texMsg').textContent = t; };
 export function showTexImage(url, label, pixelScale) {   // pages can't start downloads, so show the image to save with right-click
   const im = $('texImg'); im.src = url; im.alt = label; im.style.width = pixelScale ? (pixelScale * COLS * S) + 'px' : '100%';
   $('texPreview').classList.remove('hidden'); texMsg(`${label}: right-click the image and choose "Save image as".`);
 }
-$('texBtn').onclick = () => { showScreen('texScreen'); $('texPreview').classList.add('hidden'); texMsg(`Current textures: ${packName}.`); };
+if ($('texBtn')) $('texBtn').onclick = () => { showScreen('texScreen'); $('texPreview').classList.add('hidden'); texMsg(`Current textures: ${packName}.`); };
 $('texBack').onclick = () => pause();
 $('texExport').onclick = () => showTexImage(sheetFromAtlas(builtinCount).toDataURL(), 'Current texture pack', 3);
 $('texGuide').onclick = () => showTexImage(textureGuide().toDataURL(), 'Layout guide', 0);
@@ -250,7 +250,7 @@ $('texFile').onchange = e => {
   rd.readAsDataURL(f); (e.target       ).value = '';
 };
 try { const saved = JSON.parse(localStorage.getItem(PACK_KEY) || 'null'); if (saved && saved.url) loadPackFromURL(saved.url, saved.name, false).catch(() => {}); } catch (e) { /* no saved pack */ }
-$('consoleBtn').onclick = () => { showScreen(null); openConsole(); };
+if ($('consoleBtn')) $('consoleBtn').onclick = () => { showScreen(null); openConsole(); };
 setInterval(() => { if (G.state === 'playing' || G.state === 'console') save(); }, 15000);
 addEventListener('pagehide', save);
 
@@ -261,7 +261,7 @@ const el = (tag, props = {}, ...kids) => { const e = document.createElement(tag)
 const field = (label, input) => el('label', { className: 'field cfield' }, el('span', { textContent: label }), input);
 const SESSION_KEY = 'blocklab.session:' + location.pathname;   // one per course when several share a site
 export function savedSession() { try { return localStorage.getItem(SESSION_KEY) || null; } catch (e) { return null; } }
-const C = { step: 'email', email: '', staff: false, invite: null, inviteEmail: null, groups: null, groupsWorld: null, editing: null };
+const C = { step: 'email', email: '', staff: false, invite: null, inviteEmail: null, groups: null, groupsWorld: null, editing: null, drafts: {} };
 try { const t = new URLSearchParams(location.search).get('invite'); if (t) C.invite = t; } catch (e) { /* no invite */ }
 /** After connecting to a course server: look up the invite in the address, if there is one. */
 export function courseHello() { if (C.invite && !C.inviteEmail) send({ t: 'inviteInfo', token: C.invite }); }
@@ -276,7 +276,10 @@ export function courseEvent(msg) {
   else if (msg.t === 'codeSent') { C.step = 'code'; C.email = msg.email; renderTitle(); }
   else if (msg.t === 'invite') { C.inviteEmail = msg.email; renderTitle(); }
   else if (msg.t === 'groups') { C.groups = msg.groups; C.groupsWorld = msg.world; renderGroups(); }
-  else if (msg.t === 'notice') { toast(msg.message); $('titleMsg').textContent = msg.message; }
+  else if (msg.t === 'notice') {
+    toast(msg.message); $('titleMsg').textContent = msg.message;
+    if (msg.message === 'Saved.' && C.saving) { delete C.drafts[C.saving]; if (C.editing === C.saving) C.editing = null; C.saving = null; }
+  }
 }
 
 // Under the logo: "CSC258 Winter 2027" shows as CSC258 with the term below it.
@@ -298,9 +301,11 @@ function renderCourse() {
   if (user.role === 'student') {
     if (!worlds.length) box.append(el('p', { className: 'small', textContent: 'No worlds are open yet. Your course staff will open them when a lab starts.' }));
     for (const w of worlds) box.append(el('div', { className: 'worldRow' },
-      el('span', { className: 'wname', textContent: w.title }),
-      el('span', { className: 'dim', textContent: w.group ? `Group ${w.group}` : 'Not in a group' }),
-      w.group ? button('Join', 'primary', () => send({ t: 'join', world: w.id })) : el('span', { className: 'dim', textContent: 'Ask course staff' })));
+      el('span', { className: 'wname' }, w.title, w.when ? el('small', { className: 'when' + (w.open ? ' open' : ''), textContent: w.when }) : null),
+      el('span', { className: 'dim gtag', textContent: w.group ? `Group ${w.group}` : 'Not in a group' }),
+      !w.group ? el('span', { className: 'dim', textContent: 'Ask course staff' })
+        : w.open ? button('Join', 'primary', () => send({ t: 'join', world: w.id }))
+        : Object.assign(button('Closed', '', null), { disabled: true, title: w.when || 'Not open right now' })));
     return;
   }
   // staff: every world, with its groups
@@ -308,15 +313,16 @@ function renderCourse() {
   if (!worlds.length) box.append(el('p', { className: 'small', textContent: user.role === 'owner' ? 'No worlds yet. Make one below.' : 'No worlds yet. The server owner makes them.' }));
   for (const w of worlds) {
     const row = el('div', { className: 'worldRow' },
-      el('span', { className: 'wname', textContent: w.title + (w.hidden ? ' (hidden)' : '') }),
+      el('span', { className: 'wname' }, w.title + (w.hidden ? ' (hidden)' : ''),
+        el('small', { className: 'when', textContent: w.hidden ? 'Students can\'t see it yet' : w.schedule === 'Any time' ? 'Open to students any time' : `Lab sessions: ${w.schedule}` })),
       el('span', { className: 'dim', textContent: `${w.groups} groups · ${w.started} started · ${w.online} playing` }),
       button('Groups', '', () => { C.groupsWorld = w.id; C.groups = null; send({ t: 'groups', world: w.id }); showScreen('groupsScreen'); renderGroups(); }));
     const tpl = button('Template', '', () => send({ t: 'join', world: w.id, group: '__template__' }));
     tpl.title = 'Edit the world every group starts from (groups that have already started keep their own copy)';
     row.append(tpl);
-    if (user.role === 'owner') row.append(button(C.editing === w.id ? 'Close' : 'Edit', '', () => { C.editing = C.editing === w.id ? null : w.id; renderTitle(); }));
+    row.append(button(C.editing === w.id ? 'Close' : 'Settings', '', () => { C.editing = C.editing === w.id ? null : w.id; delete C.drafts[w.id]; renderTitle(); }));
     box.append(row);
-    if (C.editing === w.id) box.append(editWorldForm(w));
+    if (C.editing === w.id) box.append(worldSettingsForm(w, L.course));
   }
   if (user.role === 'owner') box.append(newWorldForm(), staffPanel(L.course.staff), emailPanel(L.course.email));
 }
@@ -358,11 +364,58 @@ function inviteForm() {
   return el('div', { className: 'cform' }, el('p', { textContent: C.inviteEmail ? `Set up your staff account for ${C.inviteEmail}.` : 'Checking your invite…' }),
     field('Name', name), field('Password', pw), field('Again', pw2), button('Create account', 'primary', go));
 }
-function editWorldForm(w) {
-  const title = el('input', { value: w.title });
-  return el('div', { className: 'cform inset' }, field('Title', title),
-    el('div', { className: 'btns' }, button('Save', 'primary', () => { send({ t: 'worldSet', world: w.id, title: title.value }); C.editing = null; }),
-      button(w.hidden ? 'Show to students' : 'Hide from students', '', () => send({ t: 'worldSet', world: w.id, hidden: !w.hidden }))));
+// staff: a world's title, whether students see it, when they can play and what they can do
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const check = (label, on, onchange, hint) => { const i = el('input', { type: 'checkbox', checked: !!on, onchange: () => onchange(i.checked) });
+  return el('label', { className: 'check' }, i, el('span', {}, label, hint ? el('small', { className: 'dim', textContent: ` ${hint}` }) : null)); };
+function toggles(options, value, set) {
+  const row = el('div', { className: 'row opts' });
+  for (const [v, label] of options) { const b = button(label, 'toggle', () => { set(v); row.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }); b.setAttribute('aria-pressed', String(v === value)); row.append(b); }
+  return row;
+}
+function worldSettingsForm(w, course) {
+  const d = C.drafts[w.id] ||= { title: w.title, hidden: w.hidden, rules: JSON.parse(JSON.stringify(w.rules)) };
+  const r = d.rules, sc = r.schedule;
+  const redraw = () => renderTitle();
+  const title = el('input', { value: d.title, oninput: () => { d.title = title.value; } });
+  // when
+  const tzName = (course.timezone || '').split('/').pop().replace(/_/g, ' ');
+  const sessions = el('div', { className: 'sessions' });
+  sc.sessions.forEach((x, n) => {
+    const days = el('div', { className: 'days' }, ...DAYS.map((name, i) => { const b = button(name.slice(0, 2), 'toggle day', () => {
+      x.days = x.days.includes(i) ? x.days.filter(k => k !== i) : [...x.days, i].sort(); b.setAttribute('aria-pressed', String(x.days.includes(i))); });
+      b.title = name; b.setAttribute('aria-pressed', String(x.days.includes(i))); return b; }));
+    const st = el('input', { type: 'time', value: x.start, onchange: () => { x.start = st.value; } });
+    const en = el('input', { type: 'time', value: x.end, onchange: () => { x.end = en.value; } });
+    sessions.append(el('div', { className: 'session' }, days, el('span', { className: 'times' }, st, el('span', { className: 'dim', textContent: 'to' }), en),
+      Object.assign(button('×', 'linkish', () => { sc.sessions.splice(n, 1); redraw(); }), { title: 'Remove this session' })));
+  });
+  const from = el('input', { type: 'date', value: sc.from || '', onchange: () => { sc.from = from.value; } });
+  const until = el('input', { type: 'date', value: sc.until || '', onchange: () => { sc.until = until.value; } });
+  const limited = el('div', { className: sc.limit ? '' : 'hidden' }, sessions,
+    button('+ Add a session', 'linkish', () => { const last = sc.sessions[sc.sessions.length - 1]; sc.sessions.push(last ? { ...last, days: [...last.days] } : { days: [1], start: '14:00', end: '16:00' }); redraw(); }),
+    el('div', { className: 'range' }, field('From', from), field('Until', until)),
+    el('p', { className: 'small', textContent: `Times are ${tzName || 'server'} time. Leave the dates empty to use the sessions every week. Students are warned 5 and 1 minutes before a session ends, then sent back to the title screen; their group's work is saved.` }));
+  // what
+  const cmds = el('div', { className: 'cmds' }, ...(course.commands || []).map(c => check('/' + c.name, r.commands.includes(c.name),
+    on => { r.commands = on ? [...new Set([...r.commands, c.name])] : r.commands.filter(k => k !== c.name); }, c.help)));
+  return el('div', { className: 'cform inset wsettings' },
+    field('Title', title),
+    check('Students can see this world', !d.hidden, on => { d.hidden = !on; }),
+    el('div', { className: 'inv-h', textContent: 'When students can play' }),
+    toggles([[false, 'Any time'], [true, 'Only during lab sessions']], !!sc.limit, v => { sc.limit = v; if (v && !sc.sessions.length) sc.sessions.push({ days: [1], start: '14:00', end: '16:00' }); redraw(); }),
+    limited,
+    el('div', { className: 'inv-h', textContent: 'What students can do' }),
+    el('div', { className: 'row' }, el('span', { className: 'dim', textContent: 'Game mode' }),
+      toggles([['creative', 'Creative'], ['survival', 'Survival']], r.mode || 'survival', v => { r.mode = v; })),
+    check('Build and break blocks', r.build, on => { r.build = on; }),
+    check('Chat', r.chat, on => { r.chat = on; }),
+    check('Script console', r.console, on => { r.console = on; }, '(the ` key)'),
+    el('div', { className: 'small', textContent: 'Commands they can use:' }), cmds,
+    el('p', { className: 'small', textContent: 'Staff are never limited. Changes apply right away, also to students who are playing.' }),
+    el('div', { className: 'btns' },
+      button('Save', 'primary', () => { C.saving = w.id; send({ t: 'worldSet', world: w.id, title: d.title, hidden: d.hidden, rules: r }); }),
+      button('Cancel', '', () => { delete C.drafts[w.id]; C.editing = null; renderTitle(); })));
 }
 function newWorldForm() {
   const title = el('input', { placeholder: 'Lab 1: Logic gates' });

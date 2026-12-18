@@ -43,7 +43,14 @@ export function breakTime(id) {
   if (!canHarvest(b)) return b.hardness * 5;
   return Math.max(0.05, b.hardness * 1.5 / (right ? tool.speed : 1));
 }
+let buildToastAt = 0;
+function buildingOff() {   // a course world where staff turned building off for students
+  if (!G.rules || G.rules.build !== false) return false;
+  if (performance.now() - buildToastAt > 3000) { buildToastAt = performance.now(); hooks.toast?.('Building is turned off in this world.'); }
+  return true;
+}
 export function breakBlock(x, y, z) {   // the player breaks a block (water flows in by itself through block updates)
+  if (buildingOff()) return;
   const id = getBlock(x, y, z), b = BLOCKS[id];
   if (!id || b.hardness < 0) return;
   if (emit('blockBreak', { x, y, z, block: b.name })) return;   // a script returned true: cancelled
@@ -86,6 +93,7 @@ export function useItem() {
   if (SOLID[it.block] && (intersectsEntity(player, x, y, z) || animals.some(a => intersectsEntity(a, x, y, z)))) return;
   if (CROSS[it.block] && !SOLID[getBlock(x, y - 1, z)] && !(it.block === B.lily_pad && getBlock(x, y - 1, z) === B.water) && it.block !== B.vine) return;
   if (emit('blockPlace', { x, y, z, block: s.item })) return;
+  if (buildingOff()) return;
   setCause('player');
   const placed = setBlock(x, y, z, it.block);
   setCause('script');

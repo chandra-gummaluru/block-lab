@@ -26,11 +26,71 @@ import socket
 import subprocess
 import threading
 import time
+from datetime import date, datetime, timedelta
 from email.message import EmailMessage
+
+from . import emails
 from pathlib import Path
 
 EMAIL_RE = re.compile(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}')
 WORLD_ID_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,39}$')
+# What students may do in a world, and when. Staff are never limited.
+BUILTIN_COMMANDS = {'who': 'list who is here', 'time': 'set the time of day', 'weather': 'set the weather', 'mode': 'switch creative/survival'}
+DEFAULT_RULES = {'mode': None, 'build': True, 'chat': True, 'console': False, 'commands': ['who'],
+                 'schedule': {'limit': False, 'sessions': [], 'from': '', 'until': ''}}
+DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+TIME_RE = re.compile(r'^([01]?\d|2[0-3]):([0-5]\d)$')
+COMMAND_RE = re.compile(r'^[a-z][a-z0-9_-]{0,30}$')
+
+
+def _minutes(t):
+    m = TIME_RE.match(str(t or '').strip())
+    return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+
+
+def _date(d):
+    try: return date.fromisoformat(str(d)) if d else None
+    except ValueError: return None
+
+
+def clean_rules(new, old=None):
+    """Check rules from the settings form. Raises CourseError with something readable."""
+    if not isinstance(new, dict): raise CourseError('Bad world rules.')
+    r = json.loads(json.dumps(old or DEFAULT_RULES))
+    if 'mode' in new:
+        if new['mode'] not in (None, 'creative', 'survival'): raise CourseError('Game mode is creative or survival.')
+        r['mode'] = new['mode']
+    for k in ('build', 'chat', 'console'):
+        if k in new: r[k] = bool(new[k])
+    if 'commands' in new:
+        cmds = [str(c).strip().lstrip('/').lower() for c in (new['commands'] or []) if str(c).strip()]
+        bad = [c for c in cmds if not COMMAND_RE.match(c)]
+        if bad: raise CourseError(f'"{bad[0]}" is not a command name.')
+        r['commands'] = sorted(set(cmds))
+    if 'schedule' in new:
+        sc = new['schedule'] or {}
+        sessions = []
+        for i, x in enumerate(sc.get('sessions') or [], 1):
+            days = sorted({int(d) for d in (x.get('days') or []) if str(d).isdigit() and 0 <= int(d) <= 6})
+            a, b = _minutes(x.get('start')), _minutes(x.get('end'))
+            if not days: raise CourseError(f'Session {i}: pick at least one day.')
+            if a is None or b is None: raise CourseError(f'Session {i}: times look like 14:00.')
+            if b <= a: raise CourseError(f'Session {i}: it has to end after it starts.')
+            sessions.append({'days': days, 'start': f'{a // 60:02d}:{a % 60:02d}', 'end': f'{b // 60:02d}:{b % 60:02d}'})
+        frm, until = str(sc.get('from') or ''), str(sc.get('until') or '')
+        if frm and not _date(frm): raise CourseError('The "from" date looks like 2027-01-11.')
+        if until and not _date(until): raise CourseError('The "until" date looks like 2027-04-09.')
+        if frm and until and _date(until) < _date(frm): raise CourseError('The "until" date is before the "from" date.')
+        limit = bool(sc.get('limit'))
+        if limit and not sessions: raise CourseError('Add at least one session, or let students in any time.')
+        r['schedule'] = {'limit': limit, 'sessions': sessions, 'from': frm, 'until': until}
+    return r
+
+
+def fmt_time(dt):
+    return dt.strftime('%I:%M %p').lstrip('0')
+
+
 GROUP_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$')
 
 
@@ -107,22 +167,20 @@ class Mailer:
     def password(self):
         return os.environ.get(self.cfg.get('password_env', 'BLOCKLAB_SMTP_PASSWORD'), '') or self.saved_password()
 
-    def send(self, to, subject, body):
+    def send(self, to, subject, body, html=None):
         """Log it, and email it in the background so a slow mail server never holds up the game."""
-        self.log(f'[email to {to}] {subject}\n    ' + body.replace('\n', '\n    '))   # always in the console too, for testing
+        self.log(f'[email to {to}] {subject}\n    ' + body.strip().replace('\n', '\n    '))   # always in the console too, for testing
         if self.cfg.get('method', 'console') == 'console': return
         def background():
-            try: self.deliver(to, subject, body)
+            try: self.deliver(to, subject, body, html)
             except Exception as e: self.log(f'[email] could not send to {to}: {describe_mail_error(e)}')
         threading.Thread(target=background, daemon=True).start()
 
-    def deliver(self, to, subject, body):
+    def deliver(self, to, subject, body, html=None):
         """Send now; raises if it fails."""
         method = self.cfg.get('method', 'console')
         if method == 'console': return
-        msg = EmailMessage(); msg['To'] = to; msg['Subject'] = subject
-        msg['From'] = self.cfg.get('from') or f'BlockLab <blocklab@{socket.gethostname()}>'
-        msg.set_content(body)
+        msg = self.message(to, subject, body, html)
         if method == 'sendmail':
             subprocess.run([self.cfg.get('sendmail', '/usr/sbin/sendmail'), '-t', '-oi'], input=msg.as_bytes(), check=True, timeout=30)
         elif method == 'smtp':
@@ -135,6 +193,17 @@ class Mailer:
                 s.send_message(msg)
         else:
             raise CourseError(f'Unknown email method "{method}" in course.json')
+
+    def message(self, to, subject, body, html=None):
+        """Plain text, plus the HTML version with the logo attached inline when there is one."""
+        msg = EmailMessage(); msg['To'] = to; msg['Subject'] = subject
+        msg['From'] = self.cfg.get('from') or f'BlockLab <blocklab@{socket.gethostname()}>'
+        msg.set_content(body)
+        if html:
+            msg.add_alternative(html, subtype='html')
+            if emails.LOGO.exists():
+                msg.get_payload()[1].add_related(emails.LOGO.read_bytes(), 'image', 'png', cid='<logo>', filename='blocklab.png')
+        return msg
 
 
 def describe_mail_error(e):
@@ -224,8 +293,7 @@ class Course:
         if self.mailer.cfg.get('method', 'console') == 'console':
             raise CourseError('Email is set to "console", so nothing is sent; codes only appear in the server\'s console. Choose SMTP or sendmail first.')
         try:
-            self.mailer.deliver(to, f'{self.name} BlockLab: test email',
-                                f'This is a test from {self.name} BlockLab. If you can read it, sign-in codes and staff invites will reach people.\n')
+            self.mailer.deliver(to, *emails.test_email(self.name))
         except Exception as e:
             raise CourseError(f'Could not send: {describe_mail_error(e)}') from e
 
@@ -263,6 +331,71 @@ class Course:
         wid, n = base, 2
         while self.world_dir(wid).exists(): wid, n = f'{base}-{n}', n + 1
         return wid
+
+    # ----- what students may do in a world, and when -----
+    def tz(self):
+        """The course's time zone (course.json "timezone", default America/Toronto); the machine's own if that's unknown."""
+        try:
+            from zoneinfo import ZoneInfo
+            return ZoneInfo(self.cfg.get('timezone') or 'America/Toronto')
+        except Exception:
+            return datetime.now().astimezone().tzinfo
+
+    def tz_name(self):
+        return self.cfg.get('timezone') or 'America/Toronto'
+
+    def rules(self, wid):
+        r = json.loads(json.dumps(DEFAULT_RULES))
+        saved = self.world(wid).get('rules') or {}
+        r.update({k: v for k, v in saved.items() if k in r})
+        return r
+
+    def set_rules(self, wid, new):
+        w = self.world(wid)
+        w['rules'] = clean_rules(new, self.rules(wid))
+        self.save_world(wid, w)
+        return w['rules']
+
+    def access(self, wid, now=None):
+        """Whether students can be in a world now: {open, closes (epoch seconds or None), text}."""
+        w = self.world(wid)
+        if w.get('hidden'): return {'open': False, 'closes': None, 'text': 'Not open yet'}
+        sc = self.rules(wid)['schedule']
+        if not sc.get('limit'): return {'open': True, 'closes': None, 'text': ''}
+        tz = self.tz()
+        now = datetime.fromtimestamp(now if now is not None else time.time(), tz)
+        frm, until = _date(sc.get('from')), _date(sc.get('until'))
+        def in_range(d): return (not frm or d >= frm) and (not until or d <= until)
+        def at(d, hhmm):
+            m = _minutes(hhmm); return datetime(d.year, d.month, d.day, m // 60, m % 60, tzinfo=tz)
+        today = now.date()
+        if in_range(today):
+            for x in sc['sessions']:
+                if today.weekday() in x['days'] and at(today, x['start']) <= now < at(today, x['end']):
+                    end = at(today, x['end'])
+                    return {'open': True, 'closes': end.timestamp(), 'text': f'Open until {fmt_time(end)}'}
+        nxt = None
+        for k in range(0, 15):
+            d = today + timedelta(days=k)
+            if not in_range(d): continue
+            for x in sc['sessions']:
+                st = at(d, x['start'])
+                if d.weekday() in x['days'] and st > now and (nxt is None or st < nxt): nxt = st
+            if nxt: break
+        if not nxt: return {'open': False, 'closes': None, 'text': 'Closed'}
+        when = fmt_time(nxt) if nxt.date() == today else f"{DAY_NAMES[nxt.weekday()]} {nxt.strftime('%b')} {nxt.day}, {fmt_time(nxt)}"
+        return {'open': False, 'closes': None, 'text': f'Opens {when}'}
+
+    def schedule_text(self, wid):
+        """For staff: "Tue, Thu 14:00–16:00 · Jan 11 – Apr 9", or "Any time"."""
+        sc = self.rules(wid)['schedule']
+        if not sc.get('limit'): return 'Any time'
+        parts = [', '.join(DAY_NAMES[d] for d in x['days']) + f" {x['start']}–{x['end']}" for x in sc['sessions']]
+        frm, until = _date(sc.get('from')), _date(sc.get('until'))
+        if frm or until:
+            f = lambda d: f"{d.strftime('%b')} {d.day}"
+            parts.append(f'{f(frm) if frm else "now"} – {f(until) if until else "on"}')
+        return ' · '.join(parts)
 
     def groups(self, wid):
         """{email: group id} for a world: its groups.json, or (older courses) the groups file its world.json points to."""
@@ -345,8 +478,7 @@ class Course:
         if c and time.time() - c['sent'] < CODE_GAP: raise CourseError('A code was just sent. Wait a minute before asking for another.')
         code = f'{secrets.randbelow(10 ** 6):06d}'
         self.codes[email] = {'hash': _hash(email + code), 'expires': time.time() + CODE_LIFE, 'tries': 0, 'sent': time.time()}
-        self.mailer.send(email, f'{self.name} BlockLab sign-in code: {code}',
-                         f'Your BlockLab sign-in code for {self.name} is\n\n    {code}\n\nIt works for 10 minutes. If you did not ask for it, ignore this email.')
+        self.mailer.send(email, *emails.code_email(self.name, code, CODE_LIFE // 60))
 
     def check_code(self, email, code):
         email = norm_email(email); c = self.codes.get(email)
@@ -388,8 +520,7 @@ class Course:
         s['invites'].append({'email': email, 'hash': _hash(token), 'expires': time.time() + INVITE_LIFE, 'by': by})
         self.save_staff(s)
         link = f'{self.base_url() or "http://<this server>"}/?invite={token}'
-        self.mailer.send(email, f'You are invited to be staff on {self.name} BlockLab',
-                         f'{by} invited you to be course staff on the {self.name} BlockLab server.\n\nSet up your account here (the link works for 7 days):\n\n    {link}\n')
+        self.mailer.send(email, *emails.invite_email(self.name, by, link, INVITE_LIFE // 86400))
         return link
 
     def invite_info(self, token):

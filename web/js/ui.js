@@ -213,7 +213,7 @@ document.addEventListener('mousemove', e => {
 document.addEventListener('pointerdown', e => { if (e.button === 0 && e.target.closest?.('button')) { initAudio(); uiClick(); } }, true);
 let controlsFrom = 'title';
 export function openControls(from) { controlsFrom = from; showScreen('controlsScreen'); }
-$('controlsBtn').onclick = () => openControls('pause');
+if ($('controlsBtn')) $('controlsBtn').onclick = () => openControls('pause');
 $('controlsBack').onclick = () => showScreen(controlsFrom);
 $('respawnBtn').onclick = () => { Object.assign(player, { ...FRESH_STATS, health: 20, hunger: 20, air: 10, exhaustion: 0, fallPeak: null }); G.lastBars = ''; player.pos.set(...(G.spawn                            )); player.vel.set(0, 0, 0); resume(); };
 $('quitBtn').onclick = () => quitToTitle();
@@ -223,7 +223,7 @@ $('soundBtn').onclick = () => { G.soundOn = !G.soundOn; $('soundBtn').textConten
 document.querySelectorAll('[data-time]').forEach(b => b.onclick = () => { G.dayTime = +b.dataset.time; send({ t: 'admin', op: 'time', value: G.dayTime }); });
 document.querySelectorAll('[data-weather]').forEach(b => b.onclick = () => { forceWeather(b.dataset.weather); send({ t: 'admin', op: 'weather', value: b.dataset.weather }); });
 export function forceWeather(type        , seconds         ) { setWeather(type, seconds); weather.intensity = type === 'clear' ? 0 : 1; weather.storminess = type === 'storm' ? 1 : 0; }
-export function setMode(m) { G.mode = m; send({ t: 'admin', op: 'mode', value: m }); if (m === 'survival') player.flying = false; G.lastBars = ''; $('palette').innerHTML = ''; toast(m === 'creative' ? 'Creative mode' : 'Survival mode'); }
+export function setMode(m, tell = true) { G.mode = m; if (tell) send({ t: 'admin', op: 'mode', value: m }); if (m === 'survival') player.flying = false; G.lastBars = ''; $('palette').innerHTML = ''; toast(m === 'creative' ? 'Creative mode' : 'Survival mode'); }
 
 addEventListener('keydown', e => {
   if (e.code === 'F3') { e.preventDefault(); $('debug').classList.toggle('hidden'); return; }
@@ -235,7 +235,7 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyQ') throwHeld(e.ctrlKey || e.metaKey);
     if (e.code === 'KeyF' && G.mode === 'creative') { player.flying = !player.flying; player.vel.set(0, 0, 0); toast(player.flying ? 'Flying' : 'Walking'); }
     if (e.code === 'Escape') pause();
-    if (e.code === 'Backquote') { e.preventDefault(); openConsole(); }
+    if (e.code === 'Backquote') { e.preventDefault(); if (G.rules && !G.rules.console) toast('The script console is turned off in this world.'); else openConsole(); }
   } else if (G.state === 'inventory' && (e.code === 'KeyE' || e.code === 'Escape')) closeInventory();
   else if (G.state === 'console' && e.code === 'Escape') { e.preventDefault(); closeConsole(); }
 });

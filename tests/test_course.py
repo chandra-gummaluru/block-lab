@@ -1,5 +1,6 @@
 """The course server: sign-in, groups, and each group's own copy of a world."""
 import json
+import time
 import shutil
 import smtplib
 from unittest import mock
@@ -25,7 +26,7 @@ class CourseTest(unittest.TestCase):
     def code_for(self, email):
         """The code from the (console) email."""
         sent = [m for m in self.mail if m.startswith(f'[email to {email}]')]
-        return re.search(r'code: (\d{6})', sent[-1]).group(1)
+        return re.search(r'(\d{6}) is your', sent[-1]).group(1)
 
     def conn(self):
         out = []
@@ -124,7 +125,7 @@ class CourseTest(unittest.TestCase):
         self.assertIn('not open yet', self.msg(ann, t='join', world='lab-1'))
         self.msg(owner, t='worldSet', world='lab-1', hidden=False)
         self.msg(ann, t='worlds')
-        self.assertEqual(ann['out'][-1]['course']['worlds'], [{'id': 'lab-1', 'title': 'Lab 1', 'group': 'g01'}])
+        self.assertEqual(ann['out'][-1]['course']['worlds'], [{'id': 'lab-1', 'title': 'Lab 1', 'group': 'g01', 'open': True, 'when': ''}])
 
         out = self.msg(ann, t='join', world='lab-1')
         self.assertEqual(out[0]['t'], 'welcome')
@@ -167,8 +168,51 @@ class CourseTest(unittest.TestCase):
         self.assertIn('owner', self.msg(ta, t='invite', email='x@y.ca'))
 
 
-if __name__ == '__main__':
-    unittest.main()
+    def test_rules_and_schedule(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        c, wid = self.course, 'lab-1'
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab 1', mode='creative', settings={'worldType': 'flat'})
+        self.msg(owner, t='groupsUpload', world=wid, data={'ann.lee@mail.utoronto.ca': 'g01'})
+        self.assertEqual(c.rules(wid)['mode'], 'creative')
+        # bad settings are refused with a reason
+        for bad in ({'schedule': {'limit': True, 'sessions': []}}, {'schedule': {'limit': True, 'sessions': [{'days': [1], 'start': '16:00', 'end': '14:00'}]}},
+                    {'schedule': {'limit': True, 'sessions': [{'days': [], 'start': '14:00', 'end': '16:00'}]}}, {'commands': ['rm -rf']}, {'mode': 'god'}):
+            self.assertIsInstance(self.msg(owner, t='worldSet', world=wid, rules=bad), str)
+        rules = {'mode': 'survival', 'build': False, 'chat': False, 'console': False, 'commands': ['who'],
+                 'schedule': {'limit': True, 'sessions': [{'days': [1, 3], 'start': '14:00', 'end': '16:00'}], 'from': '2027-01-11', 'until': '2027-04-09'}}
+        self.msg(owner, t='worldSet', world=wid, hidden=False, rules=rules)
+        tz = ZoneInfo('America/Toronto'); at = lambda s: datetime.fromisoformat(s).replace(tzinfo=tz).timestamp()
+        self.assertEqual(c.access(wid, at('2027-01-12 15:30'))['text'], 'Open until 4:00 PM')
+        self.assertEqual(c.access(wid, at('2027-01-12 16:00'))['text'], 'Opens Thu Jan 14, 2:00 PM')
+        self.assertFalse(c.access(wid, at('2027-04-13 15:00'))['open'])           # after the term
+        self.assertEqual(c.schedule_text(wid), 'Tue, Thu 14:00–16:00 · Jan 11 – Apr 9')
+        # closed: students can't join; staff still can
+        open_now = {'open': True, 'closes': time.time() + 30, 'text': 'Open until 4:00 PM'}
+        with mock.patch.object(Course, 'access', return_value={'open': False, 'closes': None, 'text': 'Opens Thu Jan 14, 2:00 PM'}):
+            ann = self.sign_in_student('ann.lee@mail.utoronto.ca')
+            self.assertIn('closed right now. Opens Thu', self.msg(ann, t='join', world=wid))
+        with mock.patch.object(Course, 'access', return_value=open_now):
+            self.msg(ann, t='join', world=wid)
+            welcome = next(m for m in ann['out'] if m.get('t') == 'welcome')
+            self.assertEqual((welcome['world']['mode'], welcome['rules']['build']), ('survival', False))
+            r = ann['room']; p = ann['player']
+            # the server holds students to the rules
+            r.world.chunk(0, 0); ann['out'].clear(); r.handle(p, {'t': 'set', 'list': [[0, 70, 0, 'stone', 0]]}); self.assertNotEqual(r.world.get_block(0, 70, 0), r.registry.B['stone'])
+            r.handle(p, {'t': 'chat', 'text': 'hello'}); self.assertIn('Chat is turned off', ann['out'][-1]['text'])
+            r.handle(p, {'t': 'chat', 'text': '/time night'}); self.assertIn('/time is turned off', ann['out'][-1]['text'])
+            r.handle(p, {'t': 'chat', 'text': '/who'}); self.assertIn('Here:', ann['out'][-1]['text'])
+            # a 30-second-left session: warned, then sent out when it closes
+            self.srv.enforce_schedules()
+            self.assertTrue(any(m.get('t') == 'toast' and '1 minute' in m['message'] for m in ann['out']))
+        # staff change the rules while she plays: she gets them straight away
+        with mock.patch.object(Course, 'access', return_value=open_now):
+            self.msg(owner, t='worldSet', world=wid, rules={'build': True, 'mode': 'creative'})
+            self.assertEqual([m for m in ann['out'] if m.get('t') == 'rules'][-1]['mode'], 'creative')
+        with mock.patch.object(Course, 'access', return_value={'open': False, 'closes': None, 'text': 'Opens Thu Jan 14, 2:00 PM'}):
+            self.srv.enforce_schedules()
+        self.assertTrue(any(m.get('t') == 'kicked' for m in ann['out'])); self.assertIsNone(ann.get('player'))
 
 
 class EmailSettingsTest(unittest.TestCase):
@@ -214,3 +258,7 @@ class EmailSettingsTest(unittest.TestCase):
             c.set_email({'method': 'smtp', 'password': 'right'})
             c.test_email('prof@utoronto.ca')
         self.assertEqual(sent[-4:], [('connect', 'smtp.x.ca', 587), ('starttls',), ('login', 'me@x.ca'), ('send', 'prof@utoronto.ca', 'Lab <me@x.ca>')])
+
+
+if __name__ == '__main__':
+    unittest.main()

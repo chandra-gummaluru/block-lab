@@ -45,6 +45,8 @@ class Player:
         self.set_budget = 400
         self.wanted = []            # chunks the player asked for, nearest first
         self.sent = set()           # chunks the player has
+        self.rules = None           # a course world's limits for students (None: no limits)
+        self.warned = set()         # end-of-session warnings already given
 
     def ref(self):
         return PlayerRef(self)
@@ -159,12 +161,13 @@ class Room:
         self.dirty = False
 
     # ----- players -----
-    def join(self, name, send, local=False, welcome=True):
+    def join(self, name, send, local=False, welcome=True, rules=None):
         """A player arrives. With welcome=False (playing alone, before a world is chosen) they wait in the lobby."""
         pid = self.next_id; self.next_id += 1
         name = NAME_RE.sub('', str(name or '')).strip()[:16] or f'Player {pid}'
         if any(p.name == name for p in self.players.values()): name = f'{name} {pid}'
         p = Player(pid, name, send, local)
+        p.rules = rules
         self.players[pid] = p
         if self.world is not None and welcome:
             self.welcome(p)
@@ -178,7 +181,9 @@ class Room:
         saved = self.players_saved.get(p.name)
         x, y, z = saved['pos'] if saved and 'pos' in saved else self.world.spawn_point()
         p.pos, p.wanted, p.sent = (x, y, z), [], set()
-        p.send({'t': 'welcome', 'id': p.id, 'name': p.name, 'single': self.single, 'world': self.world_info(),
+        info = self.world_info()
+        if p.rules and p.rules.get('mode'): info['mode'] = p.rules['mode']   # students play in the mode staff chose
+        p.send({'t': 'welcome', 'id': p.id, 'name': p.name, 'single': self.single, 'world': info, 'rules': p.rules,
                 'registry': self.registry.to_client(), 'players': [self.info(q) for q in self.players.values() if q is not p],
                 'motd': self.motd or (f'Welcome to {self.name}' if not self.single else ''), 'spawn': [x, y, z], 'you': saved,
                 'mods': [{'id': m, 'name': self.available_mods[m][1]['name'], 'version': self.available_mods[m][1]['version'],
@@ -217,6 +222,7 @@ class Room:
             for c in msg.get('drop', []):
                 p.sent.discard((int(c[0]), int(c[1])))
         elif t == 'set':
+            if p.rules and not p.rules.get('build', True): return   # building is turned off for students here
             for c in msg.get('list', [])[:512]:
                 if p.set_budget <= 0 and not self.single: break   # a simple flood limit, refilled every tick
                 try: x, y, z, name, meta = c
@@ -240,6 +246,7 @@ class Room:
             text = str(msg.get('text', '')).strip()[:240]
             if not text: return
             if text.startswith('/'): self.command(p, text)
+            elif p.rules and not p.rules.get('chat', True): p.send({'t': 'chat', 'from': '', 'text': 'Chat is turned off in this world.'})
             elif not self.mods.emit('chat', p.ref(), text):
                 self.broadcast({'t': 'chat', 'from': p.name, 'text': text, 'color': p.color})
         elif t == 'mod':
@@ -261,6 +268,9 @@ class Room:
         cmd, *args = text[1:].split() or ['']
         arg = args[0] if args else ''
         reply = lambda s: p.send({'t': 'chat', 'from': '', 'text': s})
+        allowed = None if not p.rules else set(p.rules.get('commands') or [])
+        if allowed is not None and cmd and cmd not in allowed and (cmd in ('who', 'time', 'weather', 'mode') or cmd in self.mods.commands):
+            reply(f'/{cmd} is turned off in this world.'); return
         if cmd == 'who': reply('Here: ' + ', '.join(q.name for q in self.players.values()))
         elif cmd == 'time' and arg in TIMES:
             self.day_time = TIMES[arg]; self.clock(); self.system_chat(f'{p.name} set the time to {arg}')
@@ -268,8 +278,11 @@ class Room:
             self.set_weather(arg); self.system_chat(f'{p.name} set the weather to {arg}')
         elif self.mods.run_command(text, p.ref(), reply): self.dirty = True
         else:
-            lines = ['Commands: /who, /time day|noon|sunset|night, /weather clear|rain|storm, /mode survival|creative']
-            lines += [f'/{n}: {c[1]}' for n, c in self.mods.commands.items()]
+            builtin = {'who': '/who', 'time': '/time day|noon|sunset|night', 'weather': '/weather clear|rain|storm', 'mode': '/mode survival|creative'}
+            ok = lambda n: allowed is None or n in allowed
+            shown = [v for k, v in builtin.items() if ok(k)]
+            lines = ['Commands: ' + (', '.join(shown) if shown else 'none in this world')]
+            lines += [f'/{n}: {c[1]}' for n, c in self.mods.commands.items() if ok(n)]
             reply('\n'.join(lines))
 
     def find_biome(self, key, near):
