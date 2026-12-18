@@ -743,6 +743,90 @@ const GEN = {
     sprite(g, ['hhhhhhhhhhhhhhhh', 'cccccccccccccccc', 'cccccccccccccccc', 'dddddddddddddddd', '....cccccccc....', '.....cccccc.....', '.....cccccc.....', '.....cccccc.....',
       '.....cccccc.....', '....cccccccc....', '..cccccccccccc..', '..dddddddddddd..'], { h: P[4], c: P[2], d: P[0] }, 0, 3);
   },
+  // farming
+  farmland: (g, r, P) => {   // tilled rows: ridges and furrows
+    fill(g, P[2]);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const k = y % 4; px(g, x, y, k === 0 ? P[3] : k === 3 ? P[0] : r() < 0.15 ? P[1] : P[2]); }
+  },
+  crop: (g, r, P, spec) => {   // a crop at one of four stages, drawn see-through (it's a cross-shaped plant)
+    const F = ramp(spec.fruit || '#d0b040'), st = spec.stage | 0, ripe = st === 3, H = [4, 7, 11, 14][st], b = S - 1;
+    const stem = (x, h, c) => { for (let y = b; y > b - h; y--) px(g, x, y, c); };
+    const leaf = (x, y, dx, n, c) => { for (let k = 0; k < n; k++) px(g, x + dx * (k + 1), y - (k >> 1), c); };
+    const blob = (cx, cy, w, h, R) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w * 2 - 1, v = (y + 0.5) / h * 2 - 1; if (u * u + v * v <= 1) px(g, cx - (w >> 1) + x, cy - (h >> 1) + y, u + v < -0.6 ? R[4] : u + v > 0.7 ? R[0] : R[2]); } };
+    switch (spec.form) {
+      case 'grain': for (const x0 of [1, 4, 7, 10, 13]) { const x = x0 + ri(r, 2), h = H - ri(r, 2), C = ripe ? F : P;
+        stem(x, h, C[2]); if (st >= 1) leaf(x, b - 2, x < 8 ? -1 : 1, 2, P[1]);
+        if (st >= 2) for (let k = 0; k < 4; k++) { px(g, x, b - h + 1 + k, C[3]); px(g, x + (k % 2 ? 1 : -1), b - h + 1 + k, C[1]); } } break;
+      case 'stalk': for (const x of [4, 11]) { stem(x, H + 1, P[2]); stem(x + 1, H, P[1]);
+        for (let k = 2; k < H; k += 3) leaf(x, b - k, k % 2 ? -1 : 1, 3, P[3]);
+        if (ripe) { for (let y = 6; y < 11; y++) { px(g, x + 2, y, F[y % 2 ? 2 : 3]); px(g, x + 3, y, F[1]); } px(g, x + 2, 5, P[3]); for (let k = 0; k < 3; k++) px(g, x - 1 + k, 0, '#c8a860'); } } break;
+      case 'sunflower': stem(7, H, P[2]); stem(8, H, P[1]); leaf(7, b - 3, -1, 3, P[3]); leaf(8, b - 5, 1, 3, P[3]); if (st >= 2) leaf(7, b - 8, -1, 3, P[3]);
+        if (st === 2) blob(8, b - H + 1, 4, 4, P); if (ripe) { blob(8, 4, 10, 9, F); blob(8, 4, 5, 5, ramp('#5a3a1a')); } break;
+      case 'root': for (let k = 0; k < 5; k++) { const x = 4 + k * 2, h = Math.max(2, H - 5 + ri(r, 3)); stem(x, h, P[2 + (k % 2)]); if (st >= 1) leaf(x, b - h + 1, k % 2 ? 1 : -1, 1, P[3]); }
+        if (ripe) blob(8, b - 1, 8, 4, F); break;
+      case 'leafy': blob(8, b - ([3, 5, 7, 9][st] >> 1), [5, 8, 12, 15][st], [3, 5, 7, 9][st], P); if (ripe) blob(8, b - 4, 8, 7, F); break;
+      case 'bush': for (const x of [5, 8, 11]) { stem(x, H, P[1]); for (let k = 2; k < H; k += 2) leaf(x, b - k, k % 4 ? -1 : 1, 2, P[3]); }
+        if (ripe) for (const [x, y] of [[4, 6], [9, 4], [11, 9], [6, 11], [10, 12], [7, 8]]) { px(g, x, y, F[3]); px(g, x + 1, y, F[2]); px(g, x, y + 1, F[2]); px(g, x + 1, y + 1, F[1]); } break;
+      case 'vine': for (let k = 0; k < [2, 4, 6, 7][st]; k++) { const x = 1 + ri(r, 14), y = b - ri(r, Math.min(6, H)); blob(x, y, 4, 3, P); }
+        stem(8, 2, P[1]); if (ripe) { blob(8, b - 3, 11, 7, F); for (const x of [5, 8, 11]) for (let y = b - 5; y < b; y++) px(g, x, y, F[1]); px(g, 8, b - 7, P[0]); } break;
+      case 'flower': for (const x0 of [2, 5, 8, 11, 14]) { const x = x0 + ri(r, 2) - 1, h = H - ri(r, 3); stem(x, h, P[2]);
+        if (ripe) { px(g, x, b - h, F[3]); px(g, x - 1, b - h + 1, F[2]); px(g, x + 1, b - h + 1, F[2]); px(g, x, b - h + 1, '#f0e060'); } } break;
+    }
+  },
+  // kitchen workstations
+  quern_top: (g, r, P) => { GEN.polished(g, r, P); each((x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); if (d < 6.5) px(g, x, y, d > 5.6 ? P[0] : d < 1.5 ? '#2a2a2a' : ((x * 7 + y * 3) % 5 ? P[2] : P[1])); }); sprite(g, ['hh', 'hh'], { h: '#8a6440' }, 11, 3); },
+  counter_top: (g, r, P) => { GEN.polished(g, r, P); sprite(g, ['bbbbbb', 'bBBBBb', 'bBBBBb', 'bbbbbb'], { b: '#8a6440', B: '#c09060' }, 2, 8); sprite(g, ['.ww', 'ww.', 'k..'], { w: '#c8ccd4', k: '#3a2a1a' }, 10, 3); },
+  oven_side: (g, r, P) => {
+    GEN.bricks_clay(g, r, P);
+    sprite(g, ['..dddddddddd..', '.dddddddddddd.', 'ddoooooooooodd', 'ddoyyoyyoyyodd', 'ddooooooooood', 'dddddddddddddd'], { d: '#2a1a14', o: '#d0602a', y: '#ffd060' }, 1, 8);
+  },
+  stove_top: (g, r, P) => { fill(g, P[1]); for (const [cx, cy] of [[4, 4], [11, 4], [4, 11], [11, 11]]) each((x, y) => { const d = Math.hypot(x - cx, y - cy); if (d < 3) px(g, x, y, d < 1.5 ? P[0] : P[3]); }); },
+  stove_side: (g, r, P) => {
+    fill(g, P[2]); for (let k = 0; k < S; k++) { px(g, k, 0, P[4]); px(g, k, 1, P[3]); px(g, k, S - 1, P[0]); }
+    sprite(g, ['kkkkkkkkkk', 'kooooooook', 'koyyYYyyok', 'koyYYYYyok', 'kooooooook', 'kkkkkkkkkk'], { k: '#1a1a1e', o: '#c05020', y: '#ff9a30', Y: '#ffe080' }, 3, 6);
+    px(g, 3, 13, P[0]); px(g, 12, 13, P[0]); px(g, 3, 14, P[0]); px(g, 12, 14, P[0]);
+  },
+  // furniture and fixtures
+  door: (g, r, P) => {   // vertical boards in a frame, with two cross rails and a latch
+    fill(g, P[2]);
+    for (let x = 0; x < S; x++) for (let y = 0; y < S; y++) { if (x % 4 === 0) px(g, x, y, P[1]); else if (r() < 0.06) px(g, x, y, P[3]); }
+    for (let k = 0; k < S; k++) { px(g, k, 0, P[0]); px(g, k, S - 1, P[0]); px(g, 0, k, P[0]); px(g, S - 1, k, P[0]); }
+    for (const y of [4, 11]) for (let x = 1; x < S - 1; x++) { px(g, x, y, P[3]); px(g, x, y + 1, P[1]); }
+    px(g, 12, 8, '#3a3a40'); px(g, 13, 8, '#6a6a72');
+  },
+  chest_side: (g, r, P) => {   // boards with an iron band at the lid and a lock plate
+    paintPlanks(g, r, P);
+    for (let x = 0; x < S; x++) { px(g, x, 5, '#4a4a52'); px(g, x, 6, '#2e2e34'); }
+    for (let k = 0; k < S; k++) { px(g, 0, k, P[0]); px(g, S - 1, k, P[0]); }
+    sprite(g, ['hhh', 'hkh', 'hhh'], { h: '#a8acb4', k: '#2a2a30' }, 7, 5);
+  },
+  chest_top: (g, r, P) => { paintPlanks(g, r, P); for (let k = 0; k < S; k++) { px(g, k, 0, P[0]); px(g, k, S - 1, P[0]); px(g, 0, k, P[0]); px(g, S - 1, k, P[0]); } },
+  barrel_side: (g, r, P) => {   // staves held by two iron hoops
+    for (let x = 0; x < S; x++) for (let y = 0; y < S; y++) px(g, x, y, x % 4 === 0 ? P[0] : x % 4 === 1 ? P[3] : P[2]);
+    for (const y of [2, 3, 12, 13]) for (let x = 0; x < S; x++) px(g, x, y, y % 2 ? '#3a3a42' : '#6a6e78');
+  },
+  barrel_top: (g, r, P) => {
+    paintPlanks(g, r, P);
+    each((x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); if (d > 6.6) px(g, x, y, '#4a4e56'); else if (d > 6) px(g, x, y, P[0]); });
+  },
+  carpenter_top: (g, r, P) => {   // a workbench with a vice, a square and a mallet
+    paintPlanks(g, r, P);
+    sprite(g, ['vvvv', 'vVVv'], { v: '#5a5e68', V: '#8a8e98' }, 1, 1);
+    sprite(g, ['ssssss', 's.....', 's.....', 's.....'], { s: '#d0b060' }, 8, 3);
+    sprite(g, ['mmm', 'mmm', '.h.', '.h.', '.h.'], { m: '#6a4a2e', h: '#b08858' }, 3, 9);
+  },
+  metal_door: (g, r, P) => {   // a riveted iron plate with a panel
+    GEN.metal(g, r, P);
+    for (const [x, y] of [[2, 2], [13, 2], [2, 13], [13, 13], [2, 7], [13, 7]]) { px(g, x, y, P[4]); px(g, x + 1, y + 1, P[0]); }
+    px(g, 11, 8, '#2a2a30'); px(g, 11, 9, '#2a2a30');
+  },
+  lantern: (g, r, P) => {   // a metal frame round a warm glass glow
+    fill(g, P[1]);
+    for (let y = 2; y < S - 2; y++) for (let x = 2; x < S - 2; x++) px(g, x, y, Math.hypot(x - 7.5, y - 8) < 3.5 ? '#fff2b0' : '#ffc860');
+    for (let k = 0; k < S; k++) { px(g, k, 0, P[3]); px(g, 0, k, P[2]); px(g, S - 1, k, P[0]); px(g, k, S - 1, P[0]); }
+    for (let y = 2; y < S - 2; y++) { px(g, 7, y, P[1]); px(g, 8, y, P[2]); }
+  },
   // workstations
   sawbench_top: (g, r, P) => {
     paintPlanks(g, r, P);

@@ -50,7 +50,8 @@ export const RECIPES = [];
 export const BIOMES = [];
 export const MAX_BLOCKS = 4096;   // block ids are 16-bit; this sizes the lookup tables
 // Shapes other than a full cube: 1 slab, 2 stairs, 3 wall, 4 pane, 5 carpet (0: cube). See shapeBoxes.
-export const SHAPE = new Uint8Array(MAX_BLOCKS), SHAPE_CODE = { slab: 1, stairs: 2, wall: 3, pane: 4, carpet: 5 };
+export const SHAPE = new Uint8Array(MAX_BLOCKS), SHAPE_CODE = { slab: 1, stairs: 2, wall: 3, pane: 4, carpet: 5, model: 6, fence: 7 };
+export const MODEL = [];   // furniture and fixtures: block id -> { boxes, open, door, flip, wall, gate } in block units (content.py)
 export const STATIONS = {};   // workstation id -> { name, about } (from the server)
 export const OPAQUE = new Uint8Array(MAX_BLOCKS), SOLID = new Uint8Array(MAX_BLOCKS), CROSS = new Uint8Array(MAX_BLOCKS), SKY_PASS = new Float32Array(MAX_BLOCKS).fill(1), LEAFY = new Uint8Array(MAX_BLOCKS);
 const air = () => ({ id: 0, name: 'air', display: 'Air', tex: null, cross: false, opaque: false, solid: false, liquid: false, transparent: true, tiles: [0, 0, 0, 0, 0, 0], tint: [], hardness: 0 });
@@ -71,7 +72,8 @@ export function loadRegistry(reg) {
     SKY_PASS[id] = b.opaque ? 0 : b.liquid ? 0.8 : /leaves|bush|vine/.test(b.name) ? 0.45 : b.cross ? 0.95 : 1;
     LEAFY[id] = /leaves/.test(b.name) ? 1 : 0;
     SHAPE[id] = SHAPE_CODE[o.shape] || 0;
-    if (SHAPE[id]) SKY_PASS[id] = SHAPE[id] === 5 ? 1 : SHAPE[id] === 4 ? 0.85 : 0.5;   // slabs and stairs shade what's under them a little
+    if (SHAPE[id]) SKY_PASS[id] = SHAPE[id] === 5 || SHAPE[id] >= 6 ? 1 : SHAPE[id] === 4 ? 0.85 : 0.5;
+    MODEL[id] = o.model ? { ...o.model, boxes: o.model.boxes.map(b => b.map(v => v / 16)), open: o.model.open?.map(b => b.map(v => v / 16)) } : null;   // slabs and stairs shade what's under them a little
   }
   for (const k of Object.keys(ITEMS)) delete ITEMS[k];
   for (const it of reg.items) {
@@ -93,7 +95,14 @@ export function connects(id, nid) {
   if (!nid) return false;
   if (OPAQUE[nid]) return true;
   const s = SHAPE[id], ns = SHAPE[nid];
-  return (s === 3 && ns === 3) || (s === 4 && ns === 4);
+  return (s === 3 && ns === 3) || (s === 4 && ns === 4) || (s === 7 && (ns === 7 || !!MODEL[nid]?.gate));
+}
+/** A model's boxes turned to face f (0 -z, 1 +x, 2 +z, 3 -x: where its back is) and, with flip, hung from the top. */
+function turned(boxes, f, flip) {
+  return boxes.map(([x0, y0, z0, x1, y1, z1]) => {
+    for (let k = 0; k < f; k++) [x0, z0, x1, z1] = [1 - z1, x0, 1 - z0, x1];   // a quarter turn: (x, z) -> (1 - z, x)
+    return flip ? [x0, 1 - y1, z0, x1, 1 - y0, z1] : [x0, y0, z0, x1, y1, z1];
+  });
 }
 export function shapeBoxes(id, meta, x, y, z, at = getBlock) {
   switch (SHAPE[id]) {
@@ -112,6 +121,17 @@ export function shapeBoxes(id, meta, x, y, z, at = getBlock) {
       return out;
     }
     case 5: return [[0, 0, 0, 1, sx16(1), 1]];
+    case 6: {   // meta: (meta & 3) which way it faces, 4 open, 8 the top half of a door or a trapdoor hung from the top
+      const m = MODEL[id]; if (!m) return [[0, 0, 0, 1, 1, 1]];
+      return turned((meta & 4) && m.open ? m.open : m.boxes, meta & 3, (meta & 8) && m.flip);
+    }
+    case 7: {   // a fence: a post, and two rails to each neighbour it joins
+      const out = [[sx16(6), 0, sx16(6), sx16(10), 1, sx16(10)]], a = sx16(7), b = sx16(9);
+      const rails = (x0, z0, x1, z1) => { out.push([x0, sx16(6), z0, x1, sx16(9), z1], [x0, sx16(12), z0, x1, sx16(15), z1]); };
+      if (connects(id, at(x + 1, y, z))) rails(sx16(10), a, 1, b); if (connects(id, at(x - 1, y, z))) rails(0, a, sx16(6), b);
+      if (connects(id, at(x, y, z + 1))) rails(a, sx16(10), b, 1); if (connects(id, at(x, y, z - 1))) rails(a, 0, b, sx16(6));
+      return out;
+    }
     default: return [[0, 0, 0, 1, 1, 1]];
   }
 }
@@ -120,6 +140,13 @@ export function placeMeta(id, hit, yaw) {
   const s = SHAPE[id]; if (!s) return 0;
   const fy = hit.point.y - Math.floor(hit.point.y), upper = hit.normal[1] === -1 || (hit.normal[1] === 0 && fy > 0.5);
   if (s === 1) return upper ? 1 : 0;
+  if (s === 6) {
+    const m = MODEL[id], n = hit.normal;
+    if (m?.wall && n[1] === 0) return n[2] === 1 ? 0 : n[0] === -1 ? 1 : n[2] === -1 ? 2 : 3;   // its back against the wall you clicked
+    const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
+    const f = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : (dz > 0 ? 2 : 0);   // its back away from you: a chair faces you
+    return f | (m?.flip && upper ? 8 : 0);
+  }
   if (s === 2) {
     const dx = -Math.sin(yaw), dz = -Math.cos(yaw);   // the way you are looking
     const f = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : (dz > 0 ? 2 : 0);
@@ -135,13 +162,39 @@ const ICON_ROWS = {
   rod: ['', '', '............hh', '...........hcd', '..........hcd', '.........hcd', '........hcd', '.......hcd', '......hcd', '.....hcd', '....hcd', '...hcd', '..hcd', '..dd'],
   wire: ['', '', '....hhhhhh', '...hc....ch', '..hc.hhhh.ch', '..c.hc..ch.c', '..c.c.hh.c.c', '..c.c.cd.c.c', '..c.d....c.d', '..dc.dddd.cd', '...dc....cd', '....dddddd'],
   nails: ['', '', '..hhh....hhh', '..ccd....ccd', '...c......c', '...c......c', '...c..hhh.c', '...c..ccd.c', '...d...c..d', '.......c', '.......c', '.......d'],
+  door: ['', '....dddddddd', '....dhcchccd', '....dhcchccd', '....dddddddd', '....dhcchccd', '....dhcchccd', '....dhcchcgd', '....dhcchccd',
+    '....dddddddd', '....dhcchccd', '....dhcchccd', '....dhcchccd', '....dhcchccd', '....dddddddd'],
+  ladder: ['', '...hd....hd', '...hd....hd', '...hcccccchd', '...hddddddhd', '...hd....hd', '...hcccccchd', '...hddddddhd', '...hd....hd',
+    '...hcccccchd', '...hddddddhd', '...hd....hd', '...hcccccchd', '...hddddddhd', '...hd....hd'],
+  lantern: ['', '.......dd', '......d..d', '.......dd', '.....hhhhhh', '.....dyyyyd', '.....dyYYyd', '.....dyYYyd', '.....dyYYyd', '.....dyyyyd',
+    '.....hhhhhh', '......dddd'],
+  chest: ['', '', '', '..dddddddddddd', '..dhhhhhhhhhhd', '..dccccccccccd', '..dccccccccccd', '..kkkkkkggkkkk', '..dccccggccccd', '..dccccccccccd',
+    '..dccccccccccd', '..dccccccccccd', '..dccccccccccd', '..dddddddddddd'],
+  grain: ['', '....h..h..h', '...hch.hc.hc', '...cdc.cd.cd', '....cd.cdc.d', '....cd..cd.c', '.....c..c..c', '.....c..c.c', '......c.cc', '......cccc',
+    '......oooo', '......cccc', '.....c.cc.c', '....c..cc..c', '...c...cc...c'],
+  round: ['', '', '', '.......GG', '.....GGGGG', '....hcGcGcc', '...hhccccccd', '..hhcccccccdd', '..hccccccccdd', '..ccccccccddd', '..cccccccdddd',
+    '...ccccccddd', '....cccdddd', '.....dddd'],
+  pod: ['', '', '', '', '', '...........GG', '.........hhcG', '.......hhcccd', '.....hhchcdd', '...hhcchcdd', '..hchccdd', '..ccdd', '..dd'],
+  cob: ['', '..........GG', '.........GGG', '........hhcG', '.......hchcG', '......hchcdG', '.....hchcdG', '....hchcdG', '...hchcdG', '..GchcdG', '.GGcdG', 'GG.GG', 'G'],
+  seeds: ['', '', '', '', '', '', '', '', '....h...h', '...cd.h.cd..h', '......cd...cd', '..h......h', '.cd..h..cd', '.....cd...h', '.........cd'],
+  sack: ['', '', '.....oooooo', '......oOOo', '.....OOOOOO', '....OOOOOOOO', '...OOOccccOOO', '...OOcchhcOOO', '...OOcccccOOO', '...OOOccccOOO',
+    '...OOOOOOOOOO', '...OOOOOOOOOo', '....OOOOOOOo', '.....oooooo'],
+  loaf: ['', '', '', '', '', '', '....hhhhhhh', '..hhccccccchh', '.hccchccchcccd', '.hcchcccchcccd', '.ccccccccccccdd', '.cccccccccccddd', '..dddddddddddd'],
+  bowl: ['', '', '', '', '', '', '', '..hhhhhhhhhhhh', '.hccccccccccccd', '.OcccccchcccccO', '.OOOOOOOOOOOOOo', '..OOOOOOOOOOOo', '...OOOOOOOOOo', '.....ooooooo'],
+  pie: ['', '', '', '', '', '', '', '...hhhhhhhhhh', '..hcccchcccchh', '.hccchccccchccd', '.OccccccccccccO', '.OOOOOOOOOOOOOo', '..ooooooooooooo'],
+  cake: ['', '', '', '', '', '...wwwwwwwwww', '..wwwwwwwwwwww', '..cccccccccccd', '..wwwwwwwwwwwd', '..cccccccccccd', '..cccccccccccd', '..dddddddddddd'],
+  egg: ['', '', '', '', '......hhh', '.....hhccc', '....hcccccd', '....hcccccd', '...hccccccdd', '...hccccccdd', '...cccccccdd', '....ccccddd', '.....dddd'],
+  pail: ['', '', '', '....kkkkkk', '...k......k', '..OOOOOOOOOO', '..OccccccccO', '..kkkkkkkkkk', '..OOOOOOOOOO', '...OOOOOOOO', '...kkkkkkkk', '...OOOOOOOO', '....oooooo'],
+  dough: ['', '', '', '', '', '', '', '', '', '.....hhhhh', '...hhcccccch', '..hcccccccccd', '..cccccccccdd', '...dddddddd'],
+  sandwich: ['', '', '', '', '', '', '..hhhhhhhhhhh', '.cccccccccccccd', '.GGGGGGGGGGGGGG', '.oooooooooooooo', '.cccccccccccccd', '..dddddddddddd'],
+  fried_egg: ['', '', '', '', '', '', '', '....wwwww', '..wwwwwwwww', '.wwwwyyywwww', '.wwwyYyyywww', '..wwwyyywww', '...wwwwwww'],
   powder: ['', '', '', '', '', '', '', '', '', '.......hhh', '.....hhcccch', '....hcccccccd', '...hccccccccdd', '..hcccccccccddd', '.cccccccccccdddd'],
 };
 function specIcon(spec) {
   if (spec.rows) return [spec.rows, spec.pal];   // a picture copied from another item with its colours changed (content.py icon_from)
   const c = [1, 3, 5].map(i => parseInt((spec.color || '#888888').slice(i, i + 2), 16));
   const k = (m, add = 0) => c.map(v => Math.max(0, Math.min(255, v * m + add)));
-  return [ICON_ROWS[spec.pattern] || ICON_ROWS.powder, { c: k(1), h: k(1.15, 30), d: k(0.7), g: [190, 210, 220], w: [255, 255, 255], o: [110, 78, 48], O: [150, 110, 70] }];
+  return [ICON_ROWS[spec.pattern] || ICON_ROWS.powder, { c: k(1), h: k(1.15, 30), d: k(0.7), g: [190, 210, 220], w: [255, 255, 255], o: [110, 78, 48], O: [150, 110, 70], k: [62, 62, 70], y: [255, 196, 90], Y: [255, 238, 170], G: [84, 150, 62] }];
 }
 /** What a block gives when broken: [[item, count], ...]. drops: [[item, min, max, chance], ...]; none = the block itself. */
 export function dropsOf(b) {

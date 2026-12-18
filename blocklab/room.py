@@ -230,6 +230,10 @@ class Room:
                 bid = self.registry.B.get(name)
                 if bid is None or not all(isinstance(a, int) for a in (x, y, z)) or not 0 <= y < HEIGHT: continue
                 self.world.chunk(x >> 4, z >> 4)
+                old = self.registry.blocks[self.world.get_block(x, y, z)]
+                if old.extra.get('container') and self.registry.blocks[bid].name != old.name:   # breaking a chest spills what's in it
+                    slots = [s for s in self.world.boxes.pop(f'{x},{y},{z}', None) or [] if s]
+                    if slots: p.send({'t': 'spill', 'at': [x, y, z], 'slots': slots})
                 self.world.cause = 'player'
                 self.world.set_block(x, y, z, bid, int(meta or 0) & 255)
                 self.world.cause = 'script'
@@ -244,6 +248,8 @@ class Room:
                 self.world.cause = 'script'
         elif t in ('stationGet', 'stationStart', 'stationTake'):
             self.station_msg(p, t, msg)
+        elif t in ('boxGet', 'boxSet'):
+            self.box_msg(p, t, msg)
         elif t == 'chat':
             text = str(msg.get('text', '')).strip()[:240]
             if not text: return
@@ -359,6 +365,27 @@ class Room:
 
     def clock(self):
         self.broadcast({'t': 'clock', 'tick': self.world.tick_count, 'dayTime': self.day_time, 'weather': self.weather, 'settings': self.world.settings})
+
+    # ----- chests, barrels and shelves: what they hold is kept with the world -----
+    def box_msg(self, p, t, msg):
+        try: x, y, z = (int(v) for v in msg.get('at'))
+        except (TypeError, ValueError): return
+        if not 0 <= y < HEIGHT: return
+        w, key = self.world, f'{x},{y},{z}'
+        w.chunk(x >> 4, z >> 4)
+        size = self.registry.blocks[w.get_block(x, y, z)].extra.get('container')
+        if not size: return
+        if t == 'boxSet':
+            got = msg.get('slots')
+            if not isinstance(got, list) or len(got) > size: return
+            slots = []
+            for s in got:
+                ok = isinstance(s, dict) and s.get('item') in self.registry.items and isinstance(s.get('count'), int) and 0 < s['count'] <= 999
+                slots.append({'item': s['item'], 'count': s['count'], **{k: s[k] for k in ('dur', 'age') if isinstance(s.get(k), (int, float))}} if ok else None)
+            w.boxes[key] = slots + [None] * (size - len(slots)); self.dirty = True
+            self.broadcast({'t': 'box', 'at': [x, y, z], 'slots': w.boxes[key]}, except_=p)
+        else:
+            p.send({'t': 'box', 'at': [x, y, z], 'slots': w.boxes.get(key) or [None] * size})
 
     # ----- furnaces and kilns: jobs that take time and go on while nobody is watching -----
     def station_msg(self, p, t, msg):

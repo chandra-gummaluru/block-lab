@@ -67,8 +67,46 @@ def install(reg):
             pick = 'mushroom_brown' if r < 0.25 else 'mushroom_red' if r < 0.32 else ('fallen_apple' if k == 'forest' else 'nut_pile') if r < 0.42 else 'tall_grass'
         else:
             pick = 'wild_carrot' if r < 0.06 else 'wild_potato' if r < 0.1 else 'flower_yellow' if r < 0.18 else 'tall_grass'
+        wild = getattr(reg, 'wild_crops', {}).get(k)
+        if wild and w.random() < 0.12: pick = wild[int(w.random() * len(wild))]   # a wild crop: harvest it for seeds
         w.set_block(x, y + 1, z, B[pick])
     blocks[B['grass']].on_random_tick = grass
+
+    # Farming. Tilled soil is wet when there's water within 4 blocks (at its level or one below); crops grow on it,
+    # much faster when it's wet. Bare dry soil goes back to dirt after a while.
+    if 'farmland' in B:
+        dry, wet = B['farmland'], B['farmland_wet']
+
+        def watered(w, x, y, z):
+            for dy in (0, -1):
+                for dz in range(-4, 5):
+                    for dx in range(-4, 5):
+                        if w.get_block(x + dx, y + dy, z + dz) == water: return True
+            return False
+
+        def soil_update(w, x, y, z):
+            if opaque[w.get_block(x, y + 1, z)]: w.set_block(x, y, z, B['dirt']); return
+            want = wet if watered(w, x, y, z) else dry
+            if w.get_block(x, y, z) != want: w.set_block(x, y, z, want)
+
+        def soil_tick(w, x, y, z):
+            soil_update(w, x, y, z)
+            if w.get_block(x, y, z) == dry and w.get_block(x, y + 1, z) == 0 and w.random() < 0.1: w.set_block(x, y, z, B['dirt'])
+        for b in (dry, wet): blocks[b].on_update, blocks[b].on_random_tick = soil_update, soil_tick
+
+        ground = {dry, wet, B['grass'], B['dirt']}
+
+        def crop_needs_soil(w, x, y, z):
+            if w.get_block(x, y - 1, z) not in ground: w.set_block(x, y, z, 0)
+
+        def crop_grow(w, x, y, z):
+            below = w.get_block(x, y - 1, z)
+            nxt = blocks[w.get_block(x, y, z)].extra.get('crop')
+            if nxt and w.random() < (1.0 if below == wet else 0.3 if below == dry else 0): w.set_block(x, y, z, B[nxt])
+        for b in blocks:
+            if 'crop' in b.extra:
+                b.on_update = crop_needs_soil
+                if b.extra['crop']: b.on_random_tick = crop_grow
 
     # Water. meta 0 = source, 1..7 = flowing (distance from a source), 8 = falling
     def water_update(w, x, y, z):

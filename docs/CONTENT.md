@@ -24,7 +24,12 @@ Each workstation makes its own kind of thing. Right-click one to see what it can
 | Mason's bench | cobblestone, planks | polished stone, bricks, slabs, stairs and walls of every rock; glass panes; concrete |
 | Kiln | clay | bricks and terracotta from clay; quicklime and cement from limestone; stone from rubble; charcoal from logs |
 | Furnace | cobblestone | glass from sand; metal from ore; bronze, brass, steel and solder; stained glass |
-| Anvil | 7 iron ingots | plates, rods, wire, nails, tools, and blocks of metal (and back to ingots) |
+| Carpenter's bench | planks, sticks | doors, trapdoors, fences, gates, tables, chairs, benches, shelves and chests in every wood; ladders, barrels, beds |
+| Quern | cobblestone, a stick | flour, rye flour, cornmeal, rolled oats, pearl barley; sunflower and linseed oil |
+| Kitchen counter | cobblestone, planks | dough, pastry, butter, cake batter, salad, sandwiches |
+| Brick oven | 8 bricks | bread, rye bread, cornbread, pies, cake; roasts meat, fish and potatoes (fuel and time) |
+| Stove | iron plates and rods (anvil) | soups, stews, porridge, boiled beans, sugar from beets, popcorn, fried eggs, boiled water (fuel and time) |
+| Anvil | 7 iron ingots | plates, rods, wire, nails, tools, blocks of metal (and back to ingots), iron doors and trapdoors, lanterns |
 | Dye vat | planks | dyes from flowers, cactus, coal, nuts and limestone; dyed wool; mixed colours |
 
 The kiln and furnace burn **fuel** (coal, or charcoal made in the kiln) and take **time**: the screen shows how long one
@@ -47,6 +52,49 @@ In creative mode they work instantly.
 
 Ores come in small veins; one kind is common in a region and another in the next, so go looking. Tools are forged on
 the anvil: 3 ingots and 2 sticks for a pickaxe or axe, 1 and 2 for a shovel.
+
+## Furniture and fixtures
+
+| Thing | What it does |
+|---|---|
+| Doors, trapdoors, fence gates | Right-click to open and close. A door is two blocks tall. A trapdoor placed on the top half of a block hangs from the top. Wooden doors need iron nails for the hinges. |
+| Fences | Join to each other, to gates and to solid blocks. |
+| Ladders | Hang on the wall you click. Walk into one or hold jump to climb; hold shift to stay put. |
+| Chests (27 slots), barrels (27), shelves (9) | Right-click to open: what's in them is kept with the world and shared with everyone. Shift-click moves things in and out. Breaking one spills what's in it. |
+| Beds | Sleep in one like a bedroll. One per wool colour. |
+| Tables, chairs, benches | Furniture. A chair faces you when you place it. |
+| Lanterns (iron, copper, brass) | Give light. |
+
+Each is a few boxes (`model` in `content.py`, in sixteenths of a block); adding a new piece of furniture is a list of
+boxes and a recipe.
+
+## Farming and food
+
+1. **Till:** right-click grass or dirt with a hoe (wooden or stone from the crafting table; copper, iron, bronze or steel from the anvil).
+2. **Water:** tilled soil within 4 blocks of water (at its level or one below) turns dark and wet. Crops grow on dry soil
+   too, about three times slower.
+3. **Sow:** right-click the soil with seeds, or with the crop itself for the ones planted that way (potatoes, carrots,
+   onion and garlic sets, beans, peas, sunflower and flax seeds).
+4. **Harvest:** break the crop when it's ripe (the fourth stage) for the crop and seeds. Breaking it early gives back the seed.
+
+| Crops | |
+|---|---|
+| Grain | wheat, barley, oats, rye, maize |
+| Roots | potato, carrot, onion, garlic, sugar beet |
+| Leaves | cabbage, lettuce |
+| Fruit and pods | tomato, kidney beans, peas, pumpkin |
+| Seeds and fibre | sunflower (oil), flax (fibre, linseed oil) |
+
+Where seeds come from: tall grass sometimes has wheat, barley, oat or rye seeds, and ripe wild crops now and then
+come up on grass in the biome they come from (maize, tomatoes and beans in savanna and jungle; cabbage, garlic and
+peas in forests...). In creative mode they're all in the item list.
+
+Animals: hens (plains, savanna, jungle) lay eggs every few minutes; right-click a grown cow or goat with an empty
+wooden pail to milk it (once every two minutes). Hens like seeds, cows and sheep like grain.
+
+Real processes: raw kidney beans can make you sick, and boiling them makes them safe; dough needs water (you get the
+flask back); soups come in a bowl you keep when you've eaten. Recipes that give something back show a `+` and its
+picture.
 
 ## Adding a material
 

@@ -8,7 +8,7 @@ import { canvas, shaderTime } from './render.js';
 import { initAudio, setWeather, weather, uiClick } from './weather.js';
 import { FRESH_STATS, keys, player } from './player.js';
 import { addItem, canAdd, packSlots, selectSlot, stackMax, usableSlots } from './inventory.js';
-import { dropAtFeet, mouse, pickBlock, throwHeld } from './interaction.js';
+import { dropAtFeet, mouse, pickBlock, spawnDrop, throwHeld } from './interaction.js';
 import { tempLabel } from './survival.js';
 import { quitToTitle, renderTitle, renderToggles, save } from './save.js';
 import { closeConsole, consoleOpen, openConsole } from './scripting.js';
@@ -81,12 +81,27 @@ export function buildRecipeList() {
 }
 function filterPalette() { const q = $('palSearch').value.trim().toLowerCase(); for (const d of $('palette').children) d.classList.toggle('hidden', !!q && !d.dataset.q.includes(q)); }
 $('palSearch').oninput = filterPalette;
-export function openInventory(size) {
+// A chest, barrel or shelves: G.box holds its slots while it's open, and every change goes to the server.
+let boxAt = null;
+export function openBox(at, def) {
+  boxAt = at; G.box = new Array(def.container).fill(null);
+  $('boxTitle').textContent = def.display; $('boxNote').textContent = '';
+  makeSlots($('boxGrid'), def.container, 'box');
+  send({ t: 'boxGet', at });
+  openInventory(0, true);
+}
+hooks.openBox = openBox;
+hooks.boxSlots = msg => { if (boxAt && msg.at.join() === boxAt.join()) { G.box = msg.slots.map(s => s && { ...s }); renderInv(); } };
+hooks.spill = msg => { for (const s of msg.slots) spawnDrop(s.item, s.count, msg.at[0] + 0.5, msg.at[1] + 0.4, msg.at[2] + 0.5); };
+const boxSave = () => { if (boxAt) send({ t: 'boxSet', at: boxAt, slots: G.box }); };
+export function openInventory(size, box = false) {
+  if (!box) { boxAt = null; G.box = null; }
+  $('boxWrap').classList.toggle('hidden', !box);
   G.craftSize = size; G.craft = new Array(size * size).fill(null);
   G.state = 'inventory'; mouse.left = mouse.right = false; keys.clear();
   if (document.pointerLockElement) document.exitPointerLock();
   $('craftWrap').classList.toggle('hidden', !size);   // the inventory (E) has no crafting: that happens at a crafting table
-  $('equipWrap').classList.toggle('hidden', !!size);
+  $('equipWrap').classList.toggle('hidden', !!size || box);
   const cg = $('craftGrid'); cg.style.gridTemplateColumns = `repeat(${size},var(--slot))`; makeSlots(cg, size * size, 'craft');
   layoutPack(); makeSlots($('hotInv'), 9, 'inv', 0);
   const pal = $('palette'); $('paletteWrap').classList.toggle('hidden', G.mode !== 'creative');
@@ -98,6 +113,7 @@ export function closeInventory() {
   for (const s of G.craft) if (s) dropAtFeet(s.item, addItem(s.item, s.count));   // what doesn't fit lands at your feet
   if (G.cursor) dropAtFeet(G.cursor.item, addItem(G.cursor.item, G.cursor.count));
   G.cursor = null; G.craft = []; $('invScreen').classList.add('hidden'); $('cursorStack').innerHTML = '';
+  if (boxAt) { boxSave(); boxAt = null; G.box = null; }
   G.state = 'playing'; G.invDirty = true; lockPointer();
 }
 const EQ_LABEL = { head: 'head', body: 'body', legs: 'legs', feet: 'feet', back: 'back', left: 'left hand' };
@@ -142,6 +158,7 @@ export function renderInv() {
   for (const f of ['fgFeetR', 'fgFeetL']) $(f).setAttribute('fill', col('feet') || '#5a3a22');
   document.querySelectorAll     ('#invScreen .slot[data-c="inv"]').forEach(d => { const s = G.inv[+d.dataset.i]; setSlot(d, slotHTML(s)); d.title = s ? ITEMS[s.item].display : ''; });
   document.querySelectorAll     ('#invScreen .slot[data-c="craft"]').forEach(d => setSlot(d, slotHTML(G.craft[+d.dataset.i])));
+  if (G.box) document.querySelectorAll('#invScreen .slot[data-c="box"]').forEach(d => { const s = G.box[+d.dataset.i]; setSlot(d, slotHTML(s)); d.title = s ? ITEMS[s.item].display : ''; });
   const r = G.craftSize ? matchRecipe(G.craft, G.craftSize) : null;
   setSlot($('craftOut'), r ? slotHTML({ item: r.out[0], count: r.out[1] }) : '');
   $('craftOut').title = r ? ITEMS[r.out[0]].display : '';
@@ -160,7 +177,12 @@ export function takeCraft(shift) {
 export function clickSlot(arr, i, button, shift) {
   const s = arr[i];
   if (shift && s) {
-    if (arr === G.inv) {
+    if (arr === G.inv && G.box) {   // shift-click moves things between you and an open chest
+      const max = stackMax(s.item);
+      for (let j = 0; j < G.box.length && s.count; j++) { const t = G.box[j]; if (t && t.item === s.item && t.count < max) { const mv = Math.min(s.count, max - t.count); t.count += mv; s.count -= mv; } }
+      for (let j = 0; j < G.box.length && s.count; j++) if (!G.box[j]) { G.box[j] = { ...s }; s.count = 0; }
+      if (!s.count) G.inv[i] = null;
+    } else if (arr === G.inv) {
       const w = ITEMS[s.item].wear;
       if (w && !G.equip[w] && s.count === 1 && !(w === 'back' && i >= 9)) { G.equip[w] = s; G.inv[i] = null; if (w === 'back') layoutPack(); return; }
       const range = i < 9 ? [9, 9 + packSlots()] : [0, 9]; const max = stackMax(s.item);
@@ -186,10 +208,12 @@ $('invScreen').addEventListener('mousedown', e => {
   const c = d.dataset.c;
   if (c === 'inv') clickSlot(G.inv, +d.dataset.i, e.button, e.shiftKey);
   else if (c === 'craft') clickSlot(G.craft, +d.dataset.i, e.button, e.shiftKey);
+  else if (c === 'box' && G.box) clickSlot(G.box, +d.dataset.i, e.button, e.shiftKey);
   else if (c === 'eq') clickEquip(d.dataset.k, e.shiftKey);
   else if (c === 'out') takeCraft(e.shiftKey);
   else if (c === 'pal') { if (G.cursor) G.cursor = null; else if (e.shiftKey) addItem(d.dataset.n, stackMax(d.dataset.n)); else G.cursor = { item: d.dataset.n, count: stackMax(d.dataset.n) }; }
   G.invDirty = true; renderInv();
+  if (G.box && (c === 'box' || (c === 'inv' && e.shiftKey))) boxSave();
 });
 addEventListener('contextmenu', e => e.preventDefault());
 
@@ -361,7 +385,7 @@ function renderStation() {
       const ins = r.in.map(([it, n]) => { const short = G.mode !== 'creative' && haveCount(it) < n;
         return `<i class="${short ? 'short' : ''}" title="${esc(itemName(it))}: you have ${haveCount(it)}"><img alt="${esc(itemName(it))}" ${ingIcon(it)}><b>${n}</b></i>`; }).join('');
       const timed = r.time && G.mode !== 'creative' && stationAt, ok = can && !(timed && job), verb = timed ? 'Start' : 'Make';
-      return `<div class="rbody"><span class="ins">${ins}</span><span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(out)}">${r.out[1] > 1 ? '×' + r.out[1] : ''}${r.time ? `<span class="secs" title="Time for one batch">${r.time} s</span>` : ''}</span>
+      return `<div class="rbody"><span class="ins">${ins}</span><span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(out)}">${r.out[1] > 1 ? '×' + r.out[1] : ''}${r.time ? `<span class="secs" title="Time for one batch">${r.time} s</span>` : ''}${r.back ? `<span class="secs" title="You get this back">+ <img alt="${esc(itemName(r.back[0]))}" src="${icon(r.back[0])}" style="width:16px;height:16px;vertical-align:middle"></span>` : ''}</span>
         <span class="make"><button class="primary" data-make="${i}" data-n="1"${ok ? '' : ' disabled'}${timed && job ? ' title="This one is busy: take what it made first"' : ''}>${verb}</button>${ok && can > 1 ? `<button data-make="${i}" data-n="${Math.min(can, 16)}">×${Math.min(can, 16)}</button>` : ''}</span></div>`;
     }).join('<div class="or">or</div>');
     return `<div class="rcard scard${can ? '' : ' cant'}"><div class="rhead"><span class="rname">${esc(itemName(out))}</span></div>${rows}</div>`;
@@ -373,6 +397,7 @@ $('stationList').addEventListener('click', e => {
   if (r.time && G.mode !== 'creative' && stationAt) {   // fired or smelted: the items go in, and it takes time
     if (job || n < 1) return;
     for (const [it, k] of r.in) takeItems(it, k * n);
+    if (r.back) addItem(r.back[0], r.back[1] * n);   // the flask or pail the water or milk came in
     send({ t: 'stationStart', at: stationAt, out: r.out[0], in: r.in, batches: n });
     toast(`${STATIONS[station]?.name || 'It'} is making ${r.out[1] * n} ${itemName(r.out[0])}`);
     return;
@@ -382,6 +407,7 @@ $('stationList').addEventListener('click', e => {
     if (!canAdd(r.out[0], r.out[1])) { toast(packSlots() ? 'Your backpack is full' : 'No room: a pouch or backpack carries more.'); break; }
     if (G.mode !== 'creative') for (const [it, k] of r.in) takeItems(it, k);
     addItem(r.out[0], r.out[1]); made += r.out[1];
+    if (r.back && G.mode !== 'creative') addItem(r.back[0], r.back[1]);
   }
   if (made) toast(`Made ${made} ${itemName(r.out[0])}`);
   renderStation();

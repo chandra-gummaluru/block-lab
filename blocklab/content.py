@@ -87,6 +87,46 @@ TREE_SPECIES = {   # which real trees grow where the world's tree shapes are (wo
     'jungle': ['jungle_log', 'teak_log'],
 }
 
+# Furniture and fixtures: each is a few boxes, in sixteenths of a block, drawn with the back of the thing at -z
+# (the far side as you place it). model: boxes; open: the boxes when opened (doors, gates); door: two blocks tall;
+# flip: placed against a ceiling it hangs from the top (trapdoors); wall: hangs on the wall you click (ladders).
+DOOR = {'boxes': [[0, 0, 0, 16, 16, 3]], 'open': [[0, 0, 0, 3, 16, 16]], 'door': True}
+TRAPDOOR = {'boxes': [[0, 0, 0, 16, 3, 16]], 'open': [[0, 0, 0, 16, 16, 3]], 'flip': True}
+GATE = {'boxes': [[0, 0, 7, 2, 15, 9], [14, 0, 7, 16, 15, 9], [2, 6, 7, 14, 9, 9], [2, 12, 7, 14, 15, 9]],
+        'open': [[0, 0, 7, 2, 15, 9], [14, 0, 7, 16, 15, 9], [0, 6, 9, 2, 15, 15], [14, 6, 9, 16, 15, 15]], 'gate': True}
+LADDER = {'boxes': [[1, 0, 0, 3, 16, 2], [13, 0, 0, 15, 16, 2], [3, 2, 0, 13, 3, 1], [3, 6, 0, 13, 7, 1], [3, 10, 0, 13, 11, 1], [3, 14, 0, 13, 15, 1]], 'wall': True}
+TABLE = {'boxes': [[0, 13, 0, 16, 16, 16], [1, 0, 1, 3, 13, 3], [13, 0, 1, 15, 13, 3], [1, 0, 13, 3, 13, 15], [13, 0, 13, 15, 13, 15]]}
+CHAIR = {'boxes': [[2, 7, 2, 14, 9, 14], [2, 9, 2, 14, 16, 4], [2, 0, 2, 4, 7, 4], [12, 0, 2, 14, 7, 4], [2, 0, 12, 4, 7, 14], [12, 0, 12, 14, 7, 14]]}
+BENCH = {'boxes': [[0, 7, 3, 16, 9, 13], [1, 0, 4, 3, 7, 12], [13, 0, 4, 15, 7, 12]]}
+SHELVES = {'boxes': [[0, 0, 0, 1, 16, 16], [15, 0, 0, 16, 16, 16], [1, 0, 0, 15, 16, 1], [1, 0, 1, 15, 1, 16], [1, 7, 1, 15, 8, 16], [1, 15, 1, 15, 16, 16]]}
+CHEST = {'boxes': [[1, 0, 1, 15, 14, 15]]}
+BED = {'boxes': [[0, 0, 0, 16, 13, 2], [0, 0, 2, 16, 5, 16], [1, 5, 2, 15, 8, 16]]}
+LANTERN = {'boxes': [[5, 0, 5, 11, 8, 11], [6, 8, 6, 10, 10, 10]]}
+
+# Crops: name, display, how it grows (the picture), leaf colour, crop colour, what you harvest, its display, food,
+# and whether you plant seeds or the crop itself (seed potatoes, onion sets, bean seeds). Where it grows wild.
+CROPS = [
+    ('wheat', 'Wheat', 'grain', '#7a9a40', '#d8b850', 'wheat', 'Wheat', None, 'seeds', ('plains',)),
+    ('barley', 'Barley', 'grain', '#80a048', '#d0b868', 'barley', 'Barley', None, 'seeds', ('plains', 'meadow')),
+    ('oats', 'Oats', 'grain', '#7aa050', '#d8cc98', 'oats', 'Oats', None, 'seeds', ('plains', 'taiga')),
+    ('rye', 'Rye', 'grain', '#6e9048', '#b8a868', 'rye', 'Rye', None, 'seeds', ('taiga', 'plains')),
+    ('maize', 'Maize', 'stalk', '#4e9038', '#f0c838', 'maize', 'Maize Cob', {'food': 2, 'spoil': 5, 'cook': 'roasted_maize'}, 'seeds', ('savanna', 'jungle')),
+    ('sunflower', 'Sunflower', 'sunflower', '#4e9038', '#f0c020', 'sunflower_seeds', 'Sunflower Seeds', {'food': 1, 'cook': 'roasted_sunflower_seeds'}, 'self', ('plains', 'savanna')),
+    ('potato', 'Potato', 'root', '#4a8a3a', '#c8a060', 'potato', None, None, 'self', ()),
+    ('carrot', 'Carrot', 'root', '#5a9a3a', '#e8802a', 'carrot', None, None, 'self', ()),
+    ('onion', 'Onion', 'root', '#6aa848', '#d8a868', 'onion', 'Onion', {'food': 1, 'spoil': 20}, 'self', ('plains', 'forest')),
+    ('garlic', 'Garlic', 'root', '#70a850', '#ece4d4', 'garlic', 'Garlic', {'food': 1, 'spoil': 30}, 'self', ('forest', 'plains')),
+    ('sugar_beet', 'Sugar Beet', 'root', '#4e8a40', '#e8dcc0', 'sugar_beet', 'Sugar Beet', {'food': 1, 'spoil': 15}, 'seeds', ('plains',)),
+    ('cabbage', 'Cabbage', 'leafy', '#78a860', '#a8d088', 'cabbage', 'Cabbage', {'food': 3, 'spoil': 10}, 'seeds', ('forest', 'taiga')),
+    ('lettuce', 'Lettuce', 'leafy', '#80c050', '#a8dc70', 'lettuce', 'Lettuce', {'food': 2, 'drink': 1, 'spoil': 4}, 'seeds', ('plains', 'forest')),
+    ('tomato', 'Tomato', 'bush', '#4a8a3a', '#d8402a', 'tomato', 'Tomato', {'food': 2, 'drink': 1, 'spoil': 6}, 'seeds', ('jungle', 'savanna')),
+    ('beans', 'Beans', 'bush', '#4e9040', '#8a3a2a', 'beans', 'Kidney Beans', {'food': 1, 'poison': [0.6, 15]}, 'self', ('jungle', 'savanna')),   # raw kidney beans really are toxic
+    ('peas', 'Peas', 'bush', '#5aa040', '#78c048', 'peas', 'Peas', {'food': 2, 'spoil': 5}, 'self', ('forest', 'plains')),
+    ('pumpkin', 'Pumpkin', 'vine', '#4a8a3a', '#e07a20', 'pumpkin', 'Pumpkin', {'food': 2, 'spoil': 30}, 'seeds', ('savanna', 'plains')),
+    ('flax', 'Flax', 'flower', '#6a9a50', '#7a90e0', 'flax_seeds', 'Flax Seeds', None, 'self', ('plains',)),
+]
+STAGES = 4   # a crop is 4 blocks: seedling, growing, nearly ready, ready to harvest
+
 DYE_MIX = {'orange': ('red', 'yellow'), 'purple': ('red', 'blue'), 'grey': ('black', 'white'), 'light_blue': ('blue', 'white'), 'pink': ('red', 'white')}
 
 
@@ -101,6 +141,9 @@ def build(reg):
     g.wool_and_glass()
     g.concrete()
     g.metals()
+    g.furniture()
+    g.farming()
+    g.kitchen()
     return g
 
 
@@ -363,6 +406,189 @@ class _Gen:
         self.item('solder', 'Solder', icon={'pattern': 'wire', 'color': '#b8bcc4'})
         self.recipe('furnace', [('tin_ingot', 1), ('lead_ingot', 1), ('fuel', 1)], 'solder', 4, time=8)
 
+    # ----- furniture and fixtures: made at the carpenter's bench, metal ones on the anvil -----
+    def furniture(self):
+        self.block('carpenters_bench', "Carpenter's Bench", {'top': {'pattern': 'carpenter_top', 'color': '#a07850'}, 'side': {'pattern': 'bench_side', 'color': '#8a6440'}},
+                   hardness=2.5, tool='axe', station='carpenters_bench')
+        self.shaped(['SPS', 'PPP', 'S S'], {'P': 'planks', 'S': 'stick'}, 'carpenters_bench')
+        wood = dict(hardness=2, tool='axe')
+        for name, disp, log, bark, plank, planks in WOODS:
+            planks = planks or f'{name}_planks'
+            tex = {'top': 'tile:planks', 'side': 'tile:planks'} if planks == 'planks' else {'top': {'pattern': 'planks', 'color': plank}, 'side': {'pattern': 'planks', 'color': plank}}
+            door = {'top': {'pattern': 'door', 'color': plank}, 'side': {'pattern': 'door', 'color': plank}}
+            made = [  # block, display, textures, model, extra, ingredients, how many
+                ('door', 'Door', door, DOOR, {'toggle': True}, [(planks, 6), ('iron_nails', 2)], 1),
+                ('trapdoor', 'Trapdoor', door, TRAPDOOR, {'toggle': True}, [(planks, 3), ('iron_nails', 1)], 2),
+                ('fence', 'Fence', tex, None, {'shape': 'fence'}, [(planks, 2), ('stick', 2)], 3),
+                ('fence_gate', 'Fence Gate', tex, GATE, {'toggle': True}, [(planks, 2), ('stick', 4)], 1),
+                ('table', 'Table', tex, TABLE, {}, [(planks, 3), ('stick', 4)], 1),
+                ('chair', 'Chair', tex, CHAIR, {}, [(planks, 2), ('stick', 4)], 1),
+                ('bench', 'Bench', tex, BENCH, {}, [(planks, 3), ('stick', 2)], 1),
+                ('shelves', 'Shelves', tex, SHELVES, {'container': 9}, [(planks, 6)], 1),
+                ('chest', 'Chest', {'top': {'pattern': 'chest_top', 'color': plank}, 'side': {'pattern': 'chest_side', 'color': plank}}, CHEST, {'container': 27}, [(planks, 8)], 1),
+            ]
+            for form, fdisp, t, model, extra, ins, n in made:
+                extra = dict(extra)
+                if model: extra.update(shape='model', model=model)
+                self.block(f'{name}_{form}', f'{disp} {fdisp}', t, **wood, **extra)
+                if form in ('door', 'chest'): self.reg.items[f'{name}_{form}']['iconSpec'] = {'pattern': form, 'color': plank}
+                self.recipe('carpenters_bench', ins, f'{name}_{form}', n)
+        self.block('ladder', 'Ladder', {'top': {'pattern': 'planks', 'color': '#a88458'}, 'side': {'pattern': 'planks', 'color': '#a88458'}},
+                   shape='model', model=LADDER, climb=True, hardness=1, tool='axe')
+        self.reg.items['ladder']['iconSpec'] = {'pattern': 'ladder', 'color': '#a88458'}
+        self.recipe('carpenters_bench', [('stick', 7)], 'ladder', 3)
+        self.block('barrel', 'Barrel', {'top': {'pattern': 'barrel_top', 'color': '#9a6c42'}, 'side': {'pattern': 'barrel_side', 'color': '#9a6c42'}},
+                   container=27, hardness=2, tool='axe')
+        self.recipe('carpenters_bench', [('planks', 6), ('iron_plate', 2)], 'barrel', 1)   # staves held by iron hoops
+        # beds: a wooden frame and a wool mattress; sleep in one like a bedroll
+        for col, cdisp, wool in [('white', 'White', 'wool')] + [(n, d, f'{n}_wool') for n, d, *_ in DYES]:
+            if wool not in self.reg.B: continue
+            wtex = self.reg.blocks[self.reg.B[wool]].tex_data
+            top = wtex['top'] if wtex else 'tile:wool'
+            name = 'bed' if col == 'white' else f'{col}_bed'
+            self.block(name, f'{cdisp} Bed' if col != 'white' else 'Bed', {'top': top, 'side': 'tile:planks', 'bottom': 'tile:planks'}, shape='model', model=BED, sleep=True, hardness=1, tool='axe')
+            self.recipe('carpenters_bench', [('planks', 3), (wool, 3)], name, 1)
+        # metal fixtures from the anvil
+        iron = {'top': {'pattern': 'metal_door', 'color': '#b8bcc4'}, 'side': {'pattern': 'metal_door', 'color': '#b8bcc4'}}
+        self.block('iron_door', 'Iron Door', iron, shape='model', model=DOOR, toggle=True, hardness=5, tool='pickaxe', tier=1)
+        self.block('iron_trapdoor', 'Iron Trapdoor', iron, shape='model', model=TRAPDOOR, toggle=True, hardness=5, tool='pickaxe', tier=1)
+        self.reg.items['iron_door']['iconSpec'] = {'pattern': 'door', 'color': '#b8bcc4'}
+        self.recipe('anvil', [('iron_plate', 6)], 'iron_door', 1)
+        self.recipe('anvil', [('iron_plate', 3)], 'iron_trapdoor', 1)
+        for metal, mdisp, col in (('iron', 'Iron', '#4a4e56'), ('copper', 'Copper', '#b0683e'), ('brass', 'Brass', '#c49a3c')):
+            name = 'lantern' if metal == 'iron' else f'{metal}_lantern'
+            self.block(name, f'{mdisp} Lantern', {'top': {'pattern': 'lantern', 'color': col}, 'side': {'pattern': 'lantern', 'color': col}},
+                       shape='model', model=LANTERN, light=14, hardness=1, tool='pickaxe')
+            self.reg.items[name]['iconSpec'] = {'pattern': 'lantern', 'color': col}
+            self.recipe('anvil', [(f'{metal}_plate', 1), ('glass_pane', 1), ('torch', 1)], name, 1)
+
+    # ----- farming: hoes, tilled soil, and crops that grow on it -----
+    def farming(self):
+        HOE = ['', '......hhhhh.', '.....hHHHHHh', '..........ss', '.........ss', '........ss', '.......ss', '......ss', '.....ss', '....ss', '...ss', '..ss', '.ss']
+        rgb = lambda h, k=1.0: [max(0, min(255, int(int(h[i:i + 2], 16) * k))) for i in (1, 3, 5)]
+        hoes = [('wooden', 'Wooden', '#b58d66', 1, 'planks', 'table'), ('stone', 'Stone', '#8c8c8c', 2, 'cobblestone', 'table'),
+                ('copper', 'Copper', '#c8784a', 2, 'copper_ingot', 'anvil'), ('iron', 'Iron', '#c8c8d0', 3, 'iron_ingot', 'anvil'),
+                ('bronze', 'Bronze', '#b07a3c', 3, 'bronze_ingot', 'anvil'), ('steel', 'Steel', '#98a2b0', 4, 'steel_ingot', 'anvil')]
+        for name, disp, col, tier, mat, where in hoes:
+            self.item(f'{name}_hoe', f'{disp} Hoe', icon={'rows': HOE, 'pal': {'h': rgb(col), 'H': rgb(col, 1.2), 's': [120, 85, 45]}}, stack=1,
+                      tool={'type': 'hoe', 'tier': tier, 'speed': 1})
+            if where == 'table': self.shaped(['MM', ' S', ' S'], {'M': mat, 'S': 'stick'}, f'{name}_hoe')
+            else: self.recipe('anvil', [(mat, 2), ('stick', 2)], f'{name}_hoe', 1)
+        # tilled soil: wet when there's water within 4 blocks; crops grow much faster on wet soil
+        for name, disp, col in (('farmland', 'Tilled Soil', '#7a5236'), ('farmland_wet', 'Wet Tilled Soil', '#4e3422')):
+            self.block(name, disp, {'top': {'pattern': 'farmland', 'color': col}, 'side': 'tile:dirt', 'bottom': 'tile:dirt'},
+                       hardness=0.6, tool='shovel', drops=[['dirt', 1, 1, 1]], farmland=True)
+        self.reg.wild_crops = {}   # biome -> mature crops that sprout there now and then
+        for name, disp, form, leaf, ripe, crop, cdisp, food, plant, wild in CROPS:
+            if crop not in self.reg.items:
+                icon = {'pattern': {'grain': 'grain', 'stalk': 'cob', 'bush': 'round', 'vine': 'round', 'leafy': 'round', 'root': 'round', 'sunflower': 'seeds', 'flower': 'seeds'}[form], 'color': ripe}
+                if crop in ('beans', 'peas'): icon['pattern'] = 'pod'
+                self.item(crop, cdisp, icon=icon, **({'food': food} if food else {}))
+            seed = crop if plant == 'self' else f'{name}_seeds'
+            if plant == 'seeds': self.item(seed, f'{disp} Seeds', icon={'pattern': 'seeds', 'color': {'pumpkin': '#e8dcb0', 'maize': '#f0c838'}.get(name, '#c8a868')})
+            harvest = [[crop, 1, 3, 1]] + ([[seed, 1, 2, 1]] if plant == 'seeds' else [[crop, 1, 2, 1]])
+            if name == 'flax': harvest = [['plant_fiber', 2, 3, 1], ['flax_seeds', 1, 2, 1]]
+            if name == 'sunflower': harvest = [['sunflower_seeds', 3, 5, 1]]
+            for st in range(STAGES):
+                last = st == STAGES - 1
+                self.block(f'{name}_crop_{st}', f'{disp}' + ('' if last else ' (growing)'),
+                           {'top': {'pattern': 'crop', 'color': leaf, 'fruit': ripe, 'stage': st, 'form': form}},
+                           cross=True, hardness=0, drops=harvest if last else [[seed, 1, 1, 1]],
+                           crop=None if last else f'{name}_crop_{st + 1}')
+            self.reg.items[seed]['plant'] = f'{name}_crop_0'
+            for b in wild: self.reg.wild_crops.setdefault(b, []).append(f'{name}_crop_{STAGES - 1}')
+        # wild grasses are where grain comes from: tall grass now and then has seeds
+        tg = self.reg.blocks[self.reg.B['tall_grass']]
+        tg.drops = list(tg.drops or []) + [[f'{g}_seeds', 1, 1, 0.06] for g in ('wheat', 'barley', 'oats', 'rye')]
+        # flax gives fibre; cooked on a campfire
+        self.item('roasted_maize', 'Roasted Maize', icon={'pattern': 'cob', 'color': '#d8a030'}, food={'food': 5, 'spoil': 3})
+        self.item('roasted_sunflower_seeds', 'Roasted Sunflower Seeds', icon={'pattern': 'seeds', 'color': '#5a4a3a'}, food={'food': 2})
+
+    # ----- the kitchen: real food made the real way -----
+    def kitchen(self):
+        def food(name, disp, pattern, color, f, **o):
+            self.item(name, disp, icon={'pattern': pattern, 'color': color}, food=f, **o)
+        def thing(name, disp, pattern, color, **o):
+            self.item(name, disp, icon={'pattern': pattern, 'color': color}, **o)
+        # workstations
+        self.block('quern', 'Quern', {'top': {'pattern': 'quern_top', 'color': '#9a9890'}, 'side': {'pattern': 'polished', 'color': '#9a9890'}},
+                   hardness=3, tool='pickaxe', station='quern')
+        self.shaped([' S ', 'CCC', 'CCC'], {'S': 'stick', 'C': 'cobblestone'}, 'quern')
+        self.block('kitchen_counter', 'Kitchen Counter', {'top': {'pattern': 'counter_top', 'color': '#b8b4a8'}, 'side': {'pattern': 'bench_side', 'color': '#a07850'}},
+                   hardness=2, tool='axe', station='kitchen_counter')
+        self.shaped(['CCC', 'P P', 'PPP'], {'C': 'cobblestone', 'P': 'planks'}, 'kitchen_counter')
+        self.block('oven', 'Brick Oven', {'top': {'pattern': 'bricks_clay', 'color': '#a0583e'}, 'side': {'pattern': 'oven_side', 'color': '#a0583e'}},
+                   hardness=3, tool='pickaxe', station='oven')
+        self.shaped(['BBB', 'B B', 'BBB'], {'B': 'bricks'}, 'oven')
+        self.block('stove', 'Stove', {'top': {'pattern': 'stove_top', 'color': '#3a3c42'}, 'side': {'pattern': 'stove_side', 'color': '#3a3c42'}},
+                   hardness=4, tool='pickaxe', station='stove')
+        self.recipe('anvil', [('iron_plate', 5), ('iron_rod', 2)], 'stove', 1)
+        # containers: bowls for soup, a pail for milk
+        thing('wooden_bowl', 'Wooden Bowl', 'bowl', '#6e4c30', stack=16)
+        thing('wooden_pail', 'Wooden Pail', 'pail', '#3a2a1a', stack=16)
+        self.recipe('carpenters_bench', [('planks', 1)], 'wooden_bowl', 4)
+        self.recipe('carpenters_bench', [('planks', 3), ('iron_nails', 1)], 'wooden_pail', 1)
+        food('milk_pail', 'Pail of Milk', 'pail', '#f4f2ea', {'food': 2, 'drink': 6, 'spoil': 2, 'empty': 'wooden_pail'}, stack=1)
+        food('egg', 'Egg', 'egg', '#e8d4b0', {'food': 1, 'spoil': 10, 'cook': 'boiled_egg', 'poison': [0.15, 10]}, stack=16)
+        food('boiled_egg', 'Boiled Egg', 'egg', '#f4ecdc', {'food': 4, 'spoil': 4})
+        # milled: the quern
+        for src, out, disp, col, n in (('wheat', 'flour', 'Flour', '#f2ece0', 1), ('rye', 'rye_flour', 'Rye Flour', '#d8ccb0', 1),
+                                       ('maize', 'cornmeal', 'Cornmeal', '#f0d060', 2), ('oats', 'rolled_oats', 'Rolled Oats', '#e0d0a0', 1),
+                                       ('barley', 'pearl_barley', 'Pearl Barley', '#e8dcc0', 1)):
+            thing(out, disp, 'sack', col)
+            self.recipe('quern', [(src, 1)], out, n)
+        thing('sunflower_oil', 'Sunflower Oil', 'dye', '#e8c040')
+        self.recipe('quern', [('sunflower_seeds', 4)], 'sunflower_oil', 1)   # pressed
+        thing('linseed_oil', 'Linseed Oil', 'dye', '#c8a040')
+        self.recipe('quern', [('flax_seeds', 4)], 'linseed_oil', 1)
+        # mixed: the counter. 'back' is what you get back (the flask the water was in, the empty pail)
+        W, EMPTY = ('flask_clean', 1), ['flask_empty', 1]
+        thing('dough', 'Bread Dough', 'dough', '#ece0c8'); thing('rye_dough', 'Rye Dough', 'dough', '#c8b490')
+        thing('pastry', 'Pastry', 'dough', '#f0dcb0'); thing('butter', 'Butter', 'plate', '#f4dc78', food={'food': 2, 'spoil': 10})
+        thing('cake_batter', 'Cake Batter', 'bowl', '#f0d8a0')
+        counter = [([('flour', 3), W], 'dough', 1, EMPTY), ([('rye_flour', 3), W], 'rye_dough', 1, EMPTY),
+                   ([('flour', 2), ('butter', 1)], 'pastry', 2, None), ([('milk_pail', 1)], 'butter', 2, ['wooden_pail', 1]),
+                   ([('flour', 2), ('sugar', 2), ('egg', 2), ('milk_pail', 1)], 'cake_batter', 1, ['wooden_pail', 1])]
+        food('salad', 'Salad', 'bowl', '#78b850', {'food': 5, 'spoil': 2, 'empty': 'wooden_bowl'}, stack=1)
+        food('sandwich', 'Sandwich', 'sandwich', '#e0b878', {'food': 7, 'spoil': 2})
+        counter += [([('lettuce', 1), ('tomato', 1), ('onion', 1), ('wooden_bowl', 1)], 'salad', 1, None),
+                    ([('bread', 1), ('cooked_meat', 1), ('lettuce', 1)], 'sandwich', 2, None)]
+        # baked: the oven
+        food('bread', 'Bread', 'loaf', '#c8904a', {'food': 6, 'spoil': 5}); food('rye_bread', 'Rye Bread', 'loaf', '#8a5a34', {'food': 6, 'spoil': 8})
+        food('cornbread', 'Cornbread', 'loaf', '#e8b840', {'food': 5, 'spoil': 4})
+        food('apple_pie', 'Apple Pie', 'pie', '#d89860', {'food': 9, 'spoil': 4}, stack=8); food('pumpkin_pie', 'Pumpkin Pie', 'pie', '#d07830', {'food': 9, 'spoil': 4}, stack=8)
+        food('cake', 'Cake', 'cake', '#f4e0b0', {'food': 12, 'spoil': 3}, stack=1)
+        oven = [([('dough', 1)], 'bread', 1, 15), ([('rye_dough', 1)], 'rye_bread', 1, 18), ([('cornmeal', 2), ('egg', 1)], 'cornbread', 1, 12),
+                ([('pastry', 1), ('apple', 3), ('sugar', 1)], 'apple_pie', 1, 20), ([('pastry', 1), ('pumpkin', 1), ('sugar', 1), ('egg', 1)], 'pumpkin_pie', 1, 20),
+                ([('cake_batter', 1)], 'cake', 1, 25), ([('potato', 1)], 'baked_potato', 1, 10), ([('raw_meat', 1)], 'cooked_meat', 1, 12), ([('raw_fish', 1)], 'cooked_fish', 1, 8)]
+        # boiled: the stove
+        bowl = lambda n, d, col, f, spoil=3: food(n, d, 'bowl', col, {'food': f, 'spoil': spoil, 'empty': 'wooden_bowl'}, stack=1)
+        bowl('vegetable_soup', 'Vegetable Soup', '#d89040', 8); bowl('meat_stew', 'Meat Stew', '#8a4a2a', 11); bowl('tomato_soup', 'Tomato Soup', '#c8402a', 7)
+        bowl('pea_soup', 'Pea Soup', '#8ab040', 8); bowl('porridge', 'Porridge', '#e8dcb8', 7); bowl('barley_soup', 'Barley Soup', '#c8b080', 8)
+        bowl('boiled_beans', 'Boiled Beans', '#8a3a2a', 6, spoil=4)
+        thing('sugar', 'Sugar', 'sack', '#fbfaf6')
+        food('popcorn', 'Popcorn', 'seeds', '#fbf4dc', {'food': 3})
+        food('fried_egg', 'Fried Egg', 'fried_egg', '#f4c030', {'food': 5, 'spoil': 2})
+        B = ('wooden_bowl', 1)
+        stove = [([('carrot', 1), ('potato', 1), ('onion', 1), W, B], 'vegetable_soup', 1, 15, EMPTY),
+                 ([('raw_meat', 1), ('potato', 1), ('carrot', 1), W, B], 'meat_stew', 1, 20, EMPTY),
+                 ([('tomato', 2), ('onion', 1), W, B], 'tomato_soup', 1, 12, EMPTY),
+                 ([('peas', 2), ('onion', 1), W, B], 'pea_soup', 1, 12, EMPTY),
+                 ([('rolled_oats', 2), ('milk_pail', 1), B], 'porridge', 1, 8, ['wooden_pail', 1]),
+                 ([('pearl_barley', 1), ('cabbage', 1), ('onion', 1), W, B], 'barley_soup', 1, 15, EMPTY),
+                 ([('beans', 2), W, B], 'boiled_beans', 1, 20, EMPTY),          # boiling makes kidney beans safe
+                 ([('sugar_beet', 3), W], 'sugar', 2, 20, EMPTY),               # sliced, soaked and boiled down
+                 ([('maize', 1), ('sunflower_oil', 1)], 'popcorn', 3, 6, None),
+                 ([('egg', 2), ('butter', 1)], 'fried_egg', 2, 5, None),
+                 ([('flask_dirty', 1)], 'flask_clean', 1, 6, None)]
+        for ins, out, n, back in counter:
+            self.recipe('kitchen_counter', ins, out, n)
+            if back: self.reg.recipes[-1]['back'] = back
+        for ins, out, n, t in oven: self.recipe('oven', ins + [('fuel', 1)], out, n, time=t)
+        for ins, out, n, t, back in stove:
+            self.recipe('stove', ins + [('fuel', 1)], out, n, time=t)
+            if back: self.reg.recipes[-1]['back'] = back
+
     # ----- concrete: cement, sand and gravel, cast into blocks; pigments colour it -----
     def concrete(self):
         cols = [('grey', 'Concrete', '#9c9a96')] + [(n, f'{d} Concrete', c) for n, d, c, _ in DYES if n in ('white', 'black', 'red', 'yellow', 'blue', 'green', 'brown', 'orange')]
@@ -390,5 +616,10 @@ STATIONS = {
     'kiln': ('Kiln', 'Fires clay into bricks and terracotta, burns limestone into lime and cement, and wood into charcoal. Needs fuel (coal or charcoal) and time.'),
     'furnace': ('Furnace', 'Melts sand into glass, smelts ore into metal and makes alloys. Needs fuel (coal or charcoal) and time.'),
     'dye_vat': ('Dye Vat', 'Makes dyes from plants and minerals, and dyes wool.'),
+    'carpenters_bench': ("Carpenter's Bench", 'Makes doors, trapdoors, fences, gates, ladders, tables, chairs, benches, shelves, chests, barrels and beds.'),
+    'quern': ('Quern', 'Two millstones turned by hand: grinds grain into flour and meal, and presses oil from seeds.'),
+    'kitchen_counter': ('Kitchen Counter', 'Mixes dough and pastry, churns butter, and puts together salads and sandwiches.'),
+    'oven': ('Brick Oven', 'Bakes bread, pies and cakes, and roasts meat. Needs fuel and time.'),
+    'stove': ('Stove', 'A pot on an iron stove: soups, stews, porridge, sugar, and boiled water. Needs fuel and time.'),
     'anvil': ('Anvil', 'Hammers ingots into plates, rods, wire, nails, tools and blocks of metal.'),
 }

@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './inventory.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, BLOCKS, CROSS, ITEMS, REACH, SHAPE, SOLID, TOOL_DUR, toolDur, biomeAtPos, blockAtPos, dropsOf, getBlock, getMeta, hooks, placeMeta, rand, setBlock, setCause, settings, shapeBoxes } from './engine.js';
+import { B, BLOCKS, CROSS, ITEMS, MODEL, REACH, SHAPE, SOLID, TOOL_DUR, toolDur, biomeAtPos, blockAtPos, dropsOf, getBlock, getMeta, hooks, placeMeta, rand, setBlock, setCause, settings, shapeBoxes } from './engine.js';
 import { CRACKS, camera, crack, crackMat, dayU, highlight, scene, shaderTime } from './render.js';
 import { splash } from './weather.js';
 import { EYE, player } from './player.js';
@@ -73,6 +73,7 @@ export function breakBlock(x, y, z) {   // the player breaks a block (water flow
   const ok = setBlock(x, y, z, id === B.ice ? B.water : 0);
   setCause('script');
   if (!ok) return;
+  if (MODEL[id]?.door) { const oy = breakMeta & 8 ? y - 1 : y + 1; if (getBlock(x, oy, z) === id) { setCause('player'); setBlock(x, oy, z, 0); setCause('script'); } }   // both halves of a door
   const twice = SHAPE[id] === 1 && breakMeta === 2;   // a double slab is two slabs
   if (G.mode === 'survival' && canHarvest(b)) for (const [name, n] of dropsOf(b)) spawnDrop(name, twice ? n * 2 : n, x + 0.5, y + 0.4, z + 0.5);
   if (b.hardness > 0) wearTool();
@@ -88,6 +89,15 @@ export function useItem() {
     else if (def.usable) { hooks.use(G.target.x, G.target.y, G.target.z); return; }   // a mod block: its on_use runs on the server
     if (G.target.id === B.crafting_table && !G.control) { openInventory(3); return; }
     if (def.station && !G.control) { hooks.openStation?.(def.station, [G.target.x, G.target.y, G.target.z]); return; }   // a workstation: its screen (ui.js)
+    const { x: tx, y: ty, z: tz } = G.target;
+    if (def.toggle) {   // open or close a door, trapdoor or gate (both halves of a door)
+      if (buildingOff()) return;
+      const m = getMeta(tx, ty, tz) ^ 4; setCause('player'); setBlock(tx, ty, tz, G.target.id, m);
+      if (MODEL[G.target.id]?.door) { const oy = m & 8 ? ty - 1 : ty + 1; if (getBlock(tx, oy, tz) === G.target.id) setBlock(tx, oy, tz, G.target.id, m ^ 8); }
+      setCause('script'); player.noise = 2; return;
+    }
+    if (def.container && !G.control) { hooks.openBox?.([tx, ty, tz], def); return; }   // a chest, barrel or shelves (ui.js)
+    if (def.sleep) { trySleep(tx, ty, tz); return; }
   }
   // Water: drink with an empty hand, or fill an empty flask
   const held = G.inv[G.selected];
@@ -99,6 +109,14 @@ export function useItem() {
   const it = ITEMS[s.item];
   if (s.item === 'bandage') {
     if (G.mode === 'survival' && (player.bleed > 0 || player.health < 20)) { player.bleed = 0; player.health = Math.min(20, player.health + 3); consumeSelected(); toast('Bandaged'); }
+    return;
+  }
+  if (G.target && it.tool?.type === 'hoe') { till(); return; }
+  if (G.target && it.plant && BLOCKS[G.target.id].farmland) {   // sow seeds (or plant a potato, an onion set...) in tilled soil
+    const { x, y, z } = G.target;
+    if (getBlock(x, y + 1, z) || buildingOff()) return;
+    setCause('player'); const ok = setBlock(x, y + 1, z, B[it.plant]); setCause('script');
+    if (ok && G.mode === 'survival') consumeSelected();
     return;
   }
   if (it.info) { consume(s, it); return; }
@@ -120,10 +138,30 @@ export function useItem() {
   if (CROSS[it.block] && !SOLID[getBlock(x, y - 1, z)] && !(it.block === B.lily_pad && getBlock(x, y - 1, z) === B.water) && it.block !== B.vine) return;
   if (emit('blockPlace', { x, y, z, block: s.item })) return;
   if (buildingOff()) return;
+  const door = MODEL[it.block]?.door;
+  if (door) { const up = getBlock(x, y + 1, z); if ((up !== 0 && !CROSS[up]) || y + 1 >= 128) return; }   // a door needs two blocks of room
   setCause('player');
-  const placed = setBlock(x, y, z, it.block, placeMeta(it.block, G.target, player.yaw));
+  const meta = placeMeta(it.block, G.target, player.yaw), placed = setBlock(x, y, z, it.block, meta);
+  if (placed && door) setBlock(x, y + 1, z, it.block, meta | 8);
   setCause('script');
   if (placed && G.mode === 'survival') consumeSelected();
+}
+/** A hoe turns grass or dirt into tilled soil (clearing grass or flowers on top). */
+function till() {
+  const { x, y, z, id } = G.target;
+  if (id !== B.grass && id !== B.dirt) { if (!BLOCKS[id].farmland) toast('Use a hoe on grass or dirt'); return; }
+  const up = getBlock(x, y + 1, z); if (up && !CROSS[up]) return;
+  if (buildingOff()) return;
+  setCause('player'); if (up) setBlock(x, y + 1, z, 0); const ok = setBlock(x, y, z, B.farmland); setCause('script');
+  if (ok) { wearTool(); player.exhaustion += 0.01; }
+}
+/** Milk a cow or goat into an empty pail. */
+export function milk(a) {
+  if (!['cow', 'goat'].includes(a.type) || a.baby) { toast('Only grown cows and goats give milk'); return; }
+  if (a.milkedAt !== undefined && performance.now() - a.milkedAt < 120000) { toast(`This ${a.sp.name.toLowerCase()} has been milked recently`); return; }
+  a.milkedAt = performance.now();
+  if (G.mode === 'survival') consumeSelected();
+  addItem('milk_pail', 1); toast('Milked');
 }
 export const salty = () => /ocean|beach/.test(biomeAtPos(player.pos.x, player.pos.z).key);
 export function useWater(held) {
@@ -276,6 +314,7 @@ export function updateInteraction(dt) {
   if (crack.visible) { crack.position.set(G.mining.x + 0.5, G.mining.y + 0.5, G.mining.z + 0.5); crackMat.map = CRACKS[Math.min(CRACKS.length - 1, Math.floor(G.mining.progress * CRACKS.length))]; }
   const holding = G.inv[G.selected]?.item;
   if (holding === 'fishing_rod') { if (mouse.rightEdge) castOrReel(); }
+  else if (G.targetAnimal && mouse.rightEdge && holding === 'wooden_pail') milk(G.targetAnimal);
   else if (G.targetAnimal && mouse.rightEdge) feedAnimal(G.targetAnimal, holding, true);
   else if (mouse.right && mouse.placeCd <= 0 && !G.targetAnimal) { useItem(); mouse.placeCd = 0.25; }
   mouse.rightEdge = false;

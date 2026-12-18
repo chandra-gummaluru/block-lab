@@ -135,6 +135,40 @@ class TestContent(unittest.TestCase):
         self.assertTrue(any(x.get('station') == 'anvil' and x['out'][0] == 'iron_pickaxe' for x in r.recipes))
         self.assertFalse(any(x.get('pattern') and x['out'][0] == 'iron_pickaxe' for x in r.recipes), 'iron tools are forged now')
 
+    def test_furniture(self):
+        r = Registry.load(); c = {b['name']: b for b in r.to_client()['blocks']}
+        for w in ('oak', 'walnut', 'teak'):
+            for f in ('door', 'trapdoor', 'fence', 'fence_gate', 'table', 'chair', 'bench', 'shelves', 'chest'): self.assertIn(f'{w}_{f}', c)
+        self.assertTrue(c['oak_door']['model']['door'] and c['oak_door']['toggle'])
+        self.assertEqual((c['oak_chest']['container'], c['barrel']['container'], c['oak_shelves']['container']), (27, 27, 9))
+        self.assertTrue(c['ladder']['climb'] and c['red_bed']['sleep'])
+        self.assertEqual(c['lantern']['light'], 14)
+        self.assertTrue(any(x.get('station') == 'carpenters_bench' and x['out'][0] == 'cherry_chair' for x in r.recipes))
+
+    def test_farming_and_food(self):
+        r = Registry.load()
+        from blocklab import rules; rules.install(r)
+        w = World(r, 5, {'worldType': 'flat'}); w.chunk(0, 0); w.chunk(-1, 0); w.chunk(0, -1); w.chunk(-1, -1)
+        B = r.B; y = 39
+        while w.get_block(4, y + 1, 4): y += 1
+        w.set_block(4, y, 4, B['farmland']); w.process_updates()
+        self.assertEqual(w.get_block(4, y, 4), B['farmland'], 'no water: dry')
+        w.set_block(7, y, 4, B['water']); r.blocks[B['farmland']].on_random_tick(w, 4, y, 4)
+        self.assertEqual(w.get_block(4, y, 4), B['farmland_wet'], 'water 3 blocks away: wet')
+        w.set_block(4, y + 1, 4, B['wheat_crop_0']); w.process_updates()
+        crop = r.blocks[B['wheat_crop_0']]
+        for _ in range(3): crop = r.blocks[w.get_block(4, y + 1, 4)]; crop.on_random_tick(w, 4, y + 1, 4)
+        self.assertEqual(w.block_name(4, y + 1, 4), 'wheat_crop_3', 'grows every chance on wet soil')
+        w.set_block(4, y, 4, B['stone']); w.process_updates()
+        self.assertEqual(w.get_block(4, y + 1, 4), 0, 'no soil: the crop goes')
+        self.assertEqual(r.items['potato']['plant'], 'potato_crop_0'); self.assertEqual(r.items['wheat_seeds']['plant'], 'wheat_crop_0')
+        self.assertEqual(r.items['tomato_soup']['food']['empty'], 'wooden_bowl')
+        dough = next(x for x in r.recipes if x['out'][0] == 'dough')
+        self.assertEqual((dough['station'], dough['back']), ('kitchen_counter', ['flask_empty', 1]))
+        bread = next(x for x in r.recipes if x['out'][0] == 'bread')
+        self.assertEqual((bread['station'], bread['time'] > 0, ['fuel', 1] in bread['in']), ('oven', True, True))
+        self.assertTrue(any('wheat_crop_3' in v for v in r.wild_crops.values()))
+
     def test_ores_and_trees_grow_in_new_worlds(self):
         r = Registry.load(); names = {b.id: b.name for b in r.blocks}
         g = Generator(r, 1234, geology=True); seen = {}
@@ -155,7 +189,7 @@ class TestContent(unittest.TestCase):
             for it, _ in ins: self.assertTrue(it in r.items or it in tags, f'{rec}')
             self.assertIn(rec['out'][0], r.items)
         c = r.to_client()
-        self.assertEqual({k for k in c['stations']}, {'sawbench', 'masons_bench', 'kiln', 'furnace', 'dye_vat', 'anvil'})
+        self.assertEqual({k for k in c['stations']}, {'sawbench', 'masons_bench', 'kiln', 'furnace', 'dye_vat', 'anvil', 'carpenters_bench', 'quern', 'kitchen_counter', 'oven', 'stove'})
         shaped = {b['name']: b.get('shape') for b in c['blocks'] if b.get('shape')}
         self.assertEqual(shaped['granite_brick_stairs'], 'stairs'); self.assertEqual(shaped['glass_pane'], 'pane')
         self.assertFalse(r.opaque[r.B['oak_slab']]); self.assertTrue(r.solid[r.B['oak_slab']])

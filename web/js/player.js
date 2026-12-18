@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './physics.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, blockAtPos, getChunk, settings } from './engine.js';
+import { B, BLOCKS, blockAtPos, getChunk, settings } from './engine.js';
 import { moveEntity } from './physics.js';
 import { hurt } from './survival.js';
 
@@ -34,6 +34,7 @@ export function updatePlayer(dt, input) {
   const shift = !!(input && input.shift);
   p.inWater = blockAtPos(p.pos.x, p.pos.y + 0.4, p.pos.z) === B.water;
   p.headInWater = blockAtPos(p.pos.x, p.pos.y + EYE, p.pos.z) === B.water;
+  p.onLadder = !!(BLOCKS[blockAtPos(p.pos.x, p.pos.y + 0.2, p.pos.z)]?.climb || BLOCKS[blockAtPos(p.pos.x, p.pos.y + 1.2, p.pos.z)]?.climb);
   p.moving = len > 0;
   p.sprinting = shift && !p.flying && p.moving && (G.mode === 'creative' || ((!settings.hunger || p.hunger > 6) && (!settings.fatigue || p.energy > 4)));
   if (p.flying) {
@@ -49,6 +50,10 @@ export function updatePlayer(dt, input) {
     } else {
       p.vel.y = Math.max(-50, p.vel.y - 28 * dt);
       if (jump && p.onGround) { p.vel.y = 8.6; p.exhaustion += p.sprinting ? 0.2 : 0.05; }
+      if (p.onLadder) {   // climb: up with jump or walking into it, hold on with sneak, otherwise slide down slowly
+        p.vel.y = jump || (p.moving && p.hitWall) ? 3 : shift ? 0 : Math.max(p.vel.y, -2.5);
+        p.fallPeak = null;
+      }
     }
   }
   moveEntity(p, dt);

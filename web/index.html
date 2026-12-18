@@ -245,7 +245,7 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
 .arrow{font-size:26px;color:#9aa5ae}
 #invScreen .slot{cursor:pointer}#invScreen .slot:hover{background:rgba(255,255,255,.16)}
 #craftOut{width:52px;height:52px;border-color:var(--accent)}
-#mainInv,#hotInv,#palette{grid-template-columns:repeat(9,var(--slot))}
+#mainInv,#hotInv,#palette,#boxGrid{grid-template-columns:repeat(9,var(--slot))}
 #hotInv{margin-top:0}
 #palette{max-height:200px;overflow:auto}
 #recipes{max-height:440px;overflow:auto;display:flex;flex-direction:column;gap:6px;padding-right:4px}
@@ -299,6 +299,7 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
           <div class="eqCol"><div class="eqCell"><div class="slot eq" data-c="eq" data-k="back"></div><span>Back</span></div><div class="eqCell"><div class="slot eq" data-c="eq" data-k="left"></div><span>Left hand</span></div><div class="eqCell"><div class="slot eq ro" id="rightHand" title="Your right hand holds the selected hotbar slot"></div><span>Right hand</span></div></div>
         </div>
       </div>
+      <div id="boxWrap" class="panel hidden"><div class="inv-h" id="boxTitle">Chest</div><div class="grid" id="boxGrid"></div><p class="small" id="boxNote"></p></div>
       <div id="craftWrap" class="panel"><div class="inv-h" id="craftTitle">Crafting table</div>
         <div class="craftRow"><div class="grid" id="craftGrid"></div><div class="arrow">→</div><div class="slot" id="craftOut" data-c="out"></div></div></div>
       <div id="packWrap" class="panel pack">

@@ -175,5 +175,24 @@ class RoomTest(unittest.TestCase):
         self.assertFalse(r2.world.jobs)
 
 
+    def test_chests_keep_things_and_spill_when_broken(self):
+        r = self.room(); r.open('w', create={'seed': 7, 'settings': {'worldType': 'flat'}})
+        a, b = Inbox(), Inbox(); pa, pb = r.join('Ada', a), r.join('Ben', b); r.world.chunk(0, 0)
+        r.handle(pa, {'t': 'set', 'list': [[3, 41, 3, 'oak_chest', 0], [5, 41, 3, 'oak_table', 0]]})
+        r.handle(pa, {'t': 'boxGet', 'at': [3, 41, 3]})
+        self.assertEqual(a.last('box')['slots'], [None] * 27)
+        r.handle(pa, {'t': 'boxSet', 'at': [3, 41, 3], 'slots': [{'item': 'copper_ingot', 'count': 5}, None, {'item': 'no_such_thing', 'count': 1}]})
+        self.assertEqual(b.last('box')['slots'][:3], [{'item': 'copper_ingot', 'count': 5}, None, None], 'others see it; unknown items are dropped')
+        r.handle(pa, {'t': 'boxSet', 'at': [5, 41, 3], 'slots': [{'item': 'stick', 'count': 1}]})
+        self.assertNotIn('5,41,3', r.world.boxes, 'a table holds nothing')
+        r.save(); r2 = self.room(); r2.open('w')
+        c = Inbox(); pc = r2.join('Ada', c)
+        r2.handle(pc, {'t': 'boxGet', 'at': [3, 41, 3]})
+        self.assertEqual(c.last('box')['slots'][0], {'item': 'copper_ingot', 'count': 5}, 'kept with the world')
+        r2.world.chunk(0, 0); r2.handle(pc, {'t': 'set', 'list': [[3, 41, 3, 'air', 0]]})
+        self.assertEqual(c.last('spill')['slots'], [{'item': 'copper_ingot', 'count': 5}])
+        self.assertFalse(r2.world.boxes)
+
+
 if __name__ == '__main__':
     unittest.main()

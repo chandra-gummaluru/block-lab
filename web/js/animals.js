@@ -29,6 +29,13 @@ export const SPECIES = {
     ['head', 0.1, 0.2, 0.2, -0.22, 1.12, -0.58, 0xb98a52], ['head', 0.1, 0.2, 0.2, 0.22, 1.12, -0.58, 0xb98a52],
     ['tail', 0.18, 0.16, 0.12, 0, 0.98, 0.58, 0xfaf4e8],
     ['leg', 0.14, 0.4, 0.14, -0.24, 0.4, -0.32, 0x7a5a48], ['leg', 0.14, 0.4, 0.14, 0.24, 0.4, -0.32, 0x7a5a48], ['leg', 0.14, 0.4, 0.14, -0.24, 0.4, 0.32, 0x7a5a48], ['leg', 0.14, 0.4, 0.14, 0.24, 0.4, 0.32, 0x7a5a48]] },
+  chicken: { name: 'Chicken', w: 0.4, h: 0.7, speed: 1.0, hp: 4, neck: [0, 0.55, -0.15], drops: [['raw_meat', 1, 1]], eggs: true, parts: [   // a brown hen with a red comb
+    ['body', 0.34, 0.32, 0.46, 0, 0.36, 0, 0xb8743a], ['body', 0.3, 0.12, 0.3, 0, 0.18, 0.02, 0x9a5a2a],
+    ['head', 0.2, 0.24, 0.2, 0, 0.66, -0.22, 0xc88448], ['head', 0.06, 0.06, 0.1, 0, 0.64, -0.36, 0xe8a030], ['head', 0.04, 0.08, 0.12, 0, 0.82, -0.22, 0xd02a20],
+    ['head', 0.05, 0.08, 0.04, 0, 0.56, -0.33, 0xd02a20], ['head', 0.04, 0.04, 0.03, -0.08, 0.7, -0.31, 0x1a1a1a], ['head', 0.04, 0.04, 0.03, 0.08, 0.7, -0.31, 0x1a1a1a],
+    ['wing', 0.05, 0.22, 0.3, -0.19, 0.42, 0.02, 0x9a5a2a], ['wing', 0.05, 0.22, 0.3, 0.19, 0.42, 0.02, 0x9a5a2a],
+    ['tail', 0.2, 0.24, 0.1, 0, 0.5, 0.24, 0x5a3a1a],
+    ['leg', 0.05, 0.22, 0.05, -0.08, 0.22, 0, 0xe8b040], ['leg', 0.05, 0.22, 0.05, 0.08, 0.22, 0, 0xe8b040]] },
   deer: { name: 'Deer', w: 0.7, h: 1.7, speed: 2.0, hp: 8, skittish: true, neck: [0, 1.35, -0.45], drops: [['raw_meat', 1, 3]], parts: [
     ['body', 0.6, 0.55, 1.1, 0, 1.15, 0, 0xa97a4c], ['head', 0.24, 0.5, 0.24, 0, 1.55, -0.5, 0xa97a4c], ['head', 0.3, 0.3, 0.48, 0, 1.8, -0.68, 0xa97a4c],
     ['head', 0.16, 0.14, 0.1, 0, 1.74, -0.95, 0x3b2a1c], ['head', 0.06, 0.4, 0.06, -0.12, 2.12, -0.62, 0xd8c8a8], ['head', 0.06, 0.4, 0.06, 0.12, 2.12, -0.62, 0xd8c8a8],
@@ -235,6 +242,10 @@ export function updateAnimals(dt) {
     a.prev.copy(a.pos); a.prevYaw = a.yaw;
     if (Math.abs(a.pos.x - player.pos.x) > lim || Math.abs(a.pos.z - player.pos.z) > lim || a.pos.y < -20) { removeAnimal(a); continue; }
     updateAnimal(a, dt);
+    if (a.sp.eggs && !a.baby) {   // hens lay an egg every few minutes
+      a.eggT = (a.eggT ?? 120 + a.rng() * 240) - dt;
+      if (a.eggT <= 0) { a.eggT = 240 + a.rng() * 240; spawnDrop('egg', 1, a.pos.x, a.pos.y + 0.2, a.pos.z, null, 0.6); }
+    }
   }
 }
 // Predator brain: pick a target (the player or prey), avoid firelight, bite when close. Returns the position to chase.
@@ -272,7 +283,8 @@ export function bite(a, t) {
   }
 }
 // ----- Breeding: feed two adults of the same kind a food they like; a baby appears and grows up -----
-export const FAVORITE = { cow: ['plant_fiber', 'apple', 'carrot'], sheep: ['plant_fiber', 'carrot'], goat: ['plant_fiber', 'apple'], deer: ['apple', 'carrot', 'berries'],
+export const FAVORITE = { cow: ['plant_fiber', 'apple', 'carrot', 'wheat', 'barley'], sheep: ['plant_fiber', 'carrot', 'wheat', 'oats'], goat: ['plant_fiber', 'apple', 'cabbage'],
+  chicken: ['wheat_seeds', 'barley_seeds', 'oats_seeds', 'rye_seeds', 'maize_seeds', 'sunflower_seeds'], deer: ['apple', 'carrot', 'berries'],
   rabbit: ['carrot', 'berries'], capybara: ['berries', 'apple'], penguin: ['raw_fish'], frog: ['berries'] };
 export const BREED_COOLDOWN = 300, GROW_TIME = 600;   // seconds
 export function feedAnimal(a, item, fromPlayer) {

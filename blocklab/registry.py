@@ -48,6 +48,8 @@ class BlockDef:
         if self.on_use: o['usable'] = True   # right-click goes to the server
         if self.shape: o['shape'] = self.shape
         if self.station: o['station'] = self.station
+        for k in ('model', 'container', 'climb', 'sleep', 'toggle', 'farmland', 'crop'):   # furniture and fixtures (content.py)
+            if self.extra.get(k): o[k] = self.extra[k]
         return o
 
 

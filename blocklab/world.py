@@ -45,6 +45,7 @@ class World:
         self.reg = registry
         self.seed = int(seed)
         self.settings = {**DEFAULT_SETTINGS, **(settings or {})}
+        self.boxes = {}  # 'x,y,z' -> what a chest, barrel or shelves there holds: a list of slots, None or {item, count}
         self.jobs = {}   # 'x,y,z' -> what a furnace or kiln there is making: {out: [item, n], start: tick, dur: ticks}
         self.gen = Generator(registry, self.seed, self.settings['worldType'], self.settings.get('geology', True))
         self.chunks = {}                 # (cx, cz) -> Chunk
@@ -195,7 +196,7 @@ class World:
 
     def to_json(self):
         return {'format': 'blocklab-world', 'version': 4, 'seed': self.seed, 'settings': self.settings, 'tick': self.tick_count,
-                'rng': self.rng.get_state(), 'edits': self.edits_to_json(), 'blockNames': self.reg.names(), 'jobs': self.jobs}
+                'rng': self.rng.get_state(), 'edits': self.edits_to_json(), 'blockNames': self.reg.names(), 'jobs': self.jobs, 'boxes': self.boxes}
 
     @classmethod
     def from_json(cls, registry, d):
@@ -205,6 +206,7 @@ class World:
         w.tick_count = int(d.get('tick', 0))
         if 'rng' in d: w.rng.set_state(d['rng'])
         w.edits_from_json(d.get('edits'), d.get('blockNames'), int(d.get('version', 3)))
+        w.boxes = {k: v for k, v in (d.get('boxes') or {}).items() if isinstance(v, list)}
         w.jobs = {k: j for k, j in (d.get('jobs') or {}).items() if isinstance(j, dict) and 'out' in j}
         return w
 

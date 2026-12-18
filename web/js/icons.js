@@ -171,7 +171,7 @@ export function icon(name) {
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   const it = ITEMS[name];
   let art;
-  if (it.block !== undefined) {
+  if (it.block !== undefined && !it.icon) {   // a block as a little cube (doors, ladders, lanterns have their own pictures)
     const def = BLOCKS[it.block];
     art = def.cross ? spriteArt(tileCanvas(def.tiles[0], ICON_TINT[def.tint[0]])) : cubeArt(def, ICON_GRID);
   } else {   // items: their 16x16 art redrawn at 8x8, so each pixel is twice the size
