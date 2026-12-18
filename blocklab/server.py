@@ -227,7 +227,7 @@ class Server:
                 worlds.append({'id': w['id'], 'title': w.get('title', w['id']), 'hidden': bool(w.get('hidden')),
                                'groups': len(gl), 'started': sum(g['started'] for g in gl), 'online': sum(online.get(w['id'], {}).values())})
         m['course']['worlds'] = worlds
-        if s['role'] == 'owner': m['course']['staff'] = c.staff_list()
+        if s['role'] == 'owner': m['course']['staff'] = c.staff_list(); m['course']['email'] = c.email_settings()
         return m
 
     def course_room(self, wid, group):
@@ -335,6 +335,18 @@ class Server:
             if f.exists(): f.rename(f.with_suffix(f'.reset-{int(time.time())}.json.bak'))
             send({'t': 'notice', 'message': f'Group {group} starts fresh from the template next time.'}); return
         if not owner: raise CourseError('Only the server owner can do that.')
+        if t == 'emailSet':
+            c.set_email(msg.get('settings'))
+            self.log(f'[course] {s["email"]} changed the email settings ({c.mailer.cfg.get("method")})')
+            send({'t': 'notice', 'message': 'Email settings saved.'}); send(self.course_lobby(conn)); return
+        if t == 'emailTest':
+            loop, to = asyncio.get_running_loop(), s['email']
+            def run():
+                try: c.test_email(to); out = {'t': 'notice', 'message': f'Test email sent to {to}. Check your inbox (and spam).'}
+                except CourseError as e: out = {'t': 'error', 'message': str(e), 'keep': True}
+                loop.call_soon_threadsafe(send, out)
+            send({'t': 'notice', 'message': f'Sending a test email to {to}…'})
+            loop.run_in_executor(None, run); return
         if t == 'worldCreate':
             title = str(msg.get('title', '')).strip()[:60]
             if not title: raise CourseError('Give the world a title.')

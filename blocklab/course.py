@@ -24,6 +24,7 @@ import secrets
 import smtplib
 import socket
 import subprocess
+import threading
 import time
 from email.message import EmailMessage
 from pathlib import Path
@@ -97,13 +98,27 @@ def write_json(path, data):
 
 
 class Mailer:
-    """Sends the one-time codes and staff invites. course.json "email": {"method": "console" | "sendmail" | "smtp", ...}."""
-    def __init__(self, cfg, log=print):
-        self.cfg, self.log = cfg or {}, log
+    """Sends the one-time codes and staff invites. course.json "email": {"method": "console" | "sendmail" | "smtp", ...}.
+    The SMTP password comes from the environment variable named by "password_env" (default BLOCKLAB_SMTP_PASSWORD) if
+    it is set, otherwise from the course's email-password file (which the owner sets in the game)."""
+    def __init__(self, cfg, log=print, password=lambda: ''):
+        self.cfg, self.log, self.saved_password = cfg or {}, log, password
+
+    def password(self):
+        return os.environ.get(self.cfg.get('password_env', 'BLOCKLAB_SMTP_PASSWORD'), '') or self.saved_password()
 
     def send(self, to, subject, body):
-        method = self.cfg.get('method', 'console')
+        """Log it, and email it in the background so a slow mail server never holds up the game."""
         self.log(f'[email to {to}] {subject}\n    ' + body.replace('\n', '\n    '))   # always in the console too, for testing
+        if self.cfg.get('method', 'console') == 'console': return
+        def background():
+            try: self.deliver(to, subject, body)
+            except Exception as e: self.log(f'[email] could not send to {to}: {describe_mail_error(e)}')
+        threading.Thread(target=background, daemon=True).start()
+
+    def deliver(self, to, subject, body):
+        """Send now; raises if it fails."""
+        method = self.cfg.get('method', 'console')
         if method == 'console': return
         msg = EmailMessage(); msg['To'] = to; msg['Subject'] = subject
         msg['From'] = self.cfg.get('from') or f'BlockLab <blocklab@{socket.gethostname()}>'
@@ -111,15 +126,31 @@ class Mailer:
         if method == 'sendmail':
             subprocess.run([self.cfg.get('sendmail', '/usr/sbin/sendmail'), '-t', '-oi'], input=msg.as_bytes(), check=True, timeout=30)
         elif method == 'smtp':
-            host, port = self.cfg.get('host', 'localhost'), int(self.cfg.get('port', 587))
+            host, port = self.cfg.get('host') or 'localhost', int(self.cfg.get('port') or 587)
             cls = smtplib.SMTP_SSL if self.cfg.get('ssl') else smtplib.SMTP
             with cls(host, port, timeout=30) as s:
-                if self.cfg.get('starttls', not self.cfg.get('ssl')) and port != 25: s.starttls()
-                user = self.cfg.get('user'); pw = os.environ.get(self.cfg.get('password_env', 'BLOCKLAB_SMTP_PASSWORD'), '')
-                if user: s.login(user, pw)
+                if not self.cfg.get('ssl') and self.cfg.get('starttls', True): s.starttls()
+                user = self.cfg.get('user')
+                if user: s.login(user, self.password())
                 s.send_message(msg)
         else:
             raise CourseError(f'Unknown email method "{method}" in course.json')
+
+
+def describe_mail_error(e):
+    """A short, readable reason an email could not be sent."""
+    if isinstance(e, smtplib.SMTPAuthenticationError): return 'the mail server did not accept the username or password.'
+    if isinstance(e, smtplib.SMTPNotSupportedError): return 'the mail server does not support that security setting (try another).'
+    if isinstance(e, (socket.gaierror,)): return 'could not find that mail server. Check the server name.'
+    if isinstance(e, (ConnectionRefusedError, TimeoutError, socket.timeout)): return 'could not connect to the mail server. Check the server name and port.'
+    if isinstance(e, smtplib.SMTPRecipientsRefused): return 'the mail server refused that address.'
+    if isinstance(e, smtplib.SMTPSenderRefused): return 'the mail server refused the From address. Many servers need it to be your account\'s own address.'
+    if isinstance(e, FileNotFoundError): return 'this machine has no sendmail program. Use SMTP instead.'
+    if isinstance(e, subprocess.CalledProcessError): return f'sendmail failed (exit code {e.returncode}).'
+    if isinstance(e, smtplib.SMTPException) and getattr(e, 'smtp_error', None):
+        err = e.smtp_error.decode(errors='replace') if isinstance(e.smtp_error, bytes) else str(e.smtp_error)
+        return f'the mail server said: {err[:200]}'
+    return f'{type(e).__name__}: {str(e)[:200]}'
 
 
 class Course:
@@ -130,7 +161,7 @@ class Course:
             raise CourseError(f'{self.dir} is not a course folder (no course.json). Make one with: python -m blocklab --course {folder} --setup')
         self.cfg = read_json(self.dir / 'course.json', {})
         self.name = self.cfg.get('name') or self.dir.name
-        self.mailer = Mailer(self.cfg.get('email'), log)
+        self.mailer = Mailer(self.cfg.get('email'), log, self._email_password)
         self.codes = {}            # email -> {hash, expires, tries, sent}
         self._roster = (None, set())
         self._groups = {}          # world id -> (mtime, {email: group})
@@ -145,6 +176,58 @@ class Course:
 
     def base_url(self):
         return self.cfg.get('url', '').rstrip('/')
+
+    # ----- email settings (the owner edits these in the game) -----
+    def _email_password(self):
+        try: return (self.dir / 'email-password').read_text(encoding='utf-8').strip()
+        except OSError: return ''
+
+    def email_settings(self):
+        e = self.cfg.get('email') or {}
+        env = e.get('password_env', 'BLOCKLAB_SMTP_PASSWORD')
+        return {'method': e.get('method', 'console'), 'from': e.get('from', ''), 'host': e.get('host', ''),
+                'port': int(e.get('port') or 587), 'security': 'ssl' if e.get('ssl') else ('starttls' if e.get('starttls', True) else 'none'),
+                'user': e.get('user', ''), 'passwordSaved': bool(self._email_password()),
+                'passwordFromEnv': env if os.environ.get(env) else ''}
+
+    def set_email(self, new):
+        if not isinstance(new, dict): raise CourseError('Bad email settings.')
+        e = dict(self.cfg.get('email') or {})
+        method = str(new.get('method', e.get('method', 'console')))
+        if method not in ('console', 'sendmail', 'smtp'): raise CourseError('Email method must be console, sendmail or smtp.')
+        e['method'] = method
+        for k in ('from', 'host', 'user'):
+            if k in new: e[k] = str(new[k] or '').strip()[:200]
+        if 'port' in new:
+            try: port = int(new['port'])
+            except (TypeError, ValueError): port = 0
+            if not 0 < port < 65536: raise CourseError('The port is a number, usually 587 (STARTTLS) or 465 (SSL).')
+            e['port'] = port
+        if 'security' in new:
+            sec = str(new['security'])
+            if sec not in ('starttls', 'ssl', 'none'): raise CourseError('Security must be starttls, ssl or none.')
+            e['ssl'], e['starttls'] = sec == 'ssl', sec == 'starttls'
+        if method == 'smtp' and not e.get('host'): raise CourseError('Type the mail server, e.g. smtp.office365.com.')
+        path = self.dir / 'email-password'
+        if new.get('password'):
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)      # readable by the server's account only
+            with os.fdopen(fd, 'w', encoding='utf-8') as f: f.write(str(new['password']))
+            os.chmod(path, 0o600)
+        elif new.get('clearPassword') and path.exists():
+            path.unlink()
+        self.cfg['email'] = e
+        write_json(self.dir / 'course.json', self.cfg)
+        self.mailer = Mailer(e, self.log, self._email_password)
+
+    def test_email(self, to):
+        """Send a test email now (blocks; run it off the event loop). Raises CourseError with a readable reason."""
+        if self.mailer.cfg.get('method', 'console') == 'console':
+            raise CourseError('Email is set to "console", so nothing is sent; codes only appear in the server\'s console. Choose SMTP or sendmail first.')
+        try:
+            self.mailer.deliver(to, f'{self.name} BlockLab: test email',
+                                f'This is a test from {self.name} BlockLab. If you can read it, sign-in codes and staff invites will reach people.\n')
+        except Exception as e:
+            raise CourseError(f'Could not send: {describe_mail_error(e)}') from e
 
     # ----- the roster (a file on the server: emails anywhere in it; CSV or one per line both work) -----
     def roster(self):

@@ -1,5 +1,8 @@
 """The course server: sign-in, groups, and each group's own copy of a world."""
 import json
+import shutil
+import smtplib
+from unittest import mock
 import re
 import tempfile
 import unittest
@@ -166,3 +169,48 @@ class CourseTest(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class EmailSettingsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        setup(self.tmp / 'course', name='CSC258 Test', owner_email='prof@utoronto.ca', owner_name='Prof', password='correct horse', roster='')
+        self.course = Course(self.tmp / 'course', log=lambda *a: None)
+
+    def tearDown(self): shutil.rmtree(self.tmp)
+
+    def test_settings_saved_and_password_private(self):
+        c = self.course
+        self.assertEqual(c.email_settings()['method'], 'console')
+        with self.assertRaises(CourseError): c.test_email('prof@utoronto.ca')           # console sends nothing
+        with self.assertRaises(CourseError): c.set_email({'method': 'smtp', 'host': ''})
+        with self.assertRaises(CourseError): c.set_email({'method': 'smtp', 'host': 'smtp.x.ca', 'port': 'abc'})
+        c.set_email({'method': 'smtp', 'host': 'smtp.x.ca', 'port': '465', 'security': 'ssl', 'user': 'me@x.ca', 'password': 'pw1', 'from': 'Lab <me@x.ca>'})
+        e = c.email_settings()
+        self.assertEqual((e['method'], e['host'], e['port'], e['security'], e['user'], e['passwordSaved']), ('smtp', 'smtp.x.ca', 465, 'ssl', 'me@x.ca', True))
+        self.assertNotIn('pw1', json.dumps(e)); self.assertNotIn('pw1', (self.tmp / 'course' / 'course.json').read_text())
+        pwfile = self.tmp / 'course' / 'email-password'
+        self.assertEqual(pwfile.read_text(), 'pw1'); self.assertEqual(pwfile.stat().st_mode & 0o777, 0o600)
+        c.set_email({'method': 'smtp', 'security': 'starttls', 'port': 587})          # blank password keeps the saved one
+        self.assertEqual(c.mailer.password(), 'pw1')
+        self.assertEqual(Course(self.tmp / 'course').email_settings()['security'], 'starttls')   # survives a restart
+        c.set_email({'method': 'smtp', 'clearPassword': True}); self.assertFalse(pwfile.exists())
+
+    def test_smtp_delivery(self):
+        sent = []
+        class FakeSMTP:
+            def __init__(self, host, port, timeout=None): sent.append(('connect', host, port))
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+            def starttls(self): sent.append(('starttls',))
+            def login(self, u, p):
+                if p != 'right': raise smtplib.SMTPAuthenticationError(535, b'bad')
+                sent.append(('login', u))
+            def send_message(self, m): sent.append(('send', m['To'], m['From']))
+        c = self.course
+        c.set_email({'method': 'smtp', 'host': 'smtp.x.ca', 'port': 587, 'security': 'starttls', 'user': 'me@x.ca', 'password': 'wrong', 'from': 'Lab <me@x.ca>'})
+        with mock.patch('smtplib.SMTP', FakeSMTP):
+            with self.assertRaisesRegex(CourseError, 'username or password'): c.test_email('prof@utoronto.ca')
+            c.set_email({'method': 'smtp', 'password': 'right'})
+            c.test_email('prof@utoronto.ca')
+        self.assertEqual(sent[-4:], [('connect', 'smtp.x.ca', 587), ('starttls',), ('login', 'me@x.ca'), ('send', 'prof@utoronto.ca', 'Lab <me@x.ca>')])

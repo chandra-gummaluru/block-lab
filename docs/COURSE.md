@@ -40,16 +40,21 @@ worlds/<id>/       one folder per world: world.json, template.json, copies/<grou
 
 ## 2. How sign-in codes are emailed
 
-Edit `"email"` in `course.json`:
+Sign in as the owner and open **Email** on the title screen:
 
-| `"method"` | What it does |
-|---|---|
-| `"console"` | Doesn't email anyone: codes are printed in the server's console. For trying things out. |
-| `"sendmail"` | Uses the machine's own mail program (`/usr/sbin/sendmail`; change it with `"sendmail": "/path"`). Usually the easiest on a department server. |
-| `"smtp"` | Sends through an SMTP server: set `"host"`, `"port"` (587), `"user"`, and put the password in the environment variable named by `"password_env"` (default `BLOCKLAB_SMTP_PASSWORD`), never in the file. `"ssl": true` for port 465. |
+- **Send by**: *Don't email* (codes only appear in the server's console; fine for trying it out), *SMTP mail server*,
+  or *this machine's sendmail*.
+- **From**: the address emails come from, e.g. `CSC258 BlockLab <you@school.edu>`. Most mail servers need this to be
+  the account you sign in with.
+- **SMTP**: mail server, port, security (STARTTLS on 587 or SSL on 465), username and password. *Fill in* sets the
+  server for Microsoft 365/Outlook or Gmail (Gmail needs an app password).
 
-Set `"from"` to the address emails should come from, e.g. `"CSC258 BlockLab <csc258-blocklab@cs.toronto.edu>"`.
-Whatever the method, every email is also printed in the console.
+Press **Save**, then **Send me a test email**; if it fails, it says why. The password is kept in the course folder in a
+file only the server's account can read (`email-password`), never in `course.json`, and is never sent back to the
+browser. If the environment variable `BLOCKLAB_SMTP_PASSWORD` is set on the server, it is used instead.
+
+The same settings are in `course.json` under `"email"` if you'd rather edit the file (restart BlockLab afterwards).
+Whatever the method, every email is also printed in the server's console.
 
 ## 3. Run it
 

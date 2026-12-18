@@ -318,7 +318,7 @@ function renderCourse() {
     box.append(row);
     if (C.editing === w.id) box.append(editWorldForm(w));
   }
-  if (user.role === 'owner') box.append(newWorldForm(), staffPanel(L.course.staff));
+  if (user.role === 'owner') box.append(newWorldForm(), staffPanel(L.course.staff), emailPanel(L.course.email));
 }
 
 function studentForm() {
@@ -391,6 +391,41 @@ function staffPanel(staff) {
   const pending = (staff?.invites || []).map(i => el('div', { className: 'small', textContent: `Invited: ${i.email} (until ${new Date(i.expires * 1000).toLocaleDateString()})` }));
   return el('details', { className: 'cpanel' }, el('summary', { textContent: 'Staff' }),
     el('div', { className: 'cform' }, ...rows, ...pending, field('Invite by email', email), button('Send invite', '', () => { send({ t: 'invite', email: email.value.trim() }); email.value = ''; })));
+}
+
+// owner: how sign-in codes and staff invites are emailed
+const MAIL_PRESETS = {
+  'Microsoft 365 / Outlook': { host: 'smtp.office365.com', port: 587, security: 'starttls' },
+  'Gmail': { host: 'smtp.gmail.com', port: 587, security: 'starttls' },
+};
+function emailPanel(e) {
+  e = e || { method: 'console', port: 587, security: 'starttls' };
+  const sel = (opts, v) => { const s = el('select'); for (const [val, label] of opts) s.append(el('option', { value: val, textContent: label, selected: val === v })); return s; };
+  const method = sel([['console', "Don't email (codes show in the server console)"], ['smtp', 'SMTP mail server'], ['sendmail', "This machine's sendmail"]], e.method);
+  const from = el('input', { value: e.from || '', placeholder: 'CSC258 BlockLab <you@school.edu>' });
+  const host = el('input', { value: e.host || '', placeholder: 'smtp.office365.com' });
+  const port = el('input', { value: e.port || 587, inputMode: 'numeric' });
+  const security = sel([['starttls', 'STARTTLS (usually port 587)'], ['ssl', 'SSL/TLS (usually port 465)'], ['none', 'None']], e.security);
+  const user = el('input', { value: e.user || '', placeholder: 'you@school.edu', autocomplete: 'off' });
+  const pw = el('input', { type: 'password', autocomplete: 'new-password',
+    placeholder: e.passwordFromEnv ? `Set on the server ($${e.passwordFromEnv})` : e.passwordSaved ? 'Saved. Leave blank to keep it' : 'Password or app password' });
+  const presets = el('div', { className: 'small' }, 'Fill in: ', ...Object.entries(MAIL_PRESETS).flatMap(([name, p], i) => [i ? ' · ' : '',
+    el('a', { href: '#', textContent: name, onclick: ev => { ev.preventDefault(); host.value = p.host; port.value = p.port; security.value = p.security; } })]));
+  const smtpBox = el('div', {}, presets, field('Mail server', host), field('Port', port), field('Security', security), field('Username', user), field('Password', pw),
+    e.passwordSaved && !e.passwordFromEnv ? el('div', { className: 'small' }, el('a', { href: '#', textContent: 'Forget the saved password',
+      onclick: ev => { ev.preventDefault(); send({ t: 'emailSet', settings: { method: e.method, clearPassword: true } }); } })) : '');
+  const fromBox = field('From', from);
+  const show = () => { smtpBox.style.display = method.value === 'smtp' ? '' : 'none'; fromBox.style.display = method.value === 'console' ? 'none' : ''; };
+  method.onchange = show; show();
+  const settings = () => ({ method: method.value, from: from.value, host: host.value, port: port.value, security: security.value, user: user.value, ...(pw.value ? { password: pw.value } : {}) });
+  const summary = e.method === 'smtp' ? `Email: ${e.host}` : e.method === 'sendmail' ? 'Email: sendmail' : 'Email: off';
+  const d = el('details', { className: 'cpanel', open: !!C.emailOpen, ontoggle: () => { C.emailOpen = d.open; } }, el('summary', { textContent: summary }),
+    el('div', { className: 'cform' },
+      el('p', { className: 'small', textContent: 'Sign-in codes and staff invites are sent this way. Save, then send yourself a test.' }),
+      field('Send by', method), fromBox, smtpBox,
+      el('div', { className: 'btns' }, button('Save', 'primary', () => { send({ t: 'emailSet', settings: settings() }); pw.value = ''; }),
+        button('Send me a test email', '', () => send({ t: 'emailTest' })))));
+  return d;
 }
 
 // staff: one world's groups, with a search box
