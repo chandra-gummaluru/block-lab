@@ -16,7 +16,7 @@ import { FRESH_STATS, player } from './player.js';
 import { $, showScreen, toast } from './ui.js';
 import { clearWorld, courseEvent, courseHello, enterWorld, renderTitle, savedSession } from './save.js';
 import { emit } from './scripting.js';
-import { lockPointer, setMode } from './ui.js';
+import { lockPointer, recipesChanged, setMode } from './ui.js';
 
 export const net = {
   ws: null,
@@ -121,6 +121,7 @@ function applyTextures() {
   if (made) buildMips();
   for (const k of Object.keys(iconCache)) delete iconCache[k];
   $('palette').innerHTML = ''; $('recipes').innerHTML = '';
+  recipesChanged();   // the guide's recipe list is redrawn with this world's recipes and textures
 }
 function applyServerSettings(s) {
   Object.assign(settings, s);

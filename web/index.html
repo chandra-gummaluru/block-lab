@@ -137,24 +137,48 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
   </div>
 </div>
 <div id="controlsScreen" class="screen hidden">
-  <div class="card" style="max-width:640px">
-    <h2>Controls</h2>
-    <div class="keys">
-      <b>Mouse</b><span>Look around (click the world to capture the mouse)</span>
-      <b>W A S D</b><span>Move &nbsp;·&nbsp; <b>Shift</b> sprint &nbsp;·&nbsp; <b>Space</b> jump or swim</span>
-      <b>Left click</b><span>Hold to mine</span>
-      <b>Right click</b><span>Place block, eat food, craft at a crafting table</span>
-      <b>Middle click</b><span>Pick the block you're looking at</span>
-      <b>T or Enter</b><span>Chat. Commands: /time day, /weather rain, /mode creative</span>
-      <b>1–9 / wheel</b><span>Choose hotbar slot</span>
-      <b>E</b><span>Inventory &nbsp;·&nbsp; <b>Q</b> drop the held item (Ctrl+Q the stack)</span>
-      <b>F</b><span>Toggle flying (creative). Shift flies down.</span>
-      <b>F3</b><span>Debug info &nbsp;·&nbsp; <b>Esc</b> pause</span>
-      <b>` (backquote)</b><span>Script console and API reference</span>
-      <b>Fish &amp; breed</b><span>Cast a fishing rod into water and right-click when it bites. Feed two animals food they like to get a baby.</span>
-      <b>Survive</b><span>Eat, drink (right-click water or use a flask), stay warm and sleep in a bedroll. Cook meat and boil water at a campfire. Predators fear fire and torches.</span>
+  <div class="card ctrl-card">
+    <div class="guide-tabs" role="tablist"><button class="gtab" data-guide="controls" aria-pressed="true">Controls</button><button class="gtab" data-guide="recipes" aria-pressed="false">Recipes</button></div>
+    <div id="guideControls">
+    <div class="ctrl-grid">
+      <section class="ctrl-sec"><h3>Moving</h3>
+        <div class="ctrl"><span class="ks"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></span><span>Walk</span></div>
+        <div class="ctrl"><span class="ks"><kbd>Mouse</kbd></span><span>Look around</span></div>
+        <div class="ctrl"><span class="ks"><kbd>Space</kbd></span><span>Jump, swim up</span></div>
+        <div class="ctrl"><span class="ks"><kbd>Shift</kbd></span><span>Sprint</span></div>
+        <div class="ctrl"><span class="ks"><kbd>F</kbd></span><span>Fly in creative (Shift to go down)</span></div>
+      </section>
+      <section class="ctrl-sec"><h3>Building</h3>
+        <div class="ctrl"><span class="ks"><kbd>Left click</kbd></span><span>Hold to break a block</span></div>
+        <div class="ctrl"><span class="ks"><kbd>Right click</kbd></span><span>Place, eat or use</span></div>
+        <div class="ctrl"><span class="ks"><kbd>Middle click</kbd></span><span>Copy the block you're looking at</span></div>
+      </section>
+      <section class="ctrl-sec"><h3>Items</h3>
+        <div class="ctrl"><span class="ks"><kbd>1</kbd>&ndash;<kbd>9</kbd></span><span>Hotbar slot (or scroll)</span></div>
+        <div class="ctrl"><span class="ks"><kbd>E</kbd></span><span>Inventory and clothes</span></div>
+        <div class="ctrl"><span class="ks"><kbd>Q</kbd></span><span>Drop the held item (Ctrl+Q: the whole stack)</span></div>
+      </section>
+      <section class="ctrl-sec"><h3>Game</h3>
+        <div class="ctrl"><span class="ks"><kbd>T</kbd><kbd>Enter</kbd></span><span>Chat &middot; <code>/help</code> lists commands</span></div>
+        <div class="ctrl"><span class="ks"><kbd>Esc</kbd></span><span>Pause</span></div>
+        <div class="ctrl"><span class="ks"><kbd>`</kbd></span><span>Script console (where it's allowed)</span></div>
+        <div class="ctrl"><span class="ks"><kbd>F3</kbd></span><span>Debug info</span></div>
+      </section>
     </div>
-    <p class="small">Everything can be scripted through the <code>game</code> object: press ` in game for the console.</p>
+    <section class="ctrl-sec ctrl-tips"><h3>Staying alive (survival)</h3>
+      <ul>
+        <li><b>Eat and drink.</b> Right-click water or use a flask. Cook and boil at a campfire.</li>
+        <li><b>Stay warm.</b> Wear warm clothes; sleep in a bedroll at night.</li>
+        <li><b>Stay safe.</b> Predators hunt at night but fear fire and torches.</li>
+        <li><b>Fish and farm.</b> Right-click when a fish bites. Feed two animals to get a baby.</li>
+      </ul>
+    </section>
+    </div>
+    <div id="guideRecipes" class="hidden">
+      <div class="rtop"><input id="recipeSearch" type="search" placeholder="Search, e.g. torch or planks" aria-label="Search recipes" autocomplete="off">
+        <p class="small">Right-click a crafting table and lay the items out in this shape, anywhere in the grid.</p></div>
+      <div id="recipeList"></div>
+    </div>
     <div class="btns"><button id="controlsBack">Back</button></div>
   </div>
 </div>
@@ -163,6 +187,7 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
     <h2>Paused</h2>
     <div class="stack">
       <button class="primary" id="resumeBtn">Resume</button>
+      <button id="controlsBtn">Controls &amp; recipes</button>
       <button id="quitBtn">Save and quit to title</button>
     </div>
     <div class="row prefs"><span>Render distance</span><button id="rdMinus" aria-label="Decrease">−</button><b id="rdVal">5</b><button id="rdPlus" aria-label="Increase">+</button></div>
@@ -493,6 +518,32 @@ input::placeholder,textarea::placeholder{color:#8a97a8}
 #course button:disabled{opacity:.55;cursor:not-allowed}
 .wsettings .toggle[aria-pressed=true]{background:#e3b448;color:#1d1c22;text-shadow:none;box-shadow:inset -3px -3px 0 #a77d1f,inset 3px 3px 0 #ffde82,0 0 0 3px #0c0b10}
 .wsettings .toggle[aria-pressed=false]{opacity:.8}
+.ctrl-card{max-width:820px;width:min(820px,94vw)}
+.ctrl-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:10px}
+@media (max-width:700px){.ctrl-grid,.ctrl-tips ul{grid-template-columns:1fr}}
+.ctrl-sec{background:rgba(0,0,0,.28);box-shadow:inset 2px 2px 0 rgba(0,0,0,.35);padding:12px 14px 8px;text-align:left}
+.ctrl-sec h3{margin:0 0 8px;font-size:15px;color:var(--gold,#e3b448);letter-spacing:.5px;text-shadow:var(--shadow)}
+.ctrl{display:flex;align-items:center;gap:10px;padding:4px 0;font-size:14px;color:var(--text,#eee);border-top:2px solid rgba(255,255,255,.04)}
+.ctrl:first-of-type{border-top:0}
+.ctrl .ks{flex:none;width:118px;display:flex;align-items:center;gap:3px;color:var(--muted,#aaa)}
+kbd{display:inline-block;font:600 12px/1 "Pixelify Sans",ui-monospace,monospace;color:#fffaee;background:#4a4954;padding:5px 7px 4px;min-width:14px;text-align:center;
+  box-shadow:inset 2px 2px 0 #64636e,inset -2px -3px 0 #2c2b33,0 0 0 2px #0c0b10;margin:0 2px;text-shadow:none}
+.ctrl-tips{margin-top:12px}.ctrl-tips ul{margin:0;padding-left:18px;display:grid;grid-template-columns:1fr 1fr;gap:0 26px;color:var(--text,#eee);font-size:14px;line-height:1.5}.ctrl-tips li{margin:0 0 6px}.ctrl-tips b{color:#ffde82}
+.ctrl code{font-size:12px;color:#ffde82}
+.guide-tabs{display:flex;gap:6px;margin:0 0 6px}.gtab{font-size:22px;padding:6px 18px;min-height:0;background:none;box-shadow:none;color:var(--muted,#aaa);text-shadow:var(--shadow)}
+.gtab[aria-pressed=true]{color:#fffaee;background:rgba(0,0,0,.28);box-shadow:inset 0 -4px 0 #e3b448}
+.gtab:hover{color:#fffaee}
+#guideRecipes .rtop{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:6px 0 10px;text-align:left}#guideRecipes .rtop input{flex:0 1 280px;margin:4px 0}#guideRecipes .rtop p{flex:1;margin:0;min-width:220px}
+#recipeList{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px;max-height:min(58vh,560px);overflow-y:auto;padding:2px 6px 4px 2px;text-align:left}
+.rcard{display:grid;grid-template-columns:auto auto 1fr;grid-template-rows:auto auto;align-items:center;gap:4px 12px;background:rgba(0,0,0,.28);box-shadow:inset 2px 2px 0 rgba(0,0,0,.35);padding:10px 12px}
+.rcard .rgrid{grid-row:1/3;display:grid;gap:3px}
+.rcard .rgrid i{width:34px;height:34px;background:#1d1c22;box-shadow:inset 2px 2px 0 #000,inset -2px -2px 0 #3a3942;display:flex;align-items:center;justify-content:center}
+.rcard .rgrid img,.rcard .rless img,.rcard .rout img{width:28px;height:28px;image-rendering:pixelated}
+.rcard .rless{grid-row:1/3;display:flex;align-items:center;gap:4px;flex-wrap:wrap;max-width:130px}.rcard .rless i{width:34px;height:34px;background:#1d1c22;box-shadow:inset 2px 2px 0 #000,inset -2px -2px 0 #3a3942;display:flex;align-items:center;justify-content:center}.rcard .rless .plus{color:var(--muted,#aaa);font-size:13px}
+.rcard .rarrow{grid-row:1/3;color:#e3b448;font-size:20px}
+.rcard .rout{display:flex;align-items:center;gap:4px;font:600 14px "Pixelify Sans",monospace;color:#ffde82}.rcard .rout img{width:36px;height:36px}
+.rcard .rname{font-size:14px;color:var(--text,#eee);line-height:1.25}.rcard .rnote{display:block;font-size:11px;color:var(--muted,#aaa);margin-top:2px}
+#recipeList .rnone{grid-column:1/-1;color:var(--muted,#aaa)}
 .courseSub{font:600 34px/1 "Pixelify Sans",ui-monospace,monospace;color:#ffde82;text-shadow:3px 3px 0 #0c0b10;letter-spacing:2px;margin:-6px 0 14px;text-align:center}
 .courseSub small{display:block;font-size:20px;font-weight:500;color:#fffaee;margin-top:4px;letter-spacing:.5px}
 .cform{display:flex;flex-direction:column;gap:8px}

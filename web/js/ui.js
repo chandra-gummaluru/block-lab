@@ -212,7 +212,68 @@ document.addEventListener('mousemove', e => {
 // Buttons click
 document.addEventListener('pointerdown', e => { if (e.button === 0 && e.target.closest?.('button')) { initAudio(); uiClick(); } }, true);
 let controlsFrom = 'title';
-export function openControls(from) { controlsFrom = from; showScreen('controlsScreen'); }
+export function openControls(from) { controlsFrom = from; showScreen('controlsScreen'); guideTab('controls'); }
+
+// The guide's Recipes tab: every recipe the world has (mods' too), drawn as the crafting-table shape.
+// Recipes that differ only in which kind of an ingredient they take (planks from any log) share one card whose icons take turns.
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const itemName = n => ITEMS[n]?.display ?? n;
+function recipeCards() {
+  const groups = new Map();
+  for (const r of RECIPES) {
+    if (!ITEMS[r.out[0]]) continue;
+    let w, cells;
+    if (r.shapeless) { w = 0; cells = [...r.shapeless].sort(); }
+    else { w = Math.max(...r.pattern.map(row => row.length)); cells = r.pattern.flatMap(row => [...row, ...Array(w - row.length).fill(null)]).map(x => x ?? null); }
+    const key = [r.out[0], r.out[1], r.shapeless ? 'any' : w + 'x' + r.pattern.length, cells.map(c => c ? 1 : 0).join('')].join('|');
+    const g = groups.get(key);
+    if (g) cells.forEach((c, i) => { if (c && !g.cells[i].includes(c)) g.cells[i].push(c); });
+    else groups.set(key, { out: r.out, shapeless: !!r.shapeless, w, cells: cells.map(c => c ? [c] : []) });
+  }
+  return [...groups.values()].sort((a, b) => itemName(a.out[0]).localeCompare(itemName(b.out[0])));
+}
+function cellHTML(variants) {
+  if (!variants.length) return '<i></i>';
+  const names = variants.map(itemName).join(' or ');
+  return `<i title="${esc(names)}"><img alt="${esc(names)}" src="${icon(variants[0])}"${variants.length > 1 ? ` data-v="${esc(variants.join(','))}"` : ''}></i>`;
+}
+let recipesBuilt = false;
+function buildRecipes() {
+  const cards = recipeCards();
+  $('recipeList').innerHTML = cards.map(c => {
+    const ing = [...new Set(c.cells.flat())];
+    const kinds = c.cells.some(v => v.length > 1);
+    const grid = c.shapeless
+      ? `<div class="rless">${c.cells.map(cellHTML).join('<span class="plus">+</span>')}</div>`
+      : `<div class="rgrid" style="grid-template-columns:repeat(${c.w},34px)">${c.cells.map(cellHTML).join('')}</div>`;
+    const note = [c.shapeless && c.cells.length > 1 ? 'any arrangement' : '', kinds ? 'any kind works' : ''].filter(Boolean).join(' · ');
+    const q = [c.out[0], itemName(c.out[0]), ...ing, ...ing.map(itemName)].join(' ').toLowerCase().replace(/_/g, ' ');
+    return `<div class="rcard" data-q="${esc(q)}">${grid}<span class="rarrow">→</span>
+      <span class="rout"><img alt="" src="${icon(c.out[0])}">${c.out[1] > 1 ? '×' + c.out[1] : ''}</span>
+      <span class="rname">${esc(itemName(c.out[0]))}${note ? `<span class="rnote">${note}</span>` : ''}</span></div>`;
+  }).join('') + '<p class="rnone hidden">No recipes match.</p>';
+  recipesBuilt = true; filterRecipes();
+}
+function filterRecipes() {
+  const q = $('recipeSearch').value.trim().toLowerCase(); let shown = 0;
+  for (const c of $('recipeList').querySelectorAll('.rcard')) { const on = !q || c.dataset.q.includes(q); c.classList.toggle('hidden', !on); shown += on; }
+  $('recipeList').querySelector('.rnone')?.classList.toggle('hidden', shown > 0);
+}
+function guideTab(which) {
+  document.querySelectorAll('.gtab').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.guide === which)));
+  $('guideControls').classList.toggle('hidden', which !== 'controls'); $('guideRecipes').classList.toggle('hidden', which !== 'recipes');
+  if (which === 'recipes') { if (!recipesBuilt) buildRecipes(); $('recipeSearch').focus(); }
+}
+document.querySelectorAll('.gtab').forEach(b => { b.onclick = () => guideTab(b.dataset.guide); });
+$('recipeSearch').oninput = filterRecipes;
+setInterval(() => {   // ingredients that come in kinds take turns, once a second
+  if ($('guideRecipes').classList.contains('hidden') || $('controlsScreen').classList.contains('hidden')) return;
+  for (const img of $('recipeList').querySelectorAll('img[data-v]')) {
+    const v = img.dataset.v.split(','), k = ((+img.dataset.k || 0) + 1) % v.length;
+    img.dataset.k = String(k); img.src = icon(v[k]);
+  }
+}, 1000);
+export function recipesChanged() { recipesBuilt = false; }
 if ($('controlsBtn')) $('controlsBtn').onclick = () => openControls('pause');
 $('controlsBack').onclick = () => showScreen(controlsFrom);
 $('respawnBtn').onclick = () => { Object.assign(player, { ...FRESH_STATS, health: 20, hunger: 20, air: 10, exhaustion: 0, fallPeak: null }); G.lastBars = ''; player.pos.set(...(G.spawn                            )); player.vel.set(0, 0, 0); resume(); };
