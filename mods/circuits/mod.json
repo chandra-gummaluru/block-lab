@@ -1,0 +1,6 @@
+{
+  "id": "circuits",
+  "name": "Circuits",
+  "version": "0.1.0",
+  "description": "Wires, gates, switches, lamps, pins, chips and a chip tester, for CSC258's labs."
+}

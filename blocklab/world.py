@@ -55,6 +55,7 @@ class World:
         self.updates = deque()
         self.scheduled = {}              # tick -> (set of positions, list of positions)
         self.cause = 'script'            # who is changing blocks right now: 'player', 'update', 'script'
+        self.actor = None                # the player (a PlayerRef) whose action is being handled, if any
         self.listeners = []              # fn(x, y, z, old_id, new_id, meta, cause)
         self.on_error = lambda msg: print('[rule]', msg)
 

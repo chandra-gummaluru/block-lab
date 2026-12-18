@@ -72,6 +72,114 @@ export function buildMesh(ch) {
   sky1.set(sky0); blur(sky0, sky1, 1, 0); const sky2 = new Float32Array(sky1); blur(sky1, sky2, 0, 1);
   const skyAt = (x, y, z) => { if (y >= SH) return 1; if (y < 0) return 0; const i = sidx(x, y, z); return Math.max(sky0[i], sky2[i] * 0.9); };
   const push = (out, x, y, z, u, v, b, tr, tg, tb, sw = 0, sk = 1) => { out.pos.push(x, y, z); out.uv.push(u, v); out.col.push(b * tr, b * tg, b * tb); out.sw.push(sw); out.sk.push(sk); };
+  // Mod blocks that aren't cubes. A plate is a low box; a wire is a thin strip that reaches toward its neighbours.
+  const quad = (out, pts, uvs, b, sk) => {   // four corners and their uvs, wound to face outward
+    const base = out.pos.length / 3;
+    for (let i = 0; i < 4; i++) push(out, pts[i][0], pts[i][1], pts[i][2], uvs[i][0], uvs[i][1], b, 1, 1, 1, 0, sk);
+    out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  // a box from (x0, y0, z0) to (x1, y1, z1) inside the block at (x, y, z), each face showing the matching part of its tile
+  const box = (x, y, z, x0, y0, z0, x1, y1, z1, tiles, rot, sk, fit = false) => {
+    const sub = (t, a0, a1, b0, b1) => { const [u0, v0, u1, v1] = tileUV(t); return [u0 + (u1 - u0) * a0, v0 + (v1 - v0) * b0, u0 + (u1 - u0) * a1, v0 + (v1 - v0) * b1]; };
+    const P = (a, b, c) => [x + a, y + b, z + c];
+    const sides = [
+      [0, P(x1, y0, z1), P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), 1 - z1, 1 - z0, y0, y1, 0.86],   // +x
+      [1, P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0), z0, z1, y0, y1, 0.8],             // -x
+      [4, P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1), x0, x1, y0, y1, 0.78],            // +z
+      [5, P(x1, y0, z0), P(x0, y0, z0), P(x0, y1, z0), P(x1, y1, z0), 1 - x1, 1 - x0, y0, y1, 0.84],    // -z
+    ];
+    for (const [f, a, b, c, d, s0, s1, t0, t1, br] of sides) {
+      const [u0, v0, u1, v1] = fit ? sub(tiles[f], 0, 1, 0, 1) : sub(tiles[f], s0, s1, t0, t1);
+      quad(S, [a, b, c, d], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], br, sk);
+    }
+    // the top, turned with a facing block; its texture follows x and z so the pieces of one wire line up
+    const [tu0, tv0, tu1, tv1] = tileUV(tiles[2]);
+    const uvAt = (px, pz) => {
+      let a = fit ? (px - x0) / (x1 - x0) : px, b = 1 - (fit ? (pz - z0) / (z1 - z0) : pz);   // north (-z) at the top
+      for (let r = 0; r < rot; r++) [a, b] = [1 - b, a];        // a block facing east, south or west: turn its top with it
+      return [tu0 + (tu1 - tu0) * a, tv0 + (tv1 - tv0) * b];
+    };
+    quad(S, [P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0)], [uvAt(x0, z1), uvAt(x1, z1), uvAt(x1, z0), uvAt(x0, z0)], 1.0, sk);
+    if (y0 > 0.001) quad(S, [P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1)], [uvAt(x0, z0), uvAt(x1, z0), uvAt(x1, z1), uvAt(x0, z1)], 0.55, sk);
+  };
+  // a wire joins wires of its own colour, and parts with a port on the side it touches: connects is true (every
+  // side) or a list of the part's own sides ('front', 'back', 'left', 'right', 'up', 'down')
+  const D4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  // which of its own sides a block at (x, y, z) shows toward the direction (dx, dy, dz)
+  const sideOf = (b, x, y, z, dx, dy, dz) => {
+    if (dy) return dy > 0 ? 'up' : 'down';
+    const f = b.facing ? getM(x, y, z) & 3 : 0, [fx, fz] = D4[f], [rx, rz] = D4[(f + 1) & 3];
+    return (dx === fx && dz === fz) ? 'front' : (-dx === fx && -dz === fz) ? 'back' : (dx === rx && dz === rz) ? 'right' : 'left';
+  };
+  const allows = (v, side) => v === true || (Array.isArray(v) && v.includes(side));
+  const joins = (def, x, y, z, dx, dy, dz, attr = 'connects') => {
+    const nx = x + dx, ny = y + dy, nz = z + dz, n = BLOCKS[get(nx, ny, nz)];
+    if (!n || !n.id) return false;
+    if (def.group && n.group === def.group) return true;
+    if (attr === 'plumb' && def.plumb && !allows(def.plumb, sideOf(def, x, y, z, dx, dy, dz))) return false;
+    if (attr === 'plumb' && n.group === 'pipe') return true;
+    return allows(n[attr], sideOf(n, nx, ny, nz, -dx, -dy, -dz));
+  };
+  const DIRS6 = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 1, 0], [0, -1, 0]];
+  // pipe arms from the middle of the block out to each joined neighbour, with a flange where they meet
+  const pipeArms = (def, x, y, z, t, sk, r0, r1, body) => {
+    const fl = [r0 - 1 / 32, r1 + 1 / 32], fw = 1 / 16;
+    for (const [dx, dy, dz] of DIRS6) {
+      if (!joins(def, x, y, z, dx, dy, dz, 'plumb')) continue;
+      const lo = [r0, r0, r0], hi = [r1, r1, r1], k = dx ? 0 : dy ? 1 : 2, d = dx || dy || dz;
+      if (d < 0) { lo[k] = 0; hi[k] = body ? 0.5 : r0; } else { lo[k] = body ? 0.5 : r1; hi[k] = 1; }
+      box(x, y, z, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2], t, 0, sk);
+      const flo = [fl[0], fl[0], fl[0]], fhi = [fl[1], fl[1], fl[1]];
+      if (d < 0) { flo[k] = 0; fhi[k] = fw; } else { flo[k] = 1 - fw; fhi[k] = 1; }
+      box(x, y, z, flo[0], flo[1], flo[2], fhi[0], fhi[1], fhi[2], t, 0, sk);
+    }
+  };
+  // per quarter turn, which of the model's faces (+x, -x, +y, -y, +z, -z) ends up on each face
+  const TURN_FACES = [[0, 1, 2, 3, 4, 5], [5, 4, 2, 3, 0, 1], [1, 0, 2, 3, 5, 4], [4, 5, 2, 3, 1, 0]];
+  // a model's box turned with its block: f quarter turns clockwise seen from above (north -> east)
+  const turnBox = (bx, f) => {
+    let [x0, y0, z0, x1, y1, z1] = bx;
+    for (let i = 0; i < f; i++) [x0, z0, x1, z1] = [16 - z1, x0, 16 - z0, x1];
+    return [x0, y0, z0, x1, y1, z1];
+  };
+  const meshShape = (def, x, y, z) => {
+    const sk = skyAt(x, y, z);
+    if (def.form === 'parts') {
+      const f = def.facing ? getM(x, y, z) & 3 : 0;
+      def.parts.forEach((p, i) => {
+        const [a0, b0, c0, a1, b1, c1] = turnBox(p.box, f).map(v => v / 16), t = def.ptiles[i];
+        box(x, y, z, a0, b0, c0, a1, b1, c1, TURN_FACES[f].map(k => t[k]), f, sk, !!p.fit);
+      });
+      if (def.plumb && def.pipeTiles) pipeArms(def, x, y, z, def.pipeTiles, sk, 5.5 / 16, 10.5 / 16, true);
+      return;
+    }
+    if (def.form === 'pipe') {
+      const t = def.tiles, r0 = 5.5 / 16, r1 = 10.5 / 16;
+      box(x, y, z, r0, r0, r0, r1, r1, r1, t, 0, sk);
+      pipeArms(def, x, y, z, t, sk, r0, r1, false);
+      return;
+    }
+    if (def.form === 'plate') {
+      const m = getM(x, y, z) & 3, h = (def.height || 3) / 16;
+      box(x, y, z, 0, 0, 0, 1, h, 1, def.rtiles ? def.rtiles[m] : def.tiles, def.rtiles ? m : 0, sk);
+      return;
+    }
+    const t = def.tiles, a = 6 / 16, b = 10 / 16, h = 1 / 16;
+    const n = joins(def, x, y, z, 0, 0, -1), e = joins(def, x, y, z, 1, 0, 0), s = joins(def, x, y, z, 0, 0, 1), w = joins(def, x, y, z, -1, 0, 0);
+    const up = joins(def, x, y, z, 0, 1, 0), down = joins(def, x, y, z, 0, -1, 0);
+    // the texture's top is a stripe running east-west, turned a quarter for arms that run north-south; where
+    // the wire turns or branches, the middle shows the bottom tile instead (a plus)
+    const ew = e || w, ns = n || s, mid = ew && ns ? [t[0], t[1], t[3], t[3], t[4], t[5]] : t;
+    box(x, y, z, a, 0, a, b, h, b, mid, ew && ns ? 0 : ew ? 0 : 1, sk);
+    if (n) box(x, y, z, a, 0, 0, b, h, a, t, 1, sk);
+    if (s) box(x, y, z, a, 0, b, b, h, 1, t, 1, sk);
+    if (e) box(x, y, z, b, 0, a, 1, h, b, t, 0, sk);
+    if (w) box(x, y, z, 0, 0, a, a, h, b, t, 0, sk);
+    if (!n && !s && !e && !w && !up && !down) {   // on its own: a short line, so it's easy to see
+      box(x, y, z, a, 0, 2 / 16, b, h, a, t, 1, sk); box(x, y, z, a, 0, b, b, h, 14 / 16, t, 1, sk);
+    }
+    if (up) box(x, y, z, 7 / 16, h, 7 / 16, 9 / 16, 1, 9 / 16, t, 0, sk);
+  };
   for (let y = 0; y <= maxY; y++) for (let z = 0; z < CHUNK; z++) for (let x = 0; x < CHUNK; x++) {
     const id = data[x + z * CHUNK + y * LAYER]; if (!id) continue;
     const def = BLOCKS[id], out = def.liquid ? W : S, col9 = (x + z * CHUNK) * 9;
@@ -83,6 +191,7 @@ export function buildMesh(ch) {
       out.idx.push(base, base + 2, base + 1, base, base + 3, base + 2, base, base + 1, base + 2, base, base + 2, base + 3);
       continue;
     }
+    if (def.form) { meshShape(def, x, y, z); continue; }
     if (def.cross) {
       const [u0, v0, u1, v1] = tileUV(def.tiles[0]);
       const to = def.tint[0] ? col9 + TINT_OFS[def.tint[0]] : -1;
@@ -137,8 +246,10 @@ export function buildMesh(ch) {
         else if (LEAFY[id] && LEAFY[nid] && !canopyEdge(x + n[0], y + n[1], z + n[2])) continue;
         else if (def.liquid && !BLOCKS[nid].transparent) continue;
       }
-      const tid = def.tiles[f];
+      const fm = def.rtiles ? getM(x, y, z) & 3 : 0;
+      const tid = def.rtiles ? def.rtiles[fm][f] : def.tiles[f];
       const [u0, v0, u1, v1] = tileUV(tid), fc = F.c;
+      const rot = def.rtiles && f === 2 ? fm : def.rtiles && f === 3 ? (4 - fm) & 3 : 0;   // a facing block's top turns so its upper edge points to the front
       const px = x + n[0], py = y + n[1], pz = z + n[2];
       const fs = skyAt(px, py, pz);
       for (let i = 0; i < 4; i++) {
@@ -163,7 +274,8 @@ export function buildMesh(ch) {
         const vz = F.o[2] + F.u[2] * CU[i] + F.v[2] * CV[i];
         let sw = leafSway;
         if (wh < 1 && vy === 1) { vy = wh; sw = 1; }
-        push(out, x + vx, y + vy, z + vz, CU[i] ? u1 : u0, CV[i] ? v1 : v0, AO[ao[i]], tr * fc[0], tg * fc[1], tb * fc[2], sw, vsk[i]);
+        const k = (i + rot) & 3;
+        push(out, x + vx, y + vy, z + vz, CU[k] ? u1 : u0, CV[k] ? v1 : v0, AO[ao[i]], tr * fc[0], tg * fc[1], tb * fc[2], sw, vsk[i]);
       }
       if (ao[0] + ao[2] < ao[1] + ao[3]) out.idx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
       else out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);

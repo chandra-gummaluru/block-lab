@@ -31,6 +31,7 @@ class BlockDef:
         self.light, self.tint, self.tint_top = light or 0, tint, bool(tintTop)
         self.on_update = self.on_tick = self.on_random_tick = self.on_use = None
         self.mod = extra.pop('mod', None)
+        self.facing = bool(extra.pop('facing', False))   # turned to face where it was placed: meta & 3 = 0 north, 1 east, 2 south, 3 west
         self.tex_data = extra.pop('tex_data', None)   # mods: colours or pixel grids, drawn by the browser
         self.extra = extra
 
@@ -50,6 +51,9 @@ class BlockDef:
         if self.station: o['station'] = self.station
         for k in ('model', 'container', 'climb', 'sleep', 'toggle', 'farmland', 'crop'):   # furniture and fixtures (content.py)
             if self.extra.get(k): o[k] = self.extra[k]
+        if self.facing: o['facing'] = True
+        for k in ('form', 'height', 'group', 'connects', 'parts', 'plumb'):   # mod blocks that aren't cubes (see mods.py)
+            if self.extra.get(k) not in (None, False): o[k] = self.extra[k]
         return o
 
 

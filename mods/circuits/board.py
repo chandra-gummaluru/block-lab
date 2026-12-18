@@ -1,0 +1,365 @@
+"""From blocks in the world to a circuit, and back again.
+
+Every circuit block's position is kept in api.data['parts']. When one is placed or broken, the whole circuit is
+worked out again on the next tick (labs are small enough that this is quick, and it is much simpler than patching).
+
+How blocks connect:
+  - Wire joins wire of the same colour on all six sides. Different colours can run side by side without touching.
+  - A part's port connects to whatever is right next to that side: a wire of any colour, or another part's port
+    on the side facing back.
+  - Parts that face a direction (gates, pins, chips) have their ports on named sides; switches, clocks and lamps
+    connect on every side.
+The same code turns a group of blocks into a saved chip: input pins become the chip's inputs and output pins its
+outputs.
+"""
+from sim import Sim, ChipError, EMPTY, fit
+
+DIRS4 = ((0, -1), (1, 0), (0, 1), (-1, 0))          # facing (meta & 3): north, east, south, west, as (dx, dz)
+SIX = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+GATE_KINDS = ('and', 'or', 'xor', 'nand', 'nor', 'xnor')
+
+
+def key(x, y, z): return f'{x},{y},{z}'
+
+
+def unkey(k): return tuple(int(v) for v in k.split(','))
+
+
+def side_vec(side, f):
+    fx, fz = DIRS4[f & 3]; rx, rz = DIRS4[(f + 1) & 3]
+    return {'front': (fx, 0, fz), 'back': (-fx, 0, -fz), 'right': (rx, 0, rz), 'left': (-rx, 0, -rz), 'up': (0, 1, 0), 'down': (0, -1, 0)}[side]
+
+
+class Catalog:
+    """What each kind of circuit block is. Filled in by mod.py (and outpost.py for the story's devices)."""
+
+    def __init__(self):
+        self.family = {}      # block name -> family ('circuits:wire_on' -> 'wire:copper')
+        self.specs = {}       # family -> spec dict
+        self.variants = {}    # family -> (off block, on block)
+
+    def add(self, family, spec, blocks):
+        self.specs[family] = spec
+        for b in blocks: self.family[b] = family
+        if len(blocks) == 2: self.variants[family] = tuple(blocks)
+
+    def of(self, block): return self.family.get(block)
+
+
+class _UF:
+    def __init__(self): self.p = []
+
+    def new(self):
+        self.p.append(len(self.p)); return len(self.p) - 1
+
+    def find(self, a):
+        p = self.p
+        while p[a] != a: p[a] = p[p[a]]; a = p[a]
+        return a
+
+    def union(self, a, b):
+        a, b = self.find(a), self.find(b)
+        if a != b: self.p[b] = a
+
+
+def build(blocks, cat, params, chips, chip_at, mode='world'):
+    """blocks: {pos: (block name, meta)}. params(pos) -> that block's settings. chips(name) -> a saved chip's record.
+    chip_at(pos) -> (anchor pos, record) for chip body blocks.
+    Returns a Netlist: parts and nets for the simulator, plus where each part and net is in the world."""
+    uf = _UF()
+    wire_node = {}             # pos -> node
+    port_at = {}               # (pos, dir) -> node: a port someone next door can connect to
+    is_out = {}                # node -> True for an output port
+    comps = []                 # {'pos', 'family', 'kind', 'p', 'ins': [node], 'outs': [node], 'key'}
+    problems = []
+    anchors_done = set()
+
+    for pos, (name, meta) in blocks.items():
+        fam = cat.of(name)
+        if fam is None: continue
+        spec = cat.specs[fam]
+        if spec['kind'] == 'wire':
+            wire_node[pos] = uf.new()
+            continue
+        if spec['kind'] == 'chipbody':
+            got = chip_at(pos)
+            if not got: continue
+            anchor, rec = got
+            if anchor in anchors_done: continue
+            anchors_done.add(anchor)
+            chip = chips(rec['name'])
+            if not chip: problems.append(f'A chip at {key(*anchor)} is "{rec["name"]}", which no longer exists'); continue
+            net = chip['netlist']
+            f = rec['f']; rx, rz = DIRS4[(f + 1) & 3]
+            n = max(len(net['inputs']), len(net['outputs']), 1)
+            segs = [(anchor[0] + rx * i, anchor[1], anchor[2] + rz * i) for i in range(n)]
+            if any(blocks.get(s, ('', 0))[0] != name for s in segs):
+                problems.append(f'Chip "{rec["name"]}" at {key(*anchor)} is missing some of its blocks'); continue
+            c = {'pos': anchor, 'family': fam, 'kind': 'chip', 'p': {'name': rec['name']}, 'ins': [], 'outs': [], 'key': key(*anchor), 'segs': segs}
+            fx, fz = DIRS4[f]
+            for i, port in enumerate(net['inputs']):
+                node = uf.new(); c['ins'].append(node); port_at[(segs[i], (-fx, 0, -fz))] = node; is_out[node] = False
+            for i, port in enumerate(net['outputs']):
+                node = uf.new(); c['outs'].append(node); port_at[(segs[i], (fx, 0, fz))] = node; is_out[node] = True
+            comps.append(c)
+            continue
+        if mode == 'chip' and not spec.get('in_chips', True):
+            problems.append(f'{spec.get("display", fam)} can\'t go inside a chip (at {key(*pos)})'); continue
+        p = dict(params(pos) or {})
+        c = {'pos': pos, 'family': fam, 'kind': spec['kind'], 'p': p, 'ins': [], 'outs': [], 'key': key(*pos), 'names': []}
+        f = meta & 3
+        for side, d, pname in spec['ports']:
+            dirs = SIX if side == 'all' else (side_vec(side, f),)
+            if d == 'out':
+                node = uf.new(); c['outs'].append(node); is_out[node] = True
+                for dv in dirs: port_at[(pos, dv)] = node
+            else:
+                for dv in dirs:
+                    node = uf.new(); c['ins'].append(node); port_at[(pos, dv)] = node; is_out[node] = False
+            c['names'].append(pname)
+        comps.append(c)
+
+    # wires join same-colour wires
+    for pos, node in wire_node.items():
+        fam = cat.of(blocks[pos][0])
+        for dx, dy, dz in SIX:
+            n = (pos[0] + dx, pos[1] + dy, pos[2] + dz)
+            if n in wire_node and cat.of(blocks[n][0]) == fam: uf.union(node, wire_node[n])
+    # ports join the wire or port next to them
+    for (pos, dv), node in port_at.items():
+        n = (pos[0] + dv[0], pos[1] + dv[1], pos[2] + dv[2])
+        if n in wire_node: uf.union(node, wire_node[n])
+        else:
+            other = port_at.get((n, (-dv[0], -dv[1], -dv[2])))
+            if other is not None and is_out[other] != is_out[node]: uf.union(node, other)   # an output straight into an input
+
+    # number the nets
+    net_of_root, net = {}, lambda node: net_of_root.setdefault(uf.find(node), len(net_of_root))
+    parts = []
+    for c in comps:
+        part = {'k': c['kind'], 'p': {}, 'i': [net(n) for n in c['ins']], 'o': [net(n) for n in c['outs']]}
+        k, p = c['kind'], c['p']
+        if k == 'chip': part['p'] = {'name': p['name']}
+        elif k == 'const': part['p'] = {'v': int(p.get('v', 0)), 'w': int(p.get('w', 1))}
+        elif k == 'tap': part['p'] = {'lo': int(p.get('lo', 0)), 'hi': int(p.get('hi', 0))}
+        elif k == 'src': part['p'] = {'v': 0, 'w': int(p.get('w', 1))}
+        c['part'] = len(parts)
+        parts.append(part)
+    wire_net = {pos: net(node) for pos, node in wire_node.items()}
+    return {'nets': len(net_of_root), 'parts': parts, 'comps': comps, 'wire_net': wire_net, 'problems': problems}
+
+
+def to_chip(built, cat, name):
+    """A saved chip from a built group of blocks: input pins are its inputs, output pins its outputs."""
+    ins, outs, problems = [], [], list(built['problems'])
+    for c in built['comps']:
+        if c['family'] == 'pin_in':
+            ins.append({'name': c['p'].get('name') or '', 'w': int(c['p'].get('w', 1)), 'part': c['part']})
+        elif c['family'] == 'pin_out':
+            part = built['parts'][c['part']]
+            outs.append({'name': c['p'].get('name') or '', 'w': int(c['p'].get('w', 1)), 'net': part['i'][0]})
+    if not ins and not outs: problems.append('A chip needs input and output pins: there are none in this circuit')
+    names = [p['name'] for p in ins + outs]
+    for n in names:
+        if not n: problems.append('Every pin needs a name (look at it and press R)')
+        elif names.count(n) > 1: problems.append(f'Two pins are both named "{n}"')
+    ins.sort(key=lambda p: p['name']); outs.sort(key=lambda p: p['name'])
+    parts = [dict(p) for p in built['parts']]
+    for p in parts:
+        if p['k'] == 'sink': p['i'] = p['i'][:1]
+    return {'nets': built['nets'], 'parts': parts, 'inputs': ins, 'outputs': outs}, sorted(set(problems))
+
+
+class Board:
+    """The live circuit in one world."""
+
+    def __init__(self, api, cat, library):
+        self.api, self.cat, self.library = api, cat, library
+        self.dirty = True
+        self.sim = None
+        self.built = None
+        self.problems = []
+        self.comp_at = {}       # pos -> comp (every block of a chip too)
+        self.pending = {}       # pos -> (block, meta): visual changes to make this tick
+        self.devices = []       # fn(board) run every tick: the story's sensors and machines
+        self.chip_placing = []  # fn(player, chip name) -> None, or a reason it can't be placed (e.g. not enough materials)
+        self.chip_removed = []  # fn(player, chip name) when a player breaks a chip
+
+    @property
+    def world(self): return self.api._host.room.world
+
+    @property
+    def data(self): return self.api.data
+
+    # ----- what's in the world -----
+    def parts(self):
+        return self.data.setdefault('parts', {})
+
+    def params(self, pos):
+        return self.data.setdefault('params', {}).get(key(*pos), {})
+
+    def set_params(self, pos, **kw):
+        d = self.data.setdefault('params', {}).setdefault(key(*pos), {})
+        d.update(kw)
+        self.dirty = True
+        return d
+
+    def chip_at(self, pos):
+        """For a block of a chip's body: (anchor, record)."""
+        name, meta = self.block(pos)
+        if self.cat.of(name) != 'chip': return None
+        f, i = meta & 3, meta >> 2
+        rx, rz = DIRS4[(f + 1) & 3]
+        anchor = (pos[0] - rx * i, pos[1], pos[2] - rz * i)
+        rec = self.data.setdefault('chipAt', {}).get(key(*anchor))
+        return (anchor, rec) if rec else None
+
+    def block(self, pos):
+        w = self.world
+        x, y, z = pos
+        w.chunk(x >> 4, z >> 4)
+        return w.block_name(x, y, z), w.get_meta(x, y, z)
+
+    def collect(self, keys):
+        out = {}
+        for k in keys:
+            pos = unkey(k)
+            name, meta = self.block(pos)
+            if self.cat.of(name): out[pos] = (name, meta)
+        return out
+
+    # ----- building -----
+    def rebuild(self):
+        self.dirty = False
+        blocks = self.collect(list(self.parts()))
+        # forget positions whose blocks have gone
+        for k in [k for k in self.parts() if unkey(k) not in blocks]: del self.parts()[k]
+        old = {c['key']: (c['kind'], self.sim.state[c['part']]) for c in self.built['comps']} if self.built and self.sim else {}
+        built = build(blocks, self.cat, self.params, self.library, self.chip_at)
+        try:
+            sim = Sim(built['nets'], built['parts'], lambda n: (self.library(n) or {}).get('netlist'))
+        except ChipError as e:
+            self.problems = [str(e)]; self.sim = None; self.built = None; return
+        for c in built['comps']:   # keep flip-flops' and chips' memory across rebuilds
+            prev = old.get(c['key'])
+            if prev and prev[0] == c['kind'] and c['kind'] in ('dff', 'chip'):
+                if c['kind'] == 'chip' and getattr(prev[1], 'netlist', None) is not (self.library(c['p']['name']) or {}).get('netlist'): continue
+                sim.state[c['part']] = prev[1]
+        self.sim, self.built, self.problems = sim, built, built['problems']
+        self.comp_at = {}
+        for c in built['comps']:
+            for s in c.get('segs', [c['pos']]): self.comp_at[s] = c
+        self.refresh_sources()
+
+    def refresh_sources(self):
+        """Put switches', pins' and clocks' current values into the simulator."""
+        s = self.sim
+        if not s: return
+        for c in self.built['comps']:
+            if c['kind'] != 'src': continue
+            fam, p = c['family'], c['p']
+            if fam == 'switch':
+                name, _ = self.block(c['pos'])
+                s.set_source(c['part'], 1 if name == self.cat.variants['switch'][1] else 0, 1)
+            elif fam == 'pin_in':
+                s.set_source(c['part'], int(p.get('v', 0)), int(p.get('w', 1)))
+            elif fam == 'clock':
+                s.set_source(c['part'], self.clock_value(p), 1)
+            elif 'read' in self.cat.specs[fam]:
+                v, w = self.cat.specs[fam]['read'](self, c)
+                s.set_source(c['part'], v, w)
+
+    def clock_value(self, p):
+        period = max(2, int(p.get('period', 20)))
+        return 1 if (self.world.tick_count % period) < period // 2 else 0
+
+    # ----- every tick -----
+    def tick(self):
+        if self.dirty: self.rebuild()
+        if self.sim:
+            self.refresh_sources()
+            self.sim.run(20000)
+        for fn in self.devices:   # the story's machines run even before any circuit is built
+            try: fn(self)
+            except Exception as e: self.api.log(f'device error: {e!r}')
+        if self.sim: self.update_visuals()
+
+    def update_visuals(self):
+        s, cat, b = self.sim, self.cat, self.built
+        want = {}
+        for pos, n in b['wire_net'].items():
+            fam = cat.of(self.block(pos)[0])
+            want[pos] = (fam, s.read(n)[0] != 0)
+        for c in b['comps']:
+            fam = c['family']
+            if fam not in cat.variants or c['kind'] == 'src': continue
+            lit = cat.specs[fam].get('lit')
+            on = lit(self, c) if lit else any(s.read(n)[0] for n in s.ins[c['part']])
+            want[c['pos']] = (fam, on)
+        for pos, (fam, on) in want.items():
+            off_b, on_b = cat.variants[fam]
+            name, meta = self.block(pos)
+            target = on_b if on else off_b
+            if name != target: self.world.set_block(*pos, self.world.reg.B[target], meta)
+
+    # ----- looking at things -----
+    def value_text(self, v):
+        val, w = v
+        if w == 1: return str(val)
+        return f'{val:0{w}b} (= {val}, 0x{val:X}) · {w} bits'
+
+    def describe(self, pos):
+        """Lines for the info panel about the block at pos."""
+        name, meta = self.block(pos)
+        fam = self.cat.of(name)
+        if fam is None: return None
+        spec = self.cat.specs[fam]
+        lines = [spec.get('display', fam)]
+        if self.dirty or not self.sim: return lines + ['(working out the circuit...)']
+        s = self.sim
+        if spec['kind'] == 'wire':
+            n = self.built['wire_net'].get(pos)
+            if n is None: return lines
+            lines.append('Value: ' + self.value_text(s.read(n)))
+            if s.conflict[n]: lines.append('Problem: more than one output drives this wire')
+            return lines
+        c = self.comp_at.get(pos)
+        if not c: return lines + ['(not connected)']
+        part = c['part']
+        if c['kind'] == 'chip':
+            rec = (self.library(c['p']['name']) or {})
+            net = rec.get('netlist', {})
+            seg = c['segs'].index(pos) if pos in c['segs'] else 0
+            lines = [f'Chip: {c["p"]["name"]}  (block {seg + 1} of {len(c["segs"])})']
+            if seg < len(net.get('inputs', [])):
+                p = net['inputs'][seg]; lines.append(f'Back, input {p["name"]}: ' + self.value_text(s.read(s.ins[part][seg])))
+            if seg < len(net.get('outputs', [])):
+                p = net['outputs'][seg]; lines.append(f'Front, output {p["name"]}: ' + self.value_text(s.last[part][seg]))
+            ins = ', '.join(f'{p["name"]} ({p["w"]})' for p in net.get('inputs', []))
+            outs = ', '.join(f'{p["name"]} ({p["w"]})' for p in net.get('outputs', []))
+            lines.append(f'Inputs, left to right: {ins or "none"}')
+            lines.append(f'Outputs, left to right: {outs or "none"}')
+            return lines
+        if c['family'] in ('pin_in', 'pin_out'):
+            lines[0] += f' "{c["p"].get("name", "")}" · {c["p"].get("w", 1)} bit' + ('s' if int(c['p'].get('w', 1)) != 1 else '')
+        if c['kind'] == 'tap': lines.append(f'Takes bits {c["p"].get("lo", 0)} to {c["p"].get("hi", 0)}')
+        if c['family'] == 'clock': lines.append(f'Period: {c["p"].get("period", 20)} ticks')
+        names = cat_port_names(self.cat.specs[c['family']])
+        ii = 0
+        for nm, d in names:
+            if d == 'in':
+                if nm == '*':
+                    vals = [s.read(n) for n in s.ins[part]]
+                    lines.append('Input: ' + self.value_text(max(vals, key=lambda v: v[0]) if vals else EMPTY))
+                else:
+                    lines.append(f'Input {nm}: ' + self.value_text(s.read(s.ins[part][ii]))); ii += 1
+        for k, (nm, d) in enumerate([n for n in names if n[1] == 'out']):
+            lines.append(f'Output {nm}: ' + self.value_text(s.last[part][k]))
+        return lines
+
+
+def cat_port_names(spec):
+    out = []
+    for side, d, name in spec['ports']:
+        out.append(('*' if side == 'all' and d == 'in' else name, d))
+    return out

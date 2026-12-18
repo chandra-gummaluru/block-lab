@@ -46,8 +46,8 @@ class RoomTest(unittest.TestCase):
         w = a.last('welcome')
         self.assertEqual(w['world']['seed'], 7)
         self.assertIn('switches:lamp_on', [x['name'] for x in w['registry']['blocks']])
-        self.assertEqual([m['id'] for m in w['mods']], ['hello', 'switches'])
-        self.assertEqual(w['mods'][1]['client'], 'mods/switches/client.js')
+        self.assertEqual([m['id'] for m in w['mods']], ['circuits', 'hello', 'outpost', 'switches'])
+        self.assertEqual(w['mods'][3]['client'], 'mods/switches/client.js')
         # chunks come compressed: 'C', cx, cz, then zlib of 32768 ids + 32768 meta + 256 biomes + 2304 colours + 256 temperatures
         r.handle(pa, {'t': 'chunks', 'want': [[0, 0], [1, 0]]}); r.tick()
         c = a.chunks()
@@ -87,7 +87,7 @@ class RoomTest(unittest.TestCase):
         r.handle(pa, {'t': 'state', 'data': {'pos': [3.5, 46, 3.5], 'inv': [{'item': 'switches:lever', 'count': 2}]}})
         r.save()
         d = json.loads((self.dir / 'w.json').read_text())
-        self.assertEqual([m['id'] for m in d['mods']], ['hello', 'switches'])
+        self.assertEqual([m['id'] for m in d['mods']], ['circuits', 'hello', 'outpost', 'switches'])
         self.assertEqual(d['modData']['hello']['count'], 2)
         # reopen: blocks, mod data and the player's own things come back
         r2 = self.room(); r2.open('w')
@@ -136,7 +136,7 @@ class RoomTest(unittest.TestCase):
         s.send_preview([[0, 0], [1, 0]], out)
         self.assertEqual([m[:1] for m in out.chunks()], [b'P', b'P'])   # 'P': drawn only on the title screen
         lobby = s.lobby()
-        self.assertTrue(lobby['single']); self.assertEqual([m['id'] for m in lobby['mods']], ['hello', 'switches'])
+        self.assertTrue(lobby['single']); self.assertEqual([m['id'] for m in lobby['mods']], ['circuits', 'hello', 'outpost', 'switches'])
         self.assertNotIn('switches:lamp', [b['name'] for b in lobby['registry']['blocks']], 'the backdrop has no mods')
         s.lobby_message({'t': 'create', 'name': 'A'}, out)
         p = s.room.join('You', out, welcome=False)

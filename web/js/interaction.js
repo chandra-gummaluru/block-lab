@@ -141,7 +141,12 @@ export function useItem() {
   const door = MODEL[it.block]?.door;
   if (door) { const up = getBlock(x, y + 1, z); if ((up !== 0 && !CROSS[up]) || y + 1 >= 128) return; }   // a door needs two blocks of room
   setCause('player');
-  const meta = placeMeta(it.block, G.target, player.yaw), placed = setBlock(x, y, z, it.block, meta);
+  let meta = placeMeta(it.block, G.target, player.yaw);
+  if (BLOCKS[it.block].facing && !SHAPE[it.block]) {   // mod parts turn to face the way the player is looking: 0 north, 1 east, 2 south, 3 west
+    const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
+    meta = Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 1 : 3) : (fz > 0 ? 2 : 0);
+  }
+  const placed = setBlock(x, y, z, it.block, meta);
   if (placed && door) setBlock(x, y + 1, z, it.block, meta | 8);
   setCause('script');
   if (placed && G.mode === 'survival') consumeSelected();

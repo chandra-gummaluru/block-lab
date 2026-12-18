@@ -14,7 +14,7 @@ import { emit } from './scripting.js';
 import { netTick, renderOthers } from './net.js';
 export let last = performance.now(), fps = 0, fpsAcc = 0, fpsN = 0;
 let titleView = false;
-export const simActive = () => G.state === 'playing' || G.state === 'inventory' || G.state === 'station' || G.state === 'console' || G.state === 'chat';
+export const simActive = () => G.state === 'playing' || G.state === 'inventory' || G.state === 'station' || G.state === 'console' || G.state === 'chat' || G.state === 'dialog';
 export function tick() {   // one fixed step of the whole world
   setTickCount(tickCount + 1);
   player.prev.copy(player.pos); player.prevYaw = player.yaw;
@@ -24,7 +24,7 @@ export function tick() {   // one fixed step of the whole world
   updateSurvival(TICK);
   if (settings.animals) { updateAnimals(TICK); nightSpawns(TICK); }
   // block rules, weather and the clock run on the server; between its clock messages the day moves on here too
-  if (settings.daylight) G.dayTime = (G.dayTime + TICK / DAY_LENGTH) % 1;
+  if (settings.daylight) G.dayTime = (G.dayTime + TICK / (settings.dayLength || DAY_LENGTH)) % 1;   // a world (or mod) can set its own day length in seconds
   netTick(tickCount);
   emit('tick', tickCount);
 }

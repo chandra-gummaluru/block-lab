@@ -11,8 +11,10 @@ import './net.js';   // load order: the module before this one runs first
 import { G } from './state.js';
 import { BLOCKS, ITEMS } from './engine.js';
 import { player } from './player.js';
-import { addItem } from './inventory.js';
-import { $, toast } from './ui.js';
+import { addItem, usableSlots } from './inventory.js';
+import { $, lockPointer, toast } from './ui.js';
+import { keys } from './player.js';
+import { mouse } from './interaction.js';
 import { logError } from './scripting.js';
 import { net, netModHooks } from './net.js';
 
@@ -41,11 +43,66 @@ function makePanel(mod, title) {
   };
 }
 
+/** A small form in the middle of the screen. The mouse is freed and the game stops taking keys until it closes.
+ *  spec: { title, text, fields: [{ name, label, value, type: 'text'|'number'|'select', options: [...] }], buttons: ['OK', 'Cancel'] }
+ *  Resolves to { button, values } (button: the label pressed), or null if closed with Escape or the last button. */
+let dialogOpen = null;
+function ask(mod, spec = {}) {
+  if (dialogOpen) dialogOpen.close(null);
+  return new Promise(resolve => {
+    const prev = G.state === 'dialog' ? 'playing' : G.state;
+    G.state = 'dialog'; keys.clear(); mouse.left = mouse.right = false;
+    if (document.pointerLockElement) document.exitPointerLock();
+    const box = document.createElement('div'); box.className = 'modPanel modDialog'; box.dataset.mod = mod;
+    box.setAttribute('role', 'dialog');
+    const head = document.createElement('div'); head.className = 'modPanelHead'; head.textContent = spec.title || mod;
+    const body = document.createElement('div'); body.className = 'modPanelBody';
+    if (spec.text) { const p = document.createElement('p'); p.textContent = spec.text; body.appendChild(p); }
+    const inputs = {};
+    for (const f of spec.fields || []) {
+      const lab = document.createElement('label'); lab.className = 'modField';
+      const span = document.createElement('span'); span.textContent = f.label ?? f.name;
+      let inp;
+      if (f.type === 'select') {
+        inp = document.createElement('select');
+        for (const o of f.options || []) { const opt = document.createElement('option'); const [v, t] = Array.isArray(o) ? o : [o, o]; opt.value = v; opt.textContent = t; inp.appendChild(opt); }
+        if (f.value !== undefined) inp.value = f.value;
+      } else {
+        inp = document.createElement('input'); inp.type = f.type === 'number' ? 'number' : 'text';
+        if (f.value !== undefined) inp.value = f.value;
+        if (f.placeholder) inp.placeholder = f.placeholder;
+      }
+      inputs[f.name] = inp; lab.append(span, inp); body.appendChild(lab);
+    }
+    if (spec.lines) { const pre = document.createElement('pre'); pre.className = 'modLines'; pre.textContent = spec.lines.join('\n'); body.appendChild(pre); }
+    const row = document.createElement('div'); row.className = 'modButtons';
+    const labels = spec.buttons || ['OK', 'Cancel'];
+    const done = button => {
+      const values = {}; for (const [k, inp] of Object.entries(inputs)) values[k] = inp.type === 'number' ? Number(inp.value) : inp.value;
+      close(button === null || (labels.length > 1 && button === labels[labels.length - 1]) ? null : { button, values });
+    };
+    for (const b of labels) { const btn = document.createElement('button'); btn.textContent = b; btn.onclick = () => done(b); row.appendChild(btn); }
+    body.appendChild(row);
+    box.append(head, body); document.body.appendChild(box);
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'Enter' && e.target.tagName !== 'SELECT') { e.preventDefault(); done(labels[0]); } e.stopPropagation(); };
+    box.addEventListener('keydown', onKey);
+    function close(result) {
+      box.remove(); dialogOpen = null;
+      if (G.state === 'dialog') { G.state = prev === 'dialog' ? 'playing' : prev; if (G.state === 'playing') lockPointer(); }
+      resolve(result);
+    }
+    dialogOpen = { close };
+    const first = Object.values(inputs)[0] || row.querySelector('button'); setTimeout(() => first?.focus(), 0);
+  });
+}
+
 /** The object a mod's client.js setup(api) receives. */
 function clientAPI(mod) {
   return {
     id: mod,
     toast: t => toast(String(t)),
+    /** Ask the player something in a small form (see ask() above). */
+    ask: spec => ask(mod, spec),
     /** A panel on the right of the screen to put your own HTML in. */
     panel: title => makePanel(mod, title),
     /** Run fn when a key is pressed while playing (KeyboardEvent.code, e.g. 'KeyG'). */
@@ -64,11 +121,23 @@ function clientAPI(mod) {
     /** Where the player is looking: the block and the face hit, or null. */
     target: () => { const t = G.target; return t ? { x: t.x, y: t.y, z: t.z, block: BLOCKS[t.id ?? 0]?.name ?? 'air', face: t.normal ? [...t.normal] : [0, 0, 0] } : null; },
     give: (item, count = 1) => { const n = ITEMS[item] ? item : `${mod}:${item}`; if (!ITEMS[n]) throw new Error(`No item "${item}"`); addItem(n, count); },
+    /** How many of an item the player carries. */
+    count: item => usableSlots().reduce((n, i) => n + (G.inv[i]?.item === item ? G.inv[i].count : 0), 0),
+    /** Take up to `count` of an item out of the player's inventory. Returns how many were taken. */
+    take(item, count = 1) {
+      let left = count;
+      for (const i of usableSlots()) {
+        const s = G.inv[i]; if (!left || !s || s.item !== item) continue;
+        const n = Math.min(left, s.count); s.count -= n; left -= n; if (s.count <= 0) G.inv[i] = null;
+      }
+      G.invDirty = true; return count - left;
+    },
   };
 }
 
 /** A world opened: take down the last world's mod panels and keys, then start this world's client mods. */
 async function startClientMods(list) {
+  if (dialogOpen) dialogOpen.close(null);
   keyBindings.clear(); handlers.clear(); running.length = 0;
   $('modPanels').innerHTML = '';
   for (const m of list) {

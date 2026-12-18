@@ -1,0 +1,321 @@
+"""The circuits mod in a real world: wiring, gates, pins, saving and placing chips, and the chip tester."""
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from blocklab.room import Room
+
+ROOT = Path(__file__).resolve().parent.parent
+MODS = ROOT / 'mods'
+sys.path.insert(0, str(MODS / 'circuits'))
+import sim as csim   # noqa: E402
+sys.path.insert(0, str(MODS / "outpost"))
+
+N, E, S, W = 0, 1, 2, 3
+Y = 41   # just above a flat world's ground
+
+
+class Inbox:
+    def __init__(self): self.got = []
+    def __call__(self, m): self.got.append(m)
+    def mods(self, type): return [m['data'] for m in self.got if isinstance(m, dict) and m.get('t') == 'mod' and m.get('type') == type]
+    def chats(self): return [m['text'] for m in self.got if isinstance(m, dict) and m.get('t') == 'chat']
+
+
+def quiet(*a): pass
+
+
+class CircuitsTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.r = Room(self.dir, MODS, log=quiet)
+        self.r.open('w', create={'seed': 3, 'mode': 'creative', 'settings': {'worldType': 'flat', 'weather': False}})
+        self.inbox = Inbox()
+        self.p = self.r.join('Ada', self.inbox)
+        for cx in range(-2, 3):
+            for cz in range(-2, 3): self.r.world.chunk(cx, cz)
+        self.board = self.r.mods.mods['circuits'].circuits
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def put(self, *blocks):
+        """blocks: (x, z, name, facing) at height Y, placed as the player would."""
+        self.r.handle(self.p, {'t': 'set', 'list': [[x, Y, z, n if ':' in n else f'circuits:{n}', f] for x, z, n, f in blocks]})
+
+    def tick(self, n=3):
+        for _ in range(n): self.r.tick()
+
+    def name(self, x, z): return self.r.world.block_name(x, Y, z)
+
+    def use(self, x, z, y=Y):
+        self.r.handle(self.p, {'t': 'use', 'at': [x, y, z]})
+
+    def answer_last(self, values=None, button=None):
+        spec = self.inbox.mods('ask')[-1]
+        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'answer',
+                               'data': {'id': spec['id'], 'button': button or spec['buttons'][0], 'values': values or {}}})
+        return spec
+
+    def pin(self, x, z, kind, facing, name, w=1):
+        self.put((x, z, kind, facing))
+        self.answer_last({'name': name, 'w': w, 'v': '0'})
+
+    # ------------------------------------------------------------------
+    def test_switch_wire_lamp(self):
+        self.put((0, 0, 'switch', 0), (1, 0, 'wire', 0), (2, 0, 'wire', 0), (3, 0, 'lamp', 0))
+        self.tick()
+        self.assertEqual(self.name(3, 0), 'circuits:lamp')
+        self.use(0, 0); self.tick()
+        self.assertEqual(self.name(0, 0), 'circuits:switch_on')
+        self.assertEqual(self.name(1, 0), 'circuits:wire_on')
+        self.assertEqual(self.name(3, 0), 'circuits:lamp_on')
+        self.use(0, 0); self.tick()
+        self.assertEqual(self.name(3, 0), 'circuits:lamp')
+
+    def test_wire_colours_dont_touch(self):
+        self.put((0, 0, 'switch', 0), (1, 0, 'wire', 0), (1, 1, 'wire_blue', 0), (1, 2, 'lamp', 0))
+        self.use(0, 0); self.tick()
+        self.assertEqual(self.name(1, 0), 'circuits:wire_on')
+        self.assertEqual(self.name(1, 1), 'circuits:wire_blue')   # a different colour next to it stays separate
+        self.assertEqual(self.name(1, 2), 'circuits:lamp')
+
+    def test_and_gate_facing(self):
+        # an AND gate facing east at (2, 0): inputs on its left (north, z-1) and right (south, z+1), output east (x+1)
+        self.put((2, 0, 'and', E), (2, -1, 'switch', 0), (2, 1, 'switch', 0), (3, 0, 'wire', 0), (4, 0, 'lamp', 0))
+        self.tick()
+        for a, b, lit in ((0, 0, 0), (1, 0, 0), (1, 1, 1), (0, 1, 0)):
+            if (self.name(2, -1) == 'circuits:switch_on') != bool(a): self.use(2, -1)
+            if (self.name(2, 1) == 'circuits:switch_on') != bool(b): self.use(2, 1)
+            self.tick()
+            self.assertEqual(self.name(4, 0), 'circuits:lamp_on' if lit else 'circuits:lamp', (a, b))
+
+    def test_inverter_loop_doesnt_hang(self):
+        self.put((0, 0, 'not', E), (1, 0, 'wire', 0), (1, 1, 'wire', 0), (0, 1, 'wire', 0), (-1, 1, 'wire', 0), (-1, 0, 'wire', 0))
+        self.tick(10)   # an inverter feeding itself never settles; the server carries on regardless
+        self.assertTrue(self.board.sim.unsettled)
+
+    def test_save_place_and_test_a_chip(self):
+        # A 2-to-1 mux with gates facing east, laid out so every connection is a direct neighbour or a short wire.
+        #   z:  8   a (pin) ----------copper------> [AND1 left]
+        #       9                          [NOT] -> [AND1 right] ... (see the coordinates below)
+        X, Z = 0, 10
+        # AND1 at (4, 9), facing east: left = (4, 8), right = (4, 10), out = (5, 9)
+        # AND2 at (4, 12), facing east: left = (4, 11), right = (4, 13), out = (5, 12)
+        # OR   at (6, 10)... wait: OR facing east has left (6, 9) and right (6, 11), out (7, 10)
+        self.pin(0, 8, 'pin_in', E, 'a');  self.put(*[(x, 8, 'wire', 0) for x in range(1, 5)])            # a -> (4, 8): AND1's left
+        self.pin(0, 13, 'pin_in', E, 'b'); self.put(*[(x, 13, 'wire_blue', 0) for x in range(1, 5)])      # b -> (4, 13): AND2's right
+        self.pin(0, 11, 'pin_in', E, 's'); self.put(*[(x, 11, 'wire_red', 0) for x in range(1, 5)])       # s -> (4, 11): AND2's left
+        self.put((2, 10, 'wire_red', 0))                                                                   # s also turns north at x=2 ...
+        self.put((3, 10, 'not', E))                                                                        # ... into a NOT's back? NOT faces east: back = (2, 10)
+        self.put((4, 10, 'wire_green', 0))                                                                 # NOT out (4, 10) = AND1's right
+        self.put((4, 9, 'and', E), (4, 12, 'and', E))
+        self.put((5, 9, 'wire_yellow', 0), (6, 9, 'wire_yellow', 0))                                       # AND1 out -> OR's left (6, 9)
+        self.put((5, 12, 'wire_purple', 0), (6, 12, 'wire_purple', 0), (6, 11, 'wire_purple', 0))            # AND2 out -> OR's right (6, 11)
+        self.put((6, 10, 'or', E))
+        self.pin(7, 10, 'pin_out', E, 'y')                                                                 # OR out (7, 10) is the pin's back? pin faces east: back = (6, 10)
+        self.tick()
+        # try it in the world first: pins drive the circuit
+        p = self.board.params
+        for a in (0, 1):
+            for b in (0, 1):
+                for s in (0, 1):
+                    self.board.set_params((0, Y, 8), v=a); self.board.set_params((0, Y, 13), v=b); self.board.set_params((0, Y, 11), v=s)
+                    self.tick()
+                    c = self.board.comp_at[(7, Y, 10)]
+                    got = self.board.sim.read(self.board.sim.ins[c['part']][0])[0]
+                    self.assertEqual(got, b if s else a, (a, b, s, self.board.problems))
+        # save it as a chip, looking at the OR gate
+        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'chips', 'data': {'target': {'x': 6, 'y': Y, 'z': 10}}})
+        self.answer_last(button='Save a chip')
+        self.answer_last({'name': 'mux2'})
+        saved = self.inbox.mods('ask')[-1]
+        self.assertIn('Saved chip "mux2"', saved['title'], saved)
+        chip = self.r.mods.mods['circuits'].data['chips']['mux2']['netlist']
+        self.assertEqual([p['name'] for p in chip['inputs']], ['a', 'b', 's'])
+        self.assertEqual([p['name'] for p in chip['outputs']], ['y'])
+        # choose it and place it facing east at (0, 30): 3 blocks long, going right (south)
+        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'chips', 'data': {'target': None}})
+        self.answer_last(button='Place a chip')
+        self.answer_last({'chip': 'mux2'})
+        self.put((0, 30, 'chip', E))
+        self.tick()
+        self.assertEqual([self.name(0, z) for z in (30, 31, 32)], ['circuits:chip'] * 3)
+        # its inputs go into its back (west side): a at (−1, 30), b at (−1, 31), s at (−1, 32); output y out its front (1, 30)
+        self.put((-1, 30, 'switch', 0), (-1, 31, 'switch', 0), (-1, 32, 'switch', 0), (1, 30, 'lamp', 0))
+        self.tick()
+        self.use(-1, 31); self.tick()          # b = 1, s = 0: y = a = 0
+        self.assertEqual(self.name(1, 30), 'circuits:lamp')
+        self.use(-1, 32); self.tick()          # s = 1: y = b = 1
+        self.assertEqual(self.name(1, 30), 'circuits:lamp_on')
+        # the chip tester: put a tester under a copy and run lab2_mux
+        self.put((10, 40, 'tester', 0))
+        self.r.handle(self.p, {'t': 'set', 'list': [[10, Y + 1, 40, 'circuits:chip', E]]})
+        self.tick()
+        self.use(10, 40)
+        self.answer_last({'bench': 'lab2_mux'})
+        res = self.inbox.mods('ask')[-1]
+        self.assertIn('PASS', res['title'], res)
+        self.assertEqual(self.name(10, 40), 'circuits:tester_pass')
+        # a bench it should fail
+        self.use(10, 40)
+        self.answer_last({'bench': 'lab2_demux'})
+        self.assertIn('FAIL', self.inbox.mods('ask')[-1]['title'])
+        # breaking one block of the placed chip removes all of it
+        self.r.handle(self.p, {'t': 'set', 'list': [[0, Y, 31, 'air', 0]]}); self.tick()
+        self.assertEqual([self.name(0, z) for z in (30, 31, 32)], ['air'] * 3)
+
+    def test_chip_needs_room(self):
+        self.r.mods.mods['circuits'].data['chips'] = {'k3': {'netlist': {'nets': 1, 'parts': [{'k': 'src', 'o': [0], 'p': {'w': 1}}] * 3,
+                                                                          'inputs': [{'name': n, 'w': 1, 'part': i} for i, n in enumerate('abc')],
+                                                                          'outputs': []}}}
+        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'chips', 'data': {}})
+        self.answer_last(button='Place a chip'); self.answer_last({'chip': 'k3'})
+        self.put((0, 21, 'wire', 0))           # in the way (east-facing chip grows south: z 20, 21, 22)
+        self.put((0, 20, 'chip', E)); self.tick()
+        self.assertEqual(self.name(0, 20), 'air')
+        self.assertTrue(any('needs 2 empty blocks' in c for c in self.inbox.chats()))
+
+
+if __name__ == '__main__':
+    unittest.main()
+
+
+class OutpostTest(CircuitsTest):
+    def plumb_barrel_to_house(self, z=60):
+        """barrel - barrel valve - pipe - pump (facing east) - pipe - house valve - house tank, along x; a rain sensor
+        wired to the pump, and a switch wired to both valves."""
+        self.put((0, z, 'outpost:rain_barrel', 0), (1, z, 'outpost:valve_barrel', 0), (2, z, 'outpost:pipe', 0), (3, z, 'outpost:pump', 1),
+                 (4, z, 'outpost:pipe', 0), (5, z, 'outpost:valve_house', 0), (6, z, 'outpost:house_tank', 0),
+                 (3, z - 2, 'outpost:sensor_rain', 0), (3, z - 1, 'wire', 0),
+                 (0, z + 2, 'switch', 0), (1, z + 1, 'wire_blue', 0), (1, z + 2, 'wire_blue', 0), (2, z + 2, 'wire_blue', 0), (3, z + 2, 'wire_blue', 0),
+                 (4, z + 2, 'wire_blue', 0), (5, z + 2, 'wire_blue', 0), (5, z + 1, 'wire_blue', 0))
+
+    def test_rain_pump_and_valves(self):
+        o = self.r.mods.mods['outpost']
+        st = o.outpost['state']()
+        st['house'], st['barrel'] = 8, 40
+        self.plumb_barrel_to_house()
+        self.tick(5)
+        self.assertEqual(self.name(3, 60), 'outpost:pump')
+        self.r.handle(self.p, {'t': 'chat', 'text': '/outpost force raining 1'})
+        self.use(0, 62)
+        self.tick(5)
+        self.assertEqual(self.name(3, 60), 'outpost:pump_on')
+        self.assertEqual(self.name(1, 60), 'outpost:valve_barrel_on')
+        before = st['house']
+        self.tick(60)
+        self.assertGreater(st['house'], before)
+        self.assertTrue(self.name(6, 60).startswith('outpost:house_tank_'))     # the tank shows its water
+        # the gauges read buckets
+        self.put((5, 50, 'outpost:gauge_house', 0), (6, 50, 'wire', 0))
+        self.tick(3)
+        n = self.board.built['wire_net'][(6, Y, 50)]
+        self.assertEqual(self.board.sim.read(n), (st['house'] // 8, 4))
+
+    def test_water_needs_pipe(self):
+        o = self.r.mods.mods['outpost']
+        st = o.outpost['state']()
+        st['house'], st['barrel'] = 8, 40
+        self.plumb_barrel_to_house()
+        self.r.handle(self.p, {'t': 'set', 'list': [[4, Y, 60, 'air', 0]]})     # a gap in the pipe
+        self.r.handle(self.p, {'t': 'chat', 'text': '/outpost force raining 1'})
+        self.use(0, 62)
+        self.tick(60)
+        self.assertEqual(st['house'], 8)
+        self.assertIn('outlet', o.outpost['flows']())
+        self.put((4, 60, 'outpost:pipe', 0))
+        self.tick(60)
+        self.assertGreater(st['house'], 8)
+
+    def test_lake_water_goes_through_the_filter(self):
+        o = self.r.mods.mods['outpost']
+        st = o.outpost['state']()
+        st['house'], st['barrel'] = 8, 0
+        self.plumb_barrel_to_house()
+        # the lake instead of the barrel: water, an intake, and no filter yet
+        self.r.handle(self.p, {'t': 'set', 'list': [[-1, Y, 60, 'water', 0]]})
+        self.put((0, 60, 'outpost:intake', 0))
+        self.r.handle(self.p, {'t': 'chat', 'text': '/outpost force raining 1'})
+        self.r.handle(self.p, {'t': 'chat', 'text': '/outpost force frozen 0'})
+        self.r.handle(self.p, {'t': 'chat', 'text': '/outpost force clogged 0'})
+        self.use(0, 62)
+        self.tick(30)
+        self.assertIn('filter', o.outpost['flows']())
+        self.put((2, 60, 'outpost:filter', 0))
+        self.tick(30)
+        self.assertIn('Filtering lake water', o.outpost['flows']())
+
+    def test_sols_catch_up(self):
+        o = self.r.mods.mods['outpost']
+        st = o.outpost['state']()
+        self.tick(25)
+        st['house'] = 100
+        st['epoch'] -= 1300 * 1200          # it's now past the plane's water (sol 1296)
+        st['lastSol'] = 1296
+        self.tick(25)
+        self.assertEqual(st['house'], 100 - 3 * (int(o.outpost['sol']()) - 1296))
+
+
+class FabricatorTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        self.r = Room(self.dir, MODS, log=quiet)
+        self.r.open('w', create={'seed': 3, 'mode': 'survival', 'settings': {'worldType': 'flat', 'weather': False}})
+        self.inbox = Inbox()
+        self.p = self.r.join('Ada', self.inbox)
+        for cx in range(-2, 3):
+            for cz in range(-2, 3): self.r.world.chunk(cx, cz)
+        self.o = self.r.mods.mods['outpost']
+        self.mat = lambda: self.o.data['materials']
+        self.r.tick()
+
+    def tearDown(self):
+        shutil.rmtree(self.dir)
+
+    def fab(self, part, times=1, button='Make'):
+        import fabricator
+        i = [m[0] for m in fabricator.MENU].index(part)
+        self.r.handle(self.p, {'t': 'set', 'list': [[0, Y, 0, 'outpost:fabricator', 0]]})
+        self.r.handle(self.p, {'t': 'use', 'at': [0, Y, 0]})
+        self.r.handle(self.p, {'t': 'mod', 'mod': 'outpost', 'type': 'answer', 'data': {'id': 'fab', 'button': button, 'values': {'part': str(i), 'times': times}}})
+
+    def gives(self):
+        return [m['data'] for m in self.inbox.got if isinstance(m, dict) and m.get('t') == 'mod' and m.get('type') == 'give']
+
+    def test_print_pay_refund_and_deposit(self):
+        self.assertEqual(self.mat()['copper'], 96)            # 32 each for 3 people
+        self.fab('circuits:and', 2)
+        self.assertEqual(self.gives()[-1], {'item': 'circuits:and', 'count': 2})
+        self.assertEqual((self.mat()['copper'], self.mat()['clay']), (90, 44))
+        self.fab('circuits:xor', 13)                          # needs 13 quartz; there are 12
+        self.assertTrue(any('Not enough materials' in c for c in self.inbox.chats()))
+        self.assertEqual(self.mat()['quartz'], 12)
+        # place an AND and break it: half back
+        self.r.handle(self.p, {'t': 'set', 'list': [[2, Y, 2, 'circuits:and', 1]]}); self.r.tick()
+        self.r.handle(self.p, {'t': 'set', 'list': [[2, Y, 2, 'air', 0]]}); self.r.tick()
+        self.assertEqual((self.mat()['copper'], self.mat()['clay']), (91, 45))
+        # put mined materials in
+        self.r.handle(self.p, {'t': 'mod', 'mod': 'outpost', 'type': 'deposit', 'data': {'copper_ingot': 10, 'iron_ingot': 3, 'stick': 5}})
+        self.assertEqual((self.mat()['copper'], self.mat()['iron']), (101, 27))
+
+    def test_chips_cost_their_parts(self):
+        c = self.r.mods.mods['circuits']
+        P = lambda k, i=(), o=(), **p: {'k': k, 'i': list(i), 'o': list(o), 'p': p}
+        c.data['chips'] = {'nand2': {'netlist': {'nets': 3, 'parts': [P('src', o=[0]), P('src', o=[1]), P('nand', [0, 1], [2])],
+                                                 'inputs': [{'name': 'a', 'w': 1, 'part': 0}, {'name': 'b', 'w': 1, 'part': 1}],
+                                                 'outputs': [{'name': 'y', 'w': 1, 'net': 2}]}}}
+        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'chips', 'data': {}})
+        spec = [m['data'] for m in self.inbox.got if isinstance(m, dict) and m.get('type') == 'ask'][-1]
+        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'answer', 'data': {'id': spec['id'], 'button': 'Place a chip', 'values': {}}})
+        spec = [m['data'] for m in self.inbox.got if isinstance(m, dict) and m.get('type') == 'ask'][-1]
+        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'answer', 'data': {'id': spec['id'], 'button': 'Choose', 'values': {'chip': 'nand2'}}})
+        self.r.handle(self.p, {'t': 'set', 'list': [[5, Y, 5, 'circuits:chip', 1]]}); self.r.tick()
+        self.assertEqual(self.r.world.block_name(5, Y, 6), 'circuits:chip')
+        self.assertEqual((self.mat()['copper'], self.mat()['clay']), (94, 47))
+        self.mat()['copper'] = 1
+        self.r.handle(self.p, {'t': 'set', 'list': [[8, Y, 5, 'circuits:chip', 1]]}); self.r.tick()
+        self.assertEqual(self.r.world.block_name(8, Y, 5), 'air')
+        self.assertTrue(any('Not enough materials to make chip' in c for c in self.inbox.chats()))

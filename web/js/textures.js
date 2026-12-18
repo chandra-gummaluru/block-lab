@@ -680,6 +680,21 @@ export function resolveTiles(b                               ) {
   const t = b.tex, id = (n        ) => { if (T[n] === undefined) throw new Error(`No texture tile named "${n}"`); return T[n]; };
   if (!t) { b.tiles = [0, 0, 0, 0, 0, 0]; return; }
   b.tiles = typeof t === 'string' ? Array(6).fill(id(t)) : [id(t.side), id(t.side), id(t.top), id(t.bottom ?? t.top), id(t.side), id(t.side)];
+  if (b.facing && typeof t !== 'string') {
+    // rtiles[d]: the tile on each face (+x, -x, +y, -y, +z, -z) when the front points north, east, south or west (meta & 3)
+    const side = n => id(t[n] ?? t.side);
+    const ring = [side('front'), side('right'), side('back'), side('left')];   // clockwise from the front, seen from above
+    const at = (d, dir) => ring[(dir - d + 4) & 3];                              // dir: 0 north (-z), 1 east (+x), 2 south (+z), 3 west (-x)
+    b.rtiles = [0, 1, 2, 3].map(d => [at(d, 1), at(d, 3), id(t.top), id(t.bottom ?? t.top), at(d, 2), at(d, 0)]);
+    b.tiles = b.rtiles[2];   // icons show the block facing the viewer
+  }
+  if (b.parts && typeof t !== 'string') {   // a model: each part's tile per face (+x, -x, +y, -y, +z, -z)
+    b.ptiles = b.parts.map(p => {
+      const n = typeof p.tex === 'string' ? { side: p.tex } : p.tex, f = k => id(t[n[k] ?? n.side ?? n.top]);
+      return [f('x'), f('x'), f('top'), f('bottom'), f('z'), f('z')];
+    });
+    if (t.pipe) b.pipeTiles = Array(6).fill(id(t.pipe));   // a plumbed model's stubs use its 'pipe' texture
+  }
 }
 
 // ----- generated materials: a pattern painted in a ramp made from one real colour -----
@@ -876,10 +891,11 @@ function paintSpec(spec) {
 }
 const GEN_CACHE = new Map();   // a generated material's tile, shared by every block made of it
 /** Make the tiles a mod block needs, once (a world opened again reuses them). Returns true if any were made. */
+const modTileCache = new Map();   // the same picture on several mod blocks shares one tile
 export function modTiles(b) {
   if (!b.texData) return false;
-  let made = false; const seen = new Map();
-  for (const face of ['top', 'side', 'bottom']) {
+  let made = false; const seen = modTileCache;
+  for (const face of Object.keys(b.texData)) {
     const spec = b.texData[face], k = JSON.stringify(spec), tname = `${b.name}#${face}`;
     if (T[tname] !== undefined) continue;
     if (typeof spec === 'string' && spec.startsWith('tile:')) { T[tname] = T[spec.slice(5)] ?? 0; continue; }   // reuse a built-in texture

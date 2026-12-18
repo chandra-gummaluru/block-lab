@@ -15,6 +15,7 @@ import sys
 import traceback
 from pathlib import Path
 
+FACING_DIRS = ((0, -1), (1, 0), (0, 1), (-1, 0))   # meta & 3 of a facing block: north, east, south, west (dx, dz)
 ID_RE = re.compile(r'^[a-z0-9_-]+$')
 NAME_RE = re.compile(r'^[a-z0-9_]+$')
 API_VERSION = 1
@@ -50,12 +51,21 @@ def load_module(folder, mod_id):
     spec = importlib.util.spec_from_file_location(name, f, submodule_search_locations=[str(folder)])
     module = importlib.util.module_from_spec(spec)
     sys.modules[name] = module
+    # A mod imports its own helper files by plain name (from textures import ...). Two mods can both have a
+    # textures.py, so while this mod loads, other modules with those names are set aside, and afterwards this mod's
+    # helpers are kept under its own prefix instead of their plain names.
+    helpers = {p.stem for p in folder.glob('*.py') if p.stem != 'mod'} | {p.name for p in folder.iterdir() if p.is_dir() and (p / '__init__.py').is_file()}
+    aside = {n: sys.modules.pop(n) for n in list(sys.modules) if n.split('.')[0] in helpers}
     sys.path.insert(0, str(folder))   # so a mod can import its own helper files
     try: spec.loader.exec_module(module)
     except Exception as e:
         del sys.modules[name]
         raise ModError(f'Mod {mod_id} could not be imported: {e!r}\n{traceback.format_exc(limit=3)}')
-    finally: sys.path.remove(str(folder))
+    finally:
+        sys.path.remove(str(folder))
+        for n in [n for n in list(sys.modules) if n.split('.')[0] in helpers]:
+            sys.modules[f'{name}.{n}'] = sys.modules.pop(n)
+        sys.modules.update(aside)
     return module
 
 
@@ -166,26 +176,75 @@ class ModWorld:
     @property
     def tick(self): return self._w.tick_count
 
+    @property
+    def weather(self):
+        """'clear', 'rain' or 'storm'."""
+        return self._api._host.room.weather
+
+    @property
+    def day_time(self):
+        """How far through the day it is, from 0 to 1 (0.25 is noon, 0.75 midnight)."""
+        return self._api._host.room.day_time
+
+    def facing(self, x, y, z):
+        """For a block defined with facing=True: the way its front points, (dx, dz)."""
+        return FACING_DIRS[self.get_meta(x, y, z) & 3]
+
 
 class _Blocks:
     def __init__(self, api): self._api = api
 
     def define(self, name, display=None, texture='#b07ce0', hardness=1, tool=None, drops=None, transparent=False, cross=False,
-               solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None):
+               solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None, facing=False,
+               shape=None, height=3, group=None, connects=False, parts=None, plumb=False):
         """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or {'top':..,'side':..,'bottom':..}.
+        facing=True: the block turns to face the way the player looks when placing it (meta & 3: 0 north, 1 east, 2 south,
+        3 west; the rest of meta is free), and texture can also name 'front', 'back', 'left' and 'right'. The top is
+        drawn turned so that its upper edge points to the front.
+        shape='plate': a low block, `height` sixteenths tall (default 3), drawn with its top texture on top and the
+        bottom rows of its side textures on its sides. shape='wire': a thin strip lying on the block below, reaching
+        toward neighbours of the same `group` (wires of one colour) and toward blocks with connects=True.
+        shape='model': built from boxes, like a Minecraft block model. parts: a list of
+        {'box': [x0, y0, z0, x1, y1, z1] in sixteenths, 'tex': name, 'fit': bool}, where name is a key of `texture`
+        (any extra keys there are materials), or {'top': name, 'side': name, 'x': name, 'z': name, 'bottom': name} per
+        face. A face normally shows the part of its texture where it sits in the block; fit=True stretches the whole
+        texture over each face, for dials and labels. The 'top' texture is the block's inventory icon.
+        shape='pipe': a pipe through the middle of the block, reaching toward pipes of its `group` and toward blocks
+        with plumb=True (or a list of their own sides: 'front', 'back', 'left', 'right', 'up', 'down'), in all six
+        directions. A model with plumb draws pipe stubs out to those neighbours too, and a facing model turns with
+        its block.
+        All of these are see-through and can be walked through.
         Rules are functions rule(x, y, z, world). on_use runs when a player right-clicks; return True if it did something.
         drops: an item name, a list of (item, count) pairs, or a function returning such a list. Default: the block itself."""
         a = self._api
         if not NAME_RE.match(name): raise ModError('Block names use lowercase letters, digits and _')
         full = a._full(name)
-        faces = _faces(texture, full)
+        faces = _faces(texture, full, facing, extra=(shape == 'model'))
         reg = a._host.room.registry
+        if shape not in (None, 'plate', 'wire', 'model', 'pipe'): raise ModError(f'{full}: shape is "plate", "wire", "model" or "pipe"')
+        if shape == 'model':
+            if not parts: raise ModError(f'{full}: a model needs parts')
+            clean = []
+            for p in parts:
+                bx = [int(v) for v in p['box']]
+                if len(bx) != 6 or not all(0 <= v <= 16 for v in bx) or not (bx[0] < bx[3] and bx[1] < bx[4] and bx[2] < bx[5]):
+                    raise ModError(f'{full}: a part box is [x0, y0, z0, x1, y1, z1] with 0 <= x0 < x1 <= 16')
+                tex = p.get('tex', 'side')
+                for n in ([tex] if isinstance(tex, str) else tex.values()):
+                    if n not in faces: raise ModError(f'{full}: part texture "{n}" is not in texture')
+                clean.append({'box': bx, 'tex': tex, **({'fit': True} if p.get('fit') else {})})
+            parts = clean
+        if shape: transparent, solid = True, False
         drop_data = None
         if isinstance(drops, str): drop_data = [[a._item_name(drops), 1, 1, 1]]
         elif isinstance(drops, (list, tuple)): drop_data = [[a._item_name(i), c, c, 1] for i, c in drops]
-        b = reg.define_block(full, display=display or name.replace('_', ' ').capitalize(), tex={f: f'{full}#{f}' for f in ('top', 'side', 'bottom')} if not cross else f'{full}#side',
+        b = reg.define_block(full, display=display or name.replace('_', ' ').capitalize(), tex={f: f'{full}#{f}' for f in faces} if not cross else f'{full}#side',
                              hardness=hardness, tool=tool, drops=drop_data, transparent=transparent, cross=cross, solid=solid, light=light,
-                             mod=a.id, tex_data=faces)
+                             mod=a.id, tex_data=faces, facing=bool(facing),
+                             **({'form': 'parts' if shape == 'model' else shape, 'height': max(1, min(16, int(height))), 'group': group} if shape else {}),
+                             **({'parts': parts} if shape == 'model' else {}),
+                             **({'connects': list(connects) if isinstance(connects, (list, tuple)) else True} if connects else {}),
+                             **({'plumb': list(plumb) if isinstance(plumb, (list, tuple)) else True} if plumb else {}))
         world = a.world
         def wrap(fn): return (lambda w, x, y, z: fn(x, y, z, world)) if fn else None
         b.on_update, b.on_tick, b.on_random_tick, b.on_use = wrap(on_update), wrap(on_tick), wrap(on_random_tick), wrap(on_use)
@@ -283,6 +342,11 @@ class ModAPI:
     def players(self):
         return self._host.room.player_refs()
 
+    def actor(self):
+        """The player whose action is being handled right now (placing or breaking a block, right-clicking, sending a
+        message), or None when the world changes by itself."""
+        return getattr(self._host.room.world, 'actor', None)
+
     def chat(self, text, to=None):
         self._host.room.system_chat(str(text), getattr(to, 'id', to))
 
@@ -313,9 +377,17 @@ def _check_texture(t, block):
     return {'pal': t.get('pal', {}), 'rows': rows}
 
 
-def _faces(texture, block):
+def _faces(texture, block, facing=False, extra=False):
     if isinstance(texture, str) or (isinstance(texture, dict) and 'rows' in texture):
         t = _check_texture(texture, block); return {'top': t, 'side': t, 'bottom': t}
     top, side, bottom = texture.get('top'), texture.get('side'), texture.get('bottom')
-    side = side or top or '#b07ce0'; top = top or side; bottom = bottom or top
-    return {'top': _check_texture(top, block), 'side': _check_texture(side, block), 'bottom': _check_texture(bottom, block)}
+    side = side or top or texture.get('front') or '#b07ce0'; top = top or side; bottom = bottom or top
+    out = {'top': _check_texture(top, block), 'side': _check_texture(side, block), 'bottom': _check_texture(bottom, block)}
+    if facing:   # front, back, left, right: each falls back to the side
+        for f in ('front', 'back', 'left', 'right'): out[f] = _check_texture(texture.get(f) or side, block)
+    if extra:     # a model's materials
+        for k, v in texture.items():
+            if k not in out:
+                if not NAME_RE.match(k): raise ModError(f'{block}: texture names use lowercase letters, digits and _')
+                out[k] = _check_texture(v, block)
+    return out

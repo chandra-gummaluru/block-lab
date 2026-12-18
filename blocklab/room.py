@@ -54,7 +54,7 @@ class Player:
 
 class PlayerRef:
     """What mods see of a player."""
-    def __init__(self, p): self.id, self.name, self.pos = p.id, p.name, p.pos
+    def __init__(self, p): self.id, self.name, self.pos, self.yaw, self.pitch = p.id, p.name, p.pos, p.yaw, p.pitch
     def __repr__(self): return f'<player {self.id} {self.name}>'
 
 
@@ -234,18 +234,18 @@ class Room:
                 if old.extra.get('container') and self.registry.blocks[bid].name != old.name:   # breaking a chest spills what's in it
                     slots = [s for s in self.world.boxes.pop(f'{x},{y},{z}', None) or [] if s]
                     if slots: p.send({'t': 'spill', 'at': [x, y, z], 'slots': slots})
-                self.world.cause = 'player'
+                self.world.cause, self.world.actor = 'player', p.ref()
                 self.world.set_block(x, y, z, bid, int(meta or 0) & 255)
-                self.world.cause = 'script'
+                self.world.cause, self.world.actor = 'script', None
                 p.set_budget -= 1
         elif t == 'use':
             x, y, z = (int(v) for v in msg.get('at', (0, -1, 0)))
             b = self.registry.blocks[self.world.get_block(x, y, z)]
             if b.on_use:
-                self.world.cause = 'player'
+                self.world.cause, self.world.actor = 'player', p.ref()
                 try: b.on_use(self.world, x, y, z)
                 except Exception as e: self.log_error(f'{b.name}.on_use: {e!r}')
-                self.world.cause = 'script'
+                self.world.cause, self.world.actor = 'script', None
         elif t in ('stationGet', 'stationStart', 'stationTake'):
             self.station_msg(p, t, msg)
         elif t in ('boxGet', 'boxSet'):
@@ -259,7 +259,10 @@ class Room:
                 self.broadcast({'t': 'chat', 'from': p.name, 'text': text, 'color': p.color})
         elif t == 'mod':
             if isinstance(msg.get('mod'), str) and isinstance(msg.get('type'), str):
-                self.mods.deliver(msg['mod'], msg['type'], msg.get('data'), p.ref()); self.dirty = True
+                self.world.actor = p.ref()
+                try: self.mods.deliver(msg['mod'], msg['type'], msg.get('data'), p.ref())
+                finally: self.world.actor = None
+                self.dirty = True
         elif t == 'state':   # the player's own things (inventory, health, where they are), kept with the world
             if isinstance(msg.get('data'), dict) and len(json.dumps(msg['data'])) < 200_000:
                 self.players_saved[p.name] = msg['data']; self.dirty = True
@@ -318,7 +321,7 @@ class Room:
         for p in self.players.values():
             cx, cz = int(p.pos[0]) >> 4, int(p.pos[2]) >> 4
             w.random_ticks(cx, cz, KEEP_RADIUS)
-        if w.settings.get('daylight', True): self.day_time = (self.day_time + TICK / DAY_LENGTH) % 1
+        if w.settings.get('daylight', True): self.day_time = (self.day_time + TICK / (w.settings.get('dayLength') or DAY_LENGTH)) % 1
         if w.settings.get('weather', True):
             self.weather_left -= TICK
             if self.weather_left <= 0: self.set_weather('clear' if self.weather != 'clear' else 'storm' if random.random() < 0.25 else 'rain')
@@ -421,7 +424,8 @@ class Room:
             self.world.jobs.pop(f'{x},{y},{z}', None)   # breaking a furnace loses what was in it
         self.pending.append([x, y, z, reg.blocks[new].name, meta]); self.dirty = True
         if self.mods.events.get('block_change'):
-            self.mods.emit('block_change', {'x': x, 'y': y, 'z': z, 'from': reg.blocks[old].name, 'to': reg.blocks[new].name, 'meta': meta, 'cause': cause})
+            self.mods.emit('block_change', {'x': x, 'y': y, 'z': z, 'from': reg.blocks[old].name, 'to': reg.blocks[new].name, 'meta': meta, 'cause': cause,
+                                            'player': self.world.actor})
 
     def broadcast(self, msg, except_=None):
         for p in self.players.values():
