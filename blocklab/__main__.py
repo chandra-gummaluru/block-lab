@@ -49,11 +49,14 @@ def courses_app(root, make_server, log=print):
     async def index(request):
         items = ''.join(f'<li><a href="{html.escape(p)}/">{html.escape(n)}</a></li>' for p, n in listed) or '<li>No courses yet.</li>'
         return web.Response(content_type='text/html', text=f'''<!DOCTYPE html><html><head><meta charset="utf-8"><title>BlockLab</title>
-<meta name="viewport" content="width=device-width,initial-scale=1"><style>body{{font:16px system-ui,sans-serif;background:#26262c;color:#eee;
+<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><style>body{{font:16px system-ui,sans-serif;background:#26262c;color:#eee;
 max-width:520px;margin:12vh auto;padding:0 20px}}h1{{color:#e8b84a;font-size:22px}}a{{color:#eee}}li{{margin:8px 0}}</style></head>
 <body><h1>BlockLab courses</h1><ul>{items}</ul></body></html>''')
     app.router.add_get('/', index)
-    app.router.add_get('/favicon.ico', lambda r: web.Response(status=204))
+    web_dir = Path(__file__).resolve().parent.parent / 'web'
+    for name in ('favicon.svg', 'favicon-32.png', 'apple-touch-icon.png'):
+        if (web_dir / name).exists(): app.router.add_get('/' + name, lambda r, f=web_dir / name: web.FileResponse(f))
+    app.router.add_get('/favicon.ico', lambda r: web.FileResponse(web_dir / 'favicon-32.png') if (web_dir / 'favicon-32.png').exists() else web.Response(status=204))
     return app, len(listed)
 
 
