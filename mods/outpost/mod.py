@@ -13,6 +13,9 @@ the pump, valves and lights read any wire touching them.
 import math
 import time
 from fabricator import setup_fabricator, STARTING
+from books import setup_books
+from devices import setup_devices
+from computer import setup_computer
 from sensors import models as sensor_models
 import plumbing as pl
 from datetime import datetime
@@ -56,6 +59,7 @@ def setup(api):
 
     def outdoor_temp(sol=None):
         """Notches: colder as winter comes on, colder at night and in rain or snow. Always -15 to 15."""
+        if sol is None and 'otemp' in S()['forced']: return S()['forced']['otemp']
         sol = sol_now() if sol is None else sol
         season = 9 - 15 * min(1.0, sol / 5000)                     # +9 in early January to -6 by mid March
         day = 5 * math.cos(2 * math.pi * ((sol % 1) - 0.25))       # warmest at noon (a quarter of the way through)
@@ -247,6 +251,10 @@ def setup(api):
 
     board.devices.append(outpost_tick)
     fab = setup_fabricator(api, board, S, tx, room)
+    setup_books(api, tx)
+    dev = setup_devices(api, board, cat, tx, {'S': S, 'sol': sol_now, 'temp': outdoor_temp, 'frozen': frozen, 'note': lambda t: note(t)})
+    pc = setup_computer(api, board, tx, {'note': lambda t: note(t), 'ask': fab['ask']})
+    fab['no_drops']()   # now that every device exists
 
     # ===================== what the players see =====================
     def status_lines():
@@ -262,6 +270,7 @@ def setup(api):
                  f'Plane\'s food: {food_left} sols left' if food_left else 'Plane\'s food: gone.',
                  f'House tank {s["house"] / BUCKET:.1f}/16 buckets · garden {s["garden"] / BUCKET:.1f}/8 · barrel {s["barrel"] / BUCKET:.1f}/8',
                  f'Lake: {", ".join(lake) or "clear"} · filter: {"clogged" if clogged() else "needs cleaning soon" if s["grit"] > CLOG_AT / 2 else "clean"}']
+        lines += dev['status']() + pc['status']()
         lines.append('Fabricator: ' + fab['materials_line']())
         if flows['text']: lines.append(flows['text'])
         if s['forced']: lines.append('Staff overrides: ' + ', '.join(f'{k}={v}' for k, v in s['forced'].items()))
@@ -271,25 +280,38 @@ def setup(api):
     def status(data, player):
         api.net.send('status', {'lines': status_lines()}, to=player)
 
-    @api.command('outpost', 'The outpost: /outpost, or staff: /outpost set house|garden|barrel BUCKETS, /outpost force raining|frozen|muddy|clogged 0|1|off, /outpost start YYYY-MM-DD, /outpost people N')
+    HELP = ('Try: /outpost · staff: /outpost set house|garden|barrel BUCKETS · /outpost force raining|frozen|muddy|clogged|day 0|1|off · '
+            '/outpost force otemp N|off · /outpost temp house|green N · /outpost bait · /outpost robot glitch|fix · /outpost start YYYY-MM-DD · /outpost people N')
+
+    @api.command('outpost', 'The outpost: /outpost for its status. Staff: /outpost help')
     def outpost(args, ctx):
         s = S()
         if not args: return '\n'.join(status_lines())
         cmd = args[0]
+        if cmd == 'help': return HELP
         if cmd == 'set' and len(args) == 3 and args[1] in ('house', 'garden', 'barrel', 'grit'):
             cap = {'house': HOUSE_MAX, 'garden': GARDEN_MAX, 'barrel': BARREL_MAX, 'grit': 1000}[args[1]]
             v = float(args[2]) * (1 if args[1] == 'grit' else BUCKET)
             s[args[1]] = max(0, min(cap, int(v)))
             return f'{args[1]} set.'
-        if cmd == 'force' and len(args) == 3 and args[1] in ('raining', 'frozen', 'muddy', 'clogged'):
+        if cmd == 'force' and len(args) == 3 and args[1] in ('raining', 'frozen', 'muddy', 'clogged', 'day', 'otemp'):
             if args[2] == 'off': s['forced'].pop(args[1], None); return f'{args[1]} follows the weather again.'
-            s['forced'][args[1]] = int(args[2]); return f'{args[1]} forced to {int(args[2])}.'
+            v = int(args[2])
+            if args[1] == 'otemp': v = max(-15, min(15, v))
+            s['forced'][args[1]] = v; return f'{args[1]} forced to {v}.'
+        if cmd == 'temp' and len(args) == 3 and args[1] in ('house', 'green'):
+            dev['set_temp'](args[1], int(args[2])); return f'The {"greenhouse" if args[1] == "green" else "house"} is now at {int(args[2])} notches (it keeps changing from there).'
+        if cmd == 'robot' and len(args) == 2 and args[1] in ('glitch', 'fix'):
+            (pc['glitch'] if args[1] == 'glitch' else pc['fix_robot'])()
+            return 'The next picture from the robot will be cut short.' if args[1] == 'glitch' else 'The robot is working again.'
+        if cmd == 'bait':
+            dev['refill_bait'](); return 'Bait box filled.'
         if cmd == 'start' and len(args) == 2:
             d = datetime.strptime(args[1], '%Y-%m-%d').replace(tzinfo=ZoneInfo('America/Toronto'))
             s['epoch'] = d.timestamp(); s['lastSol'] = None
             return f'Sol 1 began on {args[1]}. It is now sol {int(sol_now())}.'
         if cmd == 'people' and len(args) == 2:
             s['people'] = max(1, int(args[1])); return f'{s["people"]} people at the outpost.'
-        return 'Try: /outpost, /outpost set house 4, /outpost force frozen 1, /outpost start 2027-01-11, /outpost people 3'
+        return HELP
 
     api.outpost = {'sol': sol_now, 'temp': outdoor_temp, 'state': S, 'flows': lambda: flows['text']}

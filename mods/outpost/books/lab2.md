@@ -1,0 +1,90 @@
+# Lab 2: Collecting Water
+
+Water is the first thing you need. Each of you drinks a cup every sol (a bucket holds 8 cups). The plane's water won't last forever, and once it's gone you'll drink from the house tank.
+
+There's a lake nearby, but its water has to be filtered before it's safe to drink. Your only filter is a small one, and it's slow: it gives only 2 cups per sol, which is enough to drink but nothing else. It needs looking after as well. As it fills up with grit, it slows down, to 1 cup per sol and eventually to nothing, until someone cleans it by hand (right-click it). Muddy water clogs it much faster.
+
+There are two water tanks. The house tank in the basement holds 16 buckets, and the garden tank in the greenhouse holds 8. There's also a rain barrel that holds 8 buckets. Rain doesn't come often (about once every 5 sols), but when it rains, it pours and fills the barrel quickly. Once the barrel is full, whatever isn't pumped into the tanks is lost.
+
+Pipes run from the lake and the rain barrel to both tanks, with a pump to move the water and four valves to choose where it comes from and where it goes. The filter sits on the lake line. Sensors report how much water is in each tank and the barrel, whether it's raining, whether the filter is clogged, and whether the lake is muddy or frozen. You'll put up a warning light to tell you when the house is running low and nothing can refill it. You'll need to make the warning light with the Fabricator.
+
+![The water system around the house, the greenhouse and the lake.](water-system.png)
+
+Everything is already cabled to the spot in the basement where the water controller will go:
+
+![The sensors and outputs cabled to the water controller.](water-cabling.png)
+
+## The Sensors
+
+| Sensor | Signal | Bits | What each value means |
+|---|---|---|---|
+| House tank level gauge | `htlvl` | 4 | how many buckets are in the tank, from 0000 (0) to 1111 (15). It holds 16, so 1111 means 15 or 16. |
+| Garden tank level gauge | `gtlvl` | 3 | how many buckets are in the tank, from 000 (0) to 111 (7). It holds 8, so 111 means 7 or 8. |
+| Rain barrel level gauge | `rblvl` | 3 | how many buckets are in the barrel, from 000 (0) to 111 (7). It holds 8, so 111 means 7 or 8. |
+| Filter gauge | `clogged` | 1 | 0: the filter is clean enough to use. 1: it's clogged and needs cleaning. |
+| Turbidity sensor | `muddy` | 1 | 0: the lake is clear. 1: it's muddy. |
+| Ice sensor | `frozen` | 1 | 0: the intake is flowing. 1: it has iced over. |
+| Rain sensor | `raining` | 1 | 0: it's dry. 1: it's raining. |
+
+The rules below use these words for how much water there is:
+
+| | House tank | Garden tank | Rain barrel |
+|---|---|---|---|
+| Empty | 0 buckets | 0 buckets | 0 buckets |
+| Low | 1 to 7 buckets | 1 to 3 buckets | |
+| OK | 8 to 14 buckets | 4 to 6 buckets | |
+| Full | 15 or 16 buckets | 7 or 8 buckets | |
+| Has water | | | 1 to 8 buckets |
+
+## The Problem
+
+Design one circuit that reads every sensor and drives the pump, the warning light and all four valves:
+
+- Use the rain barrel whenever it has water.
+- Use the lake only once the barrel is empty, and only while the lake is clear, the intake isn't frozen, the filter isn't clogged and it isn't raining.
+- If the house tank is empty or low, fill it until it's OK.
+- Once the house tank is at least OK, fill the garden tank if it's empty or low, until it's OK too.
+- Once both tanks are at least OK, top the house tank up until it's full.
+- Once the house tank is full, top the garden tank up until it's full too.
+- If neither tank needs water, or there's nowhere to get it from, leave the pump off.
+- While the pump runs, open one source valve (the barrel's or the lake's, whichever the water is coming from) and one tank valve (the house's or the garden's, whichever it's going to). Never open both source valves, or the barrel will drain into the lake, and never open both tank valves.
+- While the pump is off, keep every valve shut.
+- Turn on the warning light whenever the house tank is low or empty and neither the barrel nor the lake can supply it, so you know to start rationing water.
+
+![The water controller you'll build.](water-controller.png)
+
+The circuit takes 14 input bits, so its truth table would have 16,384 rows: far too many to write out. Work with Boolean expressions instead. Not every output depends on every input, and working out which bits matter to which output is part of the job.
+
+## Your Tasks
+
+Don't build the water controller as one big tangle of gates. Build these smaller circuits first, working down the table. Save each one as a chip, and make sure it passes its test bench in the chip tester before you use it anywhere else.
+
+| Chip | Inputs | Outputs | What it works out | Test bench |
+|---|---|---|---|---|
+| `mux2` | `a`, `b`, `s` | `y` | a 2-to-1 multiplexer: `y` is `a` when `s` is 0, and `b` when `s` is 1 | `lab2_mux` |
+| `demux2` | `x`, `s` | `y0`, `y1` | a 1-to-2 demultiplexer: `x` goes out on `y0` when `s` is 0, and on `y1` when `s` is 1; the other output stays 0 | `lab2_demux` |
+| `housestate` | `htlvl` (4 bits) | `hneeds`, `hfull` | whether the house tank needs water (low or empty), and whether it's full | `lab2_house` |
+| `gardenstate` | `gtlvl` (3 bits) | `gneeds`, `gfull` | the same for the garden tank | `lab2_garden` |
+| `sources` | `rblvl` (3 bits), `muddy`, `clogged`, `frozen`, `raining` | `barrelok`, `lakeok` | whether the barrel has water, and whether the lake can be used | `lab2_sources` |
+| `pumpctl` | `hneeds`, `hfull`, `gneeds`, `gfull`, `barrelok`, `lakeok` | `pump`, `warning`, `tohouse` | whether the pump runs, whether the warning light is on, and whether the water is for the house (1) or the garden (0) | `lab2_pump` |
+| `valvectl` | `pump`, `tohouse`, `barrelok` | `housevalve`, `gardenvalve`, `barrelvalve`, `lakevalve` | which valves to open | `lab2_valves` |
+| `waterctl` | `htlvl`, `gtlvl`, `rblvl`, `muddy`, `clogged`, `frozen`, `raining` | `pump`, `warning`, `housevalve`, `gardenvalve`, `barrelvalve`, `lakevalve` | the whole system: the chips above, wired together | `lab2_waterctl` |
+
+Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
+
+Once `waterctl` passes its test bench, place it in the basement and wire it to the cable ends.
+
+## Demo Checklist
+
+Before your demo, make sure you can show your TA:
+
+- [ ] every chip in the table passing its test bench in the chip tester
+- [ ] `waterctl` placed in the basement and wired to every sensor, the pump, the four valves and the warning light
+- [ ] the house tank filling from the barrel when it's low, and from the lake once the barrel is empty
+- [ ] the garden tank filling only once the house tank is at least OK
+- [ ] the lake left alone when it's muddy, frozen or raining, or the filter is clogged
+- [ ] the house tank topping up to full once both tanks are OK, then the garden tank topping up to full
+- [ ] the pump stopping once both tanks are full
+- [ ] the warning light coming on when the house needs water and nothing can supply it
+
+Everyone in the group should be ready to explain how any of the chips works.

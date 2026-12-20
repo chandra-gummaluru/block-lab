@@ -63,6 +63,7 @@ class Server:
         app.router.add_get('/status', self.status)
         app.router.add_get('/favicon.ico', lambda r: web.Response(status=204))
         app.router.add_get('/mods/{id}/client.js', self.mod_client)
+        app.router.add_get('/mods/{id}/assets/{file}', self.mod_asset)
         app.router.add_get('/', lambda r: web.FileResponse(WEB / 'index.html', headers={'Cache-Control': 'no-cache'}))
         app.router.add_static('/', WEB, show_index=False, append_version=False)
         app.on_response_prepare.append(self._no_stale_files)
@@ -88,6 +89,15 @@ class Server:
         found = self.room.available_mods.get(mod_id) or self.room.mods_on_disk().get(mod_id)
         if not found or not (found[0] / 'client.js').is_file(): raise web.HTTPNotFound()
         return web.FileResponse(found[0] / 'client.js', headers={'Content-Type': 'text/javascript', 'Cache-Control': 'no-cache'})
+
+    async def mod_asset(self, request):
+        """A file from a mod's assets/ folder (pictures for books and panels). Only plain file names, only that folder."""
+        mod_id, name = request.match_info['id'], request.match_info['file']
+        if not re.fullmatch(r'[A-Za-z0-9_-][A-Za-z0-9_.-]{0,80}', name) or '..' in name: raise web.HTTPNotFound()
+        found = self.room.available_mods.get(mod_id) or self.room.mods_on_disk().get(mod_id)
+        f = found and found[0] / 'assets' / name
+        if not f or not f.is_file(): raise web.HTTPNotFound()
+        return web.FileResponse(f, headers={'Cache-Control': 'max-age=3600'})
 
     # ----- one WebSocket per browser -----
     async def ws(self, request):
@@ -282,6 +292,7 @@ class Server:
         c = self.course; w = c.world(wid); wd = c.world_dir(wid)
         if group is None:
             r = Room(wd, self.mods_dir, motd=f'{w.get("title", wid)}: the template every group starts from', mod_ids=self.mod_ids, log=self.log)
+            r.world_rules = c.rules(wid)
             r.open('template')
         else:
             copies = wd / 'copies'; copies.mkdir(parents=True, exist_ok=True)
@@ -290,6 +301,7 @@ class Server:
                 shutil.copyfile(wd / 'template.json', f)
                 self.log(f'[course] {wid}: made a copy for group {group}')
             r = Room(copies, self.mods_dir, motd=f'{w.get("title", wid)} · group {group}', mod_ids=self.mod_ids, log=self.log)
+            r.world_rules = c.rules(wid)
             r.open(name)
         r.idle_since = None
         self.rooms[key] = r
@@ -390,6 +402,8 @@ class Server:
                 rules = c.set_rules(wid, msg['rules'])
                 for (rw, g), r in self.rooms.items():   # students already playing get the new rules now
                     if rw != wid: continue
+                    r.world_rules = rules
+                    r.mods.emit('world_rules', rules)
                     for p in r.players.values():
                         if p.rules is None: continue
                         p.rules = rules

@@ -138,6 +138,7 @@ Any staff member can press **Settings** next to a world:
   (e.g. the term). Outside the sessions students see when the world opens next and can't join. Five minutes and one
   minute before a session ends they're warned; when it ends they're sent back to the title screen, and their group's
   work is saved. Times are in the course's time zone (`"timezone"` in `course.json`, default `America/Toronto`).
+- **Lab book** (worlds with the outpost mod): which lab's book students can read. See *Lab books* below.
 - **What students can do**: the game mode (creative or survival), whether they can build and break blocks, chat, open
   the script console, and which chat commands they can use (`/who`, `/time`, `/weather`, `/mode`, and any that mods add).
 
@@ -167,3 +168,33 @@ CSC258), stop the server and run:
 
 The world id is the name of its folder in `worlds/`. This changes the template and every group's copy; start the
 server again afterwards.
+
+## Lab books (CSC258's outpost)
+
+Each lab in the outpost has a book (the `outpost` mod's `books/lab1.md` to `lab7.md`, with pictures in `assets/`).
+Students read it at the lectern in the house, or with **B** anywhere.
+
+Students can read only one book at a time: the one for the lab they're doing. In the world's **Settings**, under
+**Lab book**, choose which lab is open (or **None**). It applies to every group's copy at once, including copies that
+are open right now: players in them are told the new book is open. Staff can read every book, with tabs at the top.
+
+Put a lectern (**Lectern (lab book)**) in the house in the template. The devices each lab needs are in the creative
+inventory: thermometers, dials and displays (Lab 3), the furnace, heater, vents and frost light
+(Lab 4), the daylight sensor (Lab 5), the dock's bait box, fish store, sensors, arm, reel, chute and cutter (Lab 6),
+and the computer, screen, keyboard, bus cable and mining robot (Lab 7). Students make the parts each book marks with a
+hammer (dials, displays, frost light, clock, radio) with the Fabricator.
+
+Staff commands, to set up situations for a demo (`/outpost help` lists them):
+
+| Command | What it does |
+|---|---|
+| `/outpost force raining\|frozen\|muddy\|clogged\|day 0\|1\|off` | holds a sensor at a value, or lets it follow the weather again |
+| `/outpost force otemp N\|off` | holds the outside temperature at N notches (−15 to 15) |
+| `/outpost temp house\|green N` | sets the house's or the greenhouse's temperature (it keeps changing from there) |
+| `/outpost set house\|garden\|barrel BUCKETS` | fills a tank or the barrel |
+| `/outpost bait` | fills the bait box |
+| `/outpost robot glitch` | cuts the robot's next picture short |
+| `/outpost robot fix` | resets the robot after it drove into water |
+
+The chip tester has every lab's test benches (`/benches` lists them). Lab 7's test benches run in the computer's
+window (right-click the computer), on the program pasted there.

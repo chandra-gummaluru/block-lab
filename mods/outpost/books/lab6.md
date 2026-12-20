@@ -1,0 +1,90 @@
+# Lab 6: Fishing
+
+As the days get shorter, the greenhouse grows less and less, and it won't feed you through the winter on its own. But the lake is full of fish, and every fish you catch becomes a meal.
+
+Fishing takes patience, though. A fish might bite at noon or at midnight, and a bite lasts only a moment. Someone would have to sit on the dock watching the float day and night, all winter, and nobody can. So you'll build a machine at the end of the dock that fishes by itself: it casts, waits, strikes when a fish bites, reels it in, puts it in the store, and starts again.
+
+At the end of the dock there's a bait box, a fish store, and a fishing machine with a casting arm, a reel, a chute into the store and a cutter for snagged lines. Sensors tell you whether the line is out or reeled in, whether the float has gone under, and whether there's a fish on the hook. The ice sensor from Lab 2 tells you when the lake has frozen. You'll put up a clock to time each step, and a 7-segment display that shows which step the machine is on. You'll need to make the clock and the display with the Fabricator.
+
+Right-click the bait box to dig up worms and fill it. Right-click the fish store to clean the fish in it and put them in the food store as meals.
+
+Everything is already cabled to the spot on the dock where the controller will go:
+
+![Everything cabled to the fishing controller on the dock.](fishing-cabling.png)
+
+## The Sensors
+
+| Sensor | Signal | Bits | What each value means |
+|---|---|---|---|
+| Bait box | `bait` | 1 | 1 when there's bait left |
+| Fish store | `full` | 1 | 1 when the store is full |
+| Ice sensor | `frozen` | 1 | 1 when the lake has iced over, as in Lab 2 |
+| Line sensor | `out` | 1 | 1 when the line has been cast and has landed in the water |
+| Line sensor | `linein` | 1 | 1 when the line is fully reeled in |
+| Float sensor | `bite` | 1 | 1 while the float is pulled under |
+| Hook sensor | `fish` | 1 | 1 when there's a fish on the hook |
+| Clock | `clk` | 1 | ticks steadily. Everything in the controller changes on a tick. Leave it at its usual speed, one tick a second (a period of 20), or the machine will be too quick for the fish. |
+
+## The States
+
+The machine works through one cast at a time. These are its states, and the display shows the number of the one it's in:
+
+| State | Name | What the machine does |
+|---|---|---|
+| 0 | Idle | waits, with everything off |
+| 1 | Cast | swings the casting arm to throw the line out |
+| 2 | Wait | watches the float |
+| 3 | Strike | checks whether a bite is real |
+| 4 | Reel | winds the line in |
+| 5 | Store | drops the fish into the store and puts fresh bait on the hook |
+| 6 | Cut | cuts a snagged line free |
+
+## The Problem
+
+Design the controller that moves the machine from state to state and drives the arm, the reel, the chute, the cutter and the display. Some moves depend on how long the machine has been in a state: `n` is the number of ticks it has already spent there, 0 on its first tick, 1 on its second, and so on.
+
+- In Idle, keep everything off. Once there's bait, room in the store, and the lake isn't frozen, move to Cast.
+- In Cast, swing the casting arm. Once the line is out, move to Wait.
+- In Wait, keep everything off. If the float goes under, move to Strike. If nothing has bitten by the machine's 15th tick in Wait (when `n` is 14), move to Reel and try again.
+- In Strike, keep everything off. Plenty of fish nibble without taking the bait, so only a float that stays under for 3 ticks counts as a bite: if it's still under on the third tick (when `n` is 2), move to Reel. If the float comes back up before that, return to Wait.
+- In Reel, run the reel. Once the line is in, move to Store if there's a fish on the hook, or back to Idle if not. If the line still isn't in on the 12th tick (when `n` is 11), it's snagged: move to Cut.
+- In Store, open the chute for one tick, then return to Idle.
+- In Cut, run the cutter for one tick, then return to Idle.
+
+![The fishing controller you'll build.](fisher.png)
+
+This is a finite state machine. The controller keeps the current state in a register of three flip-flops. On every tick, next-state logic works out where to go from the current state and the inputs, and output logic works out what to switch on from the current state alone. Draw the state diagram before you build anything: a circle for each state and an arrow for each move, labelled with what causes it.
+
+Three of the moves depend on `n`. One counter is enough for all of them: count the ticks spent in the current state, and start again from 0 every time the state changes.
+
+## Your Tasks
+
+Don't build the controller as one big tangle of gates. Build these smaller circuits first, working down the table. Save each one as a chip, and make sure it passes its test bench in the chip tester before you use it anywhere else.
+
+| Chip | Inputs | Outputs | What it works out | Test bench |
+|---|---|---|---|---|
+| `nextstate` | `s` (3 bits), `bait`, `full`, `frozen`, `out`, `linein`, `bite`, `fish`, `n` (4 bits) | `next` (3 bits) | which state comes after `s`, following the rules above | `lab6_next` |
+| `outputs` | `s` (3 bits) | `cast`, `reel`, `store`, `cut` | what to switch on in state `s` | `lab6_outputs` |
+| `same3` | `a`, `b` (3 bits each) | `eq` | 1 when `a` and `b` are equal, so you can tell when the state is about to change | `lab6_same` |
+| `fisher` | `bait`, `full`, `frozen`, `out`, `linein`, `bite`, `fish`, `clk` | `cast`, `reel`, `store`, `cut`, `state` (3 bits) | the whole controller: a 3-bit state register that starts at 0, a `counter4` from Lab 5 that counts the ticks in each state, and the chips above, wired together | `lab6_fisher` |
+
+`s` is never 7, and `n` never gets past the values the rules above can reach in each state, so it doesn't matter what `nextstate` does then.
+
+Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
+
+Once `fisher` passes its test bench, place it on the dock and wire it to the cable ends. Use your `digit` chip from Lab 3 to show the state on the display.
+
+## Demo Checklist
+
+Before your demo, make sure you can show your TA:
+
+- [ ] your state diagram, with every state and every move labelled
+- [ ] every chip in the table passing its test bench in the chip tester
+- [ ] `fisher` placed and wired to every sensor, the clock, the arm, the reel, the chute, the cutter and the display
+- [ ] a whole catch, from Idle through Cast, Wait, Strike, Reel and Store, with the display showing each state
+- [ ] a nibble that doesn't last 3 ticks, sending the machine back to Wait
+- [ ] the machine reeling in and trying again after 15 ticks without a bite
+- [ ] a snagged line being cut after 12 ticks of reeling
+- [ ] the machine staying in Idle with no bait, a full store, or a frozen lake
+
+Everyone in the group should be ready to explain how any of the chips works.

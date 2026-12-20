@@ -46,6 +46,7 @@ class Player:
         self.wanted = []            # chunks the player asked for, nearest first
         self.sent = set()           # chunks the player has
         self.rules = None           # a course world's limits for students (None: no limits)
+        self.world_rules = None     # a course world's settings, the same for every group's copy (None outside a course)
         self.warned = set()         # end-of-session warnings already given
 
     def ref(self):
@@ -54,7 +55,9 @@ class Player:
 
 class PlayerRef:
     """What mods see of a player."""
-    def __init__(self, p): self.id, self.name, self.pos, self.yaw, self.pitch = p.id, p.name, p.pos, p.yaw, p.pitch
+    def __init__(self, p):
+        self.id, self.name, self.pos, self.yaw, self.pitch = p.id, p.name, p.pos, p.yaw, p.pitch
+        self.staff = getattr(p, 'rules', None) is None   # course staff, or anyone outside a course: not limited by the world's rules
     def __repr__(self): return f'<player {self.id} {self.name}>'
 
 

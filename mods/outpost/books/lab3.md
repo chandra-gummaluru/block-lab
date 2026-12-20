@@ -1,0 +1,91 @@
+# Lab 3: Monitoring the Weather
+
+Winter is coming, and before you can keep the house warm and the greenhouse alive, you need to know how cold it is, inside and out. Temperature is measured in *notches*. Water freezes at 0 notches: above that, rain falls and the lake flows; below it, it snows and the lake ices over.
+
+There are three thermometers: one outside, one inside the house and one in the greenhouse. By the door is an empty display board. On it you'll put up a dial to choose which temperature to show, a 7-segment display above the dial that says which one you're looking at, and three displays side by side for the reading itself: a sign display for the minus, a tens display, and a 7-segment display for the ones. You'll need to make the dial and the displays with the Fabricator.
+
+Everything is already cabled to the spot behind the display board where the weather station will go:
+
+![The thermometers, dial and displays cabled to the weather station.](weather-cabling.png)
+
+## The Sensors and the Dial
+
+| Sensor | Signal | Bits | What each value means |
+|---|---|---|---|
+| Outdoor thermometer | `otemp` | 5 | the temperature in notches, in two's complement: 00000 is 0, 01111 is 15, 11111 is −1 and 10001 is −15. It always reads between −15 and 15. |
+| Indoor thermometer | `itemp` | 5 | the same, for inside the house |
+| Greenhouse thermometer | `gtemp` | 5 | the same, for inside the greenhouse |
+| Dial | `sel` | 2 | the dial's position: 00 for outside, 01 for inside, 10 for the greenhouse. It has only three positions, so it never reads 11. Right-click it to turn it. |
+
+## The Displays
+
+A 7-segment display has seven segments, numbered 0 to 6. It faces you when you place it, and takes one 7-bit value from a wire behind it: bit *i* of that value lights segment *i*.
+
+![The seven segments of a display, numbered 0 to 6.](seven-segment.png)
+
+The sign display and the tens display each take a single bit. A 1 lights the sign display's minus (its segment 6), or the tens display's 1 (its segments 1 and 2).
+
+Show the digits and the labels with these segments:
+
+| Shows | Segments lit | Value (6 down to 0) |
+|---|---|---|
+| 0 | 0, 1, 2, 3, 4, 5 | 0111111 |
+| 1 | 1, 2 | 0000110 |
+| 2 | 0, 1, 3, 4, 6 | 1011011 |
+| 3 | 0, 1, 2, 3, 6 | 1001111 |
+| 4 | 1, 2, 5, 6 | 1100110 |
+| 5 | 0, 2, 3, 5, 6 | 1101101 |
+| 6 | 0, 2, 3, 4, 5, 6 | 1111101 |
+| 7 | 0, 1, 2 | 0000111 |
+| 8 | all seven | 1111111 |
+| 9 | 0, 1, 2, 3, 5, 6 | 1101111 |
+| o (outside) | 2, 3, 4, 6 | 1011100 |
+| i (inside) | 4 | 0010000 |
+| G (greenhouse) | 0, 2, 3, 4, 5 | 0111101 |
+
+## The Problem
+
+Design one circuit that reads all three thermometers and the dial, and drives the displays:
+
+- Turn the dial to pick which temperature is showing.
+- The display above the dial shows which one you're looking at: o for outside, i for inside and G for the greenhouse. (A lowercase g would look just like a 9.)
+- Readings are written the ordinary way, in tens and ones: 12 is a 1 and a 2. No one wants to see 07, so leave the tens display dark for anything under 10.
+- Below freezing, light the sign display's minus and show how many notches below zero it is: −15 is a minus, a 1 and a 5. Otherwise, including at 0, leave the sign display dark.
+
+![The weather station you'll build.](station.png)
+
+The circuit takes 17 input bits: a truth table of 131,072 rows, far too big to write out.
+
+## Your Tasks
+
+Don't build the station as one big tangle of gates. Build these smaller circuits first, working down the table. Save each one as a chip, and make sure it passes its test bench in the chip tester before you use it anywhere else.
+
+| Chip | Inputs | Outputs | What it works out | Test bench |
+|---|---|---|---|---|
+| `mux4` | `a`, `b`, `c`, `d` (5 bits each), `s` (2 bits) | `y` (5 bits) | a 4-to-1 multiplexer: `y` is `a` when `s` is 0, `b` when it's 1, `c` when it's 2 and `d` when it's 3. Build it from three 2-to-1 multiplexers like your Lab 2 `mux2`, made 5 bits wide. | `lab3_mux4` |
+| `signmag` | `t` (5 bits) | `neg`, `mag` (4 bits) | splits a temperature into its sign (`neg` is 1 below zero) and how many notches it is from zero | `lab3_signmag` |
+| `tensones` | `v` (4 bits) | `ten`, `ones` (4 bits) | splits a number from 0 to 15 into its tens (`ten` is 1 for 10 and up) and its ones digit, 0 to 9 | `lab3_tensones` |
+| `digit` | `v` (4 bits) | `d` (7 bits) | which segments to light to show `v` as 0 to 9. `v` is never more than 9, so it doesn't matter what it does for 10 to 15. | `lab3_digit` |
+| `label` | `s` (2 bits) | `l` (7 bits) | which segments to light to show o, i or G. `s` is never 3, so it doesn't matter what it does then. | `lab3_label` |
+| `station` | `sel`, `otemp`, `itemp`, `gtemp` | `l` (7 bits), `minus`, `ten`, `d` (7 bits) | the whole display board: the chips above, wired together. `l` drives the display above the dial, `minus` the sign display, `ten` the tens display and `d` the ones display. | `lab3_station` |
+
+A Combiner puts two values together into a wider one, and a Splitter takes some of the bits out of a value (press R while looking at a Splitter to choose its bits). You'll need them to build the 7-bit outputs from single bits, and to take the bits of a reading apart.
+
+Gates work on every bit of a wide value at once: an AND gate with two 5-bit inputs gives a 5-bit output. But a 1-bit value meets only the lowest bit of a wider one, so to use a select bit with 5-bit values, first copy it into all five bits with Combiners.
+
+Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
+
+Once `station` passes its test bench, place it behind the display board and wire it to the cable ends.
+
+## Demo Checklist
+
+Before your demo, make sure you can show your TA:
+
+- [ ] every chip in the table passing its test bench in the chip tester
+- [ ] `station` placed and wired to all three thermometers, the dial and all four displays
+- [ ] the dial changing the reading, with o, i or G above it to match
+- [ ] a reading under 10 with the tens display dark, and one of 10 or more with a 1
+- [ ] a reading below freezing with the minus sign, such as −15 shown as a minus, a 1 and a 5
+- [ ] 0 shown with no minus sign
+
+Everyone in the group should be ready to explain how any of the chips works.

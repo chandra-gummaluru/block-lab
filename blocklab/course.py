@@ -36,7 +36,7 @@ EMAIL_RE = re.compile(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}')
 WORLD_ID_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,39}$')
 # What students may do in a world, and when. Staff are never limited.
 BUILTIN_COMMANDS = {'who': 'list who is here', 'time': 'set the time of day', 'weather': 'set the weather', 'mode': 'switch creative/survival'}
-DEFAULT_RULES = {'mode': None, 'build': True, 'chat': True, 'console': False, 'commands': ['who'],
+DEFAULT_RULES = {'mode': None, 'build': True, 'chat': True, 'console': False, 'commands': ['who'], 'lab': 0,
                  'schedule': {'limit': False, 'sessions': [], 'from': '', 'until': ''}}
 DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 TIME_RE = re.compile(r'^([01]?\d|2[0-3]):([0-5]\d)$')
@@ -62,6 +62,11 @@ def clean_rules(new, old=None):
         r['mode'] = new['mode']
     for k in ('build', 'chat', 'console'):
         if k in new: r[k] = bool(new[k])
+    if 'lab' in new:   # which lab's book students can read in this world (0: none yet)
+        try: lab = int(new['lab'] or 0)
+        except (TypeError, ValueError): raise CourseError('The current lab is a number from 0 to 9.')
+        if not 0 <= lab <= 9: raise CourseError('The current lab is a number from 0 to 9.')
+        r['lab'] = lab
     if 'commands' in new:
         cmds = [str(c).strip().lstrip('/').lower() for c in (new['commands'] or []) if str(c).strip()]
         bad = [c for c in cmds if not COMMAND_RE.match(c)]

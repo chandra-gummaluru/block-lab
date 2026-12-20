@@ -24,6 +24,8 @@ COSTS = {
     'lamp': {'copper': 1, 'glass': 1, 'quartz': 1},
     'clock': {'copper': 2, 'gold': 1, 'quartz': 1}, 'dff': {'copper': 4, 'clay': 2, 'gold': 1},
     'pipe': {'iron': 1 / 8}, 'valve': {'iron': 1, 'copper': 2}, 'intake': {'iron': 2},
+    'display': {'copper': 2, 'glass': 1, 'quartz': 1}, 'dial': {'copper': 1, 'iron': 1}, 'light': {'copper': 1, 'glass': 1, 'quartz': 1},
+    'radio': {'copper': 4, 'gold': 1, 'quartz': 2},
 }
 # What the Fabricator can print: (item, how many, cost key, shown as)
 MENU = [('circuits:wire', 8, 'wire', 'Wire (8)'), ('circuits:wire_red', 8, 'wire', 'Red wire (8)'), ('circuits:wire_blue', 8, 'wire', 'Blue wire (8)'),
@@ -38,14 +40,24 @@ MENU = [('circuits:wire', 8, 'wire', 'Wire (8)'), ('circuits:wire_red', 8, 'wire
         ('circuits:chip', 1, None, 'Chip (pay when you place it)'), ('circuits:tester', 1, None, 'Chip tester'),
         ('outpost:pipe', 8, 'pipe', 'Pipe (8)'), ('outpost:intake', 1, 'intake', 'Lake intake'),
         ('outpost:valve_house', 1, 'valve', 'House tank valve'), ('outpost:valve_garden', 1, 'valve', 'Garden tank valve'),
-        ('outpost:valve_barrel', 1, 'valve', 'Rain barrel valve'), ('outpost:valve_lake', 1, 'valve', 'Lake valve')]
+        ('outpost:valve_barrel', 1, 'valve', 'Rain barrel valve'), ('outpost:valve_lake', 1, 'valve', 'Lake valve'),
+        ('outpost:warning', 1, 'light', 'Warning light'), ('outpost:frost', 1, 'light', 'Frost light'),
+        ('outpost:display', 1, 'display', '7-segment display'), ('outpost:display_sign', 1, 'display', 'Sign display'),
+        ('outpost:display_tens', 1, 'display', 'Tens display'),
+        ('outpost:dial_sel', 1, 'dial', 'Weather dial'), ('outpost:dial_house', 1, 'dial', 'House dial'),
+        ('outpost:dial_green', 1, 'dial', 'Greenhouse dial'), ('outpost:dial_drift', 1, 'dial', 'Drift dial'),
+        ('outpost:radio', 1, 'radio', 'Radio')]
 STARTING = {'copper': 32, 'clay': 16, 'iron': 8, 'quartz': 4, 'glass': 2, 'gold': 0}   # one person's share, from the plane
+
+
+FAMILY_COST = {'display_sign': 'display', 'display_tens': 'display', 'dial_sel': 'dial', 'dial_house': 'dial', 'dial_green': 'dial',
+               'dial_drift': 'dial', 'warning': 'light', 'frost': 'light'}
 
 
 def family_cost(fam):
     if fam is None: return {}
     if fam.startswith('wire:'): return COSTS['wire']
-    return COSTS.get(fam, {})
+    return COSTS.get(FAMILY_COST.get(fam, fam), {})
 
 
 def chip_cost(netlist, library, depth=0):
@@ -104,8 +116,13 @@ def setup_fabricator(api, board, S, tx, room):
                       texture={'top': tx.icon('fabricator'), 'side': tx.machine_side('FAB', '#5fe08a'), 'bottom': tx.plate_bottom()})
 
     # Parts given back as materials, never as themselves (in survival); see the block_change rule below
-    for b in reg.blocks:
-        if board.cat.of(b.name) is not None and b.name.startswith('circuits:'): b.drops = []
+    def no_drops():
+        made = {item for item, _, key, _ in MENU if key}
+        fams = {board.cat.of(i) for i in made} - {None}
+        for b in reg.blocks:
+            fam = board.cat.of(b.name)
+            if fam is not None and (b.name.startswith('circuits:') or fam in fams): b.drops = []
+    no_drops()
 
     def store():
         s = S()
@@ -217,4 +234,9 @@ def setup_fabricator(api, board, S, tx, room):
                             w.set_block(x, y, z, reg.B[name]); placed[name] = placed.get(name, 0) + 1; break
         return 'Placed ' + ', '.join(f'{n} {k.split(":")[1]}' for k, n in placed.items()) if placed else 'No stone nearby.'
 
-    return {'store': store, 'materials_line': materials_line}
+    def ask(player, spec, then):
+        """A small form for another part of the outpost (the radio's settings): then(values, button)."""
+        pending[player.id] = then
+        api.net.send('ask', {**spec, 'id': 'form', 'mod': 'outpost'}, to=player)
+
+    return {'store': store, 'materials_line': materials_line, 'no_drops': no_drops, 'ask': ask}

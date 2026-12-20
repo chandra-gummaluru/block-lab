@@ -96,6 +96,33 @@ function ask(mod, spec = {}) {
   });
 }
 
+/** A large window in the middle of the screen, for reading (a book, a manual). The mouse is freed and the game stops
+ *  taking keys until it closes (Escape, or its close button). Returns { el, head, close }. */
+function bigWindow(mod, title, cls = '') {
+  if (dialogOpen) dialogOpen.close(null);
+  const prev = G.state === 'dialog' ? 'playing' : G.state;
+  G.state = 'dialog'; keys.clear(); mouse.left = mouse.right = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  const box = document.createElement('div'); box.className = `modPanel modWindow ${cls}`.trim(); box.dataset.mod = mod;
+  box.setAttribute('role', 'dialog'); box.tabIndex = -1;
+  const head = document.createElement('div'); head.className = 'modPanelHead';
+  const t = document.createElement('span'); t.textContent = title;
+  const x = document.createElement('button'); x.className = 'modWindowX'; x.textContent = '×'; x.title = 'Close (Esc)';
+  head.append(t, x);
+  const body = document.createElement('div'); body.className = 'modPanelBody';
+  box.append(head, body); document.body.appendChild(box);
+  const close = () => {
+    if (!box.isConnected) return;
+    box.remove(); dialogOpen = null;
+    if (G.state === 'dialog') { G.state = prev === 'dialog' ? 'playing' : prev; if (G.state === 'playing') lockPointer(); }
+  };
+  x.onclick = close;
+  box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); close(); } e.stopPropagation(); });
+  dialogOpen = { close };
+  setTimeout(() => box.focus(), 0);
+  return { el: body, head: t, close, get open() { return box.isConnected; } };
+}
+
 /** The object a mod's client.js setup(api) receives. */
 function clientAPI(mod) {
   return {
@@ -105,6 +132,10 @@ function clientAPI(mod) {
     ask: spec => ask(mod, spec),
     /** A panel on the right of the screen to put your own HTML in. */
     panel: title => makePanel(mod, title),
+    /** A large window to read in (see bigWindow above): { el, head, close }. */
+    window: (title, cls) => bigWindow(mod, title, cls),
+    /** The URL of a file in this mod's assets/ folder, e.g. an image for a book. */
+    asset: file => `mods/${mod}/assets/${file}`,
     /** Run fn when a key is pressed while playing (KeyboardEvent.code, e.g. 'KeyG'). */
     key(code, fn, help = '') {
       if (RESERVED.has(code)) throw new Error(`Key ${code} is used by the game; pick another`);
