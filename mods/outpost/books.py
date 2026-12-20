@@ -1,8 +1,10 @@
 """The lab books: one per stage of the project, read at the lectern in the house or with the B key.
 
-Students can read only the book for the lab their world is on. Staff choose that lab in the world's settings (Lab
-book), and it applies to every group's copy of the world at once. Staff can read every book. Outside a course (one
-person playing on their own computer) every book can be read.
+Students can read the book for the lab their world is on: staff choose that lab in the world's settings (Lab book),
+and it applies to every group's copy of the world at once. Staff can also hand out a lab's book with /outpost givebook N
+(usually as a scheduled change, at the date and time the lab starts): everyone in the world gets that book in their
+inventory, now or when they next join, and can read it from then on (right-click while holding it). Staff can read
+every book. Outside a course (one person playing on their own computer) every book can be read.
 
 The books are Markdown files in books/ (lab1.md ... lab7.md), with pictures in assets/. The first line is the title.
 """
@@ -44,12 +46,15 @@ def setup_books(api, tx):
         p = player_obj(ref)
         return p is None or p.rules is None
 
+    def given():
+        return sorted(api.data.setdefault('booksGiven', []))
+
     def allowed(ref):
         """The labs this player may read."""
         books = available()
         lab = current_lab()
         if lab is None or is_staff(ref): return list(books)
-        return [lab] if lab in books else []
+        return [n for n in books if n == lab or n in given()]
 
     def send_book(ref, want=None):
         labs = allowed(ref)
@@ -58,7 +63,7 @@ def setup_books(api, tx):
             msg = ('No lab book is open yet. Your TA will open the next one when its lab starts.' if not lab
                    else f'The book for Lab {lab} is not ready yet.')
             api.net.send('book', {'labs': [], 'message': msg}, to=ref); return
-        n = want if want in labs else (lab if lab in labs else labs[0])
+        n = want if want in labs else (lab if lab in labs else labs[-1])
         text = available()[n].read_text(encoding='utf-8')
         api.net.send('book', {'lab': n, 'labs': labs, 'current': lab, 'staff': is_staff(ref) and lab is not None,
                               'title': title_of(text), 'text': text}, to=ref)
@@ -88,6 +93,39 @@ def setup_books(api, tx):
                       parts=[{'box': [3, 0, 3, 13, 2, 13], 'tex': 'dark'},
                              {'box': [6, 2, 6, 10, 11, 10], 'tex': 'wood'},
                              {'box': [2, 11, 3, 14, 13, 13], 'tex': {'top': 'page', 'side': 'wood', 'bottom': 'wood'}, 'fit': True}])
+
+    # ----- books to hold: handed out by staff -----
+    def book_icon(n):
+        t = G('c'); t.rect(2, 1, 13, 14, 'c'); t.rect(2, 1, 3, 14, 'd'); t.rect(12, 2, 13, 13, 'p'); t.text(str(n), 5, 'w')
+        return t.tex({'c': ['#3f76e4', '#c0503f', '#4fbf6a', '#d9a441', '#8a5bd0', '#3fa7b0', '#7a818b'][(n - 1) % 7],
+                      'd': '#2b2f37', 'p': '#efe6cf', 'w': '#ffffff'})
+    for n in range(1, 10):
+        api.items.define(f'book_{n}', display=f'Lab {n} book', stack=1, icon=book_icon(n))
+
+    def give_book(n, ref):
+        """Put Lab n's book in this player's inventory, once."""
+        got = api.data.setdefault('bookGifts', {}).setdefault(str(n), [])
+        if ref.name in got: return False
+        got.append(ref.name)
+        api.net.send('give', {'item': f'outpost:book_{n}', 'count': 1}, to=ref)
+        api.chat(f'You have the book for Lab {n}. Hold it and right-click to read it, or press B.', to=ref)
+        return True
+
+    @api.on('player_join')
+    def joined(ref):
+        p = player_obj(ref)
+        if p is None or p.rules is None: return   # staff don't need copies
+        for n in given(): give_book(n, ref)
+
+    @api.command('givebook', 'Staff: /givebook N gives everyone in this world the book for Lab N (now, or when they next join)')
+    def givebook(args, ctx):
+        try: n = int(args[0])
+        except (IndexError, ValueError): return 'Try: /givebook 3'
+        if n not in available(): return f'There is no book for Lab {n}.'
+        g = api.data.setdefault('booksGiven', [])
+        if n not in g: g.append(n)
+        handed = sum(give_book(n, ref) for ref in api.players() if (player_obj(ref) and player_obj(ref).rules is not None))
+        return f'The book for Lab {n} is handed out: {handed} player{"" if handed == 1 else "s"} got it now, the rest get it when they join.'
 
     @api.on('world_rules')
     def rules_changed(rules):

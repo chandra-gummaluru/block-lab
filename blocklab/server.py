@@ -238,7 +238,8 @@ class Server:
                 gl = c.group_list(w['id'])
                 worlds.append({'id': w['id'], 'title': w.get('title', w['id']), 'hidden': bool(w.get('hidden')),
                                'groups': len(gl), 'started': sum(g['started'] for g in gl), 'online': sum(online.get(w['id'], {}).values()),
-                               'rules': c.rules(w['id']), 'schedule': c.schedule_text(w['id']), 'when': c.access(w['id'])['text']})
+                               'rules': c.rules(w['id']), 'schedule': c.schedule_text(w['id']), 'when': c.access(w['id'])['text'],
+                               'events': w.get('events') or []})
         m['course']['worlds'] = worlds
         if s['role'] != 'student':
             m['course']['timezone'] = c.tz_name()
@@ -261,6 +262,64 @@ class Server:
         if conn and conn.get('player') is p:
             conn['player'] = conn['room'] = None
             conn['send']({'t': 'kicked', 'message': message}); conn['send'](self.course_lobby(conn))
+
+    def push_rules(self, wid, rules):
+        """A world's rules changed: every loaded copy, and the students playing in it, get them now."""
+        for (rw, g), r in self.rooms.items():
+            if rw != wid: continue
+            r.world_rules = rules
+            r.mods.emit('world_rules', rules)
+            for p in r.players.values():
+                if p.rules is None: continue
+                p.rules = rules
+                p.send({'t': 'rules', 'rules': rules, 'mode': rules.get('mode') or r.mode})
+
+    def rekey_rooms(self, wid, carried):
+        """Copies that are open stay open under their new group's name, so nobody opens the same copy twice."""
+        for og, ng in carried.items():
+            r = self.rooms.pop((wid, og), None)
+            if r is not None: self.rooms[(wid, ng)] = r
+
+    def run_events(self, now=None):
+        """Make the scheduled changes whose time has come. Opening, closing and the lab book happen once, for the whole
+        world; commands run in every loaded copy now, and in the others when they're next loaded."""
+        c = self.course
+        now = time.time() if now is None else now
+        for w in c.worlds():
+            wid = w['id']
+            try: due = c.due_events(wid, now)
+            except Exception as e: self.log(f'[error] events of {wid}: {e!r}'); continue
+            for ev in due:
+                if ev.get('done'): continue
+                if ev['action'] in ('open', 'close'):
+                    w2 = c.world(wid); w2['hidden'] = ev['action'] == 'close'; c.save_world(wid, w2)
+                    self.log(f'[course] {wid}: {"opened to" if ev["action"] == "open" else "closed to"} students, as scheduled for {ev["at"]}')
+                elif ev['action'] == 'groups':
+                    self.rekey_rooms(wid, c.switch_groups(wid, ev['groups']))
+                    self.log(f'[course] {wid}: switched to the teams for {ev.get("label") or ev["at"]}, as scheduled')
+                elif ev['action'] == 'lab':
+                    self.push_rules(wid, c.set_rules(wid, {'lab': ev['lab']}))
+                    self.log(f'[course] {wid}: lab book {ev["lab"]} opened, as scheduled for {ev["at"]}')
+                c.mark_done(wid, ev['id'], now)
+            for (rw, g), r in list(self.rooms.items()):
+                if rw == wid: self.room_events(wid, r, due, now)
+
+    def room_events(self, wid, r, due=None, now=None):
+        """Run the scheduled commands this copy hasn't had yet, oldest first."""
+        if r.world is None: return
+        c = self.course
+        now = time.time() if now is None else now
+        if due is None: due = c.due_events(wid, now)
+        for ev in due:
+            if ev['action'] != 'commands' or ev['id'] in r.events_done: continue
+            r.events_done.append(ev['id'])
+            stale = now - c.event_time(ev) > 1800
+            for cmd in ev['commands']:
+                if stale and cmd.split()[0] == '/say': continue   # an announcement half an hour late is no use
+                try: r.run_scheduled(cmd)
+                except Exception as e: self.log(f'[error] scheduled {cmd} in {wid}/{r.name}: {e!r}')
+            r.dirty = True
+            self.log(f'[course] {wid} / {r.name}: ran the commands scheduled for {ev["at"]}')
 
     def enforce_schedules(self):
         """Warn students 5 and 1 minutes before a session ends, then send them out."""
@@ -296,7 +355,7 @@ class Server:
             r.open('template')
         else:
             copies = wd / 'copies'; copies.mkdir(parents=True, exist_ok=True)
-            name = group_file_name(group); f = copies / f'{name}.json'
+            name = c.copy_name(wid, group); f = copies / f'{name}.json'
             if not f.exists():
                 shutil.copyfile(wd / 'template.json', f)
                 self.log(f'[course] {wid}: made a copy for group {group}')
@@ -305,6 +364,8 @@ class Server:
             r.open(name)
         r.idle_since = None
         self.rooms[key] = r
+        try: self.room_events(wid, r)
+        except Exception as e: self.log(f'[error] scheduled changes for {wid}: {e!r}')
         return r
 
     def course_message(self, conn, msg):
@@ -373,6 +434,10 @@ class Server:
                 note = f'Moved {email} from {old} to {group}.' if old and old != group else f'{email} is in group {group}.'
             elif t == 'groupRemove':
                 c.remove_from_groups(wid, msg.get('email', '')); note = f'Took {msg.get("email")} out of the groups.'
+            elif isinstance(msg.get('data'), dict) and msg['data'].get('format') == 'lectern-teams':
+                now_title, later, carried = c.import_teams(wid, msg['data'])
+                self.rekey_rooms(wid, carried)
+                note = f'The groups are now the teams for {now_title}.' + (f' Scheduled: the teams for {", ".join(later)}, each at its start.' if later else '')
             else:
                 n, bad = c.import_groups(wid, msg.get('data'), replace=bool(msg.get('replace')))
                 note = f'{"Replaced the groups with" if msg.get("replace") else "Added"} {n} students.' + (f' Skipped {len(bad)} entries that were not an email and a group ID.' if bad else '')
@@ -390,7 +455,7 @@ class Server:
             r = self.rooms.get((wid, group))
             if r and r.players: raise CourseError(f'Group {group} is playing in that world right now.')
             if r: self.rooms.pop((wid, group)); r.close()
-            f = c.world_dir(wid) / 'copies' / f'{group_file_name(group)}.json'
+            f = c.world_dir(wid) / 'copies' / f'{c.copy_name(wid, group)}.json'
             if f.exists(): f.rename(f.with_suffix(f'.reset-{int(time.time())}.json.bak'))
             send({'t': 'notice', 'message': f'Group {group} starts fresh from the template next time.'}); return
         if t == 'worldSet':   # any staff: title, whether students see it, and the rules
@@ -399,17 +464,12 @@ class Server:
             if 'hidden' in msg: w['hidden'] = bool(msg['hidden'])
             c.save_world(wid, w)
             if isinstance(msg.get('rules'), dict):
-                rules = c.set_rules(wid, msg['rules'])
-                for (rw, g), r in self.rooms.items():   # students already playing get the new rules now
-                    if rw != wid: continue
-                    r.world_rules = rules
-                    r.mods.emit('world_rules', rules)
-                    for p in r.players.values():
-                        if p.rules is None: continue
-                        p.rules = rules
-                        p.send({'t': 'rules', 'rules': rules, 'mode': rules.get('mode') or r.mode})
+                self.push_rules(wid, c.set_rules(wid, msg['rules']))
+            if isinstance(msg.get('events'), list):
+                c.set_events(wid, msg['events'])
+                self.run_events()
             self.log(f'[course] {s["email"]} changed the settings of {wid}')
-            if 'rules' in msg or 'title' in msg: send({'t': 'notice', 'message': 'Saved.'})
+            if 'rules' in msg or 'title' in msg or 'events' in msg: send({'t': 'notice', 'message': 'Saved.'})
             send(self.course_lobby(conn)); return
         if not owner: raise CourseError('Only the server owner can do that.')
         if t == 'emailSet':
@@ -475,7 +535,7 @@ class Server:
                 last_save = now
             if self.course and now - getattr(self, '_last_sched', 0) > 5:
                 self._last_sched = now
-                try: self.enforce_schedules()
+                try: self.run_events(); self.enforce_schedules()
                 except Exception as e: self.log('[error] schedules:', repr(e))
             if self.course:   # copies nobody has been in for 2 minutes are saved and put away
                 for key, r in rooms:

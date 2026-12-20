@@ -136,6 +136,11 @@ function clientAPI(mod) {
     window: (title, cls) => bigWindow(mod, title, cls),
     /** The URL of a file in this mod's assets/ folder, e.g. an image for a book. */
     asset: file => `mods/${mod}/assets/${file}`,
+    /** Run fn when the player right-clicks while holding this item (and isn't using a block). */
+    onUse(item, fn) {
+      const n = ITEMS[item] ? item : `${mod}:${item}`;
+      (G.itemUse ||= new Map()).set(n, () => { try { fn(n); } catch (err) { logError(`${mod} use ${n}: ${err.message}`); } });
+    },
     /** Run fn when a key is pressed while playing (KeyboardEvent.code, e.g. 'KeyG'). */
     key(code, fn, help = '') {
       if (RESERVED.has(code)) throw new Error(`Key ${code} is used by the game; pick another`);
@@ -169,7 +174,7 @@ function clientAPI(mod) {
 /** A world opened: take down the last world's mod panels and keys, then start this world's client mods. */
 async function startClientMods(list) {
   if (dialogOpen) dialogOpen.close(null);
-  keyBindings.clear(); handlers.clear(); running.length = 0;
+  keyBindings.clear(); handlers.clear(); running.length = 0; G.itemUse = new Map();
   $('modPanels').innerHTML = '';
   for (const m of list) {
     running.push({ id: m.id, name: m.name, version: m.version });

@@ -1,0 +1,115 @@
+"""Scheduled changes: commands, opening and closing a world, and the lab book, at a date and time."""
+import json
+import re
+import shutil
+import tempfile
+import time
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+
+from blocklab.course import Course, CourseError, setup, clean_events
+from blocklab.server import Server, ROOT
+
+
+class ScheduledTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / 'roster.csv').write_text('utorid,email,name\nann1,ann.lee@mail.utoronto.ca,Ann\nbob2,bob.ng@mail.utoronto.ca,Bob\n')
+        self.mail = []
+        setup(self.tmp / 'course', name='CSC258 Test', owner_email='prof@utoronto.ca', owner_name='Prof', password='correct horse', roster=str(self.tmp / 'roster.csv'))
+        self.course = Course(self.tmp / 'course', log=self.mail.append)
+        self.srv = Server(single=False, world=None, worlds_dir=self.tmp / 'unused', mods_dir=ROOT / 'mods', mod_ids=['circuits', 'outpost'],
+                          course=self.course, log=lambda *a: None)
+
+    def tearDown(self): shutil.rmtree(self.tmp)
+
+    def conn(self):
+        out = []
+        return {'send': out.append, 'local': False, 'out': out}
+
+    def msg(self, conn, **m):
+        conn['out'].clear()
+        try: self.srv.course_message(conn, m)
+        except CourseError as e: return str(e)
+        return conn['out']
+
+    def student(self, email):
+        conn = self.conn(); self.msg(conn, t='codeRequest', email=email)
+        code = re.search(r'(\d{6}) is your', [m for m in self.mail if m.startswith(f'[email to {email}]')][-1]).group(1)
+        self.msg(conn, t='codeVerify', email=email, code=code)
+        return conn
+
+    def at(self, minutes):
+        """A time that many minutes from now, in the course's time zone, as the settings form sends it."""
+        return (datetime.now(self.course.tz()) + timedelta(minutes=minutes)).strftime('%Y-%m-%dT%H:%M')
+
+    def test_checking(self):
+        with self.assertRaises(CourseError): clean_events([{'at': '2027-13-40T09:00', 'action': 'open'}])
+        with self.assertRaises(CourseError): clean_events([{'at': '2027-01-11T09:00', 'action': 'commands', 'commands': ['!!!']}])
+        ev = clean_events([{'at': '2027-01-11T09:00', 'action': 'commands', 'commands': 'weather rain\n\n/givebook 2'}])[0]
+        self.assertEqual(ev['commands'], ['/weather rain', '/givebook 2'])
+        # the same change keeps whether it's done; a changed one is new, and runs again
+        old = [{**ev, 'done': 123}]
+        self.assertEqual(clean_events([ev], old)[0]['done'], 123)
+        self.assertNotIn('done', clean_events([{**ev, 'at': '2027-01-12T09:00'}], old)[0])
+
+    def test_open_close_lab_and_commands(self):
+        c, wid = self.course, 'lab'
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab', settings={'worldType': 'flat'}, mods=['circuits', 'outpost'])
+        self.msg(owner, t='groupsUpload', world=wid, data={'g01': ['ann.lee@mail.utoronto.ca'], 'g02': ['bob.ng@mail.utoronto.ca']})
+        events = [{'at': self.at(-10), 'action': 'open'},
+                  {'at': self.at(-5), 'action': 'commands', 'commands': ['/weather storm', '/givebook 2']},
+                  {'at': self.at(-5), 'action': 'lab', 'lab': 2},
+                  {'at': self.at(120), 'action': 'close'}]
+        self.msg(owner, t='worldSet', world=wid, events=events)   # times already passed happen now
+        w = c.world(wid)
+        self.assertFalse(w.get('hidden'))
+        self.assertEqual(c.rules(wid)['lab'], 2)
+        self.assertEqual([bool(e.get('done')) for e in w['events']], [True, True, True, False])
+        # a group's copy made later gets the commands when it's opened, once
+        ann = self.student('ann.lee@mail.utoronto.ca')
+        out = self.msg(ann, t='join', world=wid)
+        self.assertEqual(out[0]['t'], 'welcome')
+        room = ann['room']
+        self.assertEqual(room.weather, 'storm')
+        self.assertEqual(len(room.events_done), 1)
+        got = [m['data'] for m in ann['out'] if isinstance(m, dict) and m.get('t') == 'mod' and m.get('type') == 'give']
+        self.assertIn({'item': 'outpost:book_2', 'count': 1}, got)
+        room.set_weather('clear'); self.srv.run_events()
+        self.assertEqual(room.weather, 'clear', 'a change runs once in each copy')
+        # the close in two hours: pretend it's later
+        self.srv.run_events(now=time.time() + 3 * 3600)
+        self.assertTrue(c.world(wid).get('hidden'))
+        self.assertIn('not open', self.msg(self.student('bob.ng@mail.utoronto.ca'), t='join', world=wid))
+
+    def test_lectern_teams(self):
+        c, wid = self.course, 'lab'
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab', settings={'worldType': 'flat'})
+        self.msg(owner, t='worldSet', world=wid, hidden=False)
+        export = {'format': 'lectern-teams', 'version': 1, 'course': 'CSC258', 'term': '2027 Winter', 'evaluations': [
+            {'id': 'lab1', 'title': 'Lab 1', 'starts': self.at(-60 * 24),
+             'teams': [{'id': 'lab1-g01', 'members': ['ann.lee@mail.utoronto.ca', {'email': 'Bob.Ng@mail.utoronto.ca', 'name': 'Bob'}]}]},
+            {'id': 'lab2', 'title': 'Lab 2', 'starts': self.at(60),
+             'teams': [{'id': 'lab2-g01', 'members': ['ann.lee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca']}]}]}
+        out = self.msg(owner, t='groupsUpload', world=wid, data=export)
+        self.assertIn('teams for Lab 1', out[0]['message'])
+        self.assertEqual(c.groups(wid), {'ann.lee@mail.utoronto.ca': 'lab1-g01', 'bob.ng@mail.utoronto.ca': 'lab1-g01'})
+        self.assertEqual([e['action'] for e in c.events(wid)], ['groups'])
+        ann = self.student('ann.lee@mail.utoronto.ca')
+        self.msg(ann, t='join', world=wid)
+        room = ann['room']
+        # Lab 2 starts: the same team, under its new name, carries on in the same copy (still open, not opened twice)
+        self.srv.run_events(now=time.time() + 2 * 3600)
+        self.assertEqual(c.groups(wid)['bob.ng@mail.utoronto.ca'], 'lab2-g01')
+        self.assertEqual(c.copy_name(wid, 'lab2-g01'), 'lab1-g01')
+        bob = self.student('bob.ng@mail.utoronto.ca')
+        self.msg(bob, t='join', world=wid)
+        self.assertIs(bob['room'], room)
+        self.assertEqual([g['started'] for g in c.group_list(wid)], [True])
+
+
+if __name__ == '__main__':
+    unittest.main()

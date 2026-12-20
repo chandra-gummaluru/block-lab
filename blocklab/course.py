@@ -92,6 +92,63 @@ def clean_rules(new, old=None):
     return r
 
 
+EVENT_ACTIONS = ('commands', 'open', 'close', 'lab', 'groups')
+AT_RE = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$')
+
+
+def event_id(ev):
+    """An event's id comes from what it is, so changing its time or what it does makes it a new event (it runs again)."""
+    key = json.dumps([ev['at'], ev['action'], ev.get('commands', []), ev.get('lab', 0), ev.get('note', ''), ev.get('groups', {})], sort_keys=True)
+    return hashlib.sha1(key.encode()).hexdigest()[:10]
+
+
+def clean_events(new, old=()):
+    """Check the scheduled changes from the settings form. Each: {at: 'YYYY-MM-DDTHH:MM', action, commands, lab, note}.
+    action: 'commands' (chat commands run in the template and every group's copy), 'open' (students can see the world),
+    'close' (they can't), 'lab' (the lab book students can read), 'groups' (switch to the teams of a later evaluation,
+    from a Lectern export: {groups: {email: team}, label})."""
+    if not isinstance(new, list): raise CourseError('Bad scheduled changes.')
+    if len(new) > 200: raise CourseError('That\'s too many scheduled changes (200 at most).')
+    done = {e.get('id'): e.get('done') for e in old if isinstance(e, dict)}
+    out = []
+    for i, e in enumerate(new, 1):
+        if not isinstance(e, dict): raise CourseError(f'Scheduled change {i} is not right.')
+        at = str(e.get('at') or '').strip()[:16]
+        if not AT_RE.match(at): raise CourseError(f'Scheduled change {i}: pick a date and a time.')
+        try: datetime.strptime(at, '%Y-%m-%dT%H:%M')
+        except ValueError: raise CourseError(f'Scheduled change {i}: {at} is not a date and time.')
+        action = e.get('action')
+        if action not in EVENT_ACTIONS: raise CourseError(f'Scheduled change {i}: choose what it does.')
+        ev = {'at': at, 'action': action, 'note': str(e.get('note') or '').strip()[:120]}
+        if action == 'commands':
+            raw = e.get('commands') or []
+            if isinstance(raw, str): raw = raw.split('\n')
+            cmds = []
+            for c in raw:
+                c = str(c).strip()
+                if not c: continue
+                if not c.startswith('/'): c = '/' + c
+                if not COMMAND_RE.match(c[1:].split()[0].lower() if c[1:].split() else ''):
+                    raise CourseError(f'Scheduled change {i}: "{c}" is not a command.')
+                cmds.append(c[:300])
+            if not cmds: raise CourseError(f'Scheduled change {i}: add at least one command, like /weather rain.')
+            if len(cmds) > 20: raise CourseError(f'Scheduled change {i}: 20 commands at most.')
+            ev['commands'] = cmds
+        if action == 'lab':
+            try: lab = int(e.get('lab') or 0)
+            except (TypeError, ValueError): lab = -1
+            if not 0 <= lab <= 9: raise CourseError(f'Scheduled change {i}: the lab is a number from 0 to 9.')
+            ev['lab'] = lab
+        if action == 'groups':
+            m, _ = parse_groups(e.get('groups') or {})
+            if not m: raise CourseError(f'Scheduled change {i}: it has no teams.')
+            ev['groups'] = m; ev['label'] = str(e.get('label') or '').strip()[:60]
+        ev['id'] = event_id(ev)
+        if done.get(ev['id']): ev['done'] = done[ev['id']]
+        out.append(ev)
+    return sorted(out, key=lambda x: x['at'])
+
+
 def fmt_time(dt):
     return dt.strftime('%I:%M %p').lstrip('0')
 
@@ -124,6 +181,39 @@ class CourseError(Exception):
 
 def norm_email(e):
     return str(e or '').strip().lower()
+
+
+LECTERN_TEAMS = 'lectern-teams'
+
+
+def parse_lectern_teams(data, tz):
+    """A Lectern teams export: {"format": "lectern-teams", "version": 1, "evaluations": [{"id", "title", "starts",
+    "teams": [{"id", "members": [email or {"email", ...}]}]}]}. Returns the evaluations, oldest first, each as
+    {id, title, at ('YYYY-MM-DDTHH:MM' in the course's time zone, or ''), groups: {email: team id}}."""
+    if not isinstance(data, dict) or data.get('format') != LECTERN_TEAMS: raise CourseError('That is not a Lectern teams export.')
+    if int(data.get('version') or 1) != 1: raise CourseError('That Lectern export is a newer version than this server understands.')
+    evs = data.get('evaluations')
+    if not isinstance(evs, list) or not evs: raise CourseError('The Lectern export has no evaluations in it.')
+    out = []
+    for i, e in enumerate(evs, 1):
+        if not isinstance(e, dict): raise CourseError(f'Evaluation {i} in the export is not right.')
+        title = str(e.get('title') or e.get('id') or f'Evaluation {i}')[:60]
+        at = str(e.get('starts') or '').strip()
+        if at:
+            try: d = datetime.fromisoformat(at.replace('Z', '+00:00'))
+            except ValueError: raise CourseError(f'{title}: its start, "{at}", is not a date and time.')
+            if d.tzinfo is not None: d = d.astimezone(tz)
+            at = d.strftime('%Y-%m-%dT%H:%M')
+        m = {}
+        for t in e.get('teams') or []:
+            tid = str((t or {}).get('id') or '').strip()
+            if not GROUP_ID_RE.match(tid): raise CourseError(f'{title}: "{tid}" is not a team ID (letters, digits, - _ or ., like lab3-g07).')
+            for mem in t.get('members') or []:
+                email = norm_email(mem.get('email') if isinstance(mem, dict) else mem)
+                if EMAIL_RE.fullmatch(email): m[email] = tid
+        if not m: raise CourseError(f'{title} has no teams with members.')
+        out.append({'id': str(e.get('id') or ''), 'title': title, 'at': at, 'groups': m})
+    return sorted(out, key=lambda x: x['at'] or '')
 
 
 def group_file_name(group):
@@ -337,6 +427,33 @@ class Course:
         while self.world_dir(wid).exists(): wid, n = f'{base}-{n}', n + 1
         return wid
 
+    # ----- scheduled changes: things that happen to a world at a date and time -----
+    def events(self, wid):
+        return self.world(wid).get('events') or []
+
+    def set_events(self, wid, new):
+        w = self.world(wid)
+        w['events'] = clean_events(new, w.get('events') or [])
+        self.save_world(wid, w)
+        return w['events']
+
+    def event_time(self, ev):
+        """When an event happens, as epoch seconds (its time is in the course's time zone)."""
+        d = datetime.strptime(ev['at'], '%Y-%m-%dT%H:%M').replace(tzinfo=self.tz())
+        return d.timestamp()
+
+    def due_events(self, wid, now=None):
+        """Events whose time has come, oldest first."""
+        now = time.time() if now is None else now
+        out = [e for e in self.events(wid) if self.event_time(e) <= now]
+        return sorted(out, key=lambda e: (e['at'], e['id']))
+
+    def mark_done(self, wid, eid, when=None):
+        w = self.world(wid)
+        for e in w.get('events') or []:
+            if e['id'] == eid and not e.get('done'): e['done'] = int(when or time.time())
+        self.save_world(wid, w)
+
     # ----- what students may do in a world, and when -----
     def tz(self):
         """The course's time zone (course.json "timezone", default America/Toronto); the machine's own if that's unknown."""
@@ -453,6 +570,54 @@ class Course:
         m.update(new); self.save_groups(wid, m)
         return len(new), bad
 
+    def copy_name(self, wid, group):
+        """The file (in copies/) of a group's copy of a world. A team that carried on from an earlier team keeps its copy."""
+        return (self.world(wid).get('copyOf') or {}).get(group) or group_file_name(group)
+
+    def switch_groups(self, wid, new):
+        """Change a world's groups to new ({email: group}), keeping each copy with the new group that has most of its
+        members. Returns {old group: new group} for the copies that carried on."""
+        old = self.groups(wid)
+        old_by, new_by = {}, {}
+        for e, g in old.items(): old_by.setdefault(g, set()).add(e)
+        for e, g in new.items(): new_by.setdefault(g, set()).add(e)
+        pairs = sorted(((len(nm & om), ng, og) for ng, nm in new_by.items() for og, om in old_by.items() if nm & om), key=lambda x: (-x[0], x[1], x[2]))
+        carried, used_new, used_old = {}, set(), set()
+        for n, ng, og in pairs:
+            if ng in used_new or og in used_old: continue
+            carried[og] = ng; used_new.add(ng); used_old.add(og)
+        w = self.world(wid)
+        cmap = w.get('copyOf') or {}
+        names = {og: cmap.get(og) or group_file_name(og) for og in old_by}
+        new_map = {ng: names[og] for og, ng in carried.items()}
+        taken = set(new_map.values())
+        for ng in new_by:
+            if ng in new_map: continue
+            name, k = group_file_name(ng), 2
+            while name in taken: name, k = f'{group_file_name(ng)}-{k}', k + 1
+            new_map[ng] = name; taken.add(name)
+        w['copyOf'] = {g: n for g, n in new_map.items() if n != group_file_name(g)}
+        self.save_world(wid, w)
+        self.save_groups(wid, new)
+        return carried
+
+    def import_teams(self, wid, data, now=None):
+        """A Lectern teams export: the teams of the evaluation going on now become the world's groups, and each later
+        evaluation's teams become a scheduled change at its start. Returns (title of the teams used now, [later titles])."""
+        evs = parse_lectern_teams(data, self.tz())
+        now = time.time() if now is None else now
+        def started(e):
+            if not e['at']: return True
+            return datetime.strptime(e['at'], '%Y-%m-%dT%H:%M').replace(tzinfo=self.tz()).timestamp() <= now
+        past = [e for e in evs if started(e)]
+        current = past[-1] if past else evs[0]
+        later = [e for e in evs if e is not current and not started(e)]
+        carried = self.switch_groups(wid, current['groups'])
+        w = self.world(wid)
+        keep = [e for e in (w.get('events') or []) if e.get('action') != 'groups']
+        self.set_events(wid, keep + [{'at': e['at'], 'action': 'groups', 'groups': e['groups'], 'label': e['title']} for e in later])
+        return current['title'], [e['title'] for e in later], carried
+
     def may_sign_in(self, email):
         """Students on the roster file, and anyone staff have put in a world's groups."""
         email = norm_email(email)
@@ -470,7 +635,7 @@ class Course:
         by = {}
         for e, g in self.groups(wid).items(): by.setdefault(g, []).append(e)
         copies = self.world_dir(wid) / 'copies'
-        return [{'id': g, 'members': sorted(m), 'started': (copies / f'{group_file_name(g)}.json').exists()} for g, m in sorted(by.items())]
+        return [{'id': g, 'members': sorted(m), 'started': (copies / f'{self.copy_name(wid, g)}.json').exists()} for g, m in sorted(by.items())]
 
     # ----- one-time codes for students -----
     def send_code(self, email):

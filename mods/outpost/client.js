@@ -99,6 +99,7 @@ export default function setup(api) {
   });
   api.net.on('bookChanged', () => { if (win && win.open) api.net.send('book?', {}); });
   api.key('KeyB', () => api.net.send('book?', {}), 'Read this lab\'s book');
+  for (let n = 1; n <= 9; n++) api.onUse(`book_${n}`, () => api.net.send('book?', { lab: n }));
 
   // ----- the computer (Lab 7) -----
   let pc = null;   // { win, pos, canvas, ctx, ... }

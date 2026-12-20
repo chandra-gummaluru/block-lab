@@ -374,7 +374,7 @@ function toggles(options, value, set) {
   return row;
 }
 function worldSettingsForm(w, course) {
-  const d = C.drafts[w.id] ||= { title: w.title, hidden: w.hidden, rules: JSON.parse(JSON.stringify(w.rules)) };
+  const d = C.drafts[w.id] ||= { title: w.title, hidden: w.hidden, rules: JSON.parse(JSON.stringify(w.rules)), events: JSON.parse(JSON.stringify(w.events || [])) };
   const r = d.rules, sc = r.schedule;
   const redraw = () => renderTitle();
   const title = el('input', { value: d.title, oninput: () => { d.title = title.value; } });
@@ -396,6 +396,35 @@ function worldSettingsForm(w, course) {
     button('+ Add a session', 'linkish', () => { const last = sc.sessions[sc.sessions.length - 1]; sc.sessions.push(last ? { ...last, days: [...last.days] } : { days: [1], start: '14:00', end: '16:00' }); redraw(); }),
     el('div', { className: 'range' }, field('From', from), field('Until', until)),
     el('p', { className: 'small', textContent: `Times are ${tzName || 'server'} time. Leave the dates empty to use the sessions every week. Students are warned 5 and 1 minutes before a session ends, then sent back to the title screen; their group's work is saved.` }));
+  // scheduled changes
+  const ACTIONS = [['commands', 'Run commands'], ['open', 'Open to students'], ['close', 'Close to students'], ['lab', 'Open a lab book']];
+  const events = el('div', { className: 'events' });
+  d.events.forEach((ev, n) => {
+    const at = el('input', { type: 'datetime-local', value: ev.at || '', onchange: () => { ev.at = at.value.slice(0, 16); delete ev.done; } });
+    const act = ev.action === 'groups'
+      ? el('span', { textContent: `Switch to the teams for ${ev.label || 'the next evaluation'} (${new Set(Object.values(ev.groups || {})).size} teams, from Lectern)` })
+      : el('select', { onchange: () => { ev.action = act.value; delete ev.done; redraw(); } },
+        ...ACTIONS.map(([v, t]) => el('option', { value: v, textContent: t, selected: ev.action === v })));
+    let extra = null;
+    if (ev.action === 'commands') {
+      const ta = el('textarea', { rows: Math.max(2, (ev.commands || []).length), value: (ev.commands || []).join('\n'), placeholder: '/weather rain\n/givebook 3\n/say Winter is here.',
+        onchange: () => { ev.commands = ta.value.split('\n').map(x => x.trim()).filter(Boolean); delete ev.done; } });
+      extra = ta;
+    } else if (ev.action === 'lab') {
+      extra = toggles([[0, 'None'], ...[1, 2, 3, 4, 5, 6, 7].map(k => [k, `Lab ${k}`])], ev.lab || 0, v => { ev.lab = v; delete ev.done; });
+    }
+    const status = ev.done ? `Done ${new Date(ev.done * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '';
+    events.append(el('div', { className: 'event' },
+      el('div', { className: 'row' }, at, act, status ? el('span', { className: 'dim small', textContent: status }) : null,
+        Object.assign(button('×', 'linkish', () => { d.events.splice(n, 1); redraw(); }), { title: 'Remove this change' })),
+      extra));
+  });
+  const addEvent = button('+ Add a scheduled change', 'linkish', () => {
+    const last = d.events[d.events.length - 1];
+    const t = new Date(Date.now() + 3600e3); t.setMinutes(0, 0, 0);
+    const local = new Date(t.getTime() - t.getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
+    d.events.push({ at: last?.at || local, action: 'commands', commands: [] }); redraw();
+  });
   // what
   const cmds = el('div', { className: 'cmds' }, ...(course.commands || []).map(c => check('/' + c.name, r.commands.includes(c.name),
     on => { r.commands = on ? [...new Set([...r.commands, c.name])] : r.commands.filter(k => k !== c.name); }, c.help)));
@@ -408,6 +437,9 @@ function worldSettingsForm(w, course) {
     el('div', { className: 'inv-h', textContent: 'Lab book' }),
     toggles([[0, 'None'], ...[1, 2, 3, 4, 5, 6, 7].map(n => [n, `Lab ${n}`])], r.lab || 0, v => { r.lab = v; }),
     el('p', { className: 'small', textContent: 'Students read only this lab\'s book (the lectern in the house, or the B key). Staff can read every book.' }),
+    el('div', { className: 'inv-h', textContent: 'Scheduled changes' }),
+    events, addEvent,
+    el('p', { className: 'small', textContent: `Things that happen on their own at a date and time (${tzName || 'server'} time). Commands run in the template and in every group's copy, as if staff typed them: for example /weather storm, /time night, /givebook 3 (everyone gets the Lab 3 book), /outpost force otemp -10, or /say followed by a message. Copies that aren't open at that moment get them when they're next opened. Opening and closing the world, and the lab book, change the settings above. A change whose time has already passed happens as soon as you save.` }),
     el('div', { className: 'inv-h', textContent: 'What students can do' }),
     el('div', { className: 'row' }, el('span', { className: 'dim', textContent: 'Game mode' }),
       toggles([['creative', 'Creative'], ['survival', 'Survival']], r.mode || 'survival', v => { r.mode = v; })),
@@ -417,7 +449,7 @@ function worldSettingsForm(w, course) {
     el('div', { className: 'small', textContent: 'Commands they can use:' }), cmds,
     el('p', { className: 'small', textContent: 'Staff are never limited. Changes apply right away, also to students who are playing.' }),
     el('div', { className: 'btns' },
-      button('Save', 'primary', () => { C.saving = w.id; send({ t: 'worldSet', world: w.id, title: d.title, hidden: d.hidden, rules: r }); }),
+      button('Save', 'primary', () => { C.saving = w.id; send({ t: 'worldSet', world: w.id, title: d.title, hidden: d.hidden, rules: r, events: d.events }); }),
       button('Cancel', '', () => { delete C.drafts[w.id]; C.editing = null; renderTitle(); })));
 }
 function newWorldForm() {

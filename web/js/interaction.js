@@ -99,6 +99,9 @@ export function useItem() {
     if (def.container && !G.control) { hooks.openBox?.([tx, ty, tz], def); return; }   // a chest, barrel or shelves (ui.js)
     if (def.sleep) { trySleep(tx, ty, tz); return; }
   }
+  // an item a mod does something with (a book to read...)
+  const modUse = G.inv[G.selected] && G.itemUse?.get(G.inv[G.selected].item);
+  if (modUse) { modUse(); return; }
   // Water: drink with an empty hand, or fill an empty flask
   const held = G.inv[G.selected];
   if (!held || held.item === 'flask_empty') {

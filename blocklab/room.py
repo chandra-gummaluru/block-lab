@@ -46,7 +46,6 @@ class Player:
         self.wanted = []            # chunks the player asked for, nearest first
         self.sent = set()           # chunks the player has
         self.rules = None           # a course world's limits for students (None: no limits)
-        self.world_rules = None     # a course world's settings, the same for every group's copy (None outside a course)
         self.warned = set()         # end-of-session warnings already given
 
     def ref(self):
@@ -71,6 +70,8 @@ class Room:
         self.next_id = 1
         self.world = None
         self.name = None
+        self.world_rules = None     # a course world's settings, the same for every group's copy (None outside a course)
+        self.events_done = []       # ids of the course's scheduled changes already made in this world
 
     # ----- worlds -----
     def mods_on_disk(self):
@@ -126,12 +127,14 @@ class Room:
             self.mode = create.get('mode', 'survival')
             self.day_time, self.weather, self.players_saved = 0.05, 'clear', {}
             self.mods.data = {}
+            self.events_done = []
         else:
             self.world = World.from_json(self.registry, d)
             self.mode = d.get('mode', 'survival')
             self.day_time, self.weather = d.get('dayTime', 0.05), d.get('weather', 'clear')
             self.players_saved = d.get('players', {})
             self.mods.data = d.get('modData', {})
+            self.events_done = list(d.get('eventsDone', []))
         self.name = name
         self.world.listeners.append(self._on_block)
         self.world.on_error = lambda m: self.log_error(f'rule {m}')
@@ -152,7 +155,7 @@ class Room:
         d = self.world.to_json()
         d.update({'dayTime': self.day_time, 'weather': self.weather, 'mode': self.mode, 'players': self.players_saved,
                   'mods': [{'id': m, 'version': self.available_mods[m][1]['version']} for m in self.mod_ids if m in self.available_mods],
-                  'modData': self.mods.data})
+                  'modData': self.mods.data, 'eventsDone': self.events_done[-500:]})
         return d
 
     def save(self):
@@ -287,9 +290,11 @@ class Room:
             reply(f'/{cmd} is turned off in this world.'); return
         if cmd == 'who': reply('Here: ' + ', '.join(q.name for q in self.players.values()))
         elif cmd == 'time' and arg in TIMES:
-            self.day_time = TIMES[arg]; self.clock(); self.system_chat(f'{p.name} set the time to {arg}')
+            self.day_time = TIMES[arg]; self.clock()
+            if p.id: self.system_chat(f'{p.name} set the time to {arg}')
         elif cmd == 'weather' and arg in WEATHER_TIMES:
-            self.set_weather(arg); self.system_chat(f'{p.name} set the weather to {arg}')
+            self.set_weather(arg)
+            if p.id: self.system_chat(f'{p.name} set the weather to {arg}')
         elif self.mods.run_command(text, p.ref(), reply): self.dirty = True
         else:
             builtin = {'who': '/who', 'time': '/time day|noon|sunset|night', 'weather': '/weather clear|rain|storm', 'mode': '/mode survival|creative'}
@@ -298,6 +303,19 @@ class Room:
             lines = ['Commands: ' + (', '.join(shown) if shown else 'none in this world')]
             lines += [f'/{n}: {c[1]}' for n, c in self.mods.commands.items() if ok(n)]
             reply('\n'.join(lines))
+
+    def run_scheduled(self, text):
+        """Run a chat command the way staff would, for a scheduled change: no one typed it. Returns what it replied."""
+        said = []
+        p = Player(0, 'Schedule', lambda m: said.append(m.get('text', '')) if isinstance(m, dict) and m.get('t') == 'chat' else None)
+        try: p.pos = tuple(self.world.spawn_point())
+        except Exception: pass
+        cmd = text[1:].split()[0] if text[1:].split() else ''
+        if cmd == 'say':
+            self.system_chat(text[1:].split(None, 1)[1] if len(text[1:].split(None, 1)) > 1 else ''); return ['']
+        self.command(p, text)
+        self.dirty = True
+        return said
 
     def find_biome(self, key, near):
         g = self.world.gen

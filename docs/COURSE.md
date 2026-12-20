@@ -119,6 +119,9 @@ circuits, signs and so on). Then press **Groups** next to the world to put stude
   {"g01": ["ann.lee@mail.utoronto.ca", "bob.ng@mail.utoronto.ca"], "g02": ["cat.wu@mail.utoronto.ca"]}
   ```
 - **Download** saves the world's groups as a file, to keep or to upload to another world.
+- **Lectern teams**: upload Lectern's teams export (see [LECTERN-TEAMS.md](LECTERN-TEAMS.md)). The current
+  evaluation's teams become the groups now, and each later evaluation's teams take over at its start. A team that
+  carries on under a new name keeps its copy of the world.
 
 Any staff member can edit groups. A student working alone is a group of one. Students who aren't in a world's groups
 can't join that world and are told to contact course staff. Anyone you put in a group can sign in, even if they're not
@@ -139,6 +142,12 @@ Any staff member can press **Settings** next to a world:
   minute before a session ends they're warned; when it ends they're sent back to the title screen, and their group's
   work is saved. Times are in the course's time zone (`"timezone"` in `course.json`, default `America/Toronto`).
 - **Lab book** (worlds with the outpost mod): which lab's book students can read. See *Lab books* below.
+- **Scheduled changes**: things that happen on their own at a date and time (in the course's time zone): open the
+  world to students, close it, open a lab book, or run commands. Commands run in the template and in every group's
+  copy, as if staff typed them (`/weather storm`, `/time night`, `/givebook 3`, `/outpost force otemp -10`,
+  `/say` and a message). A copy that isn't open at that moment gets them when it's next opened (a `/say` more than
+  half an hour late is skipped). A change whose time has passed happens as soon as you save. Each runs once; change
+  its time or what it does and it runs again at the new time.
 - **What students can do**: the game mode (creative or survival), whether they can build and break blocks, chat, open
   the script console, and which chat commands they can use (`/who`, `/time`, `/weather`, `/mode`, and any that mods add).
 
@@ -173,6 +182,10 @@ server again afterwards.
 
 Each lab in the outpost has a book (the `outpost` mod's `books/lab1.md` to `lab7.md`, with pictures in `assets/`).
 Students read it at the lectern in the house, or with **B** anywhere.
+
+Staff can also hand a lab's book to everyone with `/givebook N`, usually as a scheduled change at the time the lab
+starts: each player gets the book in their inventory (now, or when they next join), can read it by holding it and
+right-clicking, and can keep reading it after the **Lab book** setting moves on.
 
 Students can read only one book at a time: the one for the lab they're doing. In the world's **Settings**, under
 **Lab book**, choose which lab is open (or **None**). It applies to every group's copy at once, including copies that
