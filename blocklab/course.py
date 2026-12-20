@@ -106,7 +106,7 @@ def clean_events(new, old=()):
     """Check the scheduled changes from the settings form. Each: {at: 'YYYY-MM-DDTHH:MM', action, commands, lab, note}.
     action: 'commands' (chat commands run in the template and every group's copy), 'open' (students can see the world),
     'close' (they can't), 'lab' (the lab book students can read), 'groups' (switch to the teams of a later evaluation,
-    from a Lectern export: {groups: {email: team}, label})."""
+    from a teams file: {groups: {email: team}, label})."""
     if not isinstance(new, list): raise CourseError('Bad scheduled changes.')
     if len(new) > 200: raise CourseError('That\'s too many scheduled changes (200 at most).')
     done = {e.get('id'): e.get('done') for e in old if isinstance(e, dict)}
@@ -183,20 +183,20 @@ def norm_email(e):
     return str(e or '').strip().lower()
 
 
-LECTERN_TEAMS = 'lectern-teams'
+TEAMS_FORMAT = 'blocklab-teams'
 
 
-def parse_lectern_teams(data, tz):
-    """A Lectern teams export: {"format": "lectern-teams", "version": 1, "evaluations": [{"id", "title", "starts",
+def parse_teams_file(data, tz):
+    """A teams file (docs/TEAMS.md): {"format": "blocklab-teams", "version": 1, "evaluations": [{"id", "title", "starts",
     "teams": [{"id", "members": [email or {"email", ...}]}]}]}. Returns the evaluations, oldest first, each as
     {id, title, at ('YYYY-MM-DDTHH:MM' in the course's time zone, or ''), groups: {email: team id}}."""
-    if not isinstance(data, dict) or data.get('format') != LECTERN_TEAMS: raise CourseError('That is not a Lectern teams export.')
-    if int(data.get('version') or 1) != 1: raise CourseError('That Lectern export is a newer version than this server understands.')
+    if not isinstance(data, dict) or data.get('format') != TEAMS_FORMAT: raise CourseError('That is not a teams file.')
+    if int(data.get('version') or 1) != 1: raise CourseError('That teams file is a newer version than this server understands.')
     evs = data.get('evaluations')
-    if not isinstance(evs, list) or not evs: raise CourseError('The Lectern export has no evaluations in it.')
+    if not isinstance(evs, list) or not evs: raise CourseError('The teams file has no evaluations in it.')
     out = []
     for i, e in enumerate(evs, 1):
-        if not isinstance(e, dict): raise CourseError(f'Evaluation {i} in the export is not right.')
+        if not isinstance(e, dict): raise CourseError(f'Evaluation {i} in the teams file is not right.')
         title = str(e.get('title') or e.get('id') or f'Evaluation {i}')[:60]
         at = str(e.get('starts') or '').strip()
         if at:
@@ -602,9 +602,9 @@ class Course:
         return carried
 
     def import_teams(self, wid, data, now=None):
-        """A Lectern teams export: the teams of the evaluation going on now become the world's groups, and each later
+        """A teams file: the teams of the evaluation going on now become the world's groups, and each later
         evaluation's teams become a scheduled change at its start. Returns (title of the teams used now, [later titles])."""
-        evs = parse_lectern_teams(data, self.tz())
+        evs = parse_teams_file(data, self.tz())
         now = time.time() if now is None else now
         def started(e):
             if not e['at']: return True

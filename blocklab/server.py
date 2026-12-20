@@ -434,7 +434,7 @@ class Server:
                 note = f'Moved {email} from {old} to {group}.' if old and old != group else f'{email} is in group {group}.'
             elif t == 'groupRemove':
                 c.remove_from_groups(wid, msg.get('email', '')); note = f'Took {msg.get("email")} out of the groups.'
-            elif isinstance(msg.get('data'), dict) and msg['data'].get('format') == 'lectern-teams':
+            elif isinstance(msg.get('data'), dict) and msg['data'].get('format') == 'blocklab-teams':
                 now_title, later, carried = c.import_teams(wid, msg['data'])
                 self.rekey_rooms(wid, carried)
                 note = f'The groups are now the teams for {now_title}.' + (f' Scheduled: the teams for {", ".join(later)}, each at its start.' if later else '')

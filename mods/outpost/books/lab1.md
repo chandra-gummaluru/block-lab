@@ -40,7 +40,7 @@ These keys help while you build:
 | R | Changes the settings of the part you're looking at: a pin's name and width, a constant's value, a clock's speed. |
 | G | Chips: save the circuit you're looking at as a chip, choose a chip to place, or delete one. |
 | O | The outpost's status: the sol, supplies, tanks, temperatures and materials. |
-| B | This book. You can also read it at the lectern in the house. |
+| B | This book. You can also read it at the book stand in the house. |
 
 Right-click a switch to flip it. Once you build a circuit, you can save it as a chip, which you can place again and again. Its input pins become the chip's inputs, going into its back, and its output pins become its outputs, coming out of its front, both in alphabetical order from left to right. You'll still need the materials for every part inside it, but you won't have to rebuild it. Save every chip you build: later labs are much easier when you can reuse them.
 

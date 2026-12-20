@@ -84,12 +84,12 @@ class ScheduledTest(unittest.TestCase):
         self.assertTrue(c.world(wid).get('hidden'))
         self.assertIn('not open', self.msg(self.student('bob.ng@mail.utoronto.ca'), t='join', world=wid))
 
-    def test_lectern_teams(self):
+    def test_teams_file(self):
         c, wid = self.course, 'lab'
         owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
         self.msg(owner, t='worldCreate', title='Lab', settings={'worldType': 'flat'})
         self.msg(owner, t='worldSet', world=wid, hidden=False)
-        export = {'format': 'lectern-teams', 'version': 1, 'course': 'CSC258', 'term': '2027 Winter', 'evaluations': [
+        export = {'format': 'blocklab-teams', 'version': 1, 'course': 'CSC258', 'term': '2027 Winter', 'evaluations': [
             {'id': 'lab1', 'title': 'Lab 1', 'starts': self.at(-60 * 24),
              'teams': [{'id': 'lab1-g01', 'members': ['ann.lee@mail.utoronto.ca', {'email': 'Bob.Ng@mail.utoronto.ca', 'name': 'Bob'}]}]},
             {'id': 'lab2', 'title': 'Lab 2', 'starts': self.at(60),

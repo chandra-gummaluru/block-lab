@@ -1,4 +1,4 @@
-"""The lab books: one per stage of the project, read at the lectern in the house or with the B key.
+"""The lab books: one per stage of the project, read at the book stand in the house or with the B key.
 
 Students can read the book for the lab their world is on: staff choose that lab in the world's settings (Lab book),
 and it applies to every group's copy of the world at once. Staff can also hand out a lab's book with /outpost givebook N
@@ -75,8 +75,8 @@ def setup_books(api, tx):
         except (TypeError, ValueError, AttributeError): pass
         send_book(player, want)
 
-    # the lectern in the house: right-click it to read
-    def use_lectern(x, y, z, w):
+    # the book stand in the house: right-click it to read
+    def use_stand(x, y, z, w):
         p = api.actor()
         if p is not None: send_book(p)
         return True
@@ -88,7 +88,7 @@ def setup_books(api, tx):
     page = t.tex({'w': '#efe6cf', 'e': '#8a6a3c', 'l': '#9c8c70', 'b': '#6b4a26'})
     wood = '#8a6235'
     dark = '#5f4123'
-    api.blocks.define('lectern', display='Lectern (lab book)', hardness=1.0, facing=True, shape='model', on_use=use_lectern,
+    api.blocks.define('book_stand', display='Book stand (lab book)', hardness=1.0, facing=True, shape='model', on_use=use_stand,
                       texture={'top': page, 'side': wood, 'page': page, 'wood': wood, 'dark': dark},
                       parts=[{'box': [3, 0, 3, 13, 2, 13], 'tex': 'dark'},
                              {'box': [6, 2, 6, 10, 11, 10], 'tex': 'wood'},
@@ -131,6 +131,6 @@ def setup_books(api, tx):
     def rules_changed(rules):
         lab = int((rules or {}).get('lab') or 0)
         api.net.send('bookChanged', {'current': lab})
-        if lab: api.chat(f'The book for Lab {lab} is open: read it at the lectern in the house, or press B.')
+        if lab: api.chat(f'The book for Lab {lab} is open: read it at the book stand in the house, or press B.')
 
     return {'current_lab': current_lab, 'send_book': send_book}

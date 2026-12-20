@@ -402,7 +402,7 @@ function worldSettingsForm(w, course) {
   d.events.forEach((ev, n) => {
     const at = el('input', { type: 'datetime-local', value: ev.at || '', onchange: () => { ev.at = at.value.slice(0, 16); delete ev.done; } });
     const act = ev.action === 'groups'
-      ? el('span', { textContent: `Switch to the teams for ${ev.label || 'the next evaluation'} (${new Set(Object.values(ev.groups || {})).size} teams, from Lectern)` })
+      ? el('span', { textContent: `Switch to the teams for ${ev.label || 'the next evaluation'} (${new Set(Object.values(ev.groups || {})).size} teams)` })
       : el('select', { onchange: () => { ev.action = act.value; delete ev.done; redraw(); } },
         ...ACTIONS.map(([v, t]) => el('option', { value: v, textContent: t, selected: ev.action === v })));
     let extra = null;
@@ -436,7 +436,7 @@ function worldSettingsForm(w, course) {
     limited,
     el('div', { className: 'inv-h', textContent: 'Lab book' }),
     toggles([[0, 'None'], ...[1, 2, 3, 4, 5, 6, 7].map(n => [n, `Lab ${n}`])], r.lab || 0, v => { r.lab = v; }),
-    el('p', { className: 'small', textContent: 'Students read only this lab\'s book (the lectern in the house, or the B key). Staff can read every book.' }),
+    el('p', { className: 'small', textContent: 'Students read only this lab\'s book (the book stand in the house, or the B key). Staff can read every book.' }),
     el('div', { className: 'inv-h', textContent: 'Scheduled changes' }),
     events, addEvent,
     el('p', { className: 'small', textContent: `Things that happen on their own at a date and time (${tzName || 'server'} time). Commands run in the template and in every group's copy, as if staff typed them: for example /weather storm, /time night, /givebook 3 (everyone gets the Lab 3 book), /outpost force otemp -10, or /say followed by a message. Copies that aren't open at that moment get them when they're next opened. Opening and closing the world, and the lab book, change the settings above. A change whose time has already passed happens as soon as you save.` }),

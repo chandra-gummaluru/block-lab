@@ -1,14 +1,14 @@
-# Teams from Lectern
+# Teams file
 
-Lectern exports a course's teams as one JSON file, and BlockLab imports it (a world's **Groups**, then **Upload
-groups**). One file holds the teams for every evaluation, so BlockLab can switch to each evaluation's teams on its own
+A course's teams for every evaluation can be put in one JSON file, made by the course website or by hand, and
+imported into a world (its **Groups**, then **Upload groups JSON**). One file holds the teams for every evaluation, so BlockLab can switch to each evaluation's teams on its own
 when that evaluation starts.
 
 ## The file
 
 ```json
 {
-  "format": "lectern-teams",
+  "format": "blocklab-teams",
   "version": 1,
   "course": "CSC258",
   "term": "2027 Winter",
@@ -43,13 +43,13 @@ when that evaluation starts.
 
 | Field | What it is |
 |---|---|
-| `format`, `version` | always `"lectern-teams"` and `1` |
+| `format`, `version` | always `"blocklab-teams"` and `1` |
 | `course`, `term`, `exported` | for people reading the file; BlockLab doesn't use them |
 | `evaluations[].id` | the evaluation's short id: lowercase letters and digits, like `lab3` or `project` |
-| `evaluations[].title` | its name, as Lectern shows it, like `Lab 3` |
+| `evaluations[].title` | its name, like `Lab 3` |
 | `evaluations[].starts` | when its teams take over: the evaluation's first session (or its release time), in ISO 8601 with the UTC offset, like `2027-01-11T09:00:00-05:00`. A time without an offset is read in the course's time zone. |
 | `teams[].id` | `<evaluation id>-g<number>`, with the number in two digits: `lab3-g07`. Up to 40 letters, digits, `-`, `_` or `.` |
-| `teams[].members` | each member's institutional email (what they sign in to BlockLab with). A member can be a plain email string or an object with `email`, plus `utorid` and `name` if Lectern has them. |
+| `teams[].members` | each member's institutional email (what they sign in to BlockLab with). A member can be a plain email string or an object with `email`, plus `utorid` and `name` if known. |
 
 Only evaluations with teams belong in the file. A student is in at most one team per evaluation.
 

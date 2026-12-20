@@ -109,7 +109,7 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
     <div id="groupTools" class="cform inset">
       <div class="gAdd"><input id="gAddEmail" type="email" placeholder="student@school.edu"><input id="gAddGroup" placeholder="Group ID, e.g. g01" list="gIds"><button id="gAddBtn" class="primary">Add to group</button></div>
       <datalist id="gIds"></datalist>
-      <div class="gAdd"><label class="filebtn">Upload groups (JSON or Lectern teams)<input id="gUpload" type="file" accept=".json,application/json" class="hiddenFile"></label>
+      <div class="gAdd"><label class="filebtn">Upload groups JSON<input id="gUpload" type="file" accept=".json,application/json" class="hiddenFile"></label>
         <label class="gReplace"><input id="gReplace" type="checkbox"> Replace all current groups</label><span class="gSpacer"></span><button id="gDownload">Download</button></div>
       <p class="small">A groups file is either <code>{"email": "g01", …}</code> or <code>{"g01": ["email", …], …}</code>. Students you add here can sign in even if they're not on the roster file.</p>
     </div>

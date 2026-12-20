@@ -119,7 +119,7 @@ circuits, signs and so on). Then press **Groups** next to the world to put stude
   {"g01": ["ann.lee@mail.utoronto.ca", "bob.ng@mail.utoronto.ca"], "g02": ["cat.wu@mail.utoronto.ca"]}
   ```
 - **Download** saves the world's groups as a file, to keep or to upload to another world.
-- **Lectern teams**: upload Lectern's teams export (see [LECTERN-TEAMS.md](LECTERN-TEAMS.md)). The current
+- **Teams file**: upload a teams file with every evaluation's teams (see [TEAMS.md](TEAMS.md)). The current
   evaluation's teams become the groups now, and each later evaluation's teams take over at its start. A team that
   carries on under a new name keeps its copy of the world.
 
@@ -181,7 +181,7 @@ server again afterwards.
 ## Lab books (CSC258's outpost)
 
 Each lab in the outpost has a book (the `outpost` mod's `books/lab1.md` to `lab7.md`, with pictures in `assets/`).
-Students read it at the lectern in the house, or with **B** anywhere.
+Students read it at the book stand in the house, or with **B** anywhere.
 
 Staff can also hand a lab's book to everyone with `/givebook N`, usually as a scheduled change at the time the lab
 starts: each player gets the book in their inventory (now, or when they next join), can read it by holding it and
@@ -191,7 +191,7 @@ Students can read only one book at a time: the one for the lab they're doing. In
 **Lab book**, choose which lab is open (or **None**). It applies to every group's copy at once, including copies that
 are open right now: players in them are told the new book is open. Staff can read every book, with tabs at the top.
 
-Put a lectern (**Lectern (lab book)**) in the house in the template. The devices each lab needs are in the creative
+Put a **Book stand (lab book)** in the house in the template. The devices each lab needs are in the creative
 inventory: thermometers, dials and displays (Lab 3), the furnace, heater, vents and frost light
 (Lab 4), the daylight sensor (Lab 5), the dock's bait box, fish store, sensors, arm, reel, chute and cutter (Lab 6),
 and the computer, screen, keyboard, bus cable and mining robot (Lab 7). Students make the parts each book marks with a
