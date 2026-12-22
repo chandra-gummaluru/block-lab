@@ -302,7 +302,7 @@ function renderCourse() {
     if (!worlds.length) box.append(el('p', { className: 'small', textContent: 'No worlds are open yet. Your course staff will open them when a lab starts.' }));
     for (const w of worlds) box.append(el('div', { className: 'worldRow' },
       el('span', { className: 'wname' }, w.title, w.when ? el('small', { className: 'when' + (w.open ? ' open' : ''), textContent: w.when }) : null),
-      el('span', { className: 'dim gtag', textContent: w.group ? `Group ${w.group}` : 'Not in a group' }),
+      el('span', { className: 'dim gtag', textContent: w.group ? `Group ${w.group}${w.section ? ` · ${w.section}` : ''}` : 'Not in a group' }),
       !w.group ? el('span', { className: 'dim', textContent: 'Ask course staff' })
         : w.open ? button('Join', 'primary', () => send({ t: 'join', world: w.id }))
         : Object.assign(button('Closed', '', null), { disabled: true, title: w.when || 'Not open right now' })));
@@ -318,7 +318,7 @@ function renderCourse() {
         el('small', { className: 'when', textContent: `${w.groups} ${w.groups === 1 ? 'group' : 'groups'} · ${w.started} started · ${w.online} playing` })),
       button('Groups', '', () => { C.groupsWorld = w.id; C.groups = null; send({ t: 'groups', world: w.id }); showScreen('groupsScreen'); renderGroups(); }));
     const tpl = button('Template', '', () => send({ t: 'join', world: w.id, group: '__template__' }));
-    tpl.title = 'Edit the world every group starts from (groups that have already started keep their own copy)';
+    tpl.title = 'Edit the world every group starts from. What you build here only reaches groups that haven\'t started; commands like /weather and /givebook run in every group\'s copy.';
     row.append(tpl);
     row.append(button(C.editing === w.id ? 'Close' : 'Settings', '', () => { C.editing = C.editing === w.id ? null : w.id; delete C.drafts[w.id]; renderTitle(); }));
     box.append(row);
@@ -373,13 +373,38 @@ function toggles(options, value, set) {
   for (const [v, label] of options) { const b = button(label, 'toggle', () => { set(v); row.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); }); b.setAttribute('aria-pressed', String(v === value)); row.append(b); }
   return row;
 }
+const zoneLabel = z => z.replace(/_/g, ' ');
+const myZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { return ''; } };
+/** Every time zone the browser knows, with the one in use and this computer's own first. */
+function zoneSelect(value, onchange) {
+  let all = []; try { all = Intl.supportedValuesOf('timeZone'); } catch (e) { /* older browser: just the two below */ }
+  const first = [...new Set([value, myZone(), 'UTC'])].filter(Boolean);
+  const opt = z => el('option', { value: z, textContent: zoneLabel(z), selected: z === value });
+  const s = el('select', { onchange: () => onchange(s.value) }, ...first.map(opt), el('hr'), ...all.filter(z => !first.includes(z)).map(opt));
+  return s;
+}
+/** A moment as 'YYYY-MM-DDTHH:MM' on the clocks of a time zone. */
+function wallTime(date, zone) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(date).map(x => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
+}
 function worldSettingsForm(w, course) {
-  const d = C.drafts[w.id] ||= { title: w.title, hidden: w.hidden, rules: JSON.parse(JSON.stringify(w.rules)), events: JSON.parse(JSON.stringify(w.events || [])) };
+  const d = C.drafts[w.id] ||= { title: w.title, hidden: w.hidden, timezone: w.timezone, rules: JSON.parse(JSON.stringify(w.rules)), events: JSON.parse(JSON.stringify(w.events || [])) };
   const r = d.rules, sc = r.schedule;
   const redraw = () => renderTitle();
   const title = el('input', { value: d.title, oninput: () => { d.title = title.value; } });
   // when
-  const tzName = (course.timezone || '').split('/').pop().replace(/_/g, ' ');
+  const zone = zoneSelect(d.timezone, v => { d.timezone = v; redraw(); });
+  const known = w.sections || [], same = (a, b) => (a || '').toLowerCase() === (b || '').toLowerCase();
+  const sectionNote = () => {
+    const used = sc.sessions.map(x => (x.section || '').trim()).filter(Boolean), out = [];
+    const empty = [...new Set(used.filter(s => !known.some(k => same(k, s))))];
+    if (empty.length) out.push(`No group is in ${empty.join(', ')} yet: set each group's section under Groups.`);
+    if (used.length && w.noSection) out.push(`${w.noSection} ${w.noSection === 1 ? 'group has' : 'groups have'} no section, so ${w.noSection === 1 ? 'it' : 'they'} can only play in sessions for every section.`);
+    return out.join(' ');
+  };
+  const warn = el('p', { className: 'small warn', textContent: sectionNote() });
   const sessions = el('div', { className: 'sessions' });
   sc.sessions.forEach((x, n) => {
     const days = el('div', { className: 'days' }, ...DAYS.map((name, i) => { const b = button(name.slice(0, 2), 'toggle day', () => {
@@ -387,15 +412,18 @@ function worldSettingsForm(w, course) {
       b.title = name; b.setAttribute('aria-pressed', String(x.days.includes(i))); return b; }));
     const st = el('input', { type: 'time', value: x.start, onchange: () => { x.start = st.value; } });
     const en = el('input', { type: 'time', value: x.end, onchange: () => { x.end = en.value; } });
-    sessions.append(el('div', { className: 'session' }, days, el('span', { className: 'times' }, st, el('span', { className: 'dim', textContent: 'to' }), en),
+    const sec = el('input', { className: 'section', value: x.section || '', placeholder: 'Every section', maxLength: 40, title: 'Which section this session is for (blank: every section)',
+      onchange: () => { x.section = sec.value.trim(); warn.textContent = sectionNote(); } });
+    sec.setAttribute('list', 'sectionIds'); sec.setAttribute('aria-label', 'Section');
+    sessions.append(el('div', { className: 'session' }, days, el('span', { className: 'times' }, st, el('span', { className: 'dim', textContent: 'to' }), en), sec,
       Object.assign(button('×', 'linkish', () => { sc.sessions.splice(n, 1); redraw(); }), { title: 'Remove this session' })));
   });
   const from = el('input', { type: 'date', value: sc.from || '', onchange: () => { sc.from = from.value; } });
   const until = el('input', { type: 'date', value: sc.until || '', onchange: () => { sc.until = until.value; } });
-  const limited = el('div', { className: sc.limit ? '' : 'hidden' }, sessions,
+  const limited = el('div', { className: sc.limit ? '' : 'hidden' }, el('datalist', { id: 'sectionIds' }, ...known.map(s => el('option', { value: s }))), sessions, warn,
     button('+ Add a session', 'linkish', () => { const last = sc.sessions[sc.sessions.length - 1]; sc.sessions.push(last ? { ...last, days: [...last.days] } : { days: [1], start: '14:00', end: '16:00' }); redraw(); }),
     el('div', { className: 'range' }, field('From', from), field('Until', until)),
-    el('p', { className: 'small', textContent: `Times are ${tzName || 'server'} time. Leave the dates empty to use the sessions every week. Students are warned 5 and 1 minutes before a session ends, then sent back to the title screen; their group's work is saved.` }));
+    el('p', { className: 'small', textContent: `A session with a section is only for the groups in it. Leave the dates empty to use the sessions every week. Students are warned 5 and 1 minutes before a session ends, then sent back to the title screen; their group's work is saved.` }));
   // scheduled changes
   const ACTIONS = [['commands', 'Run commands'], ['open', 'Open to students'], ['close', 'Close to students'], ['lab', 'Open a lab book']];
   const events = el('div', { className: 'events' });
@@ -413,7 +441,7 @@ function worldSettingsForm(w, course) {
     } else if (ev.action === 'lab') {
       extra = toggles([[0, 'None'], ...[1, 2, 3, 4, 5, 6, 7].map(k => [k, `Lab ${k}`])], ev.lab || 0, v => { ev.lab = v; delete ev.done; });
     }
-    const status = ev.done ? `Done ${new Date(ev.done * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : '';
+    const status = ev.done ? `Done ${new Date(ev.done * 1000).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: d.timezone })}` : '';
     events.append(el('div', { className: 'event' },
       el('div', { className: 'row' }, at, act, status ? el('span', { className: 'dim small', textContent: status }) : null,
         Object.assign(button('×', 'linkish', () => { d.events.splice(n, 1); redraw(); }), { title: 'Remove this change' })),
@@ -421,9 +449,8 @@ function worldSettingsForm(w, course) {
   });
   const addEvent = button('+ Add a scheduled change', 'linkish', () => {
     const last = d.events[d.events.length - 1];
-    const t = new Date(Date.now() + 3600e3); t.setMinutes(0, 0, 0);
-    const local = new Date(t.getTime() - t.getTimezoneOffset() * 60e3).toISOString().slice(0, 16);
-    d.events.push({ at: last?.at || local, action: 'commands', commands: [] }); redraw();
+    const soon = wallTime(new Date(Date.now() + 3600e3), d.timezone).slice(0, 14) + '00';
+    d.events.push({ at: last?.at || soon, action: 'commands', commands: [] }); redraw();
   });
   // what
   const cmds = el('div', { className: 'cmds' }, ...(course.commands || []).map(c => check('/' + c.name, r.commands.includes(c.name),
@@ -432,6 +459,7 @@ function worldSettingsForm(w, course) {
     field('Title', title),
     check('Students can see this world', !d.hidden, on => { d.hidden = !on; }),
     el('div', { className: 'inv-h', textContent: 'When students can play' }),
+    field('Time zone', zone),
     toggles([[false, 'Any time'], [true, 'Only during lab sessions']], !!sc.limit, v => { sc.limit = v; if (v && !sc.sessions.length) sc.sessions.push({ days: [1], start: '14:00', end: '16:00' }); redraw(); }),
     limited,
     el('div', { className: 'inv-h', textContent: 'Lab book' }),
@@ -439,7 +467,7 @@ function worldSettingsForm(w, course) {
     el('p', { className: 'small', textContent: 'Students read only this lab\'s book (the book stand in the house, or the B key). Staff can read every book.' }),
     el('div', { className: 'inv-h', textContent: 'Scheduled changes' }),
     events, addEvent,
-    el('p', { className: 'small', textContent: `Things that happen on their own at a date and time (${tzName || 'server'} time). Commands run in the template and in every group's copy, as if staff typed them: for example /weather storm, /time night, /givebook 3 (everyone gets the Lab 3 book), /outpost force otemp -10, or /say followed by a message. Copies that aren't open at that moment get them when they're next opened. Opening and closing the world, and the lab book, change the settings above. A change whose time has already passed happens as soon as you save.` }),
+    el('p', { className: 'small', textContent: `Things that happen on their own at a date and time (${zoneLabel(d.timezone)} time). Commands run in the template and in every group's copy, as if staff typed them: for example /weather storm, /time night, /givebook 3 (everyone gets the Lab 3 book), /outpost force otemp -10, or /say followed by a message. Copies that aren't open at that moment get them when they're next opened. Opening and closing the world, and the lab book, change the settings above. A change whose time has already passed happens as soon as you save.` }),
     el('div', { className: 'inv-h', textContent: 'What students can do' }),
     el('div', { className: 'row' }, el('span', { className: 'dim', textContent: 'Game mode' }),
       toggles([['creative', 'Creative'], ['survival', 'Survival']], r.mode || 'survival', v => { r.mode = v; })),
@@ -449,7 +477,7 @@ function worldSettingsForm(w, course) {
     el('div', { className: 'small', textContent: 'Commands they can use:' }), cmds,
     el('p', { className: 'small', textContent: 'Staff are never limited. Changes apply right away, also to students who are playing.' }),
     el('div', { className: 'btns' },
-      button('Save', 'primary', () => { C.saving = w.id; send({ t: 'worldSet', world: w.id, title: d.title, hidden: d.hidden, rules: r, events: d.events }); }),
+      button('Save', 'primary', () => { C.saving = w.id; send({ t: 'worldSet', world: w.id, title: d.title, hidden: d.hidden, timezone: d.timezone, rules: r, events: d.events }); }),
       button('Cancel', '', () => { delete C.drafts[w.id]; C.editing = null; renderTitle(); })));
 }
 function newWorldForm() {
@@ -463,12 +491,12 @@ function newWorldForm() {
   const file = el('input', { type: 'file', accept: '.json,application/json', className: 'hiddenFile' });
   file.onchange = async () => {
     const f = file.files[0]; if (!f) return;
-    try { send({ t: 'worldCreate', title: title.value.trim() || f.name.replace(/\.json$/, ''), data: JSON.parse(await f.text()) }); }
+    try { send({ t: 'worldCreate', title: title.value.trim() || f.name.replace(/\.json$/, ''), timezone: myZone(), data: JSON.parse(await f.text()) }); }
     catch (e) { $('titleMsg').textContent = 'That file is not a BlockLab world.'; }
   };
   return el('details', { className: 'cpanel' }, el('summary', { textContent: 'New world' }),
     el('div', { className: 'cform' }, field('Title', title), field('World', types),
-      el('div', { className: 'btns' }, button('Create', 'primary', () => send({ t: 'worldCreate', title: title.value.trim(), settings: { ...newWorldSettings, worldType: type }, mods: enabledMods() })),
+      el('div', { className: 'btns' }, button('Create', 'primary', () => send({ t: 'worldCreate', title: title.value.trim(), timezone: myZone(), settings: { ...newWorldSettings, worldType: type }, mods: enabledMods() })),
         el('label', { className: 'filebtn' }, 'From a world file', file)),
       el('p', { className: 'small', textContent: 'New worlds start hidden from students. Build the template, put students in groups (Groups), then show it.' })));
 }
@@ -525,12 +553,16 @@ function renderGroups() {
   if (!C.groups) return void box.append(el('p', { className: 'small', textContent: 'Loading…' }));
   $('gIds').replaceChildren(...C.groups.map(g => el('option', { value: g.id })));
   if (!C.groups.length) box.append(el('p', { className: 'small', textContent: 'No groups yet. Add students above, or upload a groups file.' }));
-  const shown = C.groups.filter(g => !q || g.id.toLowerCase().includes(q) || g.members.some(m => m.includes(q)));
+  const shown = C.groups.filter(g => !q || g.id.toLowerCase().includes(q) || g.section.toLowerCase().includes(q) || g.members.some(m => m.includes(q)));
+  $('gSections').replaceChildren(...[...new Set(C.groups.map(g => g.section).filter(Boolean))].sort().map(s => el('option', { value: s })));
   for (const g of shown.slice(0, 200)) {
+    const sec = el('input', { className: 'section', value: g.section, placeholder: 'Section', maxLength: 40, title: `The section group ${g.id} is in, like PRA0101`,
+      onchange: () => send({ t: 'groupSection', world: C.groupsWorld, group: g.id, section: sec.value.trim() }) });
+    sec.setAttribute('list', 'gSections'); sec.setAttribute('aria-label', `Section of group ${g.id}`);
     const reset = g.started && !g.online ? button('Reset', '', () => { if (reset.dataset.sure) send({ t: 'copyReset', world: C.groupsWorld, group: g.id }); else { reset.dataset.sure = '1'; reset.textContent = 'Sure?'; } }) : null;
     if (reset) reset.title = "Throw this group's copy away; next time they start again from the template";
     box.append(el('div', { className: 'worldRow' },
-      el('span', { className: 'wname', textContent: g.id }),
+      el('span', { className: 'wname', textContent: g.id }), sec,
       el('span', { className: 'dim members' }, ...g.members.map(m => el('span', { className: 'member' }, m,
         Object.assign(button('×', '', () => send({ t: 'groupRemove', world: C.groupsWorld, email: m })), { title: `Take ${m} out of ${g.id}` })))),
       el('span', { className: 'dim', textContent: g.online ? `${g.online} playing` : g.started ? 'started' : 'not started' }),
@@ -550,7 +582,7 @@ $('gUpload').onchange = async () => {
   send({ t: 'groupsUpload', world: C.groupsWorld, data, replace: $('gReplace').checked }); $('gReplace').checked = false;
 };
 $('gDownload').onclick = () => {
-  const out = {}; for (const g of C.groups || []) out[g.id] = g.members;
+  const out = {}; for (const g of C.groups || []) out[g.id] = g.section ? { section: g.section, members: g.members } : g.members;
   const w = (net.lobby?.course?.worlds || []).find(x => x.id === C.groupsWorld);
   const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })), download: `${w?.id || 'groups'}-groups.json` });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);

@@ -231,18 +231,19 @@ class Server:
         for w in c.worlds():
             if w.get('hidden') and s['role'] == 'student': continue
             if s['role'] == 'student':
-                acc = c.access(w['id'])
-                worlds.append({'id': w['id'], 'title': w.get('title', w['id']), 'group': c.groups(w['id']).get(s['email']),
+                group = c.groups(w['id']).get(s['email']); section = c.sections(w['id']).get(group, '')
+                acc = c.access(w['id'], section=section)
+                worlds.append({'id': w['id'], 'title': w.get('title', w['id']), 'group': group, 'section': section,
                                'open': acc['open'], 'when': acc['text']})
             else:
                 gl = c.group_list(w['id'])
                 worlds.append({'id': w['id'], 'title': w.get('title', w['id']), 'hidden': bool(w.get('hidden')),
                                'groups': len(gl), 'started': sum(g['started'] for g in gl), 'online': sum(online.get(w['id'], {}).values()),
                                'rules': c.rules(w['id']), 'schedule': c.schedule_text(w['id']), 'when': c.access(w['id'])['text'],
-                               'events': w.get('events') or []})
+                               'timezone': c.tz_name(w['id']), 'sections': sorted({g['section'] for g in gl if g['section']}),
+                               'noSection': sum(not g['section'] for g in gl), 'events': w.get('events') or []})
         m['course']['worlds'] = worlds
         if s['role'] != 'student':
-            m['course']['timezone'] = c.tz_name()
             m['course']['commands'] = [{'name': k, 'help': v} for k, v in BUILTIN_COMMANDS.items()] + self.mod_commands()
         if s['role'] == 'owner': m['course']['staff'] = c.staff_list(); m['course']['email'] = c.email_settings()
         return m
@@ -295,7 +296,7 @@ class Server:
                     w2 = c.world(wid); w2['hidden'] = ev['action'] == 'close'; c.save_world(wid, w2)
                     self.log(f'[course] {wid}: {"opened to" if ev["action"] == "open" else "closed to"} students, as scheduled for {ev["at"]}')
                 elif ev['action'] == 'groups':
-                    self.rekey_rooms(wid, c.switch_groups(wid, ev['groups']))
+                    self.rekey_rooms(wid, c.switch_groups(wid, ev['groups'], ev.get('sections')))
                     self.log(f'[course] {wid}: switched to the teams for {ev.get("label") or ev["at"]}, as scheduled')
                 elif ev['action'] == 'lab':
                     self.push_rules(wid, c.set_rules(wid, {'lab': ev['lab']}))
@@ -305,21 +306,41 @@ class Server:
                 if rw == wid: self.room_events(wid, r, due, now)
 
     def room_events(self, wid, r, due=None, now=None):
-        """Run the scheduled commands this copy hasn't had yet, oldest first."""
+        """Run the scheduled commands, and the commands staff ran in the template, that this copy hasn't had yet, oldest first."""
         if r.world is None: return
         c = self.course
         now = time.time() if now is None else now
         if due is None: due = c.due_events(wid, now)
-        for ev in due:
-            if ev['action'] != 'commands' or ev['id'] in r.events_done: continue
-            r.events_done.append(ev['id'])
-            stale = now - c.event_time(ev) > 1800
-            for cmd in ev['commands']:
+        todo = [(c.event_time(wid, ev), ev['id'], ev['commands'], None, f'the commands scheduled for {ev["at"]}') for ev in due if ev['action'] == 'commands']
+        todo += [(tc['at'], tc['id'], [tc['command']], tc['pos'], f'{tc["command"]}, from the template') for tc in c.template_commands(wid)]
+        for at, eid, cmds, pos, what in sorted(todo, key=lambda x: x[:2]):
+            if eid in r.events_done: continue
+            r.events_done.append(eid)
+            stale = now - at > 1800
+            for cmd in cmds:
                 if stale and cmd.split()[0] == '/say': continue   # an announcement half an hour late is no use
-                try: r.run_scheduled(cmd)
-                except Exception as e: self.log(f'[error] scheduled {cmd} in {wid}/{r.name}: {e!r}')
+                try: r.run_scheduled(cmd, pos)
+                except Exception as e: self.log(f'[error] {cmd} in {wid}/{r.name}: {e!r}')
             r.dirty = True
-            self.log(f'[course] {wid} / {r.name}: ran the commands scheduled for {ev["at"]}')
+            self.log(f'[course] {wid} / {r.name}: ran {what}')
+        if len(r.events_done) > 400:   # forget the ones that are gone, so the ones that aren't never run twice
+            known = {e['id'] for e in c.events(wid)} | {tc['id'] for tc in c.template_commands(wid)}
+            r.events_done = [i for i in r.events_done if i in known]
+
+    def share_template_command(self, wid, p, r, text):
+        """Staff ran a command in the template: run it in every group's copy too (the ones that aren't open get it when
+        they're next opened). Copies made from the template later already have it."""
+        entry = self.course.add_template_command(wid, text, p.pos, p.name)
+        r.events_done.append(entry['id']); r.dirty = True
+        for (rw, g), copy in list(self.rooms.items()):
+            if rw == wid and g: self.room_events(wid, copy)
+        started = [g['id'] for g in self.course.group_list(wid) if g['started']]
+        if not started: return
+        live = sum((wid, g) in self.rooms for g in started)
+        rest = len(started) - live
+        note = f'Also done in every group\'s copy: {live} open now' + (f'; the other {rest} get it when they\'re next opened.' if rest else '.')
+        if text.split()[0] == '/say': note = f'Sent to the {live} {"copy that is" if live == 1 else "copies that are"} open now.'
+        p.send({'t': 'chat', 'from': '', 'text': note})
 
     def enforce_schedules(self):
         """Warn students 5 and 1 minutes before a session ends, then send them out."""
@@ -328,10 +349,10 @@ class Server:
             if not group: continue
             for p in list(r.players.values()):
                 if p.rules is None: continue
-                if wid not in cache:
-                    try: cache[wid] = self.course.access(wid, now)
-                    except CourseError: cache[wid] = {'open': False, 'closes': None, 'text': ''}
-                acc = cache[wid]
+                if (wid, group) not in cache:
+                    try: cache[wid, group] = self.course.access(wid, now, self.course.sections(wid).get(group, ''))
+                    except CourseError: cache[wid, group] = {'open': False, 'closes': None, 'text': ''}
+                acc = cache[wid, group]
                 if not acc['open']:
                     self.kick(r, p, 'This world is closed now. Your group\'s work is saved.' + (f' {acc["text"]}.' if acc['text'] and acc['text'] != 'Closed' else ''))
                     continue
@@ -362,7 +383,7 @@ class Server:
             r = Room(copies, self.mods_dir, motd=f'{w.get("title", wid)} · group {group}', mod_ids=self.mod_ids, log=self.log)
             r.world_rules = c.rules(wid)
             r.open(name)
-        r.idle_since = None
+        r.idle_since = None; r.tz = c.tz(wid)
         self.rooms[key] = r
         try: self.room_events(wid, r)
         except Exception as e: self.log(f'[error] scheduled changes for {wid}: {e!r}')
@@ -388,6 +409,12 @@ class Server:
                 send(self.course_lobby(conn)); return
             try: r.handle(p, msg)
             except Exception as e: self.log('[error] handling', t, repr(e))
+            text = str(msg.get('text', '')).strip()[:240] if t == 'chat' else ''
+            if text.startswith('/') and p.rules is None and r.world is not None:
+                wid = next((w for (w, g), x in self.rooms.items() if x is r and not g), None)   # in the template?
+                if wid and r.for_every_copy(text):
+                    try: self.share_template_command(wid, p, r, text)
+                    except Exception as e: self.log(f'[error] sharing {text} from the template of {wid}: {e!r}')
             return
         if t == 'codeRequest':
             c.send_code(msg.get('email'))
@@ -418,7 +445,7 @@ class Server:
                 if w.get('hidden'): raise CourseError('That world is not open yet.')
                 group = c.groups(wid).get(s['email'])
                 if group is None: raise CourseError(f'You are not in a group for {w.get("title", wid)}. Contact your course staff.')
-                acc = c.access(wid)
+                acc = c.access(wid, section=c.sections(wid).get(group, ''))
                 if not acc['open']: raise CourseError(f'{w.get("title", wid)} is closed right now.' + (f' {acc["text"]}.' if acc['text'] != 'Closed' else ''))
             r = self.course_room(wid, None if group is None else str(group))
             conn['room'], conn['player'] = r, r.join(s['name'], send, local=staff, rules=None if staff else c.rules(wid))
@@ -426,12 +453,15 @@ class Server:
             if group is not None and not staff: r.system_chat(f'You are in group {group}.', to=conn['player'])
             return
         if not staff: raise CourseError('Only course staff can do that.')
-        if t in ('groupSet', 'groupRemove', 'groupsUpload'):
+        if t in ('groupSet', 'groupRemove', 'groupsUpload', 'groupSection'):
             wid = str(msg.get('world', '')); c.world(wid)
             if t == 'groupSet':
                 email, group = str(msg.get('email', '')).strip(), str(msg.get('group', '')).strip()
                 old = c.set_group(wid, email, group)
                 note = f'Moved {email} from {old} to {group}.' if old and old != group else f'{email} is in group {group}.'
+            elif t == 'groupSection':
+                section = c.set_section(wid, msg.get('group'), msg.get('section'))
+                note = f'Group {msg.get("group")} is in section {section}.' if section else f'Group {msg.get("group")} has no section now.'
             elif t == 'groupRemove':
                 c.remove_from_groups(wid, msg.get('email', '')); note = f'Took {msg.get("email")} out of the groups.'
             elif isinstance(msg.get('data'), dict) and msg['data'].get('format') == 'blocklab-teams':
@@ -462,7 +492,11 @@ class Server:
             wid = str(msg.get('world', '')); w = c.world(wid)
             if 'title' in msg: w['title'] = str(msg['title']).strip()[:60] or w.get('title', wid)
             if 'hidden' in msg: w['hidden'] = bool(msg['hidden'])
+            if 'timezone' in msg:
+                w['timezone'] = c.clean_tz(msg['timezone'])
             c.save_world(wid, w)
+            for (rw, g), r in self.rooms.items():
+                if rw == wid: r.tz = c.tz(wid)
             if isinstance(msg.get('rules'), dict):
                 self.push_rules(wid, c.set_rules(wid, msg['rules']))
             if isinstance(msg.get('events'), list):
@@ -489,6 +523,9 @@ class Server:
             if not title: raise CourseError('Give the world a title.')
             wid = c.new_world_id(title); wd = c.world_dir(wid)
             data = msg.get('data')
+            try: zone = c.clean_tz(msg.get('timezone'))   # the browser's, to start with
+            except CourseError: zone = None
+            if c.cfg.get('timezone') or not zone: zone = c.tz_name()
             if data is not None:   # from a world file
                 if not isinstance(data, dict) or data.get('format') != 'blocklab-world': raise CourseError('That is not a BlockLab world file.')
                 wd.mkdir(parents=True, exist_ok=True); (wd / 'template.json').write_text(json.dumps(data), encoding='utf-8')
@@ -497,7 +534,7 @@ class Server:
                 r.open('template', create={'seed': msg.get('seed'), 'mode': msg.get('mode', 'survival'), 'settings': msg.get('settings'), 'mods': msg.get('mods')})
                 self.rooms[('__new__', '')] = r; self.mod_commands(); self.rooms.pop(('__new__', ''))   # note its mods' commands
                 r.close()
-            c.save_world(wid, {'title': title, 'hidden': True, 'created': time.time(), 'rules': {'mode': msg.get('mode', 'survival') if msg.get('mode') in ('creative', 'survival') else None}})
+            c.save_world(wid, {'title': title, 'hidden': True, 'created': time.time(), 'timezone': zone, 'rules': {'mode': msg.get('mode', 'survival') if msg.get('mode') in ('creative', 'survival') else None}})
             send({'t': 'notice', 'message': f'Made "{title}". It is hidden from students until you show it.'}); send(self.course_lobby(conn)); return
         if t == 'invite':
             c.invite(msg.get('email'), s['name'])

@@ -71,7 +71,8 @@ class Room:
         self.world = None
         self.name = None
         self.world_rules = None     # a course world's settings, the same for every group's copy (None outside a course)
-        self.events_done = []       # ids of the course's scheduled changes already made in this world
+        self.tz = None              # a course world's time zone (None outside a course: this machine's)
+        self.events_done = []       # ids of the scheduled changes and template commands already made in this world
 
     # ----- worlds -----
     def mods_on_disk(self):
@@ -295,24 +296,32 @@ class Room:
         elif cmd == 'weather' and arg in WEATHER_TIMES:
             self.set_weather(arg)
             if p.id: self.system_chat(f'{p.name} set the weather to {arg}')
+        elif cmd == 'say' and args and allowed is None: self.system_chat(text.split(None, 1)[1])   # staff only
         elif self.mods.run_command(text, p.ref(), reply): self.dirty = True
         else:
             builtin = {'who': '/who', 'time': '/time day|noon|sunset|night', 'weather': '/weather clear|rain|storm', 'mode': '/mode survival|creative'}
+            if allowed is None: builtin['say'] = '/say MESSAGE'
             ok = lambda n: allowed is None or n in allowed
             shown = [v for k, v in builtin.items() if ok(k)]
             lines = ['Commands: ' + (', '.join(shown) if shown else 'none in this world')]
             lines += [f'/{n}: {c[1]}' for n, c in self.mods.commands.items() if ok(n)]
             reply('\n'.join(lines))
 
-    def run_scheduled(self, text):
-        """Run a chat command the way staff would, for a scheduled change: no one typed it. Returns what it replied."""
+    def for_every_copy(self, text):
+        """Whether a command changes the world, so that running it in a course's template runs it in every group's copy too."""
+        cmd, *args = text[1:].split() or ['']
+        if cmd == 'time': return bool(args) and args[0] in TIMES
+        if cmd == 'weather': return bool(args) and args[0] in WEATHER_TIMES
+        if cmd == 'say': return bool(args)
+        return self.mods.is_shared(cmd, args)
+
+    def run_scheduled(self, text, pos=None):
+        """Run a chat command the way staff would, for a scheduled change or a template command: no one typed it here.
+        pos is where the staff member stood, for commands that act around them. Returns what it replied."""
         said = []
         p = Player(0, 'Schedule', lambda m: said.append(m.get('text', '')) if isinstance(m, dict) and m.get('t') == 'chat' else None)
-        try: p.pos = tuple(self.world.spawn_point())
+        try: p.pos = tuple(pos or self.world.spawn_point())
         except Exception: pass
-        cmd = text[1:].split()[0] if text[1:].split() else ''
-        if cmd == 'say':
-            self.system_chat(text[1:].split(None, 1)[1] if len(text[1:].split(None, 1)) > 1 else ''); return ['']
         self.command(p, text)
         self.dirty = True
         return said

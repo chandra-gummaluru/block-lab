@@ -19,7 +19,7 @@ when that evaluation starts.
       "title": "Lab 1",
       "starts": "2027-01-11T09:00:00-05:00",
       "teams": [
-        {"id": "lab1-g01", "members": [
+        {"id": "lab1-g01", "section": "PRA0101", "members": [
           {"email": "ann.lee@mail.utoronto.ca", "utorid": "leeann1", "name": "Ann Lee"},
           {"email": "bob.ng@mail.utoronto.ca", "utorid": "ngbob2", "name": "Bob Ng"}
         ]},
@@ -47,8 +47,9 @@ when that evaluation starts.
 | `course`, `term`, `exported` | for people reading the file; BlockLab doesn't use them |
 | `evaluations[].id` | the evaluation's short id: lowercase letters and digits, like `lab3` or `project` |
 | `evaluations[].title` | its name, like `Lab 3` |
-| `evaluations[].starts` | when its teams take over: the evaluation's first session (or its release time), in ISO 8601 with the UTC offset, like `2027-01-11T09:00:00-05:00`. A time without an offset is read in the course's time zone. |
+| `evaluations[].starts` | when its teams take over: the evaluation's first session (or its release time), in ISO 8601 with the UTC offset, like `2027-01-11T09:00:00-05:00`. A time without an offset is read in the world's time zone. |
 | `teams[].id` | `<evaluation id>-g<number>`, with the number in two digits: `lab3-g07`. Up to 40 letters, digits, `-`, `_` or `.` |
+| `teams[].section` | optional: the team's section, like `PRA0101`. Lab sessions can be for one section (see the world's **Settings**). A team without one keeps the section of the team it carries on from. |
 | `teams[].members` | each member's institutional email (what they sign in to BlockLab with). A member can be a plain email string or an object with `email`, plus `utorid` and `name` if known. |
 
 Only evaluations with teams belong in the file. A student is in at most one team per evaluation.

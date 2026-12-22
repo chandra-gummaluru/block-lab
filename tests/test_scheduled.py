@@ -84,6 +84,33 @@ class ScheduledTest(unittest.TestCase):
         self.assertTrue(c.world(wid).get('hidden'))
         self.assertIn('not open', self.msg(self.student('bob.ng@mail.utoronto.ca'), t='join', world=wid))
 
+    def test_template_commands_reach_every_copy(self):
+        c, wid = self.course, 'lab'
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab', settings={'worldType': 'flat', 'weather': False}, mods=['circuits', 'outpost'])
+        self.msg(owner, t='worldSet', world=wid, hidden=False)
+        self.msg(owner, t='groupsUpload', world=wid, data={'g01': ['ann.lee@mail.utoronto.ca'], 'g02': ['bob.ng@mail.utoronto.ca']})
+        g1, g2 = self.srv.course_room(wid, 'g01'), self.srv.course_room(wid, 'g02')
+        g2.close(); self.srv.rooms.pop((wid, 'g02'))          # g02 has started, but isn't open now
+        self.msg(owner, t='join', world=wid, group='__template__')
+        out = self.msg(owner, t='chat', text='/weather storm')
+        self.assertIn('1 open now; the other 1 get it', out[-1]['text'])
+        self.msg(owner, t='chat', text='/outpost force otemp -10')
+        self.assertEqual((g1.weather, g1.mods.data['outpost']['forced']['otemp']), ('storm', -10))
+        # ones that only tell you something stay in the template
+        for text in ('/who', '/outpost', '/weather', '/chips', 'hello'): self.msg(owner, t='chat', text=text)
+        self.assertEqual(len(c.template_commands(wid)), 2)
+        # the same command again counts again; a copy that was closed catches up in order, once
+        self.msg(owner, t='chat', text='/weather clear'); self.msg(owner, t='chat', text='/weather storm')
+        g2 = self.srv.course_room(wid, 'g02')
+        self.assertEqual((g2.weather, g2.mods.data['outpost']['forced']['otemp'], len(g2.events_done)), ('storm', -10, 4))
+        g2.set_weather('clear'); self.srv.run_events()
+        self.assertEqual(g2.weather, 'clear')
+        # a command in one group's copy stays there
+        self.msg(owner, t='leave'); self.msg(owner, t='join', world=wid, group='g02'); self.msg(owner, t='chat', text='/time night')
+        self.assertEqual((g2.day_time, len(c.template_commands(wid))), (0.75, 4))
+        self.assertNotEqual(g1.day_time, 0.75)
+
     def test_teams_file(self):
         c, wid = self.course, 'lab'
         owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')

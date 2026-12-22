@@ -19,7 +19,6 @@ from computer import setup_computer
 from sensors import models as sensor_models
 import plumbing as pl
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 SOL_SECONDS = 1200
 CUP = 1
@@ -283,7 +282,8 @@ def setup(api):
     HELP = ('Try: /outpost · staff: /outpost set house|garden|barrel BUCKETS · /outpost force raining|frozen|muddy|clogged|day 0|1|off · '
             '/outpost force otemp N|off · /outpost temp house|green N · /outpost bait · /outpost robot glitch|fix · /outpost start YYYY-MM-DD · /outpost people N')
 
-    @api.command('outpost', 'The outpost: /outpost for its status. Staff: /outpost help')
+    @api.command('outpost', 'The outpost: /outpost for its status. Staff: /outpost help',
+                 shared=lambda args: bool(args) and args[0] in ('set', 'force', 'temp', 'robot', 'bait', 'start', 'people'))
     def outpost(args, ctx):
         s = S()
         if not args: return '\n'.join(status_lines())
@@ -307,7 +307,7 @@ def setup(api):
         if cmd == 'bait':
             dev['refill_bait'](); return 'Bait box filled.'
         if cmd == 'start' and len(args) == 2:
-            d = datetime.strptime(args[1], '%Y-%m-%d').replace(tzinfo=ZoneInfo('America/Toronto'))
+            d = datetime.strptime(args[1], '%Y-%m-%d').replace(tzinfo=api._host.room.tz)   # midnight in the world's time zone
             s['epoch'] = d.timestamp(); s['lastSol'] = None
             return f'Sol 1 began on {args[1]}. It is now sol {int(sol_now())}.'
         if cmd == 'people' and len(args) == 2:

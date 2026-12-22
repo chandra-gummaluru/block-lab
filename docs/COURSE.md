@@ -118,6 +118,9 @@ circuits, signs and so on). Then press **Groups** next to the world to put stude
   ```json
   {"g01": ["ann.lee@mail.utoronto.ca", "bob.ng@mail.utoronto.ca"], "g02": ["cat.wu@mail.utoronto.ca"]}
   ```
+- **Section**: type the section each group is in (like `PRA0101`) next to it. Lab sessions in the world's **Settings** can
+  be for one section, so each group can only play in its own. In a groups file, give a group a section with
+  `{"g01": {"section": "PRA0101", "members": ["ann.lee@mail.utoronto.ca"]}}`.
 - **Download** saves the world's groups as a file, to keep or to upload to another world.
 - **Teams file**: upload a teams file with every evaluation's teams (see [TEAMS.md](TEAMS.md)). The current
   evaluation's teams become the groups now, and each later evaluation's teams take over at its start. A team that
@@ -137,12 +140,14 @@ Any staff member can press **Settings** next to a world:
 
 - **Title**, and **Students can see this world** (new worlds start hidden).
 - **When students can play**: *Any time*, or *Only during lab sessions*. A session is some days of the week and a start
-  and end time (e.g. Tu, Th 14:00–16:00); add as many as you need, and optionally the dates the sessions run between
+  and end time (e.g. Tu, Th 14:00–16:00), for one section or (left blank) every section. A group with no section can only
+  play in the sessions for every section. Add as many as you need, and optionally the dates the sessions run between
   (e.g. the term). Outside the sessions students see when the world opens next and can't join. Five minutes and one
   minute before a session ends they're warned; when it ends they're sent back to the title screen, and their group's
-  work is saved. Times are in the course's time zone (`"timezone"` in `course.json`, default `America/Toronto`).
+  work is saved. Times are in the **Time zone** chosen here. A new world starts with `"timezone"` in `course.json` if it's
+  set, otherwise the time zone of the computer it was made on.
 - **Lab book** (worlds with the outpost mod): which lab's book students can read. See *Lab books* below.
-- **Scheduled changes**: things that happen on their own at a date and time (in the course's time zone): open the
+- **Scheduled changes**: things that happen on their own at a date and time (in the world's time zone): open the
   world to students, close it, open a lab book, or run commands. Commands run in the template and in every group's
   copy, as if staff typed them (`/weather storm`, `/time night`, `/givebook 3`, `/outpost force otemp -10`,
   `/say` and a message). A copy that isn't open at that moment gets them when it's next opened (a `/say` more than
@@ -153,6 +158,17 @@ Any staff member can press **Settings** next to a world:
 
 Changes apply straight away, also to students who are playing. Staff are never limited. The server enforces the
 schedule, chat, commands and building; the game mode and the script console are applied in each player's browser.
+
+## Commands in the template
+
+A command that changes the world, typed in the chat while you're in the **Template**, also runs in every group's copy:
+`/time`, `/weather`, `/say`, `/givebook`, `/ores` and the `/outpost` staff commands. Copies that are open get it at once;
+the others get it when they're next opened (a `/say` more than half an hour late is skipped). Commands that only tell you
+something (`/who`, `/benches`) don't. To change the time or weather in the template
+alone, use the script console (the ` key): `game.setTime('noon')` or `game.setWeather('clear')`.
+`/mode` is only for you; set the students' game mode in **Settings**. In one group's copy, a command only affects that copy.
+
+Blocks you place in the template still only reach groups that haven't started yet.
 
 ## 6. During a lab
 

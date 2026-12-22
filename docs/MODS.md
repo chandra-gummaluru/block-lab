@@ -110,6 +110,11 @@ anything that changes the world: it is seeded with the world, so a run can be re
 def score(args, ctx):
     return f'Score for {ctx.player.name}: {api.data.get("score", 0)}'   # returned text is the reply
 
+# in a course, a command that changes the world: running it in the template runs it in every group's copy too.
+# shared can also be a function of args, for commands where only some uses change the world
+@api.command('flood', 'Staff: fill the valley', shared=True)
+def flood(args, ctx): ...
+
 api.players()                   # [player]: player.id, player.name, player.pos (x, y, z)
 api.chat('text', to=None)       # to everyone, or to one player
 api.log('debugging output')     # printed in the server window

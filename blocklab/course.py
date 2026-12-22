@@ -5,7 +5,7 @@ One server runs one course. Everything lives in the course folder:
     course.json            settings: the course name, where the roster is, how to send email (see docs/COURSE.md)
     staff.json             staff accounts (passwords stored as scrypt hashes) and open invites
     sessions.json          who is signed in (tokens stored as hashes)
-    worlds/<id>/world.json a world: its title and whether students can see it
+    worlds/<id>/world.json a world: its title, whether students can see it, its time zone, and each group's section
     worlds/<id>/groups.json     which group each student is in ({"email": "group"}); staff edit it in the game
     worlds/<id>/template.json   the world every copy starts from (staff can edit it)
     worlds/<id>/copies/<group>.json   one group's own copy, made the first time someone in the group joins
@@ -31,6 +31,7 @@ from email.message import EmailMessage
 
 from . import emails
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 EMAIL_RE = re.compile(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}')
 WORLD_ID_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,39}$')
@@ -41,6 +42,20 @@ DEFAULT_RULES = {'mode': None, 'build': True, 'chat': True, 'console': False, 'c
 DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 TIME_RE = re.compile(r'^([01]?\d|2[0-3]):([0-5]\d)$')
 COMMAND_RE = re.compile(r'^[a-z][a-z0-9_-]{0,30}$')
+SECTION_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$')
+DEFAULT_TZ = 'America/Toronto'      # for courses that never chose a time zone
+MAX_TEMPLATE_COMMANDS = 200         # how many commands run in the template are kept for copies that aren't open
+
+
+def clean_section(s):
+    """A course section, like PRA0101 ('' for none)."""
+    s = str(s or '').strip()
+    if s and not SECTION_RE.match(s): raise CourseError(f'"{s[:40]}" is not a section. Use letters, digits, spaces, - _ or . (up to 40), like PRA0101.')
+    return s
+
+
+def same_section(a, b):
+    return a.casefold() == b.casefold()
 
 
 def _minutes(t):
@@ -81,7 +96,10 @@ def clean_rules(new, old=None):
             if not days: raise CourseError(f'Session {i}: pick at least one day.')
             if a is None or b is None: raise CourseError(f'Session {i}: times look like 14:00.')
             if b <= a: raise CourseError(f'Session {i}: it has to end after it starts.')
-            sessions.append({'days': days, 'start': f'{a // 60:02d}:{a % 60:02d}', 'end': f'{b // 60:02d}:{b % 60:02d}'})
+            s = {'days': days, 'start': f'{a // 60:02d}:{a % 60:02d}', 'end': f'{b // 60:02d}:{b % 60:02d}'}
+            section = clean_section(x.get('section'))
+            if section: s['section'] = section      # only groups in this section; without one, every group
+            sessions.append(s)
         frm, until = str(sc.get('from') or ''), str(sc.get('until') or '')
         if frm and not _date(frm): raise CourseError('The "from" date looks like 2027-01-11.')
         if until and not _date(until): raise CourseError('The "until" date looks like 2027-04-09.')
@@ -98,7 +116,9 @@ AT_RE = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$')
 
 def event_id(ev):
     """An event's id comes from what it is, so changing its time or what it does makes it a new event (it runs again)."""
-    key = json.dumps([ev['at'], ev['action'], ev.get('commands', []), ev.get('lab', 0), ev.get('note', ''), ev.get('groups', {})], sort_keys=True)
+    what = [ev['at'], ev['action'], ev.get('commands', []), ev.get('lab', 0), ev.get('note', ''), ev.get('groups', {})]
+    if ev.get('sections'): what.append(ev['sections'])
+    key = json.dumps(what, sort_keys=True)
     return hashlib.sha1(key.encode()).hexdigest()[:10]
 
 
@@ -143,6 +163,8 @@ def clean_events(new, old=()):
             m, _ = parse_groups(e.get('groups') or {})
             if not m: raise CourseError(f'Scheduled change {i}: it has no teams.')
             ev['groups'] = m; ev['label'] = str(e.get('label') or '').strip()[:60]
+            sections = {str(g): clean_section(x) for g, x in (e.get('sections') or {}).items() if str(g) in m.values() and x}
+            if sections: ev['sections'] = sections
         ev['id'] = event_id(ev)
         if done.get(ev['id']): ev['done'] = done[ev['id']]
         out.append(ev)
@@ -157,7 +179,8 @@ GROUP_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$')
 
 
 def parse_groups(data):
-    """{email: group} from either {"email": "group"} or {"group": ["email", ...]}, plus the entries that made no sense."""
+    """{email: group} from {"email": "group"}, {"group": ["email", ...]} or {"group": {"section": "PRA0101", "members": ["email", ...]}},
+    plus the entries that made no sense."""
     if not isinstance(data, dict): raise CourseError('A groups file is a JSON object: {"email": "group"} or {"group": ["email", ...]}.')
     m, bad = {}, []
     def add(email, group):
@@ -165,11 +188,20 @@ def parse_groups(data):
         if EMAIL_RE.fullmatch(e) and GROUP_ID_RE.match(g): m[e] = g
         else: bad.append(f'{email}: {group}')
     for k, v in data.items():
+        if isinstance(v, dict) and isinstance(v.get('members'), list): v = v['members']
         if isinstance(v, list):
             for e in v: add(e, k)
         elif isinstance(v, (str, int)) and not isinstance(v, bool): add(k, v)
         else: bad.append(str(k))
     return m, bad
+
+
+def parse_sections(data):
+    """{group: section} from a groups file, for the groups that give one."""
+    if not isinstance(data, dict): return {}
+    return {str(g).strip(): clean_section(v['section']) for g, v in data.items() if isinstance(v, dict) and v.get('section')}
+
+
 CODE_LIFE, CODE_TRIES, CODE_GAP = 10 * 60, 5, 45          # one-time codes: valid 10 minutes, 5 tries, one email per 45 s
 SESSION_LIFE = {'student': 14 * 86400, 'staff': 7 * 86400}
 INVITE_LIFE = 7 * 86400
@@ -188,8 +220,8 @@ TEAMS_FORMAT = 'blocklab-teams'
 
 def parse_teams_file(data, tz):
     """A teams file (docs/TEAMS.md): {"format": "blocklab-teams", "version": 1, "evaluations": [{"id", "title", "starts",
-    "teams": [{"id", "members": [email or {"email", ...}]}]}]}. Returns the evaluations, oldest first, each as
-    {id, title, at ('YYYY-MM-DDTHH:MM' in the course's time zone, or ''), groups: {email: team id}}."""
+    "teams": [{"id", "section" (optional), "members": [email or {"email", ...}]}]}]}. Returns the evaluations, oldest first, each as
+    {id, title, at ('YYYY-MM-DDTHH:MM' in the world's time zone, or ''), groups: {email: team id}, sections: {team id: section}}."""
     if not isinstance(data, dict) or data.get('format') != TEAMS_FORMAT: raise CourseError('That is not a teams file.')
     if int(data.get('version') or 1) != 1: raise CourseError('That teams file is a newer version than this server understands.')
     evs = data.get('evaluations')
@@ -204,15 +236,16 @@ def parse_teams_file(data, tz):
             except ValueError: raise CourseError(f'{title}: its start, "{at}", is not a date and time.')
             if d.tzinfo is not None: d = d.astimezone(tz)
             at = d.strftime('%Y-%m-%dT%H:%M')
-        m = {}
+        m, sections = {}, {}
         for t in e.get('teams') or []:
             tid = str((t or {}).get('id') or '').strip()
             if not GROUP_ID_RE.match(tid): raise CourseError(f'{title}: "{tid}" is not a team ID (letters, digits, - _ or ., like lab3-g07).')
+            if t.get('section'): sections[tid] = clean_section(t['section'])
             for mem in t.get('members') or []:
                 email = norm_email(mem.get('email') if isinstance(mem, dict) else mem)
                 if EMAIL_RE.fullmatch(email): m[email] = tid
         if not m: raise CourseError(f'{title} has no teams with members.')
-        out.append({'id': str(e.get('id') or ''), 'title': title, 'at': at, 'groups': m})
+        out.append({'id': str(e.get('id') or ''), 'title': title, 'at': at, 'groups': m, 'sections': sections})
     return sorted(out, key=lambda x: x['at'] or '')
 
 
@@ -437,15 +470,15 @@ class Course:
         self.save_world(wid, w)
         return w['events']
 
-    def event_time(self, ev):
-        """When an event happens, as epoch seconds (its time is in the course's time zone)."""
-        d = datetime.strptime(ev['at'], '%Y-%m-%dT%H:%M').replace(tzinfo=self.tz())
+    def event_time(self, wid, ev):
+        """When an event happens, as epoch seconds (its time is in the world's time zone)."""
+        d = datetime.strptime(ev['at'], '%Y-%m-%dT%H:%M').replace(tzinfo=self.tz(wid))
         return d.timestamp()
 
     def due_events(self, wid, now=None):
         """Events whose time has come, oldest first."""
         now = time.time() if now is None else now
-        out = [e for e in self.events(wid) if self.event_time(e) <= now]
+        out = [e for e in self.events(wid) if self.event_time(wid, e) <= now]
         return sorted(out, key=lambda e: (e['at'], e['id']))
 
     def mark_done(self, wid, eid, when=None):
@@ -454,17 +487,33 @@ class Course:
             if e['id'] == eid and not e.get('done'): e['done'] = int(when or time.time())
         self.save_world(wid, w)
 
-    # ----- what students may do in a world, and when -----
-    def tz(self):
-        """The course's time zone (course.json "timezone", default America/Toronto); the machine's own if that's unknown."""
-        try:
-            from zoneinfo import ZoneInfo
-            return ZoneInfo(self.cfg.get('timezone') or 'America/Toronto')
-        except Exception:
-            return datetime.now().astimezone().tzinfo
+    # ----- commands staff ran in the template, for every group's copy -----
+    def template_commands(self, wid):
+        """[{id, at (epoch seconds), command, pos, by}], oldest first. Each copy runs the ones it hasn't had yet."""
+        return self.world(wid).get('templateCommands') or []
 
-    def tz_name(self):
-        return self.cfg.get('timezone') or 'America/Toronto'
+    def add_template_command(self, wid, command, pos, by):
+        w = self.world(wid)
+        entry = {'id': 't' + secrets.token_hex(6), 'at': time.time(), 'command': command, 'pos': [round(float(v), 2) for v in pos], 'by': by}
+        w['templateCommands'] = [*(w.get('templateCommands') or []), entry][-MAX_TEMPLATE_COMMANDS:]
+        self.save_world(wid, w)
+        return entry
+
+    # ----- what students may do in a world, and when -----
+    def tz(self, wid=None):
+        """A world's time zone (staff choose it in its settings), or the course's; the machine's own if that's unknown."""
+        try: return ZoneInfo(self.tz_name(wid))
+        except Exception: return datetime.now().astimezone().tzinfo
+
+    def tz_name(self, wid=None):
+        return (self.world(wid).get('timezone') if wid else None) or self.cfg.get('timezone') or DEFAULT_TZ
+
+    @staticmethod
+    def clean_tz(name):
+        name = str(name or '').strip()
+        try: ZoneInfo(name)
+        except Exception: raise CourseError(f'"{name[:60]}" is not a time zone this server knows. They look like America/Toronto.')
+        return name
 
     def rules(self, wid):
         r = json.loads(json.dumps(DEFAULT_RULES))
@@ -478,13 +527,17 @@ class Course:
         self.save_world(wid, w)
         return w['rules']
 
-    def access(self, wid, now=None):
-        """Whether students can be in a world now: {open, closes (epoch seconds or None), text}."""
+    def access(self, wid, now=None, section=None):
+        """Whether students can be in a world now: {open, closes (epoch seconds or None), text}. With a section ('' for a
+        group that has none), only the sessions for that section and the ones for everyone count; None counts them all."""
         w = self.world(wid)
         if w.get('hidden'): return {'open': False, 'closes': None, 'text': 'Not open yet'}
         sc = self.rules(wid)['schedule']
         if not sc.get('limit'): return {'open': True, 'closes': None, 'text': ''}
-        tz = self.tz()
+        sessions = [x for x in sc['sessions'] if section is None or not x.get('section') or same_section(x['section'], section)]
+        if not sessions:
+            return {'open': False, 'closes': None, 'text': f'No lab sessions for section {section}' if section else 'Your group has no section yet'}
+        tz = self.tz(wid)
         now = datetime.fromtimestamp(now if now is not None else time.time(), tz)
         frm, until = _date(sc.get('from')), _date(sc.get('until'))
         def in_range(d): return (not frm or d >= frm) and (not until or d <= until)
@@ -492,15 +545,15 @@ class Course:
             m = _minutes(hhmm); return datetime(d.year, d.month, d.day, m // 60, m % 60, tzinfo=tz)
         today = now.date()
         if in_range(today):
-            for x in sc['sessions']:
-                if today.weekday() in x['days'] and at(today, x['start']) <= now < at(today, x['end']):
-                    end = at(today, x['end'])
-                    return {'open': True, 'closes': end.timestamp(), 'text': f'Open until {fmt_time(end)}'}
+            ends = [at(today, x['end']) for x in sessions if today.weekday() in x['days'] and at(today, x['start']) <= now < at(today, x['end'])]
+            if ends:
+                end = max(ends)
+                return {'open': True, 'closes': end.timestamp(), 'text': f'Open until {fmt_time(end)}'}
         nxt = None
         for k in range(0, 15):
             d = today + timedelta(days=k)
             if not in_range(d): continue
-            for x in sc['sessions']:
+            for x in sessions:
                 st = at(d, x['start'])
                 if d.weekday() in x['days'] and st > now and (nxt is None or st < nxt): nxt = st
             if nxt: break
@@ -512,7 +565,7 @@ class Course:
         """For staff: "Tue, Thu 14:00–16:00 · Jan 11 – Apr 9", or "Any time"."""
         sc = self.rules(wid)['schedule']
         if not sc.get('limit'): return 'Any time'
-        parts = [', '.join(DAY_NAMES[d] for d in x['days']) + f" {x['start']}–{x['end']}" for x in sc['sessions']]
+        parts = [', '.join(DAY_NAMES[d] for d in x['days']) + f" {x['start']}–{x['end']}" + (f" ({x['section']})" if x.get('section') else '') for x in sc['sessions']]
         frm, until = _date(sc.get('from')), _date(sc.get('until'))
         if frm or until:
             f = lambda d: f"{d.strftime('%b')} {d.day}"
@@ -549,6 +602,25 @@ class Course:
         if w.pop('groups', None) is not None: self.save_world(wid, w)   # groups now live in the world's own folder
         self._groups.pop(wid, None); self._everyone = None
 
+    # ----- sections: which section of the course each group is in -----
+    def sections(self, wid):
+        """{group: section} for the groups that have one."""
+        return self.world(wid).get('sections') or {}
+
+    def save_sections(self, wid, sections):
+        """Keeps only the groups that exist."""
+        there = set(self.groups(wid).values())
+        w = self.world(wid)
+        w['sections'] = {g: s for g, s in sorted(sections.items()) if s and g in there}
+        self.save_world(wid, w)
+
+    def set_section(self, wid, group, section):
+        group = str(group or '')
+        if group not in self.groups(wid).values(): raise CourseError(f'No group "{group}" in this world.')
+        section = clean_section(section)
+        self.save_sections(wid, {**self.sections(wid), group: section})
+        return section
+
     def set_group(self, wid, email, group):
         """Put a student in a group (moving them if they were in another). Returns their old group or None."""
         e, g = norm_email(email), str(group or '').strip()
@@ -566,17 +638,18 @@ class Course:
         """Groups from an uploaded file. Adds to (or with replace, replaces) the world's groups. Returns (count, bad entries)."""
         new, bad = parse_groups(data)
         if not new: raise CourseError('No email-to-group entries in that file.' + (f' Not understood: {", ".join(bad[:3])}' if bad else ''))
+        sections = {**({} if replace else self.sections(wid)), **parse_sections(data)}
         m = {} if replace else dict(self.groups(wid))
-        m.update(new); self.save_groups(wid, m)
+        m.update(new); self.save_groups(wid, m); self.save_sections(wid, sections)
         return len(new), bad
 
     def copy_name(self, wid, group):
         """The file (in copies/) of a group's copy of a world. A team that carried on from an earlier team keeps its copy."""
         return (self.world(wid).get('copyOf') or {}).get(group) or group_file_name(group)
 
-    def switch_groups(self, wid, new):
-        """Change a world's groups to new ({email: group}), keeping each copy with the new group that has most of its
-        members. Returns {old group: new group} for the copies that carried on."""
+    def switch_groups(self, wid, new, sections=None):
+        """Change a world's groups to new ({email: group}), keeping each copy (and section, unless sections gives the new
+        group one) with the new group that has most of its members. Returns {old group: new group} for the copies that carried on."""
         old = self.groups(wid)
         old_by, new_by = {}, {}
         for e, g in old.items(): old_by.setdefault(g, set()).add(e)
@@ -598,24 +671,27 @@ class Course:
             new_map[ng] = name; taken.add(name)
         w['copyOf'] = {g: n for g, n in new_map.items() if n != group_file_name(g)}
         self.save_world(wid, w)
+        old_sections = self.sections(wid)
         self.save_groups(wid, new)
+        self.save_sections(wid, {**{ng: old_sections[og] for og, ng in carried.items() if og in old_sections}, **(sections or {})})
         return carried
 
     def import_teams(self, wid, data, now=None):
         """A teams file: the teams of the evaluation going on now become the world's groups, and each later
         evaluation's teams become a scheduled change at its start. Returns (title of the teams used now, [later titles])."""
-        evs = parse_teams_file(data, self.tz())
+        tz = self.tz(wid)
+        evs = parse_teams_file(data, tz)
         now = time.time() if now is None else now
         def started(e):
             if not e['at']: return True
-            return datetime.strptime(e['at'], '%Y-%m-%dT%H:%M').replace(tzinfo=self.tz()).timestamp() <= now
+            return datetime.strptime(e['at'], '%Y-%m-%dT%H:%M').replace(tzinfo=tz).timestamp() <= now
         past = [e for e in evs if started(e)]
         current = past[-1] if past else evs[0]
         later = [e for e in evs if e is not current and not started(e)]
-        carried = self.switch_groups(wid, current['groups'])
+        carried = self.switch_groups(wid, current['groups'], current['sections'])
         w = self.world(wid)
         keep = [e for e in (w.get('events') or []) if e.get('action') != 'groups']
-        self.set_events(wid, keep + [{'at': e['at'], 'action': 'groups', 'groups': e['groups'], 'label': e['title']} for e in later])
+        self.set_events(wid, keep + [{'at': e['at'], 'action': 'groups', 'groups': e['groups'], 'sections': e['sections'], 'label': e['title']} for e in later])
         return current['title'], [e['title'] for e in later], carried
 
     def may_sign_in(self, email):
@@ -631,11 +707,11 @@ class Course:
         return email in self._everyone[1]
 
     def group_list(self, wid):
-        """Every group in a world: id, members, whether its copy exists yet."""
+        """Every group in a world: id, section, members, whether its copy exists yet."""
         by = {}
         for e, g in self.groups(wid).items(): by.setdefault(g, []).append(e)
-        copies = self.world_dir(wid) / 'copies'
-        return [{'id': g, 'members': sorted(m), 'started': (copies / f'{self.copy_name(wid, g)}.json').exists()} for g, m in sorted(by.items())]
+        copies, sections = self.world_dir(wid) / 'copies', self.sections(wid)
+        return [{'id': g, 'section': sections.get(g, ''), 'members': sorted(m), 'started': (copies / f'{self.copy_name(wid, g)}.json').exists()} for g, m in sorted(by.items())]
 
     # ----- one-time codes for students -----
     def send_code(self, email):

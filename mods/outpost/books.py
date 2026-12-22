@@ -117,7 +117,7 @@ def setup_books(api, tx):
         if p is None or p.rules is None: return   # staff don't need copies
         for n in given(): give_book(n, ref)
 
-    @api.command('givebook', 'Staff: /givebook N gives everyone in this world the book for Lab N (now, or when they next join)')
+    @api.command('givebook', 'Staff: /givebook N gives everyone in this world the book for Lab N (now, or when they next join)', shared=True)
     def givebook(args, ctx):
         try: n = int(args[0])
         except (IndexError, ValueError): return 'Try: /givebook 3'

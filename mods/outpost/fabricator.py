@@ -215,7 +215,7 @@ def setup_fabricator(api, board, S, tx, room):
         if fa and fa != fb and fa != 'chip': refund_half(family_cost(fa))
 
     # ----- staff: scatter ore in the hills -----
-    @api.command('ores', 'Staff: put quartz ore in the rock around you (/ores RADIUS)')
+    @api.command('ores', 'Staff: put quartz ore in the rock around you (/ores RADIUS)', shared=True)
     def ores(args, ctx):
         r = max(4, min(48, int(args[0]) if args and args[0].isdigit() else 16))
         w = room.world

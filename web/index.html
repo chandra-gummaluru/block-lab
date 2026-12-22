@@ -108,12 +108,12 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
     <h2 id="groupsTitle">Groups</h2>
     <div id="groupTools" class="cform inset">
       <div class="gAdd"><input id="gAddEmail" type="email" placeholder="student@school.edu"><input id="gAddGroup" placeholder="Group ID, e.g. g01" list="gIds"><button id="gAddBtn" class="primary">Add to group</button></div>
-      <datalist id="gIds"></datalist>
+      <datalist id="gIds"></datalist><datalist id="gSections"></datalist>
       <div class="gAdd"><label class="filebtn">Upload groups JSON<input id="gUpload" type="file" accept=".json,application/json" class="hiddenFile"></label>
         <label class="gReplace"><input id="gReplace" type="checkbox"> Replace all current groups</label><span class="gSpacer"></span><button id="gDownload">Download</button></div>
-      <p class="small">A groups file is either <code>{"email": "g01", …}</code> or <code>{"g01": ["email", …], …}</code>. Students you add here can sign in even if they're not on the roster file.</p>
+      <p class="small">A groups file is either <code>{"email": "g01", …}</code> or <code>{"g01": ["email", …], …}</code>. To give a group a section: <code>{"g01": {"section": "PRA0101", "members": ["email", …]}}</code>. Students you add here can sign in even if they're not on the roster file.</p>
     </div>
-    <label class="field cfield"><span>Search</span><input id="groupSearch" placeholder="Group ID or email"></label>
+    <label class="field cfield"><span>Search</span><input id="groupSearch" placeholder="Group ID, section or email"></label>
     <div id="groupList"></div>
     <div class="stack"><button id="groupsBack">Back</button></div>
   </div>
@@ -534,6 +534,7 @@ input::placeholder,textarea::placeholder{color:#8a97a8}
 .wsettings .session{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;padding:8px;background:rgba(0,0,0,.18)}
 .wsettings .days{display:flex;gap:4px}.wsettings button.day{min-width:0;width:38px;padding:0;font-size:13px;min-height:34px}
 .wsettings .times{display:flex;align-items:center;gap:6px}.wsettings .times input{margin:4px 0}
+#course .session input.section,#groupList input.section{flex:none;width:130px;min-width:0;min-height:38px;font-size:14px;margin:4px}.wsettings .warn{color:var(--gold,#e3b448)}.wsettings .warn:empty{display:none}
 .wsettings .range{display:flex;gap:10px;flex-wrap:wrap}.wsettings .range .cfield{flex:1;min-width:200px}
 .wsettings .cmds{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 12px}
 #course button:disabled{opacity:.55;cursor:not-allowed}

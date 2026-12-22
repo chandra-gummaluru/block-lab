@@ -77,7 +77,7 @@ class ModHost:
         self.room = room
         self.mods = {}          # id -> ModAPI
         self.events = {}        # event name -> [(mod id, fn)]
-        self.commands = {}      # name -> (mod id, help, fn)
+        self.commands = {}      # name -> (mod id, help, fn, shared)
         self.handlers = {}      # (mod id, type) -> fn
         self.data = {}          # mod id -> dict, saved with the world
 
@@ -118,6 +118,11 @@ class ModHost:
             reply(f'/{name} failed: {e}')
             self.room.log_error(f'mod {cmd[0]}, /{name}: {e!r}')
         return True
+
+    def is_shared(self, name, args):
+        """Whether a command run in a course's template should run in every group's copy too."""
+        shared = self.commands[name][3] if name in self.commands else False
+        return bool(shared(args) if callable(shared) else shared)
 
     def deliver(self, mod_id, type, data, player):
         fn = self.handlers.get((mod_id, type))
@@ -290,12 +295,12 @@ class _Recipes:
 class _Commands:
     def __init__(self, api): self._api = api
 
-    def add(self, name, help, fn):
+    def add(self, name, help, fn, shared=False):
         a = self._api
         if not ID_RE.match(name): raise ModError('Command names use lowercase letters, digits, - and _')
         owner = a._host.commands.get(name)
         if owner and owner[0] != a.id: raise ModError(f'Command /{name} already belongs to mod {owner[0]}')
-        a._host.commands[name] = (a.id, help, fn)
+        a._host.commands[name] = (a.id, help, fn, shared)
 
 
 class _Net:
@@ -335,9 +340,11 @@ class ModAPI:
         self._host.events.setdefault(event, []).append((self.id, fn))
         return fn
 
-    def command(self, name, help=''):
-        """Decorator for a chat command: @api.command('hello', 'Say hello') def hello(args, ctx): return 'Hi'"""
-        return lambda f: (self.commands.add(name, help, f), f)[1]
+    def command(self, name, help='', shared=False):
+        """Decorator for a chat command: @api.command('hello', 'Say hello') def hello(args, ctx): return 'Hi'
+        shared: in a course, running it in the template runs it in every group's copy too. True, or a function of the
+        command's args that says so (for commands where only some uses change the world)."""
+        return lambda f: (self.commands.add(name, help, f, shared), f)[1]
 
     def players(self):
         return self._host.room.player_refs()

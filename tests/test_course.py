@@ -125,7 +125,7 @@ class CourseTest(unittest.TestCase):
         self.assertIn('not open yet', self.msg(ann, t='join', world='lab-1'))
         self.msg(owner, t='worldSet', world='lab-1', hidden=False)
         self.msg(ann, t='worlds')
-        self.assertEqual(ann['out'][-1]['course']['worlds'], [{'id': 'lab-1', 'title': 'Lab 1', 'group': 'g01', 'open': True, 'when': ''}])
+        self.assertEqual(ann['out'][-1]['course']['worlds'], [{'id': 'lab-1', 'title': 'Lab 1', 'group': 'g01', 'section': '', 'open': True, 'when': ''}])
 
         out = self.msg(ann, t='join', world='lab-1')
         self.assertEqual(out[0]['t'], 'welcome')
@@ -143,7 +143,7 @@ class CourseTest(unittest.TestCase):
 
         ta = self.conn(); self.msg(ta, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
         groups = self.msg(ta, t='groups', world='lab-1')[0]
-        self.assertEqual(groups['groups'], [{'id': 'g01', 'members': ['ann.lee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca'], 'started': True, 'online': 2}])
+        self.assertEqual(groups['groups'], [{'id': 'g01', 'section': '', 'members': ['ann.lee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca'], 'started': True, 'online': 2}])
         self.assertIn('No group', self.msg(ta, t='join', world='lab-1', group='g99'))
         self.msg(ta, t='join', world='lab-1', group='g01')
         self.assertIs(ta['room'], ann_room)
@@ -167,6 +167,41 @@ class CourseTest(unittest.TestCase):
         ta = self.conn(); self.msg(ta, t='inviteAccept', token=ta_link.split('invite=')[1], name='Tess', password='12345678')
         self.assertIn('owner', self.msg(ta, t='invite', email='x@y.ca'))
 
+
+    def test_sections_and_time_zone(self):
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        c, wid = self.course, 'lab-1'
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'}, timezone='Europe/Paris')
+        self.assertEqual(c.tz_name(wid), 'Europe/Paris')      # a new world starts in its maker's time zone
+        self.msg(owner, t='groupsUpload', world=wid, data={'g01': {'section': 'PRA0101', 'members': ['ann.lee@mail.utoronto.ca']}, 'g02': ['bob.ng@mail.utoronto.ca'],
+                                                           'g03': ['cat.wu@mail.utoronto.ca']})
+        self.msg(owner, t='groupSection', world=wid, group='g02', section='PRA0201')
+        self.assertEqual(c.sections(wid), {'g01': 'PRA0101', 'g02': 'PRA0201'})
+        self.assertIsInstance(self.msg(owner, t='groupSection', world=wid, group='g09', section='PRA0101'), str)
+        self.assertIsInstance(self.msg(owner, t='groupSection', world=wid, group='g01', section='<b>'), str)
+        self.assertIsInstance(self.msg(owner, t='worldSet', world=wid, timezone='Mars/Base'), str)
+        rules = {'schedule': {'limit': True, 'sessions': [{'days': [1], 'start': '14:00', 'end': '16:00', 'section': 'pra0101'},
+                                                          {'days': [3], 'start': '14:00', 'end': '16:00', 'section': 'PRA0201'}]}}
+        self.msg(owner, t='worldSet', world=wid, hidden=False, timezone='America/Vancouver', rules=rules)
+        at = lambda s: datetime.fromisoformat(s).replace(tzinfo=ZoneInfo('America/Vancouver')).timestamp()
+        tue = at('2027-01-12 15:00')
+        self.assertTrue(c.access(wid, tue, 'PRA0101')['open'])
+        self.assertEqual(c.access(wid, tue, 'PRA0201')['text'], 'Opens Thu Jan 14, 2:00 PM')
+        self.assertEqual(c.access(wid, tue, ''), {'open': False, 'closes': None, 'text': 'Your group has no section yet'})
+        self.assertFalse(c.access(wid, at('2027-01-12 12:00'), 'PRA0101')['open'])      # 3 PM in Toronto, but only noon here
+        self.assertIn('no section yet', self.msg(self.sign_in_student('cat.wu@mail.utoronto.ca'), t='join', world=wid))
+        # students playing: only the section whose session is over is sent out
+        with mock.patch('blocklab.server.time.time', return_value=tue):
+            ann = self.conn(); bob = self.conn()
+            for cn, g in ((ann, 'g01'), (bob, 'g02')):
+                cn['room'] = self.srv.course_room(wid, g); cn['player'] = cn['room'].join(g, cn['send'], rules=c.rules(wid)); cn['player'].conn = cn
+            self.srv.enforce_schedules()
+        self.assertTrue(ann['player']); self.assertIsNone(bob['player'])
+        # a group that carries on under a new name stays in its section, unless the new teams say otherwise
+        c.switch_groups(wid, {'ann.lee@mail.utoronto.ca': 'lab2-g01', 'bob.ng@mail.utoronto.ca': 'lab2-g02'}, {'lab2-g02': 'PRA0301'})
+        self.assertEqual(c.sections(wid), {'lab2-g01': 'PRA0101', 'lab2-g02': 'PRA0301'})
 
     def test_rules_and_schedule(self):
         from datetime import datetime
