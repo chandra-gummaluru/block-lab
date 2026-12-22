@@ -454,13 +454,19 @@ class Course:
         w['id'] = wid
         return w
     def world_mods(self, wid):
-        """The ids of the mods turned on in a world (its template; read again only when the file changes)."""
+        """The ids of the mods turned on in a world."""
+        return self._template_facts(wid)[1]
+    def world_land(self, wid):
+        """The landscape laid over a world's terrain (see land.py), or None."""
+        return self._template_facts(wid)[2]
+    def _template_facts(self, wid):
+        """(when its template changed, its mods, its land). Read again only when the file changes."""
         f = self.world_dir(wid) / 'template.json'
         try: when = f.stat().st_mtime
-        except OSError: return []
+        except OSError: return (0, [], None)
         got = self._mods.get(wid)
-        if not got or got[0] != when: got = self._mods[wid] = (when, [m['id'] for m in read_json(f, {}).get('mods', [])])
-        return got[1]
+        if not got or got[0] != when: data = read_json(f, {}); got = self._mods[wid] = (when, [m['id'] for m in data.get('mods', [])], (data.get('settings') or {}).get('land'))
+        return got
 
     def turn_on_mods(self, wid, mods):
         """Turn on mods ({id: version}) in a world's template and every group's copy. None of them may be open. Returns the ones that were new."""
@@ -473,6 +479,16 @@ class Course:
             tmp = f.with_suffix('.tmp'); tmp.write_text(json.dumps(data, separators=(',', ':')), encoding='utf-8'); os.replace(tmp, f)
         self._mods.pop(wid, None)
         return new
+
+    def turn_on_land(self, wid, land):
+        """Lay a landscape over a world's template and every group's copy. None of them may be open. Everything built in them stays."""
+        self.world(wid); d = self.world_dir(wid)
+        for f in (d / 'template.json', *sorted((d / 'copies').glob('*.json'))):
+            data = read_json(f, None)
+            if not isinstance(data, dict): continue
+            data['settings'] = {**(data.get('settings') or {}), 'land': land}
+            tmp = f.with_suffix('.tmp'); tmp.write_text(json.dumps(data, separators=(',', ':')), encoding='utf-8'); os.replace(tmp, f)
+        self._mods.pop(wid, None)
 
     def save_world(self, wid, w):
         write_json(self.world_dir(wid) / 'world.json', {k: v for k, v in w.items() if k != 'id'})

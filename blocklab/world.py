@@ -47,7 +47,7 @@ class World:
         self.settings = {**DEFAULT_SETTINGS, **(settings or {})}
         self.boxes = {}  # 'x,y,z' -> what a chest, barrel or shelves there holds: a list of slots, None or {item, count}
         self.jobs = {}   # 'x,y,z' -> what a furnace or kiln there is making: {out: [item, n], start: tick, dur: ticks}
-        self.gen = Generator(registry, self.seed, self.settings['worldType'], self.settings.get('geology', True))
+        self.gen = Generator(registry, self.seed, self.settings['worldType'], self.settings.get('geology', True), self.settings.get('land'))
         self.chunks = {}                 # (cx, cz) -> Chunk
         self.edits = {}                  # (cx, cz) -> {cell index: id | meta << 16}; the changes, saved with the world
         self.tick_count = 0

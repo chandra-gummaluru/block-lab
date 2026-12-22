@@ -199,6 +199,19 @@ Or, on the server, stop it and run:
 The world id is the name of its folder in `worlds/`. This changes the template and every group's copy; start the
 server again afterwards.
 
+
+## Adding mountains and caves to a world
+
+In a world's **Settings**, open **Land** and press **Add mountains and caves** (owner only, when nobody is playing). It
+rings the middle of the world with mountains and puts a large cave system underneath, with every kind of ore, including
+everything the Fabricator uses. It applies to the template and every group's copy, and it can't be undone from Settings.
+
+- The ground in the middle keeps its shape (about 80 blocks north of the centre and 100 the other ways), and everything
+  people built stays. Below about 42 blocks high, the rock is replaced by the caves and new ore.
+- It's part of the terrain, not of the saved changes, so it adds nothing to the size of the world files.
+- Caverns, tunnels, ore amounts and the biggest mountains are listed at the top of `blocklab/land.py`. Changing them
+  changes the terrain under worlds that already use it.
+
 ## Lab books (CSC258's outpost)
 
 Each lab in the outpost has a book (the `outpost` mod's `books/lab1.md` to `lab7.md`, with pictures in `assets/`).

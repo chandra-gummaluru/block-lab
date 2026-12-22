@@ -12,6 +12,8 @@ SHARED_CHUNKS, SHARED_MAX = OrderedDict(), 1500   # about 60 MB of recently made
 from .noise import (hash3, hash3_v, noise2, noise2_v, noise3, noise3_v, fbm2, fbm2_v, smooth, smooth_v,
                     clamp01, lerp, js_round)
 
+from .land import make_land
+
 CHUNK, HEIGHT, SEA = 16, 128, 40
 LAYER = CHUNK * CHUNK
 FLAT_H = 40
@@ -40,12 +42,13 @@ SANDY = ('ocean', 'river', 'frozen_river', 'frozen_ocean', 'beach', 'snowy_beach
 class Generator:
     """Generates chunks for one seed and world type."""
 
-    def __init__(self, registry, seed, world_type='normal', geology=False):
+    def __init__(self, registry, seed, world_type='normal', geology=False, land=None):
         """geology: real rock types underground, clay by water, sandstone under deserts (worlds made before it existed
-        keep plain stone, so their unchanged terrain stays the same)."""
+        keep plain stone, so their unchanged terrain stays the same). land: a landscape laid over it (see land.py)."""
         self.reg, self.seed, self.world_type, self.geology = registry, int(seed), world_type, bool(geology)
         self.BI = {b['key']: i for i, b in enumerate(registry.biomes)}
         self.keys = [b['key'] for b in registry.biomes]
+        self.land = make_land(land, self)
         self.column_info = lru_cache(maxsize=65536)(self._column_info)
 
     # ----- climate, height and biome of a column -----
@@ -71,6 +74,7 @@ class Generator:
         if bad > 0 and h > SEA + 1:
             mesa = fbm2(x / 70, z / 70, 3, S + 50)
             if mesa > 0.5: h += math.floor((mesa - 0.5) * 90 * bad / 4) * 4
+        if self.land: h, mnt = (float(v[0]) for v in self.land.heights(np.array([float(x)]), np.array([float(z)]), np.array([h]), np.array([mnt])))
         h = max(4, min(HEIGHT - 20, js_round(h)))
         jt = (noise2(x / 6, z / 6, S + 90) - 0.5) * 0.09 + (hash3(x, 0, z, S + 91) - 0.5) * 0.012
         jm = (noise2(x / 6, z / 6, S + 92) - 0.5) * 0.09 + (hash3(x, 0, z, S + 93) - 0.5) * 0.012
@@ -117,6 +121,7 @@ class Generator:
         bad = smooth_v(0.64, 0.74, t) * (1 - smooth_v(0.32, 0.42, m)) * smooth_v(0.54, 0.66, noise2_v(x / 300, z / 300, S + 41)) * (1 - mnt)
         mesa = fbm2_v(x / 70, z / 70, 3, S + 50)
         h = np.where((bad > 0) & (h > SEA + 1) & (mesa > 0.5), h + np.floor((mesa - 0.5) * 90 * bad / 4) * 4, h)
+        if self.land: h, mnt = self.land.heights(x, z, h, mnt)
         h = np.maximum(4, np.minimum(HEIGHT - 20, np.floor(h + 0.5))).astype(np.int64)
         xi, zi = x.astype(np.int64), z.astype(np.int64)
         jt = (noise2_v(x / 6, z / 6, S + 90) - 0.5) * 0.09 + (hash3_v(xi, 0, zi, S + 91) - 0.5) * 0.012
@@ -162,7 +167,7 @@ class Generator:
     def generate(self, cx, cz):
         """Like _generate, but chunks are shared between worlds with the same seed and type: a course's group copies of
         one world all start the same, so each piece of terrain is made once. (Chunk copies what it keeps.)"""
-        key = (self.seed, self.world_type, self.geology, cx, cz)
+        key = (self.seed, self.world_type, self.geology, self.land and self.land.key, cx, cz)
         hit = SHARED_CHUNKS.get(key)
         if hit is not None:
             SHARED_CHUNKS.move_to_end(key); return hit
@@ -275,6 +280,7 @@ class Generator:
         out = np.where(y == 0, B['bedrock'], np.where(y <= h[None, :], np.where(cave, 0, solid), water))
         out = np.where(y <= top[None, :], out, 0)
         if self.geology: out = self._geology(out, y, h, depth, WX, Y, WZ, keys, surface)
+        if self.land: out = self.land.under(out, WX, Y, WZ, h)
         data[:] = out
         flat = data.reshape(-1)
 

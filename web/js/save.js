@@ -462,6 +462,12 @@ function worldSettingsForm(w, course) {
   const turnOn = button('Turn on', '', () => send({ t: 'worldMods', world: w.id, mods: [...pick] })); turnOn.disabled = true;
   const mods = net.lobby?.course?.user?.role !== 'owner' ? null : el('details', { className: 'mods' }, el('summary', { textContent: `Mods: ${(w.mods || []).length} on` }), ...modList,
     el('p', { className: 'small', textContent: 'Mods add blocks, tools and machines. Turning one on adds it to the template and every group\'s copy straight away, when nobody is playing. It can\'t be turned off again here, because things may be built with it.' }), turnOn);
+  // the owner can close the valley in with mountains, with caves underneath
+  const addLand = button('Add mountains and caves', '', () => {
+    if (addLand.dataset.sure) send({ t: 'worldLand', world: w.id, land: 'valley' }); else { addLand.dataset.sure = '1'; addLand.textContent = 'Sure? It can\'t be undone here'; } });
+  const land = net.lobby?.course?.user?.role !== 'owner' ? null : el('details', { className: 'mods land' }, el('summary', { textContent: w.land ? 'Land: mountains and caves' : 'Land: ordinary' }),
+    el('p', { className: 'small', textContent: w.land ? 'Mountains stand around the middle of this world, with a large cave system and every kind of ore underneath.'
+      : 'Puts a ring of mountains around the middle of the world and a large cave system with every kind of ore underneath, in the template and every group\'s copy. The ground in the middle keeps its shape, and everything built stays. Use it when nobody is playing.' }), w.land ? null : addLand);
   return el('div', { className: 'cform inset wsettings' },
     field('Title', title),
     check('Students can see this world', !d.hidden, on => { d.hidden = !on; }),
@@ -482,7 +488,7 @@ function worldSettingsForm(w, course) {
     check('Chat', r.chat, on => { r.chat = on; }),
     check('Script console', r.console, on => { r.console = on; }, '(the ` key)'),
     el('div', { className: 'small', textContent: 'Commands they can use:' }), cmds,
-    mods,
+    mods, land,
     el('p', { className: 'small', textContent: 'Staff are never limited. Changes apply right away, also to students who are playing.' }),
     el('div', { className: 'btns' },
       button('Save', 'primary', () => { C.saving = w.id; send({ t: 'worldSet', world: w.id, title: d.title, hidden: d.hidden, timezone: d.timezone, rules: r, events: d.events }); }),

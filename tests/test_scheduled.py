@@ -132,6 +132,24 @@ class ScheduledTest(unittest.TestCase):
         self.assertIn('machines:water_wheel', r.registry.B); self.assertIn('outpost:pump', r.registry.B)
         self.assertEqual(r.world.block_name(1, 41, 1), 'planks', 'their work is kept')
 
+    def test_adding_mountains_and_caves(self):
+        c, wid = self.course, 'lab'
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab', settings={'worldType': 'normal'})
+        self.msg(owner, t='worldSet', world=wid, hidden=False)
+        self.msg(owner, t='groupsUpload', world=wid, data={'g01': ['ann.lee@mail.utoronto.ca']})
+        ann = self.student('ann.lee@mail.utoronto.ca')
+        self.assertIsInstance(self.msg(ann, t='worldLand', world=wid, land='valley'), str)       # the owner's to do
+        self.msg(ann, t='join', world=wid); r = ann['room']; r.world.chunk(0, 0); r.world.set_block(1, 90, 1, r.registry.B['planks'])
+        self.assertIn('Someone is in', self.msg(owner, t='worldLand', world=wid, land='valley'))
+        self.msg(ann, t='leave')
+        self.assertIn('no such', self.msg(owner, t='worldLand', world=wid, land='moon'))
+        self.assertIsNone(c.world_land(wid))
+        self.assertIn('added', self.msg(owner, t='worldLand', world=wid, land='valley')[0]['message'])
+        self.assertEqual(c.world_land(wid), 'valley'); self.assertIn('already', self.msg(owner, t='worldLand', world=wid, land='valley'))
+        self.msg(ann, t='join', world=wid); r = ann['room']; r.world.chunk(0, 0)
+        self.assertIsNotNone(r.world.gen.land); self.assertEqual(r.world.block_name(1, 90, 1), 'planks', 'their work is kept')
+
     def test_teams_file(self):
         c, wid = self.course, 'lab'
         owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
