@@ -188,8 +188,10 @@ A world keeps the mods it was made with. To turn more on later (for example the 
 CSC258), stop the server and run:
 
 ```
-~/.blocklab-venv/bin/python -m blocklab --course ~/blocklab-csc258 --add-mods <world id> circuits,outpost
+~/.blocklab-venv/bin/python -m blocklab --course ~/blocklab-csc258 --add-mods <world id> circuits,outpost,machines
 ```
+
+(`machines` adds water wheels, windmills, lifts, carts and boats: see [MACHINES.md](MACHINES.md).)
 
 The world id is the name of its folder in `worlds/`. This changes the template and every group's copy; start the
 server again afterwards.

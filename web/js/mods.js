@@ -17,6 +17,7 @@ import { keys } from './player.js';
 import { mouse } from './interaction.js';
 import { logError } from './scripting.js';
 import { net, netModHooks } from './net.js';
+import { clearBodies, machineAPI } from './bodies.js';
 
 const modules = new Map();        // url -> imported module (a page imports each mod file once)
 const keyBindings = new Map();    // KeyboardEvent.code -> { fn, help, mod }
@@ -156,6 +157,8 @@ function clientAPI(mod) {
     me: () => ({ pos: [player.pos.x, player.pos.y, player.pos.z], yaw: player.yaw, pitch: player.pitch, inventory: G.inv.map(s => s ? { item: s.item, count: s.count } : null) }),
     /** Where the player is looking: the block and the face hit, or null. */
     target: () => { const t = G.target; return t ? { x: t.x, y: t.y, z: t.z, block: BLOCKS[t.id ?? 0]?.name ?? 'air', face: t.normal ? [...t.normal] : [0, 0, 0] } : null; },
+    /** Groups of blocks that move: see machineAPI in bodies.js and docs/MODS.md. */
+    machines: machineAPI(mod),
     give: (item, count = 1) => { const n = ITEMS[item] ? item : `${mod}:${item}`; if (!ITEMS[n]) throw new Error(`No item "${item}"`); addItem(n, count); },
     /** How many of an item the player carries. */
     count: item => usableSlots().reduce((n, i) => n + (G.inv[i]?.item === item ? G.inv[i].count : 0), 0),
@@ -174,6 +177,7 @@ function clientAPI(mod) {
 /** A world opened: take down the last world's mod panels and keys, then start this world's client mods. */
 async function startClientMods(list) {
   if (dialogOpen) dialogOpen.close(null);
+  clearBodies();
   keyBindings.clear(); handlers.clear(); running.length = 0; G.itemUse = new Map();
   $('modPanels').innerHTML = '';
   for (const m of list) {

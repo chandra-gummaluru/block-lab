@@ -2,7 +2,7 @@
 // browser saves only its player's own things there: where you are, your inventory and how you're doing.
 import { G, emptyEquip } from './state.js';
 import './ui.js';   // load order: the module before this one runs first
-import { DEFAULT_SETTINGS, HEIGHT, SOLID, blockAtPos, cap, chunks, getChunk, settings } from './engine.js';
+import { DEFAULT_SETTINGS, HEIGHT, SOLID, blockAtPos, cap, chunks, getChunk, hooks, settings } from './engine.js';
 import { PACK_COLS as COLS, PACK_KEY, S, builtinCount, loadPackFromURL, packName, resetTextures, sheetFromAtlas, textureGuide } from './textures.js';
 import { buildSpiral, dirtyQueue, disposeChunk } from './meshing.js';
 import { lights } from './render.js';
@@ -52,6 +52,7 @@ export function seedFrom(str) {
 
 // ----- leaving and entering worlds -----
 export function clearWorld() {
+  hooks.worldCleared?.();
   for (const ch of [...chunks.values()]) disposeChunk(ch); for (const a of [...animals]) removeAnimal(a);
   chunks.clear(); dirtyQueue.clear(); G.control = null; G.mining = null; G.target = null; G.targetAnimal = null;
   if (fishing.active) endFishing();

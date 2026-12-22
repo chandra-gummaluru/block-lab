@@ -150,6 +150,18 @@ export default function setup(api) {
 `key(code, fn, help)`, `toast(text)`, `net.on(type, fn)` / `net.send(type, data)` (to and from your mod.py),
 `me()` (position, view, inventory), `target()` (the block being looked at), `give(item, count)`.
 
+## Moving machines (client.js)
+
+`api.machines` draws groups of blocks that move, and carries players on them. The `machines` mod is built on it.
+
+```js
+const body = api.machines.body([[0, 0, 0, 'planks', 0], [1, 0, 0, 'planks', 0]], { pivot: [0.5, 0.5, 0.5], solid: false });
+api.machines.onTick(dt => body.place([10.5, 60, 4.5], [0, angle += dt, 0]));   // where its pivot is, and its turns in radians
+```
+
+`solid: true` makes it something to stand on, carried along as it moves (only for bodies that don't turn). Take the blocks
+out of the world in `mod.py` first, keep them in `api.data` so they're saved, and put them back when it stops.
+
 ## Good to know
 
 - **A world remembers its mods.** If a mod is missing when the world is opened, its blocks turn into air. Renaming

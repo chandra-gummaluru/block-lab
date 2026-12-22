@@ -209,6 +209,7 @@ class _Blocks:
         shape='plate': a low block, `height` sixteenths tall (default 3), drawn with its top texture on top and the
         bottom rows of its side textures on its sides. shape='wire': a thin strip lying on the block below, reaching
         toward neighbours of the same `group` (wires of one colour) and toward blocks with connects=True.
+        shape='slab': a half block (bottom or top, two make a full one), solid like the built-in slabs.
         shape='model': built from boxes, like a Minecraft block model. parts: a list of
         {'box': [x0, y0, z0, x1, y1, z1] in sixteenths, 'tex': name, 'fit': bool}, where name is a key of `texture`
         (any extra keys there are materials), or {'top': name, 'side': name, 'x': name, 'z': name, 'bottom': name} per
@@ -218,7 +219,7 @@ class _Blocks:
         with plumb=True (or a list of their own sides: 'front', 'back', 'left', 'right', 'up', 'down'), in all six
         directions. A model with plumb draws pipe stubs out to those neighbours too, and a facing model turns with
         its block.
-        All of these are see-through and can be walked through.
+        All of these except slabs are see-through and can be walked through.
         Rules are functions rule(x, y, z, world). on_use runs when a player right-clicks; return True if it did something.
         drops: an item name, a list of (item, count) pairs, or a function returning such a list. Default: the block itself."""
         a = self._api
@@ -226,7 +227,7 @@ class _Blocks:
         full = a._full(name)
         faces = _faces(texture, full, facing, extra=(shape == 'model'))
         reg = a._host.room.registry
-        if shape not in (None, 'plate', 'wire', 'model', 'pipe'): raise ModError(f'{full}: shape is "plate", "wire", "model" or "pipe"')
+        if shape not in (None, 'plate', 'wire', 'model', 'pipe', 'slab'): raise ModError(f'{full}: shape is "plate", "wire", "model", "pipe" or "slab"')
         if shape == 'model':
             if not parts: raise ModError(f'{full}: a model needs parts')
             clean = []
@@ -239,14 +240,15 @@ class _Blocks:
                     if n not in faces: raise ModError(f'{full}: part texture "{n}" is not in texture')
                 clean.append({'box': bx, 'tex': tex, **({'fit': True} if p.get('fit') else {})})
             parts = clean
-        if shape: transparent, solid = True, False
+        builtin = shape == 'slab'          # drawn and collided with like the built-in shape of that name
+        if shape and not builtin: transparent, solid = True, False
         drop_data = None
         if isinstance(drops, str): drop_data = [[a._item_name(drops), 1, 1, 1]]
         elif isinstance(drops, (list, tuple)): drop_data = [[a._item_name(i), c, c, 1] for i, c in drops]
         b = reg.define_block(full, display=display or name.replace('_', ' ').capitalize(), tex={f: f'{full}#{f}' for f in faces} if not cross else f'{full}#side',
                              hardness=hardness, tool=tool, drops=drop_data, transparent=transparent, cross=cross, solid=solid, light=light,
                              mod=a.id, tex_data=faces, facing=bool(facing),
-                             **({'form': 'parts' if shape == 'model' else shape, 'height': max(1, min(16, int(height))), 'group': group} if shape else {}),
+                             **({'form': 'parts' if shape == 'model' else shape, 'height': max(1, min(16, int(height))), 'group': group} if shape and not builtin else {'shape': shape} if builtin else {}),
                              **({'parts': parts} if shape == 'model' else {}),
                              **({'connects': list(connects) if isinstance(connects, (list, tuple)) else True} if connects else {}),
                              **({'plumb': list(plumb) if isinstance(plumb, (list, tuple)) else True} if plumb else {}))

@@ -1,0 +1,75 @@
+"""What the machines mod's blocks look like: small box models and 16x16 textures."""
+
+
+class Grid:
+    def __init__(self, fill='a'): self.g = [[fill] * 16 for _ in range(16)]
+    def rect(self, x0, y0, x1, y1, c):
+        for y in range(max(0, y0), min(15, y1) + 1):
+            for x in range(max(0, x0), min(15, x1) + 1): self.g[y][x] = c
+        return self
+    def frame(self, c): return self.rect(0, 0, 15, 0, c).rect(0, 15, 15, 15, c).rect(0, 0, 0, 15, c).rect(15, 0, 15, 15, c)
+    def disc(self, r, c, r0=0):
+        for y in range(16):
+            for x in range(16):
+                d = ((x - 7.5) ** 2 + (y - 7.5) ** 2) ** .5
+                if r0 <= d < r: self.g[y][x] = c
+        return self
+    def tex(self, **pal): return {'pal': pal, 'rows': [''.join(r) for r in self.g]}
+
+
+def metal(a, l, d):
+    g = Grid('a')
+    for y in range(0, 16, 4):
+        for x in range((y * 5) % 7, 16, 7): g.rect(x, y, x, y, 'l')
+        for x in range((y * 3) % 5, 16, 9): g.rect(x, y + 2, x, y + 2, 'd')
+    return g.tex(a=a, l=l, d=d)
+
+
+def wood(a, l, d):
+    g = Grid('a')
+    for y in (3, 7, 11, 15): g.rect(0, y, 15, y, 'd')
+    for y in (0, 4, 8, 12): g.rect(0, y, 15, y, 'l')
+    return g.tex(a=a, l=l, d=d)
+
+
+STEEL, IRON, BRASS = metal('#8d949e', '#a6adb7', '#757c86'), metal('#4c525b', '#5b626c', '#3e444c'), metal('#b8913a', '#d3ad55', '#987530')
+OAK, DARK, LEATHER = wood('#a9814a', '#bb9359', '#8a6637'), wood('#5f4630', '#6d523a', '#4c3725'), metal('#8a3b2e', '#a04a3a', '#6f2e24')
+RUBBER = metal('#2a2c31', '#383b41', '#1e2024')
+HUB = Grid('s').disc(7.5, 'd').disc(5.5, 's').disc(2.6, 'b').tex(s='#8d949e', d='#5b626c', b='#b8913a')
+COIL = Grid('c')
+for _x in range(0, 16, 2): COIL.rect(_x, 0, _x, 15, 'o')
+COIL = COIL.tex(c='#b0683e', o='#7d4526')
+GAUGE = Grid('k').disc(7, 'w').disc(6, 'g', 4.6).rect(7, 3, 8, 8, 'n').tex(k='#1f2328', w='#f3f2ec', g='#4fbf6a', n='#c22f2f')
+def lamp(on): return Grid('k').disc(6.6, 'r').disc(5, 'y').tex(k='#3a3f47', r='#8d949e', y='#ffd75a' if on else '#6b6245')
+def arrows(on):
+    g = Grid('p').frame('e'); c = 'y' if on else 'k'
+    for i in range(4): g.rect(7 - i, 3 + i, 8 + i, 3 + i, c); g.rect(7 - i, 12 - i, 8 + i, 12 - i, c)
+    return g.tex(p='#c3c9d1', e='#7a818b', k='#333840', y='#ffb52e')
+PLATE_TOP = Grid('a').frame('e')
+for _i in range(2, 14, 4):
+    for _j in range(2, 14, 4): PLATE_TOP.rect(_i, _j, _i + 1, _j, 'l').rect(_i + 2, _j + 2, _i + 2, _j + 3, 'l')
+PLATE_TOP = PLATE_TOP.tex(a='#78808b', e='#5b626c', l='#9aa2ad')
+PLATE_SIDE = Grid('a').rect(0, 0, 15, 1, 'y').rect(0, 7, 15, 9, 'y').tex(a='#4c525b', y='#e0b23c')
+
+# models face north (their front is -z)
+AXLE = dict(texture={'top': HUB, 'side': STEEL, 'iron': IRON, 'hub': HUB, 'wood': DARK},
+            parts=[{'box': [5, 5, 0, 11, 11, 16], 'tex': 'wood'}, {'box': [3, 3, 5, 13, 13, 11], 'tex': {'side': 'iron', 'z': 'hub', 'top': 'iron'}, 'fit': True},
+                   {'box': [4, 0, 6, 12, 3, 10], 'tex': 'side'}])
+def motor(on):
+    return dict(texture={'top': HUB, 'side': STEEL, 'iron': IRON, 'hub': HUB, 'coil': COIL, 'lamp': lamp(on)},
+                parts=[{'box': [6, 6, 0, 10, 10, 4], 'tex': 'side'}, {'box': [2, 2, 4, 14, 14, 14], 'tex': {'side': 'coil', 'z': 'hub', 'top': 'coil'}, 'fit': True},
+                       {'box': [3, 0, 5, 13, 2, 13], 'tex': 'iron'}, {'box': [6, 14, 8, 10, 15, 12], 'tex': 'lamp', 'fit': True}])
+SPEED = dict(texture={'top': GAUGE, 'side': IRON, 'gauge': GAUGE},
+             parts=[{'box': [3, 0, 3, 13, 2, 13], 'tex': 'side'}, {'box': [4, 2, 6, 12, 12, 10], 'tex': {'side': 'side', 'z': 'gauge', 'top': 'side'}, 'fit': True}])
+LIFT = dict(texture={'top': PLATE_TOP, 'side': IRON, 'steel': STEEL, 'stripe': PLATE_SIDE},
+            parts=[{'box': [0, 0, 0, 16, 4, 16], 'tex': {'side': 'stripe', 'top': 'top'}}, {'box': [4, 4, 4, 12, 10, 12], 'tex': 'side'}, {'box': [6, 10, 6, 10, 16, 10], 'tex': 'steel'}])
+def call(on):
+    return dict(texture={'top': arrows(on), 'side': STEEL, 'face': arrows(on), 'iron': IRON},
+                parts=[{'box': [6, 0, 6, 10, 9, 10], 'tex': 'iron'}, {'box': [3, 8, 5, 13, 16, 11], 'tex': {'side': 'side', 'z': 'face', 'top': 'side'}, 'fit': True}])
+FLOOR = dict(texture={'top': lamp(False), 'side': STEEL, 'eye': lamp(True), 'iron': IRON},
+             parts=[{'box': [5, 0, 5, 11, 6, 11], 'tex': 'iron'}, {'box': [4, 6, 4, 12, 12, 12], 'tex': {'side': 'eye', 'top': 'side'}, 'fit': True}])
+SEAT = dict(texture={'top': LEATHER, 'side': LEATHER, 'wood': DARK, 'iron': IRON, 'brass': BRASS},
+            parts=[{'box': [2, 0, 4, 14, 5, 15], 'tex': 'wood'}, {'box': [2, 5, 4, 14, 7, 15], 'tex': 'side'}, {'box': [2, 7, 13, 14, 16, 15], 'tex': 'side'},
+                   {'box': [7, 0, 1, 9, 9, 3], 'tex': 'iron'}, {'box': [4, 9, 1, 12, 11, 3], 'tex': 'brass'}])
+WHEEL = dict(texture={'top': HUB, 'side': RUBBER, 'hub': HUB},
+             parts=[{'box': [5, 0, 3, 11, 16, 13], 'tex': {'side': 'side', 'x': 'hub', 'top': 'side'}}, {'box': [5, 3, 0, 11, 13, 16], 'tex': {'side': 'side', 'x': 'hub', 'top': 'side'}}])

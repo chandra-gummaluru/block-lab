@@ -1,6 +1,8 @@
 // An entity has pos (feet, centre), vel, hw (half width), h (height).
 import './weather.js';   // load order: the module before this one runs first
 import { SHAPE, SOLID, getBlock, getMeta, shapeBoxes } from './engine.js';
+/** Solid boxes that aren't blocks: moving machines (bodies.js). Each is [x0, y0, z0, x1, y1, z1] in the world. */
+export const colliders = [];
 export function moveAxis(e, axis, d) {
   if (!d) return false;
   const p = e.pos, hw = e.hw, H = e.h;
@@ -25,6 +27,7 @@ export function moveAxis(e, axis, d) {
     if (SHAPE[id]) { for (const b of shapeBoxes(id, getMeta(x, y, z), x, y, z)) box(x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]); }
     else box(x, y, z, x + 1, y + 1, z + 1);
   }
+  for (const b of colliders) box(b[0], b[1], b[2], b[3], b[4], b[5]);
   if (hit) p.setComponent(axis, best);
   return hit;
 }

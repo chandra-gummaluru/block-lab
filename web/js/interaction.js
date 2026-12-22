@@ -81,6 +81,7 @@ export function breakBlock(x, y, z) {   // the player breaks a block (water flow
 }
 export function intersectsEntity(e, x, y, z) { const p = e.pos; return p.x - e.hw < x + 1 && p.x + e.hw > x && p.y < y + 1 && p.y + e.h > y && p.z - e.hw < z + 1 && p.z + e.hw > z; }
 export function useItem() {
+  if (hooks.useMachine?.(eye, lookDir, G.target ? G.target.t : REACH)) return;   // a moving machine is nearer than the block behind it
   if (G.target) {
     const def = BLOCKS[G.target.id];
     if (emit('use', { x: G.target.x, y: G.target.y, z: G.target.z, block: def.name, item: G.inv[G.selected]?.item ?? null })) return;
