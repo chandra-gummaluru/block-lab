@@ -518,16 +518,15 @@ class Server:
             new = c.turn_on_mods(wid, {m: available[m][1]['version'] for m in want})
             self.log(f'[course] {s["email"]} turned on {", ".join(new)} in {wid}')
             send({'t': 'notice', 'message': f'Turned on {", ".join(available[m][1]["name"] for m in new)}, in the template and every group\'s copy.'}); send(self.course_lobby(conn)); return
-        if t == 'worldLand':   # lay mountains and caves over a world, and every group's copy of it
-            wid = str(msg.get('world', '')); w = c.world(wid); land = str(msg.get('land', ''))
+        if t == 'worldLand':   # lay mountains and caves over a world's template, and (copies) over the groups that have started
+            wid = str(msg.get('world', '')); w = c.world(wid); land = str(msg.get('land', '')); copies = msg.get('copies') is True
             if land not in LANDS: raise CourseError('There is no such landscape.')
-            if c.world_land(wid) == land: raise CourseError('This world already has it.')
-            open_ = [(k, r) for k, r in self.rooms.items() if k[0] == wid]
-            if any(r.players for _, r in open_): raise CourseError(f'Someone is in {w.get("title", wid)} right now. Do this when nobody is playing.')
+            open_ = [(k, r) for k, r in self.rooms.items() if k[0] == wid and (copies or not k[1])]
+            if any(r.players for _, r in open_): raise CourseError(f'Someone is in {w.get("title", wid)}{"" if copies else chr(39) + "s template"} right now. Do this when nobody is.')
             for k, r in open_: r.close(); self.rooms.pop(k)
-            c.turn_on_land(wid, land)
-            self.log(f'[course] {s["email"]} laid {land} over {wid}')
-            send({'t': 'notice', 'message': f'{LANDS[land]} added, to the template and every group\'s copy.'}); send(self.course_lobby(conn)); return
+            if not c.turn_on_land(wid, land, copies): raise CourseError('It already has them.')
+            self.log(f'[course] {s["email"]} laid {land} over {wid}{" and its copies" if copies else ""}')
+            send({'t': 'notice', 'message': f'{LANDS[land]} added to the template{" and every group that has started" if copies else ". Groups that have already started are unchanged"}.'}); send(self.course_lobby(conn)); return
         if t == 'emailSet':
             c.set_email(msg.get('settings'))
             self.log(f'[course] {s["email"]} changed the email settings ({c.mailer.cfg.get("method")})')

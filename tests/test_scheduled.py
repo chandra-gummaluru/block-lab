@@ -141,12 +141,20 @@ class ScheduledTest(unittest.TestCase):
         ann = self.student('ann.lee@mail.utoronto.ca')
         self.assertIsInstance(self.msg(ann, t='worldLand', world=wid, land='valley'), str)       # the owner's to do
         self.msg(ann, t='join', world=wid); r = ann['room']; r.world.chunk(0, 0); r.world.set_block(1, 90, 1, r.registry.B['planks'])
-        self.assertIn('Someone is in', self.msg(owner, t='worldLand', world=wid, land='valley'))
-        self.msg(ann, t='leave')
+        self.assertIn('Someone is in', self.msg(owner, t='worldLand', world=wid, land='valley', copies=True))
         self.assertIn('no such', self.msg(owner, t='worldLand', world=wid, land='moon'))
         self.assertIsNone(c.world_land(wid))
+        prof = self.conn(); self.msg(prof, t='staffSignIn', email='prof@utoronto.ca', password='correct horse'); self.msg(prof, t='join', world=wid)
+        self.assertIn('template right now', self.msg(owner, t='worldLand', world=wid, land='valley'))     # someone is building in the template
+        self.msg(prof, t='leave')                                                                          # it stays loaded for a while, and must not be saved over this
         self.assertIn('added', self.msg(owner, t='worldLand', world=wid, land='valley')[0]['message'])
+        self.srv.course_room(wid, None).save()
         self.assertEqual(c.world_land(wid), 'valley'); self.assertIn('already', self.msg(owner, t='worldLand', world=wid, land='valley'))
+        self.assertIs(ann['room'], r)                                                              # the group playing isn't touched
+        self.msg(ann, t='leave'); self.msg(ann, t='join', world=wid); r = ann['room']; r.world.chunk(0, 0)
+        self.assertIsNone(r.world.gen.land, 'a group that has started keeps its land'); self.msg(ann, t='leave')
+        self.assertIn('every group', self.msg(owner, t='worldLand', world=wid, land='valley', copies=True)[0]['message'])
+        self.assertIn('already', self.msg(owner, t='worldLand', world=wid, land='valley', copies=True))
         self.msg(ann, t='join', world=wid); r = ann['room']; r.world.chunk(0, 0)
         self.assertIsNotNone(r.world.gen.land); self.assertEqual(r.world.block_name(1, 90, 1), 'planks', 'their work is kept')
 

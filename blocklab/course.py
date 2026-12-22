@@ -480,15 +480,18 @@ class Course:
         self._mods.pop(wid, None)
         return new
 
-    def turn_on_land(self, wid, land):
-        """Lay a landscape over a world's template and every group's copy. None of them may be open. Everything built in them stays."""
-        self.world(wid); d = self.world_dir(wid)
-        for f in (d / 'template.json', *sorted((d / 'copies').glob('*.json'))):
+    def turn_on_land(self, wid, land, copies=False):
+        """Lay a landscape over a world's template, and with copies=True over the copies of groups that have started too.
+        None of those may be open. Everything built in them stays. Returns how many files it changed."""
+        self.world(wid); d = self.world_dir(wid); n = 0
+        for f in (d / 'template.json', *(sorted((d / 'copies').glob('*.json')) if copies else ())):
             data = read_json(f, None)
-            if not isinstance(data, dict): continue
+            if not isinstance(data, dict) or (data.get('settings') or {}).get('land') == land: continue
+            n += 1
             data['settings'] = {**(data.get('settings') or {}), 'land': land}
             tmp = f.with_suffix('.tmp'); tmp.write_text(json.dumps(data, separators=(',', ':')), encoding='utf-8'); os.replace(tmp, f)
         self._mods.pop(wid, None)
+        return n
 
     def save_world(self, wid, w):
         write_json(self.world_dir(wid) / 'world.json', {k: v for k, v in w.items() if k != 'id'})

@@ -462,12 +462,15 @@ function worldSettingsForm(w, course) {
   const turnOn = button('Turn on', '', () => send({ t: 'worldMods', world: w.id, mods: [...pick] })); turnOn.disabled = true;
   const mods = net.lobby?.course?.user?.role !== 'owner' ? null : el('details', { className: 'mods' }, el('summary', { textContent: `Mods: ${(w.mods || []).length} on` }), ...modList,
     el('p', { className: 'small', textContent: 'Mods add blocks, tools and machines. Turning one on adds it to the template and every group\'s copy straight away, when nobody is playing. It can\'t be turned off again here, because things may be built with it.' }), turnOn);
-  // the owner can close the valley in with mountains, with caves underneath
-  const addLand = button('Add mountains and caves', '', () => {
-    if (addLand.dataset.sure) send({ t: 'worldLand', world: w.id, land: 'valley' }); else { addLand.dataset.sure = '1'; addLand.textContent = 'Sure? It can\'t be undone here'; } });
+  // the owner can close the valley in with mountains, with caves underneath: in the template, and in started groups only if asked
+  const landButton = (label, copies) => { const b = button(label, '', () => {
+    if (b.dataset.sure) send({ t: 'worldLand', world: w.id, land: 'valley', copies }); else { b.dataset.sure = '1'; b.textContent = 'Sure? It can\'t be undone here'; } }); return b; };
   const land = net.lobby?.course?.user?.role !== 'owner' ? null : el('details', { className: 'mods land' }, el('summary', { textContent: w.land ? 'Land: mountains and caves' : 'Land: ordinary' }),
-    el('p', { className: 'small', textContent: w.land ? 'Mountains stand around the middle of this world, with a large cave system and every kind of ore underneath.'
-      : 'Puts a ring of mountains around the middle of the world and a large cave system with every kind of ore underneath, in the template and every group\'s copy. The ground in the middle keeps its shape, and everything built stays. Use it when nobody is playing.' }), w.land ? null : addLand);
+    el('p', { className: 'small', textContent: w.land ? 'Mountains stand around the middle of the template, with a large cave system and every kind of ore underneath. Groups that start now get them.'
+      : 'Puts a ring of mountains around the middle of the template and a large cave system with every kind of ore underneath. The ground in the middle keeps its shape, and everything built stays. Groups that have already started don\'t change.' }),
+    w.land ? null : landButton('Add mountains and caves', false),
+    w.land && w.started ? el('p', { className: 'small', textContent: 'Groups that started before this can have them too. Everything they built stays.' }) : null,
+    w.land && w.started ? landButton('Add to groups that have started', true) : null);
   return el('div', { className: 'cform inset wsettings' },
     field('Title', title),
     check('Students can see this world', !d.hidden, on => { d.hidden = !on; }),

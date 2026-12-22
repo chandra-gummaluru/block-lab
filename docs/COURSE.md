@@ -204,7 +204,8 @@ server again afterwards.
 
 In a world's **Settings**, open **Land** and press **Add mountains and caves** (owner only, when nobody is playing). It
 rings the middle of the world with mountains and puts a large cave system underneath, with every kind of ore, including
-everything the Fabricator uses. It applies to the template and every group's copy, and it can't be undone from Settings.
+everything the Fabricator uses. It changes the template only, so groups that start afterwards get it. **Add to groups that
+have started** then does the same for the copies that already exist. Neither can be undone from Settings.
 
 - The ground in the middle keeps its shape (about 80 blocks north of the centre and 100 the other ways), and everything
   people built stays. Below about 42 blocks high, the rock is replaced by the caves and new ore.
