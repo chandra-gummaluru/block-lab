@@ -19,6 +19,26 @@ exactly as they were. Everything is saved with the world, even in the middle of 
 
 A **speed gauge** next to an axle or motor puts out its turns a minute (4 bits, up to 15).
 
+### Ready-made wheels
+
+One block each, drawn as a proper round wheel. Right-click for the brake. Leave the space they turn in clear.
+
+| Block | |
+|---|---|
+| **Water wheel**, **Large water wheel** | 7 and 10 blocks across. They need falling or flowing water at the rim. |
+| **Windmill sails** | 15 blocks across. They need open sky above. |
+
+### Shafts, gears and millstones
+
+These turn with any wheel they're joined to, ready-made or built.
+
+- A **shaft** or **upright shaft** carries the turning along in a line, from the wheel's axle on.
+- A **gear** sits on a shaft and is two blocks across. Two gears on parallel shafts mesh when they're two blocks apart,
+  and turn opposite ways.
+- To turn a corner, put a **gear (upright)** on the shaft, and a **gear (lying flat)** one block further along the shaft and
+  one block up or down.
+- A **millstone** turns on an upright shaft. Right-click it to grind what a quern does.
+
 ## Lifts
 
 1. Dig a shaft. Put a **lift base** at the bottom and **lift platform** plates right above it (up to 9 × 9; put them in the

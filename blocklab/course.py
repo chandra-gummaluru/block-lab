@@ -361,6 +361,7 @@ class Course:
         self.mailer = Mailer(self.cfg.get('email'), log, self._email_password)
         self.codes = {}            # email -> {hash, expires, tries, sent}
         self._roster = (None, set())
+        self._mods = {}            # world id -> (when its template changed, its mods)
         self._groups = {}          # world id -> (mtime, {email: group})
         self._everyone = None      # (when, every email in any world's groups)
         self.sessions = {k: v for k, v in read_json(self.dir / 'sessions.json', {}).items() if v.get('expires', 0) > time.time()}
@@ -452,6 +453,27 @@ class Course:
         if w is None: raise CourseError('No such world')
         w['id'] = wid
         return w
+    def world_mods(self, wid):
+        """The ids of the mods turned on in a world (its template; read again only when the file changes)."""
+        f = self.world_dir(wid) / 'template.json'
+        try: when = f.stat().st_mtime
+        except OSError: return []
+        got = self._mods.get(wid)
+        if not got or got[0] != when: got = self._mods[wid] = (when, [m['id'] for m in read_json(f, {}).get('mods', [])])
+        return got[1]
+
+    def turn_on_mods(self, wid, mods):
+        """Turn on mods ({id: version}) in a world's template and every group's copy. None of them may be open. Returns the ones that were new."""
+        self.world(wid); d = self.world_dir(wid); new = [m for m in mods if m not in self.world_mods(wid)]
+        for f in (d / 'template.json', *sorted((d / 'copies').glob('*.json'))):
+            data = read_json(f, None)
+            if not isinstance(data, dict): continue
+            have = {m['id'] for m in data.get('mods', [])}
+            data['mods'] = data.get('mods', []) + [{'id': m, 'version': v} for m, v in mods.items() if m not in have]
+            tmp = f.with_suffix('.tmp'); tmp.write_text(json.dumps(data, separators=(',', ':')), encoding='utf-8'); os.replace(tmp, f)
+        self._mods.pop(wid, None)
+        return new
+
     def save_world(self, wid, w):
         write_json(self.world_dir(wid) / 'world.json', {k: v for k, v in w.items() if k != 'id'})
     def new_world_id(self, title):

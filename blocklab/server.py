@@ -240,7 +240,7 @@ class Server:
                 worlds.append({'id': w['id'], 'title': w.get('title', w['id']), 'hidden': bool(w.get('hidden')),
                                'groups': len(gl), 'started': sum(g['started'] for g in gl), 'online': sum(online.get(w['id'], {}).values()),
                                'rules': c.rules(w['id']), 'schedule': c.schedule_text(w['id']), 'when': c.access(w['id'])['text'],
-                               'timezone': c.tz_name(w['id']), 'sections': sorted({g['section'] for g in gl if g['section']}),
+                               'timezone': c.tz_name(w['id']), 'mods': c.world_mods(w['id']), 'sections': sorted({g['section'] for g in gl if g['section']}),
                                'noSection': sum(not g['section'] for g in gl), 'events': w.get('events') or []})
         m['course']['worlds'] = worlds
         if s['role'] != 'student':
@@ -506,6 +506,17 @@ class Server:
             if 'rules' in msg or 'title' in msg or 'events' in msg: send({'t': 'notice', 'message': 'Saved.'})
             send(self.course_lobby(conn)); return
         if not owner: raise CourseError('Only the server owner can do that.')
+        if t == 'worldMods':   # turn mods on in a world, and in every group's copy of it
+            wid = str(msg.get('world', '')); w = c.world(wid); available = self.room.mods_on_disk()
+            want = [m for m in available if m in set(msg.get('mods') or []) and m not in c.world_mods(wid)]
+            if 'outpost' in want and 'circuits' not in want and 'circuits' not in c.world_mods(wid): want.insert(0, 'circuits')     # the outpost is built on it
+            if not want: raise CourseError('Those mods are already on.')
+            open_ = [(k, r) for k, r in self.rooms.items() if k[0] == wid]
+            if any(r.players for _, r in open_): raise CourseError(f'Someone is in {w.get("title", wid)} right now. Turn mods on when nobody is playing.')
+            for k, r in open_: r.close(); self.rooms.pop(k)
+            new = c.turn_on_mods(wid, {m: available[m][1]['version'] for m in want})
+            self.log(f'[course] {s["email"]} turned on {", ".join(new)} in {wid}')
+            send({'t': 'notice', 'message': f'Turned on {", ".join(available[m][1]["name"] for m in new)}, in the template and every group\'s copy.'}); send(self.course_lobby(conn)); return
         if t == 'emailSet':
             c.set_email(msg.get('settings'))
             self.log(f'[course] {s["email"]} changed the email settings ({c.mailer.cfg.get("method")})')

@@ -456,6 +456,12 @@ function worldSettingsForm(w, course) {
   // what
   const cmds = el('div', { className: 'cmds' }, ...(course.commands || []).map(c => check('/' + c.name, r.commands.includes(c.name),
     on => { r.commands = on ? [...new Set([...r.commands, c.name])] : r.commands.filter(k => k !== c.name); }, c.help)));
+  // mods: the owner can turn more on (never off: a world's blocks may be made of them)
+  const pick = new Set(), modList = (net.lobby?.mods || []).map(m => { const on = (w.mods || []).includes(m.id);
+    const row = check(m.name, on, v => { v ? pick.add(m.id) : pick.delete(m.id); turnOn.disabled = !pick.size; }, m.description); if (on) row.querySelector('input').disabled = true; return row; });
+  const turnOn = button('Turn on', '', () => send({ t: 'worldMods', world: w.id, mods: [...pick] })); turnOn.disabled = true;
+  const mods = net.lobby?.course?.user?.role !== 'owner' ? null : el('details', { className: 'mods' }, el('summary', { textContent: `Mods: ${(w.mods || []).length} on` }), ...modList,
+    el('p', { className: 'small', textContent: 'Mods add blocks, tools and machines. Turning one on adds it to the template and every group\'s copy straight away, when nobody is playing. It can\'t be turned off again here, because things may be built with it.' }), turnOn);
   return el('div', { className: 'cform inset wsettings' },
     field('Title', title),
     check('Students can see this world', !d.hidden, on => { d.hidden = !on; }),
@@ -476,6 +482,7 @@ function worldSettingsForm(w, course) {
     check('Chat', r.chat, on => { r.chat = on; }),
     check('Script console', r.console, on => { r.console = on; }, '(the ` key)'),
     el('div', { className: 'small', textContent: 'Commands they can use:' }), cmds,
+    mods,
     el('p', { className: 'small', textContent: 'Staff are never limited. Changes apply right away, also to students who are playing.' }),
     el('div', { className: 'btns' },
       button('Save', 'primary', () => { C.saving = w.id; send({ t: 'worldSet', world: w.id, title: d.title, hidden: d.hidden, timezone: d.timezone, rules: r, events: d.events }); }),

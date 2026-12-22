@@ -73,3 +73,28 @@ SEAT = dict(texture={'top': LEATHER, 'side': LEATHER, 'wood': DARK, 'iron': IRON
                    {'box': [7, 0, 1, 9, 9, 3], 'tex': 'iron'}, {'box': [4, 9, 1, 12, 11, 3], 'tex': 'brass'}])
 WHEEL = dict(texture={'top': HUB, 'side': RUBBER, 'hub': HUB},
              parts=[{'box': [5, 0, 3, 11, 16, 13], 'tex': {'side': 'side', 'x': 'hub', 'top': 'side'}}, {'box': [5, 3, 0, 11, 13, 16], 'tex': {'side': 'side', 'x': 'hub', 'top': 'side'}}])
+
+# Wheels and gears: the block itself is only the little core; client.js draws the round part, turning, around it.
+CORE = dict(texture={'top': OAK, 'side': OAK, 'hub': HUB}, parts=[{'box': [6, 6, 0, 10, 10, 16], 'tex': 'side'}])
+CORE_UP = dict(texture={'top': OAK, 'side': OAK, 'hub': HUB}, parts=[{'box': [6, 0, 6, 10, 16, 10], 'tex': 'side'}])
+STONE = metal('#9a978f', '#aeaba3', '#827f78')
+MILLSTONE = dict(texture={'top': STONE, 'side': STONE, 'wood': OAK},
+                 parts=[{'box': [1, 0, 1, 15, 6, 15], 'tex': 'side'}, {'box': [0, 0, 0, 16, 2, 16], 'tex': 'wood'}])
+def picture(kind):
+    """The inventory picture (the top texture) of a wheel, a gear, sails..."""
+    g = Grid('.')
+    if kind == 'sails':
+        for i in range(16): g.rect(i, i, i, i, 'd'); g.rect(i, 15 - i, i, 15 - i, 'd')
+        for i in range(1, 6): g.rect(i, i + 1, i, i + 2, 'w').rect(15 - i, 13 - i, 15 - i, 14 - i, 'w').rect(i + 1, 15 - i, i + 2, 15 - i, 'w').rect(13 - i, i, 14 - i, i, 'w')
+    elif kind == 'shaft': g.rect(6, 0, 9, 15, 'o').rect(6, 0, 6, 15, 'l').rect(9, 0, 9, 15, 'd')
+    else:
+        g.disc(8, 'o', 5.6 if kind != 'cog' else 4.4)
+        if kind == 'cog':
+            for a, b in ((7, 0), (7, 14), (0, 7), (14, 7), (2, 2), (12, 2), (2, 12), (12, 12)): g.rect(a, b, a + 1, b + 1, 'd')
+        else:
+            for a, b in ((7, 0), (7, 13), (0, 7), (13, 7), (2, 2), (11, 2), (2, 11), (11, 11)): g.rect(a, b, a + 2, b + 2, 'd')
+        g.rect(7, 2, 8, 13, 'd').rect(2, 7, 13, 8, 'd').disc(2.2, 'b')
+    return g.tex(o='#a9814a', d='#5f4630', l='#bb9359', w='#f0ece0', b='#b8913a')
+def wheelish(kind, up=False):
+    base = CORE_UP if up else CORE
+    return dict(texture={**base['texture'], 'top': picture(kind), 'end': OAK}, parts=[{**p, 'tex': {'side': 'side', 'top': 'end'}} for p in base['parts']])

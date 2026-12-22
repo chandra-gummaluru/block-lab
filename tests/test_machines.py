@@ -119,6 +119,23 @@ class MachinesTest(unittest.TestCase):
         self.assertGreater(self.one()['speed'], 1); self.assertEqual(self.name(x, y, z), 'machines:motor_on')
         self.assertEqual(self.name(x, y, z + 3), 'circuits:lamp_on', 'the gauge reads more than 0')
 
+    def test_ready_made_wheel_gears_and_brake(self):
+        self.put(0, Y + 5, 0, 'machines:water_wheel', 1)                      # faces east: its axle runs along x
+        for y in range(Y + 1, Y + 9): self.put(0, y, 4, 'water', 8)
+        self.put(1, Y + 5, 0, 'machines:shaft', 1); self.put(2, Y + 5, 0, 'machines:cog', 1)
+        self.put(3, Y + 6, 0, 'machines:cog_flat'); self.put(3, Y + 7, 0, 'machines:shaft_up'); self.put(3, Y + 8, 0, 'machines:millstone')
+        self.put(2, Y + 5, 2, 'machines:cog', 1); self.put(9, Y + 5, 0, 'machines:cog', 1)
+        self.r.world.clear_updates(); em = lambda n: [self.r.mods.emit('tick', self.r.world.tick_count + i) for i in range(n)]
+        em(41); m = self.one(); self.assertGreater(m['target'], .5); mid = next(iter(self.all))
+        g = {(x, y - Y, z): (w, s) for x, y, z, _, _, w, s in self.in_.mods('gears')[-1]}
+        self.assertEqual(g[1, 5, 0], (mid, 1)); self.assertEqual(g[2, 5, 0], (mid, 1))
+        self.assertEqual(g[2, 5, 2], (mid, -1), 'meshed on a parallel shaft: the other way')
+        self.assertEqual({g[p] for p in ((3, 6, 0), (3, 7, 0), (3, 8, 0))}, {(mid, 1)}, 'round the corner and up to the millstone')
+        self.assertEqual(g[9, 5, 0], (None, 0))
+        self.use(0, Y + 5, 0); self.assertEqual(m['target'], 0); self.use(0, Y + 5, 0); self.assertGreater(m['target'], .5)
+        self.put(0, Y + 3, 1, 'stone'); em(21); self.assertEqual(m['target'], 0, 'blocked')
+        self.put(0, Y + 5, 0, 'air'); self.assertEqual(self.all, {}); em(1); self.assertEqual({x[5] for x in self.in_.mods('gears')[-1]}, {None})
+
     # ----- lifts -----
     def lift(self, wired=False):
         """A 3x3 platform over a base at (0, Y, 0), with call buttons for floors 0, 5 and 9."""

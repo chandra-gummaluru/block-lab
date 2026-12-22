@@ -111,6 +111,27 @@ class ScheduledTest(unittest.TestCase):
         self.assertEqual((g2.day_time, len(c.template_commands(wid))), (0.75, 4))
         self.assertNotEqual(g1.day_time, 0.75)
 
+    def test_turning_mods_on(self):
+        c, wid = self.course, 'lab'
+        self.srv.mod_ids = self.srv.room.allowed_mods = None
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab', settings={'worldType': 'flat'}, mods=['hello'])
+        self.msg(owner, t='worldSet', world=wid, hidden=False)
+        self.msg(owner, t='groupsUpload', world=wid, data={'g01': ['ann.lee@mail.utoronto.ca']})
+        ann = self.student('ann.lee@mail.utoronto.ca')
+        self.assertIsInstance(self.msg(ann, t='worldMods', world=wid, mods=['machines']), str)       # the owner's to do
+        self.msg(ann, t='join', world=wid)
+        ann['room'].world.chunk(0, 0); ann['room'].world.set_block(1, 41, 1, ann['room'].registry.B['planks'])
+        self.assertIn('Someone is in', self.msg(owner, t='worldMods', world=wid, mods=['outpost', 'machines']))
+        self.msg(ann, t='leave')
+        out = self.msg(owner, t='worldMods', world=wid, mods=['outpost', 'machines', 'nonsense'])
+        self.assertIn('Turned on', out[0]['message'])
+        self.assertEqual(c.world_mods(wid), ['hello', 'circuits', 'machines', 'outpost'])               # the outpost needs circuits
+        self.assertIn('already on', self.msg(owner, t='worldMods', world=wid, mods=['machines']))
+        self.msg(ann, t='join', world=wid); r = ann['room']; r.world.chunk(0, 0)
+        self.assertIn('machines:water_wheel', r.registry.B); self.assertIn('outpost:pump', r.registry.B)
+        self.assertEqual(r.world.block_name(1, 41, 1), 'planks', 'their work is kept')
+
     def test_teams_file(self):
         c, wid = self.course, 'lab'
         owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')

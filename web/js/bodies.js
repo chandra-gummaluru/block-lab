@@ -74,15 +74,59 @@ function bodyGeometry(blocks) {
   return g;
 }
 
+/** Round things made of straight pieces (a mill wheel, a gear), about the origin. pieces: [{ r: [from, to] out from the
+ *  middle, w: how wide across, z: [from, to] along the axle, at: its angle, tex: a block whose texture it wears,
+ *  tilt: turned about its own length, shift: how far beside its line }]. axis: which way the axle points, 'x', 'y' or 'z'. */
+function turnedGeometry(pieces, axis) {
+  const pos = [], uv = [], col = [], idx = [];
+  const out = axis === 'x' ? ([a, b, c]) => [c, b, -a] : axis === 'y' ? ([a, b, c]) => [a, c, -b] : p => p;
+  for (const p of pieces) {
+    const [r0, r1] = p.r, h = p.w / 2, [z0, z1] = p.z, ca = Math.cos(p.at || 0), sa = Math.sin(p.at || 0), t = p.tilt || 0, zm = (z0 + z1) / 2;
+    const tiles = BLOCKS[B[p.tex] ?? 0]?.tiles || [0, 0, 0, 0, 0, 0];
+    const at = (r, s0, z) => { const s = s0 + (p.shift || 0), zz = z - zm, s2 = s * Math.cos(t) - zz * Math.sin(t), z2 = zm + s * Math.sin(t) + zz * Math.cos(t); return out([r * ca - s2 * sa, r * sa + s2 * ca, z2]); };
+    const L = r1 - r0, W = p.w, D = z1 - z0;
+    // each face: four corners, its two lengths (for the texture), how light it is
+    for (const [q, lu, lv, b] of [
+      [[at(r0, -h, z1), at(r1, -h, z1), at(r1, h, z1), at(r0, h, z1)], L, W, 0.92], [[at(r1, -h, z0), at(r0, -h, z0), at(r0, h, z0), at(r1, h, z0)], L, W, 0.86],
+      [[at(r1, -h, z1), at(r1, -h, z0), at(r1, h, z0), at(r1, h, z1)], D, W, 1], [[at(r0, -h, z0), at(r0, -h, z1), at(r0, h, z1), at(r0, h, z0)], D, W, 0.7],
+      [[at(r0, h, z1), at(r1, h, z1), at(r1, h, z0), at(r0, h, z0)], L, D, 0.96], [[at(r0, -h, z0), at(r1, -h, z0), at(r1, -h, z1), at(r0, -h, z1)], L, D, 0.76]]) {
+      const n = Math.max(1, Math.ceil(lu)), [u0, v0, u1, v1] = tileUV(tiles[0]);     // long pieces repeat the texture every block
+      for (let k = 0; k < n; k++) {
+        const f0 = k / n, f1 = (k + 1) / n, mix = (a, c, f) => a.map((v, i) => v + (c[i] - v) * f), base = pos.length / 3;
+        const cs = [mix(q[0], q[1], f0), mix(q[0], q[1], f1), mix(q[3], q[2], f1), mix(q[3], q[2], f0)], du = Math.min(1, lu / n), dv = Math.min(1, lv);
+        for (const c of cs) { pos.push(...c); col.push(b, b, b); }
+        uv.push(u0, v0, u0 + (u1 - u0) * du, v0, u0 + (u1 - u0) * du, v0 + (v1 - v0) * dv, u0, v0 + (v1 - v0) * dv);
+        idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry(), n = pos.length / 3;
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('sway', new THREE.Float32BufferAttribute(new Float32Array(n), 1)); g.setAttribute('sky', new THREE.Float32BufferAttribute(new Float32Array(n).fill(0.9), 1));
+  g.setIndex(idx); g.computeBoundingSphere();
+  return g;
+}
+
+// ----- spray: little drops where water hits a wheel -----
+const DROPS = 160, drops = [], dropMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.8 }), DROPS);
+dropMesh.count = 0; dropMesh.frustumCulled = false; scene.add(dropMesh);
+const dropM = new THREE.Matrix4();
+function spray(x, y, z, vx, vy, vz) { if (drops.length < DROPS) drops.push({ x, y, z, vx, vy, vz, t: 0.5 + Math.random() * 0.5, s: 0.04 + Math.random() * 0.06 }); }
+function moveDrops(dt) {
+  for (let i = drops.length - 1; i >= 0; i--) { const d = drops[i]; d.t -= dt; if (d.t <= 0) { drops[i] = drops[drops.length - 1]; drops.pop(); continue; } d.vy -= 9 * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.z += d.vz * dt; }
+  drops.forEach((d, i) => { dropM.makeScale(d.s, d.s, d.s); dropM.setPosition(d.x, d.y, d.z); dropMesh.setMatrixAt(i, dropM); });
+  dropMesh.count = drops.length; dropMesh.instanceMatrix.needsUpdate = true;
+}
+
 /** A moving group of blocks. pivot: the point (in its own block coordinates) it turns about and that `pos` places.
  *  solid: players stand on it and are carried up and down (it must not be turned). */
 class Body {
-  constructor(blocks, { pivot = [0, 0, 0], solid = false } = {}) {
+  constructor(blocks, { pivot = [0, 0, 0], solid = false, pieces = null, axis = 'z' } = {}) {
     this.blocks = blocks; this.pivot = pivot; this.solid = solid;
     this.pos = new THREE.Vector3(); this.prev = new THREE.Vector3();
     this.rot = [0, 0, 0]; this.prevRot = [0, 0, 0];
     this.group = new THREE.Group();
-    this.mesh = new THREE.Mesh(bodyGeometry(blocks), solidMat);
+    this.mesh = new THREE.Mesh(pieces ? turnedGeometry(pieces, axis) : bodyGeometry(blocks), solidMat);
     this.mesh.position.set(-pivot[0], -pivot[1], -pivot[2]);
     this.group.add(this.mesh); scene.add(this.group);
     this.boxes = [];
@@ -129,17 +173,22 @@ hooks.machinesFrame = (alpha, dt) => {
     b.group.rotation.set(...b.rot.map((r, i) => b.prevRot[i] + (r - b.prevRot[i]) * alpha));
   }
   for (const fn of frames) guard(fn, dt);
+  moveDrops(dt);
 };
 hooks.useMachine = (eye, dir, max) => useFn ? guard(useFn, [eye.x, eye.y, eye.z], [dir.x, dir.y, dir.z], max) : false;
 hooks.ride = (dt, input) => rideFn ? guard(rideFn, dt, input) : false;
 
-export function clearBodies() { for (const b of [...bodies]) b.remove(); ticks.length = frames.length = colliders.length = 0; useFn = rideFn = null; }
+export function clearBodies() { drops.length = 0; dropMesh.count = 0; for (const b of [...bodies]) b.remove(); ticks.length = frames.length = colliders.length = 0; useFn = rideFn = null; }
 
 hooks.worldCleared = clearBodies;
 
 /** What a mod's client.js gets as api.machines. */
 export const machineAPI = _mod => ({
   body: (blocks, opts) => new Body(blocks, opts),
+  /** A round thing made of straight pieces, turning about its middle: see turnedGeometry above. */
+  turned: (pieces, axis) => new Body([], { pieces, axis }),
+  /** A drop of water, thrown from (x, y, z). */
+  spray,
   onTick: fn => { ticks.push(fn); }, onFrame: fn => { frames.push(fn); },
   /** Right-click: fn(eye, direction, distance to the block behind) returns true if it hit a machine. */
   onUse: fn => { useFn = fn; },

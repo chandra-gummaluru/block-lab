@@ -5,9 +5,11 @@ record in api.data (so they are saved with it) and every browser is told to draw
 stops, they are put back. This file decides what moves, how fast and where; client.js draws it, carries whoever
 stands on it, and steers for the driver.
 
-  wheel    {'at': axle, 'axis': 'x'|'z', 'centre', 'blocks', 'angle', 'speed', 'target'}   turns about its centre
+  wheel    {'at': axle, 'model': a ready-made wheel or None, 'axis': 'x'|'z', 'centre', 'blocks', 'angle', 'speed', 'target'}   turns about its centre
   lift     {'at': base, 'off': blocks above its lowest floor, 'to', 'dir', 'blocks' or None when it's parked as blocks}
   vehicle  {'pos', 'yaw', 'blocks', 'seats', 'land'}                                        riders are not saved
+
+Shafts, gears and millstones stay blocks. The ones joined to a wheel turn with it (see gearing below).
 
 With the circuits mod, motors and lifts read wires, and the speed gauge, call buttons and floor sensors drive them.
 """
@@ -27,6 +29,8 @@ RIM_SPEED = 2.0           # blocks per second at the rim of a wheel in a good st
 MOTOR_SPEED = 1.2         # radians per second
 LIFT_SPEED, LIFT_HEIGHT = 2.5, 80
 WIND = {'clear': 0.45, 'rain': 0.8, 'storm': 1.3}
+MODELS = {'water_wheel': 3.5, 'water_wheel_big': 5.0, 'sails': 7.5}      # ready-made wheels, and how far out they reach
+GEARS = {'shaft': None, 'shaft_up': 'y', 'cog': None, 'cog_flat': 'y', 'millstone': 'y'}   # name -> its axis (None: the way it faces)
 SYNC = 40                 # ticks between corrections sent to browsers
 
 
@@ -102,7 +106,7 @@ def setup(api):
         api.net.send('machine', {'id': mid, **{k: v for k, v in m.items()}, 'riders': riders.get(mid, {})}, to=to)
 
     def gone(mid):
-        machines().pop(mid, None); riders.pop(mid, None); room.dirty = True
+        machines().pop(mid, None); riders.pop(mid, None); room.dirty = True; regear()
         blocks_first()
         api.net.send('gone', mid)
 
@@ -148,16 +152,24 @@ def setup(api):
         r = max(math.dist(c, centre) for c in cells)
         machines()[mid] = {'kind': 'wheel', 'at': list(p), 'axis': axis, 'centre': list(centre), 'radius': round(r, 2),
                            'blocks': lift_out(cells, centre), 'angle': 0.0, 'speed': 0.0, 'target': 0.0}
-        room.dirty = True
+        room.dirty = True; regear()
         drive_wheel(mid); send(mid)
         if player and name(p) == names('axle'): checks[mid] = (W().tick_count + 60, player)      # (water needs a moment to reach it)
 
     def check_wheel(mid, player):
-        if mid in machines() and not machines()[mid]['target'] and player.id in room.players:
+        m = machines().get(mid)
+        if m and m.get('model'):
+            bad = in_the_way(m)
+            if bad: tell(player, f'It can\'t turn: there\'s a block in its way at {bad[0]}, {bad[1]}, {bad[2]}.'); return
+            if not m['target'] and not m.get('brake'):
+                tell(player, 'Nothing is turning it. ' + ('Sails need open sky above them.' if m['model'] == 'sails' else 'It needs falling or flowing water at its rim.'))
+            return
+        if m and not m['target'] and player.id in room.players:
             tell(player, 'The wheel is free to turn, but nothing is pushing it. It needs moving water on its rim, or wool sails high in the open.')
 
     def stop_wheel(mid, force=False, player=None):
         m = machines()[mid]
+        if m.get('model'): m['brake'] = True; drive_wheel(mid); return
         bad = put_back(m['blocks'], m['centre'], force=force)
         if bad: tell(player, f'Something is in the wheel\'s way at {bad[0]}, {bad[1]}, {bad[2]}.'); return
         gone(mid)
@@ -206,14 +218,86 @@ def setup(api):
         """How fast the wheel wants to turn now."""
         m = machines()[mid]; R = max(1.0, m['radius'])
         if not loaded(m['at'][0], m['at'][2]): return
-        old = m['target']
-        if name(m['at']).startswith(names('motor')): m['target'] = MOTOR_SPEED * motor_dir(tuple(m['at']))
+        old = m['target']; model = m.get('model')
+        if model: m['target'] = 0.0 if m.get('brake') or in_the_way(m) else model_speed(m)
+        elif name(m['at']).startswith(names('motor')): m['target'] = MOTOR_SPEED * motor_dir(tuple(m['at']))
         else:
             t = water_torque(m) / R
             m['target'] = max(-1.0, min(1.0, t)) * RIM_SPEED / R if abs(t) > .15 else wind_torque(m) * RIM_SPEED / R
         m['target'] = round(m['target'], 3)
         if abs(m['target'] - old) > .02 or (m['target'] == 0) != (old == 0):
             room.dirty = True; api.net.send('turn', [mid, m['angle'], m['speed'], m['target']])
+
+    # ----- ready-made wheels: one block, drawn round -----
+    def in_the_way(m):
+        """The first solid block inside a ready-made wheel, if there is one."""
+        x, y, z = m['at']; R = m['radius'] - .45
+        for a in range(-int(R) - 1, int(R) + 2):
+            for b in range(-int(R) - 1, int(R) + 2):
+                if not a and not b or math.hypot(a, b) > R: continue
+                p = (x, y + a, z + b) if m['axis'] == 'x' else (x + b, y + a, z)
+                if not room_for(p) and not name(p).startswith('machines:'): return p
+        return None
+
+    def model_speed(m):
+        R = m['radius']
+        if m['model'] != 'sails':
+            t = water_torque(m) / R
+            return max(-1.0, min(1.0, t)) * RIM_SPEED / R if abs(t) > .15 else 0.0
+        x, y, z = m['at']; tips = [(round(math.cos(a) * R * .7), round(math.sin(a) * R * .7)) for a in (k * math.pi / 4 for k in range(8))]
+        if sum(W().top_at(*((x, z + b) if m['axis'] == 'x' else (x + b, z))) <= y + R + 1 for b, _ in tips) < 6: return 0.0
+        return WIND.get(room.weather, .5) * (1 + .2 * math.sin(W().tick_count / 170) + .1 * math.sin(W().tick_count / 53)) * 1.6 * RIM_SPEED / R
+
+    def add_model(p, kind):
+        mid = new_id(); f = FACING[W().get_meta(*p) & 3]
+        machines()[mid] = {'kind': 'wheel', 'model': kind, 'at': list(p), 'axis': 'x' if f[0] else 'z', 'centre': list(p), 'radius': MODELS[kind], 'blocks': [],
+                           'angle': 0.0, 'speed': 0.0, 'target': 0.0, 'brake': False}
+        regear(); send(mid)
+        who = api.actor()
+        if who: checks[mid] = (W().tick_count + 60, who)
+
+    def use_model(x, y, z, w):
+        mid = at('wheel', (x, y, z)); who = api.actor()
+        if not mid: add_model((x, y, z), name((x, y, z)).split(':')[1]); return True
+        m = machines()[mid]; m['brake'] = not m.get('brake'); drive_wheel(mid); room.dirty = True
+        tell(who, 'The brake is on.' if m['brake'] else 'The brake is off.')
+        if not m['brake'] and who: checks[mid] = (W().tick_count + 60, who)
+        return True
+
+    # ----- gearing: shafts, gears and millstones that turn with a wheel -----
+    def gears(): return api.data.setdefault('gears', {})       # 'x,y,z' -> [name, axis]
+    net = {'list': [], 'dirty': True}
+
+    def regear(): net['dirty'] = True
+
+    def work_out_gears():
+        """Which way each gear turns, going out from every wheel. Ends join end to end along one axis. Gears are two blocks
+        across: two on parallel shafts mesh two blocks apart, two at right angles mesh one along each other's shaft."""
+        net['dirty'] = False
+        AX = {'x': 0, 'y': 1, 'z': 2}; at_ = {tuple(map(int, k.split(','))): (n, AX[a]) for k, (n, a) in gears().items()}
+        turn = {}
+        for mid, m in machines().items():
+            if m['kind'] != 'wheel': continue
+            todo_ = [(tuple(m['at']), AX[m['axis']], 1, 'axle')]; seen = {tuple(m['at'])}
+            while todo_:
+                p, ax, s, nm = todo_.pop()
+                def reach(q, s2):
+                    if q in at_ and q not in seen and q not in turn: seen.add(q); turn[q] = (mid, s2); todo_.append((q, at_[q][1], s2, at_[q][0]))
+                for d in (1, -1):
+                    q = tuple(p[i] + (d if i == ax else 0) for i in range(3))
+                    if q in at_ and at_[q][1] == ax: reach(q, s)
+                if not nm.startswith('cog'): continue
+                for o in range(3):
+                    if o == ax: continue
+                    for d in (2, -2):          # parallel shafts
+                        q = tuple(p[i] + (d if i == o else 0) for i in range(3))
+                        if q in at_ and at_[q][0].startswith('cog') and at_[q][1] == ax: reach(q, -s)
+                    for sa in (1, -1):         # at right angles: across by one along each shaft
+                        for so in (1, -1):
+                            q = tuple(p[i] + (sa if i == ax else so if i == o else 0) for i in range(3))
+                            if q in at_ and at_[q][0].startswith('cog') and at_[q][1] == o: reach(q, s * sa * so)
+        net['list'] = [[*p, n, 'xyz'[a], *turn.get(p, (None, 0))] for p, (n, a) in at_.items()]
+        api.net.send('gears', net['list'])
 
     def use_axle(x, y, z, w):
         mid = at('wheel', (x, y, z)); who = api.actor()
@@ -467,7 +551,23 @@ def setup(api):
     B.define('seat', display='Driver\'s seat (right-click to drive)', hardness=.8, facing=True, shape='model', on_use=use_seat, **looks.SEAT)
     B.define('wheel', display='Cart wheel', hardness=.8, facing=True, shape='model', **looks.WHEEL)
 
+    for kind, disp in (('water_wheel', 'Water wheel (7 blocks across; right-click for its brake)'), ('water_wheel_big', 'Large water wheel (10 blocks across)'),
+                       ('sails', 'Windmill sails (15 blocks across; right-click for the brake)')):
+        B.define(kind, display=disp, hardness=1, facing=True, shape='model', on_use=use_model, **looks.wheelish('sails' if kind == 'sails' else 'wheel'))
+    for kind, disp in (('shaft', 'Shaft (carries a wheel\'s turning along)'), ('shaft_up', 'Upright shaft'), ('cog', 'Gear (upright, two blocks across)'), ('cog_flat', 'Gear (lying flat)')):
+        B.define(kind, display=disp, hardness=.8, facing=GEARS[kind] is None, shape='model', **looks.wheelish(kind.split('_')[0], up=GEARS[kind] == 'y'))
+    B.define('millstone', display='Millstone (turns on an upright shaft; right-click to grind)', hardness=2, shape='model', **looks.MILLSTONE)
+    W_quern = room.registry.block(names('millstone')); W_quern.station = 'quern'      # grinds what a quern does
+
     R = api.recipes.add
+    R(('water_wheel', 1), ['ppp', 'pap', 'ppp'], {'p': 'planks', 'a': 'axle'})
+    R(('water_wheel_big', 1), ['lpl', 'pwp', 'lpl'], {'l': 'log', 'p': 'planks', 'w': 'water_wheel'})
+    R(('sails', 1), ['w w', ' a ', 'w w'], {'w': 'wool', 'a': 'axle'})
+    R(('shaft', 4), ['l', 'l'], {'l': 'log'})
+    R(('shaft_up', 1), shapeless=['shaft'])
+    R(('cog', 1), [' p ', 'psp', ' p '], {'p': 'planks', 's': 'shaft'})
+    R(('cog_flat', 1), shapeless=['cog'])
+    R(('millstone', 1), ['s', 'u'], {'s': 'stone', 'u': 'shaft_up'})
     R(('axle', 1), ['i', 'l', 'i'], {'i': 'iron_plate', 'l': 'log'})
     R(('motor', 1), ['pwp', 'waw', 'pwp'], {'p': 'iron_plate', 'w': 'iron_wire', 'a': 'axle'})
     R(('speed', 1), ['g', 'p'], {'g': 'glass_pane', 'p': 'iron_plate'})
@@ -495,6 +595,7 @@ def setup(api):
     def tick(n):
         while todo: todo.pop()()
         for mid in [i for i, c in checks.items() if c[0] <= n]: check_wheel(mid, checks.pop(mid)[1])
+        if net['dirty']: work_out_gears()
         for mid in list(machines()):
             m = machines().get(mid)
             if not m: continue
@@ -517,6 +618,11 @@ def setup(api):
     def changed(e):
         p = (e['x'], e['y'], e['z'])
         if e['to'].split('_on')[0] == e['from'].split('_on')[0]: return
+        a, b = (n.split(':')[1] if n.startswith('machines:') else '' for n in (e['from'], e['to']))
+        if a in GEARS: gears().pop(','.join(map(str, p)), None); regear()
+        if b in GEARS: f = FACING[e['meta'] & 3]; gears()[','.join(map(str, p))] = [b, GEARS[b] or ('x' if f[0] else 'z')]; regear()
+        if a in MODELS and at('wheel', p): gone(at('wheel', p))
+        if b in MODELS and not at('wheel', p): add_model(p, b)
         if e['from'] in (names('axle'), names('motor'), names('motor_on')) and at('wheel', p):
             todo.append(lambda: at('wheel', p) and stop_wheel(at('wheel', p), force=True))
         elif e['from'] == names('lift') and at('lift', p):
@@ -531,6 +637,7 @@ def setup(api):
     @api.net.on('hello')
     def hello(data, player):
         for mid in machines(): send(mid, to=player)
+        api.net.send('gears', net['list'], to=player)
 
     @api.net.on('use')
     def use(data, player):
@@ -562,7 +669,7 @@ def setup(api):
         if args[:1] == ['stop'] and ctx.player.staff:
             n = 0
             for mid, m in list(machines().items()):
-                if m.get('blocks') is None: continue
+                if m.get('blocks') is None or m.get('brake'): continue
                 n += 1
                 if m['kind'] == 'wheel': stop_wheel(mid, force=True)
                 elif m['kind'] == 'lift': lift_stop(mid)

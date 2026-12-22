@@ -1,6 +1,6 @@
 {
   "id": "machines",
   "name": "Machines",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Things that move: water wheels, windmills, motors, lifts, carts and boats. With the circuits mod, they can be sensed and controlled by circuits."
 }

@@ -185,7 +185,10 @@ is kept in the copies folder as a `.bak` file. Changes to the template only affe
 ## Adding mods to a world that already exists
 
 A world keeps the mods it was made with. To turn more on later (for example the circuits and outpost mods for
-CSC258), stop the server and run:
+CSC258), the owner opens the world's **Settings**, then **Mods**, ticks them and presses **Turn on**. It adds them to the
+template and every group's copy straight away, when nobody is playing.
+
+Or, on the server, stop it and run:
 
 ```
 ~/.blocklab-venv/bin/python -m blocklab --course ~/blocklab-csc258 --add-mods <world id> circuits,outpost,machines
