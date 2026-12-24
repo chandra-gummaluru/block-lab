@@ -75,7 +75,7 @@ export function breakBlock(x, y, z) {   // the player breaks a block (water flow
   if (!ok) return;
   if (MODEL[id]?.door) { const oy = breakMeta & 8 ? y - 1 : y + 1; if (getBlock(x, oy, z) === id) { setCause('player'); setBlock(x, oy, z, 0); setCause('script'); } }   // both halves of a door
   const twice = SHAPE[id] === 1 && breakMeta === 2;   // a double slab is two slabs
-  if (G.mode === 'survival' && canHarvest(b)) for (const [name, n] of dropsOf(b)) spawnDrop(name, twice ? n * 2 : n, x + 0.5, y + 0.4, z + 0.5);
+  if (G.mode === 'survival' && canHarvest(b)) for (const [name, n] of b.empties && breakMeta ? [[b.empties, 1]] : dropsOf(b)) spawnDrop(name, twice ? n * 2 : n, x + 0.5, y + 0.4, z + 0.5);
   if (b.hardness > 0) wearTool();
   player.exhaustion += 0.005; player.noise = 2;
 }
@@ -103,11 +103,16 @@ export function useItem() {
   // an item a mod does something with (a book to read...)
   const modUse = G.inv[G.selected] && G.itemUse?.get(G.inv[G.selected].item);
   if (modUse) { modUse(); return; }
-  // Water: drink with an empty hand, or fill an empty flask
-  const held = G.inv[G.selected];
-  if (!held || held.item === 'flask_empty') {
+  // Water: drink with an empty hand, fill an empty flask or a pail, or pour a pail out
+  const held = G.inv[G.selected], pail = held && BLOCKS[ITEMS[held.item]?.block ?? 0];
+  if (useBucket(held, pail)) { mouse.right = false; return; }
+  if (!held || held.item === 'flask_empty' || pail.fills || pail.empties) {
     eyeRay(); const w = raycast(eye, lookDir, REACH, true);
-    if (w && w.id === B.water && (!G.target || w.t <= G.target.t + 0.01)) { useWater(held); return; }
+    if (w && (w.id === B.water || BLOCKS[w.id].wet) && (!G.target || w.t <= G.target.t + 0.01)) {
+      if (pail?.fills || pail?.empties) { swapHeld(pail.fills || pail.empties); splash(w.point.x, w.point.y, w.point.z); toast(pail.fills ? `Filled: ${ITEMS[pail.fills].display}` : 'Poured back'); mouse.right = false; }
+      else useWater(held);
+      return;
+    }
   }
   const s = held; if (!s) return;
   const it = ITEMS[s.item];
@@ -163,6 +168,28 @@ function till() {
   if (buildingOff()) return;
   setCause('player'); if (up) setBlock(x, y + 1, z, 0); const ok = setBlock(x, y, z, B.farmland); setCause('script');
   if (ok) { wearTool(); player.exhaustion += 0.01; }
+}
+/** One of the held item becomes another (a pail is filled or emptied). */
+function swapHeld(to) {
+  const s = G.inv[G.selected];
+  if (s.count === 1) { G.inv[G.selected] = { item: to, count: 1 }; G.invDirty = true; } else { consumeSelected(); dropAtFeet(to, addItem(to, 1)); }
+}
+/** Using a pail that's standing (or hanging) somewhere: fill a flask or drink from it, or pour from one pail to another.
+ *  A full pail's meta counts what has been taken from it. Returns true if something happened. */
+function useBucket(held, pail) {
+  const t = G.target, def = t && BLOCKS[t.id]; if (!def?.fills && !def?.empties) return false;
+  const put = (name, meta = 0) => { setCause('player'); setBlock(t.x, t.y, t.z, B[name], meta); setCause('script'); };
+  if (def.fills) {
+    if (pail?.empties !== def.name || buildingOff()) return false;
+    put(def.fills); swapHeld(pail.empties); toast('Poured'); return true;
+  }
+  const used = getMeta(t.x, t.y, t.z);
+  if (pail?.fills && used === 0) { if (!buildingOff()) { put(def.empties); swapHeld(pail.fills); toast('Poured'); } return true; }
+  if (held ? held.item !== 'flask_empty' : G.mode !== 'survival' || !settings.thirst || player.thirst >= 20) return false;
+  if (buildingOff()) return true;
+  useWater(held);
+  if (used + 1 >= (def.holds || 1)) put(def.empties); else put(def.name, used + 1);
+  return true;
 }
 /** Milk a cow or goat into an empty pail. */
 export function milk(a) {
@@ -274,7 +301,7 @@ export function wearTool() {   // tools lose durability with use
 }
 export function pickBlock() {
   if (!G.target) return;
-  const name = BLOCKS[G.target.id].name;
+  const block = BLOCKS[G.target.id].name, name = ITEMS[block]?.state || block;   // a lamp that's on is still a lamp
   const at = G.inv.findIndex((s, i) => i < 9 && s && s.item === name);
   if (at >= 0) { selectSlot(at); return; }
   if (G.mode === 'creative') { G.inv[G.selected] = { item: name, count: stackMax(name) }; selectSlot(G.selected); }

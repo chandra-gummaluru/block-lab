@@ -90,7 +90,7 @@ come up on grass in the biome they come from (maize, tomatoes and beans in savan
 peas in forests...). In creative mode they're all in the item list.
 
 Animals: hens (plains, savanna, jungle) lay eggs every few minutes; right-click a grown cow or goat with an empty
-wooden pail to milk it (once every two minutes). Hens like seeds, cows and sheep like grain.
+wooden pail to milk it (once every two minutes). A pail also fills from any water, by hand or placed beside it. Hens like seeds, cows and sheep like grain.
 
 Real processes: raw kidney beans can make you sick, and boiling them makes them safe; dough needs water (you get the
 flask back); soups come in a bowl you keep when you've eaten. Recipes that give something back show a `+` and its

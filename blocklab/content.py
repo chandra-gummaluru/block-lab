@@ -478,6 +478,7 @@ class _Gen:
         for name, disp, col in (('farmland', 'Tilled Soil', '#7a5236'), ('farmland_wet', 'Wet Tilled Soil', '#4e3422')):
             self.block(name, disp, {'top': {'pattern': 'farmland', 'color': col}, 'side': 'tile:dirt', 'bottom': 'tile:dirt'},
                        hardness=0.6, tool='shovel', drops=[['dirt', 1, 1, 1]], farmland=True)
+        self.reg.items['farmland_wet']['state'] = 'farmland'; self.reg.items['berry_bush_empty']['state'] = 'berry_bush'
         self.reg.wild_crops = {}   # biome -> mature crops that sprout there now and then
         for name, disp, form, leaf, ripe, crop, cdisp, food, plant, wild in CROPS:
             if crop not in self.reg.items:
@@ -491,10 +492,11 @@ class _Gen:
             if name == 'sunflower': harvest = [['sunflower_seeds', 3, 5, 1]]
             for st in range(STAGES):
                 last = st == STAGES - 1
-                self.block(f'{name}_crop_{st}', f'{disp}' + ('' if last else ' (growing)'),
+                self.block(f'{name}_crop_{st}', f'{disp}' + (' (ripe crop)' if last else ' (growing)'),
                            {'top': {'pattern': 'crop', 'color': leaf, 'fruit': ripe, 'stage': st, 'form': form}},
                            cross=True, hardness=0, drops=harvest if last else [[seed, 1, 1, 1]],
                            crop=None if last else f'{name}_crop_{st + 1}')
+            for st in range(STAGES - 1): self.reg.items[f'{name}_crop_{st}']['state'] = seed   # still growing: not in the item list
             self.reg.items[seed]['plant'] = f'{name}_crop_0'
             for b in wild: self.reg.wild_crops.setdefault(b, []).append(f'{name}_crop_{STAGES - 1}')
         # wild grasses are where grain comes from: tall grass now and then has seeds
@@ -503,6 +505,23 @@ class _Gen:
         # flax gives fibre; cooked on a campfire
         self.item('roasted_maize', 'Roasted Maize', icon={'pattern': 'cob', 'color': '#d8a030'}, food={'food': 5, 'spoil': 3})
         self.item('roasted_sunflower_seeds', 'Roasted Sunflower Seeds', icon={'pattern': 'seeds', 'color': '#5a4a3a'}, food={'food': 2})
+
+    def pail(self, name, disp, color, stack, **o):
+        """A pail you can carry, stand on the ground or hang from a rope. fills: what it becomes when water reaches it (see
+        rules.py); empties: what's left when it's used up, after `holds` flasks."""
+        def grid(pal, row): return {'pal': pal, 'rows': [row(y) for y in range(16)]}
+        staves = lambda y: ''.join('d' if x % 3 == 0 else 'l' if (x * 7 + y * 3) % 11 == 0 else 'a' for x in range(16))
+        wood = grid({'a': '#80664a', 'l': '#927757', 'd': '#5a4631'}, staves)
+        iron = grid({'a': '#5b626c', 'l': '#727a85'}, lambda y: ''.join('l' if (x + y) % 5 == 0 else 'a' for x in range(16)))
+        water = grid({'a': '#3b76c8', 'l': '#6fa6e6'}, lambda y: ''.join('l' if (x + 2 * y) % 9 < 2 else 'a' for x in range(16)))
+        parts = [([4, 0, 4, 12, 1, 12], 'side'), ([4, 1, 4, 12, 9, 5], 'side'), ([4, 1, 11, 12, 9, 12], 'side'), ([4, 1, 5, 5, 9, 11], 'side'), ([11, 1, 5, 12, 9, 11], 'side'),
+                 ([3, 1, 3, 13, 2, 13], 'iron'), ([3, 6, 3, 13, 7, 4], 'iron'), ([3, 6, 12, 13, 7, 13], 'iron'), ([3, 6, 4, 4, 7, 12], 'iron'), ([12, 6, 4, 13, 7, 12], 'iron'),
+                 ([4, 9, 7, 5, 14, 9], 'iron'), ([11, 9, 7, 12, 14, 9], 'iron'), ([4, 14, 7, 12, 15, 9], 'iron'), ([7, 15, 7, 9, 16, 9], 'iron')]
+        if 'empties' in o: parts.append(([5, 2, 5, 11, 8, 11], 'water'))
+        tex = {'top': wood, 'side': wood, 'bottom': wood, 'iron': iron, 'water': water}
+        self.reg.define_block(name, display=disp, tex={f: f'{name}#{f}' for f in tex}, tex_data=tex, hardness=0.3, tool='axe', transparent=True, solid=False,
+                              form='parts', parts=[{'box': b, 'tex': t} for b, t in parts], **o)
+        self.reg.items[name].update(stack=stack, iconSpec={'pattern': 'pail', 'color': color})
 
     # ----- the kitchen: real food made the real way -----
     def kitchen(self):
@@ -525,7 +544,8 @@ class _Gen:
         self.recipe('anvil', [('iron_plate', 5), ('iron_rod', 2)], 'stove', 1)
         # containers: bowls for soup, a pail for milk
         thing('wooden_bowl', 'Wooden Bowl', 'bowl', '#6e4c30', stack=16)
-        thing('wooden_pail', 'Wooden Pail', 'pail', '#3a2a1a', stack=16)
+        self.pail('wooden_pail', 'Wooden Pail', '#3a2a1a', stack=16, fills='water_pail')
+        self.pail('water_pail', 'Pail of Water', '#3f7fd0', stack=1, empties='wooden_pail', holds=4)
         self.recipe('carpenters_bench', [('planks', 1)], 'wooden_bowl', 4)
         self.recipe('carpenters_bench', [('planks', 3), ('iron_nails', 1)], 'wooden_pail', 1)
         food('milk_pail', 'Pail of Milk', 'pail', '#f4f2ea', {'food': 2, 'drink': 6, 'spoil': 2, 'empty': 'wooden_pail'}, stack=1)

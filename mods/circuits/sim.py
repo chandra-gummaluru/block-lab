@@ -83,7 +83,13 @@ class Sim:
         if new != old:
             self.state[c] = new; self._queue(c)
 
+    off = False       # no electricity: every wire reads 0, and memory is kept until it's back
+
     def read(self, n):
+        if self.off: return 0, max(1, self._read(n)[1])
+        return self._read(n)
+
+    def _read(self, n):
         return self.val[n] if 0 <= n < self.n else EMPTY
 
     def read_in(self, c, i=0):

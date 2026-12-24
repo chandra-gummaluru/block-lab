@@ -1,6 +1,7 @@
 # Machines
 
-The `machines` mod makes groups of blocks move: water wheels, windmills, lifts, carts and boats. At rest a machine is
+The `machines` mod makes groups of blocks move: water wheels, windmills, pulleys, lifts, carts and boats. Wheels can also
+lift water into troughs and make electricity. At rest a machine is
 ordinary blocks. When it starts, its blocks are lifted out of the world and move as one; when it stops, they go back
 exactly as they were. Everything is saved with the world, even in the middle of a move.
 
@@ -14,7 +15,7 @@ exactly as they were. Everything is saved with the world, even in the middle of 
 | Turned by | |
 |---|---|
 | Water | Falling or flowing water at the rim. The side it falls on goes down. Still water does nothing. |
-| Wind | At least 4 wool blocks as sails, in the open with nothing above. Faster in rain, fastest in a storm. |
+| Wind | At least 4 wool blocks as sails, in the open with nothing above. In clear weather the wind drops now and then and sails stop for a minute or two; in rain and storms there's always enough. `/machines` says how it's blowing. |
 | A **motor** | Use it in place of the axle. With no wire it always turns; a wire of 1 turns it one way, 2 the other, 0 stops it. |
 
 A **speed gauge** next to an axle or motor puts out its turns a minute (4 bits, up to 15).
@@ -38,6 +39,41 @@ These turn with any wheel they're joined to, ready-made or built.
 - To turn a corner, put a **gear (upright)** on the shaft, and a **gear (lying flat)** one block further along the shaft and
   one block up or down.
 - A **millstone** turns on an upright shaft. Right-click it to grind what a quern does.
+
+### Lifting water: troughs
+
+A turning wheel with buckets lifts water. Its rim has to reach water at the bottom, and a **trough** has to be one or two
+blocks to the side of it, near the top. A ready-made water wheel has buckets; a wheel you build needs pails on it.
+
+- Water runs along troughs that touch, and down to a trough or an empty pail that's beside the last one and one lower.
+- When the wheel stops, the troughs dry up. So to set a problem where the water has to be got going, leave the wheel's
+  brake on (right-click it), or jam a block inside it.
+- Running water in a trough waters soil within 4 blocks, and you can drink or fill flasks and pails from it.
+
+### Electricity: the generator
+
+Put a **generator** on a windmill's or water wheel's shaft. It lights up while it's turning. (A motor can't turn one.)
+
+Normally circuits need no electricity. `/machines power on` (staff) makes every circuit in the world work only while a
+generator is turning: when it stops, every wire reads 0, and flip-flops keep what they remember until the power is back.
+In the template, the command reaches every group's copy too. `/machines power off` goes back. The chip tester and the
+computer don't need power.
+
+## Pulleys
+
+1. Hang a **pulley** from a beam, its front facing where the crank will be. Whatever is right under it hangs on its rope.
+2. Put a **crank** lower down, within 6 blocks. Right-click it to let the rope out, and again to wind it in; right-click
+   while it's moving to stop. (Right-clicking the pulley does the same, without a crank.)
+
+It lifts anything loose: up to 27 joined blocks, but not chests. With nothing on it, the hook goes down, and picks up what it
+lands on when it comes up. It stops at the ground, at the water, and above anyone standing underneath. A wire touching the
+pulley or the crank takes over: `01` up, `10` down, `00` stop.
+
+**Pails** (made at the carpenter's bench) fill when water reaches them, however it gets there: on a rope, on a lift, from a
+trough, placed beside water, or dipped in by hand. A full one fills 4 flasks.
+
+`/machines well` (staff) builds a stone well in front of you, with a pail, a pulley and a crank. `/machines well X Y Z`
+builds it with its middle on that ground block, and `/machines well undo` puts back what was there.
 
 ## Lifts
 

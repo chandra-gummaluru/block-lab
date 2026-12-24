@@ -71,6 +71,9 @@ api.blocks.define('name',
     on_random_tick=fn,                 # now and then, at random (growth, decay)
     on_use=fn)                         # a player right-clicked it
 # each rule is fn(x, y, z, world)
+# also: shape='trough' (an open channel; with wet=True there's water in it), fills='other_block' (what it becomes when water
+# reaches it, like a pail), listed=True/False (whether creative's item list shows it). A block that drops another block of
+# your mod is taken to be that block in another state (a lamp that's on), so it isn't listed on its own.
 api.blocks.exists('name')
 
 api.items.define('name', display='...', stack=64, food=0, icon={'pal': {'a': '#ff0000'}, 'rows': [...]})
@@ -148,7 +151,7 @@ export default function setup(api) {
 
 `api` here has: `panel(title)` (with `el`, `show()`, `hide()`, `toggle()`, `visible`, `setTitle()`),
 `key(code, fn, help)`, `toast(text)`, `net.on(type, fn)` / `net.send(type, data)` (to and from your mod.py),
-`me()` (position, view, inventory), `target()` (the block being looked at), `give(item, count)`.
+`book()` (an open pixel-art book with pages that turn: `api.book().show({ id, title, html })`, see `web/js/book.js`), `me()` (position, view, inventory), `target()` (the block being looked at), `give(item, count)`.
 
 ## Moving machines (client.js)
 

@@ -1,6 +1,6 @@
 // The browser half of the machines mod: draws the moving wheels, lifts and vehicles, and steers for whoever is driving.
 // The server (mod.py) says what there is; between its messages everything moves on here by the same rules.
-const LIFT_SPEED = 2.5, SEAT_EYE = 0.25;          // blocks per second (as in mod.py); how high a rider's feet are in a seat
+const LIFT_SPEED = 2.5, ROPE_SPEED = 1.5, SEAT_EYE = 0.25;          // blocks per second (as in mod.py); how high a rider's feet are in a seat
 const FACING = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 
 // ----- ready-made round things: what they're made of (see turnedGeometry in bodies.js) -----
@@ -24,7 +24,17 @@ const cog = off => [...rim(12, 0.86, 0.2, [-0.16, 0.16], 'planks'), ...ring(4, a
   ...ring(12, a => ({ r: [0.8, 1.06], w: 0.18, z: [-0.12, 0.12], at: a + off, tex: 'spruce_log' })), ...rim(8, 0.3, 0.3, [-0.26, 0.26], 'spruce_log')];
 const shaft = [{ r: [-0.2, 0.2], w: 0.4, z: [-0.5, 0.5], at: 0, tex: 'spruce_log' }, { r: [-0.2, 0.2], w: 0.4, z: [-0.5, 0.5], at: Math.PI / 4, tex: 'spruce_log' }];
 const stone = [...rim(12, 0.92, 0.92, [-0.1, 0.2], 'diorite'), ...rim(12, 0.96, 0.08, [-0.02, 0.08], 'iron_block'), { r: [-0.55, 0.55], w: 0.16, z: [0.2, 0.28], at: 0, tex: 'iron_block' }, ...rim(8, 0.2, 0.2, [0.2, 0.5], 'spruce_log')];
-const GEAR = { shaft, shaft_up: shaft, cog: cog(0), cog_flat: cog(Math.PI / 12), millstone: stone };
+// ----- ropes: the wheel of a pulley (a rope lies in its groove), the drum of a crank, and the rope itself in short lengths -----
+const PULLEY_R = 0.25, DRUM_R = 0.16, ROPE = 'planks', BIT = 1 / 8;
+const pulleyWheel = [...rim(12, PULLEY_R + 0.02, 0.05, [-0.045, 0.045], ROPE), ...rim(12, PULLEY_R + 0.06, 0.09, [-0.09, -0.045], 'spruce_planks'), ...rim(12, PULLEY_R + 0.06, 0.09, [0.045, 0.09], 'spruce_planks'),
+  ...ring(4, a => ({ r: [0, PULLEY_R - 0.02], w: 0.07, z: [-0.04, 0.04], at: a, tex: 'spruce_log' })), ...rim(8, 0.07, 0.07, [-0.12, 0.12], 'iron_block')];
+const crankDrum = [...rim(10, DRUM_R - 0.03, DRUM_R - 0.03, [-0.31, 0.31], 'spruce_log'), ...[-3, -2, -1, 0, 1, 2, 3].flatMap(k => rim(10, DRUM_R + (k % 2 ? 0 : 0.015), 0.05, [k * 0.06 - 0.028, k * 0.06 + 0.028], ROPE)),
+  ...[-1, 1].flatMap(s => [{ r: [-0.05, 0.36], w: 0.07, z: s > 0 ? [0.5, 0.55] : [-0.55, -0.5], at: s > 0 ? 0 : Math.PI, tex: 'iron_block' },
+    { r: [0.29, 0.36], w: 0.07, z: s > 0 ? [0.55, 0.78] : [-0.78, -0.55], at: s > 0 ? 0 : Math.PI, tex: 'spruce_planks' }])];
+const strand = (a, b) => ({ r: [-0.03, 0.03], w: 0.06, z: [a, b], at: 0, tex: ROPE });
+const HOOK = [{ r: [-0.035, 0.035], w: 0.07, z: [-0.1, 0.06], at: 0, tex: 'iron_block' }, { r: [-0.09, 0.09], w: 0.05, z: [-0.14, -0.09], at: 0, tex: 'iron_block' }];
+const longRope = [...HOOK, ...Array.from({ length: 43 / BIT }, (_, k) => strand(k * BIT, (k + 1) * BIT))];     // from the load upward: only as much of it is drawn as is out
+const GEAR = { shaft, shaft_up: shaft, cog: cog(0), cog_flat: cog(Math.PI / 12), millstone: stone, generator: shaft };
 
 export default function setup(api) {
   const M = api.machines, all = new Map();
@@ -33,12 +43,12 @@ export default function setup(api) {
 
   function show(m) {
     const old = all.get(m.id);
-    if (old?.body && (!m.blocks || old.count !== m.blocks.length || old.kind !== m.kind)) { old.body.remove(); old.body = null; }
+    if (old?.body && (!m.blocks || old.count !== m.blocks.length || old.kind !== m.kind || (old.rev || 0) !== (m.rev || 0))) { old.body.remove(); old.body = null; }
     const it = Object.assign(old || {}, m);
     if (m.model && !it.body) { it.count = 0; it.body = M.turned(m.model === 'sails' ? sails(m.radius) : waterWheel(m.radius, m.model === 'water_wheel' ? 0.8 : 1.1), m.axis); }
-    else if (m.blocks && !it.body) {
+    else if (m.blocks?.length && !it.body) {
       it.count = m.blocks.length;
-      it.body = M.body(m.blocks, { solid: m.kind === 'lift', pivot: m.kind === 'wheel' ? [0.5, 0.5, 0.5] : m.kind === 'vehicle' ? [0.5, 0, 0.5] : [0, 0, 0] });
+      it.body = M.body(m.blocks, { solid: m.kind === 'lift' || m.kind === 'rope', pivot: m.kind === 'wheel' ? [0.5, 0.5, 0.5] : m.kind === 'vehicle' ? [0.5, 0, 0.5] : [0, 0, 0] });
     }
     if (m.kind === 'vehicle') {
       const mine = Object.entries(m.riders || {}).find(([, pid]) => pid === M.me());
@@ -46,9 +56,47 @@ export default function setup(api) {
       else if (!mine && riding?.id === m.id) riding = null;
       if (!(riding?.id === m.id && riding.seat === 0) || !it.at3) { it.goal = [...m.pos]; it.goalYaw = m.yaw; it.at3 ||= [...m.pos]; it.now ??= m.yaw; }
     }
+    if (m.kind === 'rope') rig(it);
     all.set(m.id, it); pose(it);
   }
+  /** The parts of a rope that are always there: its pulley's wheel, the crank's drum, and the rope between them. */
+  function rig(it) {
+    const [fx, fz] = FACING[it.dir4], key = `${it.dir4} ${it.crank}`;
+    it.axle = fx ? 'z' : 'x'; it.sign = fx || -fz;                       // turning by +sign lets the rope down
+    if (it.rigged === key) return;
+    unrig(it); it.rigged = key;
+    const [x, y, z] = it.at.map(v => v + 0.5), wheel = [x + fx * PULLEY_R, y, z + fz * PULLEY_R];
+    it.parts = [{ body: M.turned(pulleyWheel, it.axle), at: wheel, k: 'xyz'.indexOf(it.axle), per: it.sign / PULLEY_R }];
+    it.line = M.turned(longRope, 'y');
+    if (!it.crank) return;
+    const c = it.crank.map(v => v + 0.5), way = M.block(...it.crank) === 'machines:crank' ? 1 : 0; c[1] += 1 / 16;
+    const across = Math.abs(c[0] - x) >= Math.abs(c[2] - z), drum = across ? 'z' : 'x';
+    it.parts.push({ body: M.turned(crankDrum, drum), at: c, k: 'xyz'.indexOf(drum), per: 2.2 * it.sign * way });
+    // from the drum's top to the wheel's far side, along the line that just touches both
+    const hx = across ? Math.sign(c[0] - x) : 0, hz = across ? 0 : Math.sign(c[2] - z);
+    const top = [wheel[0] + hx * PULLEY_R * 0.8, y + PULLEY_R * 0.6, wheel[2] + hz * PULLEY_R * 0.8], low = [c[0] + hx * DRUM_R * 0.7, c[1] + DRUM_R * 0.7, c[2] + hz * DRUM_R * 0.7];
+    const d = top.map((v, i) => v - low[i]), L = Math.hypot(...d), b = M.turned(Array.from({ length: Math.ceil(L * 2) }, (_, k, n = Math.ceil(L * 2)) => strand(k * L / n, (k + 1) * L / n)), 'y');
+    b.place(low, [Math.atan2(d[2], d[1]), 0, -Math.asin(d[0] / L)]); it.parts.push({ body: b });
+  }
+  function unrig(it) { for (const p of it.parts || []) p.body.remove(); it.line?.remove(); it.parts = null; it.line = null; it.rigged = null; }
+  function poseRope(it) {
+    const p = [it.at[0], it.at[1] - 1 - it.off, it.at[2]];
+    it.body?.place(p); it.line.place([p[0] + 0.5, p[1] + 1, p[2] + 0.5]);
+    for (const q of it.parts) if (q.at) { const r = [0, 0, 0]; r[q.k] = it.off * q.per; q.body.place(q.at, r); }
+  }
+  M.onFrame(() => {
+    for (const it of all.values()) if (it.line) it.line.mesh.geometry.setDrawRange(0, 36 * (HOOK.length + Math.max(1, Math.ceil((it.at[1] + 0.5 - it.line.group.position.y) / BIT))));
+  });
+  /** A load going into the water splashes; a full pail drips on its way up. */
+  function drip(it) {
+    if (!it.blocks?.length || !it.dir || it.held) return;
+    const x = it.at[0] + 0.5, z = it.at[2] + 0.5, y = it.at[1] - 1 - it.off, wet = M.block(x, y + 0.3, z) === 'water';
+    if (wet && it.wet === false) for (let k = 0; k < 26; k++) { const a = Math.random() * TAU, s = 0.5 + Math.random() * 1.1; M.spray(x + Math.cos(a) * 0.3, Math.floor(y + 0.3) + 0.95, z + Math.sin(a) * 0.3, Math.cos(a) * s, 1.6 + Math.random() * 2, Math.sin(a) * s); }
+    if (!wet && it.dir < 0 && Math.random() < 0.3 && it.blocks.some(b => b[3] === 'water_pail')) M.spray(x + (Math.random() - 0.5) * 0.5, y, z + (Math.random() - 0.5) * 0.5, 0, 0, 0);
+    it.wet = wet;
+  }
   function pose(it) {
+    if (it.kind === 'rope') { poseRope(it); return; }
     if (!it.body) return;
     if (it.kind === 'wheel') it.body.place(it.centre.map(v => v + 0.5), it.axis === 'x' ? [it.turned ?? it.angle, 0, 0] : [0, 0, it.turned ?? it.angle]);
     else if (it.kind === 'lift') it.body.place([it.at[0], it.at[1] + 1 + it.off, it.at[2]]);
@@ -57,7 +105,7 @@ export default function setup(api) {
   function drop(id) {
     const it = all.get(id); if (!it) return;
     if (riding?.id === id) { riding = null; stepOut(it); }
-    it.body?.remove(); all.delete(id);
+    it.body?.remove(); unrig(it); all.delete(id);
   }
   /** Leaving a seat: stand on top of it, clear of the blocks that come back. */
   function stepOut(it) {
@@ -66,6 +114,8 @@ export default function setup(api) {
 
   api.net.on('machine', show);
   api.net.on('gone', drop);
+  api.net.on('power', on => api.toast(on ? 'The power is back' : 'The power is out: nothing is turning the generator'));
+  api.net.on('pours', ([id, into]) => { const it = all.get(id); if (it) it.into = into; });
   api.net.on('turn', ([id, angle, speed, target]) => { const it = all.get(id); if (it) { Object.assign(it, { angle, speed, target }); it.fix = true; } });
   api.net.on('lift', ([id, off, to, dir]) => { const it = all.get(id); if (it) { if (Math.abs(it.off - off) > 0.4) it.off = off; else it.off += (off - it.off) * 0.3; it.to = to; it.dir = dir; } });
   api.net.on('vehicle', ([id, x, y, z, yaw]) => { const it = all.get(id); if (it) { it.goal = [x, y, z]; it.goalYaw = yaw; } });
@@ -82,6 +132,12 @@ export default function setup(api) {
     for (const [k, g] of geared) if (!keep.has(k)) { g.body.remove(); geared.delete(k); }
   });
   function splash(it, dt) {           // where the water lands on a wheel: the side that's going down
+    for (const q of it.into || []) {        // buckets tipping into the trough
+      if (Math.random() > 0.6) continue;
+      const side = Math.sign(it.axis === 'x' ? q[0] - it.centre[0] : q[2] - it.centre[2]), at = [q[0] + 0.5, q[1] + 1.1 + Math.random() * 0.4, q[2] + 0.5], k = it.axis === 'x' ? 0 : 2;
+      at[k] -= side * 0.7; at[2 - k] += (Math.random() - 0.5) * 0.7;
+      M.spray(...at, k ? 0 : side * 1.3, 0.2, k ? side * 1.3 : 0);
+    }
     const p = M.player.pos, c = it.centre; if (!it.model || it.model === 'sails' || Math.abs(it.speed) < 0.08 || Math.hypot(p.x - c[0], p.z - c[2]) > 45) return;
     for (let k = 0; k < 3; k++) {
       if (Math.random() > 0.75) continue;
@@ -94,6 +150,10 @@ export default function setup(api) {
   const near = (a, b) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; if (d < -Math.PI) d += 2 * Math.PI; return d; };
   M.onTick(dt => {
     for (const it of all.values()) {
+      if (it.kind === 'rope') {
+        if (it.dir && !it.held) { it.off += it.dir * ROPE_SPEED * dt; if ((it.to - it.off) * it.dir <= 0) it.off = it.to; }
+        poseRope(it); drip(it); continue;
+      }
       if (!it.body) continue;
       if (it.kind === 'wheel') {
         it.speed += (it.target - it.speed) * 0.04; it.angle += it.speed * dt;
@@ -169,7 +229,7 @@ export default function setup(api) {
     if (riding) return true;
     for (const it of all.values()) {
       if (!it.body) continue;
-      if (it.kind === 'lift') { if (it.body.worldBoxes().some(b => hitBox(eye, dir, b, max) !== null)) { api.net.send('use', { id: it.id }); return true; } }
+      if (it.kind === 'lift' || it.kind === 'rope') { if (it.body.worldBoxes().some(b => hitBox(eye, dir, b, max) !== null)) { api.net.send('use', { id: it.id }); return true; } }
       else if (it.kind === 'vehicle') {
         const [ox, oz] = spin(eye[0] - it.at3[0], eye[2] - it.at3[2], -it.now), [dx, dz] = spin(dir[0], dir[2], -it.now), o = [ox + 0.5, eye[1] - it.at3[1], oz + 0.5], d = [dx, dir[1], dz];
         const s = it.seats.findIndex(q => hitBox(o, d, [q[0], q[1], q[2], q[0] + 1, q[1] + 1, q[2] + 1], max) !== null);

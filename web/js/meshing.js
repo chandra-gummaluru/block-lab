@@ -159,6 +159,31 @@ export function buildMesh(ch) {
       pipeArms(def, x, y, z, t, sk, r0, r1, false);
       return;
     }
+    if (def.form === 'trough') {   // a floor, a wall on each side that isn't joined, and the water in it, running down to a lower one
+      const t = def.tiles, w = 2 / 16, h = 9 / 16, wt = def.waterTiles, top = 6.5 / 16;
+      box(x, y, z, 0, 0, 0, 1, w, 1, t, 0, sk);
+      const low = [];
+      const open = D4.map(([dx, dz]) => {
+        const n = BLOCKS[get(x + dx, y, z + dz)], d = BLOCKS[get(x + dx, y - 1, z + dz)];
+        if (n && n.group === def.group && n.form === 'trough') return true;
+        if (n && !n.id && d && ((d.group === def.group && d.form === 'trough') || d.fills || d.empties)) { low.push([dx, dz]); return true; }
+        return false;
+      });
+      if (!open[0]) box(x, y, z, 0, w, 0, 1, h, w, t, 0, sk);
+      if (!open[2]) box(x, y, z, 0, w, 1 - w, 1, h, 1, t, 0, sk);
+      if (!open[3]) box(x, y, z, 0, w, open[0] ? 0 : w, w, h, open[2] ? 1 : 1 - w, t, 1, sk);
+      if (!open[1]) box(x, y, z, 1 - w, w, open[0] ? 0 : w, 1, h, open[2] ? 1 : 1 - w, t, 1, sk);
+      for (const [a, c] of [[0, 3], [0, 1], [2, 3], [2, 1]])                 // corner posts where two open sides meet
+        if (open[a] && open[c]) box(x, y, z, c === 1 ? 1 - w : 0, w, a === 2 ? 1 - w : 0, c === 1 ? 1 : w, h, a === 2 ? 1 : w, t, 0, sk);
+      if (wt) {
+        box(x, y, z, open[3] ? 0 : w, w, open[0] ? 0 : w, open[1] ? 1 : 1 - w, top, open[2] ? 1 : 1 - w, wt, 0, sk);
+        for (const [dx, dz] of low) {
+          const c = 0.03, a0 = dx > 0 ? 1 : dx < 0 ? -c : w * 1.5, a1 = dx > 0 ? 1 + c : dx < 0 ? 0 : 1 - w * 1.5, b0 = dz > 0 ? 1 : dz < 0 ? -c : w * 1.5, b1 = dz > 0 ? 1 + c : dz < 0 ? 0 : 1 - w * 1.5;
+          box(x, y, z, a0, -0.62, b0, a1, top, b1, wt, 0, sk);
+        }
+      }
+      return;
+    }
     if (def.form === 'plate') {
       const m = getM(x, y, z) & 3, h = (def.height || 3) / 16;
       box(x, y, z, 0, 0, 0, 1, h, 1, def.rtiles ? def.rtiles[m] : def.tiles, def.rtiles ? m : 0, sk);

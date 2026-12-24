@@ -15,6 +15,8 @@ import sys
 import traceback
 from pathlib import Path
 
+from .rules import fill_rule
+
 FACING_DIRS = ((0, -1), (1, 0), (0, 1), (-1, 0))   # meta & 3 of a facing block: north, east, south, west (dx, dz)
 ID_RE = re.compile(r'^[a-z0-9_-]+$')
 NAME_RE = re.compile(r'^[a-z0-9_]+$')
@@ -201,7 +203,7 @@ class _Blocks:
 
     def define(self, name, display=None, texture='#b07ce0', hardness=1, tool=None, drops=None, transparent=False, cross=False,
                solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None, facing=False,
-               shape=None, height=3, group=None, connects=False, parts=None, plumb=False):
+               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False):
         """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or {'top':..,'side':..,'bottom':..}.
         facing=True: the block turns to face the way the player looks when placing it (meta & 3: 0 north, 1 east, 2 south,
         3 west; the rest of meta is free), and texture can also name 'front', 'back', 'left' and 'right'. The top is
@@ -219,15 +221,21 @@ class _Blocks:
         with plumb=True (or a list of their own sides: 'front', 'back', 'left', 'right', 'up', 'down'), in all six
         directions. A model with plumb draws pipe stubs out to those neighbours too, and a facing model turns with
         its block.
+        shape='trough': an open channel, joined to troughs of its `group` beside it, or beside it and one lower. With wet=True
+        it's drawn with water in it (a 'water' texture).
         All of these except slabs are see-through and can be walked through.
+        wet: there's water in it: soil near it is watered, and players can drink and fill flasks and pails from it.
+        listed: whether creative's item list shows it. By default a block that drops another block of this mod isn't shown: it's
+        that block in another state (a lamp that's on, a dial's needle), not a thing of its own.
+        fills: the block this becomes when water reaches it: in the world, in a player's hand, or carried by a machine (see 'wooden_pail').
         Rules are functions rule(x, y, z, world). on_use runs when a player right-clicks; return True if it did something.
         drops: an item name, a list of (item, count) pairs, or a function returning such a list. Default: the block itself."""
         a = self._api
         if not NAME_RE.match(name): raise ModError('Block names use lowercase letters, digits and _')
         full = a._full(name)
-        faces = _faces(texture, full, facing, extra=(shape == 'model'))
+        faces = _faces(texture, full, facing, extra=(shape in ('model', 'trough')))
         reg = a._host.room.registry
-        if shape not in (None, 'plate', 'wire', 'model', 'pipe', 'slab'): raise ModError(f'{full}: shape is "plate", "wire", "model", "pipe" or "slab"')
+        if shape not in (None, 'plate', 'wire', 'model', 'pipe', 'slab', 'trough'): raise ModError(f'{full}: shape is "plate", "wire", "model", "pipe", "slab" or "trough"')
         if shape == 'model':
             if not parts: raise ModError(f'{full}: a model needs parts')
             clean = []
@@ -251,10 +259,16 @@ class _Blocks:
                              **({'form': 'parts' if shape == 'model' else shape, 'height': max(1, min(16, int(height))), 'group': group} if shape and not builtin else {'shape': shape} if builtin else {}),
                              **({'parts': parts} if shape == 'model' else {}),
                              **({'connects': list(connects) if isinstance(connects, (list, tuple)) else True} if connects else {}),
+                             **({'wet': True} if wet else {}),
+                             **({'fills': a._full(fills) if ':' in fills or fills not in reg.B else fills} if fills else {}),
                              **({'plumb': list(plumb) if isinstance(plumb, (list, tuple)) else True} if plumb else {}))
+        base = a._full(drops) if isinstance(drops, str) else None
+        if listed is False or listed is None and base != full and base in reg.B: reg.items[full]['state'] = base if base in reg.B else full
         world = a.world
         def wrap(fn): return (lambda w, x, y, z: fn(x, y, z, world)) if fn else None
         b.on_update, b.on_tick, b.on_random_tick, b.on_use = wrap(on_update), wrap(on_tick), wrap(on_random_tick), wrap(on_use)
+        if wet: reg.wet_blocks.add(b.id)
+        if fills and not on_update: b.on_update = fill_rule(reg, b.extra['fills'])
         return full
 
     def exists(self, name):

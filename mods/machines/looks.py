@@ -74,6 +74,30 @@ SEAT = dict(texture={'top': LEATHER, 'side': LEATHER, 'wood': DARK, 'iron': IRON
 WHEEL = dict(texture={'top': HUB, 'side': RUBBER, 'hub': HUB},
              parts=[{'box': [5, 0, 3, 11, 16, 13], 'tex': {'side': 'side', 'x': 'hub', 'top': 'side'}}, {'box': [5, 3, 0, 11, 13, 16], 'tex': {'side': 'side', 'x': 'hub', 'top': 'side'}}])
 
+# The pulley hangs from a beam, its wheel (drawn by client.js) between two cheeks; the crank stands on its own frame.
+PULLEY_ICON = Grid('.').rect(2, 0, 13, 1, 'd').rect(7, 2, 8, 4, 'd').disc(5.6, 'o', 3.6).disc(3.6, 'l').disc(1.6, 'b').rect(13, 8, 13, 15, 'r').tex(o='#a9814a', l='#bb9359', d='#5f4630', b='#b8913a', r='#d6bf8c')
+CRANK_ICON = Grid('.').rect(2, 7, 4, 14, 'd').rect(11, 7, 13, 14, 'd').rect(1, 14, 14, 15, 'd').rect(4, 6, 11, 10, 'r').rect(12, 3, 13, 8, 'i').rect(13, 2, 15, 3, 'o').tex(o='#a9814a', d='#5f4630', r='#d6bf8c', i='#8d949e')
+GEN_ICON = Grid('k').disc(7, 'c').disc(4.6, 'k').disc(3.6, 's')
+for _a, _b in ((9, 2), (8, 3), (8, 4), (7, 5), (7, 6), (6, 7), (7, 7), (8, 7), (9, 7), (8, 8), (8, 9), (7, 10), (7, 11), (6, 12)): GEN_ICON.rect(_a, _b, _a, _b, 'y')
+GEN_ICON = GEN_ICON.tex(k='#2a2c31', c='#b0683e', s='#4c525b', y='#ffd75a')
+def generator(on):
+    return dict(texture={'top': GEN_ICON, 'side': IRON, 'coil': COIL, 'steel': STEEL, 'lamp': lamp(on), 'hub': HUB},
+                parts=[{'box': [1, 0, 2, 15, 2, 14], 'tex': 'side'}, {'box': [3, 2, 3, 13, 13, 13], 'tex': {'side': 'coil', 'z': 'hub', 'top': 'coil'}, 'fit': True},
+                       {'box': [2, 2, 4, 14, 14, 5], 'tex': 'steel'}, {'box': [2, 2, 11, 14, 14, 12], 'tex': 'steel'}, {'box': [6, 13, 6, 10, 16, 10], 'tex': 'lamp', 'fit': True}])
+def trough(wet):
+    g = Grid('.').rect(0, 5, 15, 13, 'o').rect(0, 5, 15, 5, 'l').rect(0, 13, 15, 13, 'd').rect(2, 6, 13, 8, 'w' if wet else 'd').rect(5, 9, 5, 13, 'd').rect(10, 9, 10, 13, 'd')
+    w = Grid('a')
+    for y in range(16):
+        for x in range(16):
+            if (x + 2 * y) % 9 < 2: w.rect(x, y, x, y, 'l')
+    return dict(texture={'top': OAK if wet else OAK, 'side': OAK, 'bottom': OAK, 'icon': g.tex(o='#a9814a', l='#bb9359', d='#5f4630', w='#3b76c8'),
+                         **({'water': w.tex(a='#3b76c8', l='#6fa6e6')} if wet else {})})
+PULLEY = dict(texture={'top': PULLEY_ICON, 'side': DARK, 'iron': IRON},
+              parts=[{'box': [4, 14, 0, 12, 16, 12], 'tex': 'side'}, {'box': [5, 5, 2, 6, 14, 6], 'tex': 'iron'}, {'box': [10, 5, 2, 11, 14, 6], 'tex': 'iron'}, {'box': [4, 7, 3, 12, 9, 5], 'tex': 'iron'}])
+CRANK = dict(texture={'top': CRANK_ICON, 'side': DARK, 'iron': IRON},
+             parts=[{'box': [1, 0, 3, 3, 12, 13], 'tex': 'side'}, {'box': [13, 0, 3, 15, 12, 13], 'tex': 'side'}, {'box': [3, 0, 3, 13, 2, 5], 'tex': 'side'}, {'box': [3, 0, 11, 13, 2, 13], 'tex': 'side'},
+                    {'box': [0, 8, 7, 16, 10, 9], 'tex': 'iron'}])
+
 # Wheels and gears: the block itself is only the little core; client.js draws the round part, turning, around it.
 CORE = dict(texture={'top': OAK, 'side': OAK, 'hub': HUB}, parts=[{'box': [6, 6, 0, 10, 10, 16], 'tex': 'side'}])
 CORE_UP = dict(texture={'top': OAK, 'side': OAK, 'hub': HUB}, parts=[{'box': [6, 0, 6, 10, 16, 10], 'tex': 'side'}])

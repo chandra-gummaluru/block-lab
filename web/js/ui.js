@@ -105,7 +105,7 @@ export function openInventory(size, box = false) {
   const cg = $('craftGrid'); cg.style.gridTemplateColumns = `repeat(${size},var(--slot))`; makeSlots(cg, size * size, 'craft');
   layoutPack(); makeSlots($('hotInv'), 9, 'inv', 0);
   const pal = $('palette'); $('paletteWrap').classList.toggle('hidden', G.mode !== 'creative');
-  if (G.mode === 'creative' && !pal.children.length) Object.keys(ITEMS).forEach(n => { const d = document.createElement('div'); d.className = 'slot'; d.dataset.c = 'pal'; d.dataset.n = n; d.dataset.q = `${n} ${ITEMS[n].display}`.toLowerCase().replace(/_/g, ' '); d.title = ITEMS[n].display; d.innerHTML = `<img alt="${ITEMS[n].display}" src="${icon(n)}">`; pal.appendChild(d); });
+  if (G.mode === 'creative' && !pal.children.length) Object.keys(ITEMS).filter(n => !ITEMS[n].state).forEach(n => { const d = document.createElement('div'); d.className = 'slot'; d.dataset.c = 'pal'; d.dataset.n = n; d.dataset.q = `${n} ${ITEMS[n].display}`.toLowerCase().replace(/_/g, ' '); d.title = ITEMS[n].display; d.innerHTML = `<img alt="${ITEMS[n].display}" src="${icon(n)}">`; pal.appendChild(d); });
   filterPalette();
   invTab('items'); $('invScreen').classList.remove('hidden'); renderInv();
 }

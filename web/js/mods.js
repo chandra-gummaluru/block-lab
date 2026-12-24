@@ -18,6 +18,7 @@ import { mouse } from './interaction.js';
 import { logError } from './scripting.js';
 import { net, netModHooks } from './net.js';
 import { clearBodies, machineAPI } from './bodies.js';
+import { makeBook } from './book.js';
 
 const modules = new Map();        // url -> imported module (a page imports each mod file once)
 const keyBindings = new Map();    // KeyboardEvent.code -> { fn, help, mod }
@@ -135,6 +136,8 @@ function clientAPI(mod) {
     panel: title => makePanel(mod, title),
     /** A large window to read in (see bigWindow above): { el, head, close }. */
     window: (title, cls) => bigWindow(mod, title, cls),
+    /** An open book with pages that turn (see makeBook in book.js): book.show({ id, title, over, html, cover, tabs, note }), book.open. */
+    book: () => makeBook(bigWindow(mod, 'Book', 'bookWin')),
     /** The URL of a file in this mod's assets/ folder, e.g. an image for a book. */
     asset: file => `mods/${mod}/assets/${file}`,
     /** Run fn when the player right-clicks while holding this item (and isn't using a block). */

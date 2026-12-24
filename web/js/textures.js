@@ -688,6 +688,7 @@ export function resolveTiles(b                               ) {
     b.rtiles = [0, 1, 2, 3].map(d => [at(d, 1), at(d, 3), id(t.top), id(t.bottom ?? t.top), at(d, 2), at(d, 0)]);
     b.tiles = b.rtiles[2];   // icons show the block facing the viewer
   }
+  if (b.form === 'trough' && t.water) b.waterTiles = Array(6).fill(id(t.water));
   if (b.parts && typeof t !== 'string') {   // a model: each part's tile per face (+x, -x, +y, -y, +z, -z)
     b.ptiles = b.parts.map(p => {
       const n = typeof p.tex === 'string' ? { side: p.tex } : p.tex, f = k => id(t[n[k] ?? n.side ?? n.top]);

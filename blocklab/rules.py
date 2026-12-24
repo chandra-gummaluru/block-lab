@@ -6,6 +6,14 @@ FLAT4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
 WATER_DELAY = 5   # ticks between steps of flowing water
 
 
+def fill_rule(reg, full):
+    """on_update for a block that holds water (a pail): water above it or beside it turns it into the block named `full`."""
+    def fill(w, x, y, z):
+        water = reg.B['water']
+        if w.get_block(x, y + 1, z) == water or any(w.get_block(x + dx, y, z + dz) == water for dx, dz in FLAT4): w.set_block(x, y, z, reg.B[full], w.get_meta(x, y, z))
+    return fill
+
+
 def install(reg):
     B, blocks, solid, cross, opaque = reg.B, reg.blocks, reg.solid, reg.cross, reg.opaque
     water = B['water']
@@ -23,6 +31,10 @@ def install(reg):
             w.set_block(x, y, z, 0); w.set_block(x, y - 1, z, id)
     for n in ('sand', 'red_sand', 'gravel'):
         blocks[B[n]].on_update, blocks[B[n]].on_tick = fall_check, fall
+
+    # pails fill when water reaches them
+    for b in blocks:
+        if b.extra.get('fills'): b.on_update = fill_rule(reg, b.extra['fills'])
 
     # plants need ground under them
     def needs_ground(w, x, y, z):
@@ -78,10 +90,11 @@ def install(reg):
         dry, wet = B['farmland'], B['farmland_wet']
 
         def watered(w, x, y, z):
-            for dy in (0, -1):
+            for dy in (0, -1, 1):
                 for dz in range(-4, 5):
                     for dx in range(-4, 5):
-                        if w.get_block(x + dx, y + dy, z + dz) == water: return True
+                        b = w.get_block(x + dx, y + dy, z + dz)
+                        if b == water and dy < 1 or b in reg.wet_blocks: return True      # (a trough stands on the ground beside the field)
             return False
 
         def soil_update(w, x, y, z):

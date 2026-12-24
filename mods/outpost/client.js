@@ -61,43 +61,27 @@ export function markdown(src, asset) {
   return out.join('\n');
 }
 
-const BOOK_CSS = `
-.bkBook .modPanelBody{font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;padding:6px 22px 22px;text-shadow:none}
-.bkBook h2{font:600 24px/1.2 "Pixelify Sans",system-ui,sans-serif;margin:14px 0 6px}
-.bkBook h3{font:600 18px/1.25 "Pixelify Sans",system-ui,sans-serif;margin:18px 0 4px}
-.bkBook h4{font-size:15px;margin:12px 0 2px}
-.bkBook p{margin:6px 0}
-.bkBook ul,.bkBook ol{margin:6px 0;padding-left:24px}.bkBook li{margin:2px 0}
-.bkBook ul.bkCheck{list-style:none;padding-left:4px}
-.bkBook table{border-collapse:collapse;margin:8px 0;font-size:14px;width:100%}
-.bkBook th,.bkBook td{border-bottom:1px solid rgba(128,128,128,.45);padding:4px 8px;text-align:left;vertical-align:top}
-.bkBook th{border-bottom-width:2px}
-.bkBook code{font:13px ui-monospace,Menlo,Consolas,monospace;background:rgba(128,128,128,.18);padding:0 3px;border-radius:2px}
-.bkBook pre.bkCode{font:13px/1.4 ui-monospace,Menlo,Consolas,monospace;background:rgba(128,128,128,.15);padding:8px;overflow:auto}
-.bkBook figure{margin:10px 0;text-align:center}.bkBook figure img{max-width:min(100%,640px);image-rendering:pixelated;background:#f2e9d8}
-.bkBook figcaption{font-size:13px;opacity:.85;margin-top:3px}
-.bkBook .bkNote{border-left:4px solid #d9a441;padding:4px 10px;margin:8px 0;background:rgba(217,164,65,.12)}
-.bkTabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0 4px}.bkTabs button{font:inherit;font-size:13px;padding:2px 8px;cursor:pointer}
-.bkTabs button.on{font-weight:700;outline:2px solid #d9a441}
-`;
+const BOOK_COLOURS = ['#3f76e4', '#c0503f', '#3f9a55', '#b98a2c', '#8a5bd0', '#33909a', '#6b727c'];      // as on the books you hold (books.py)
+const bookColour = n => BOOK_COLOURS[(n - 1) % 7];
+const leather = c => '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.42 + 14).toString(16).padStart(2, '0')).join('');
 
 export default function setup(api) {
-  if (!document.getElementById('bkCss')) { const st = document.createElement('style'); st.id = 'bkCss'; st.textContent = BOOK_CSS; document.head.appendChild(st); }
-  let win = null;
+  let book = null;
   api.net.on('book', d => {
-    if (!win || !win.open) win = api.window('Lab book', 'bkBook');
-    if (!d.labs || !d.labs.length) { win.head.textContent = 'Lab book'; win.el.innerHTML = `<p>${esc(d.message || 'No lab book is open yet.')}</p>`; return; }
-    win.head.textContent = d.title || `Lab ${d.lab}`;
-    let tabs = '';
-    if (d.labs.length > 1) {
-      tabs = '<div class="bkTabs">' + d.labs.map(n => `<button data-lab="${n}" class="${n === d.lab ? 'on' : ''}">Lab ${n}${n === d.current ? ' (open to students)' : ''}</button>`).join('') + '</div>';
-      if (d.staff) tabs += `<p class="small" style="opacity:.8;margin:0 0 6px">You are staff, so you can read every book. ${d.current ? `Students in this world can read only Lab ${d.current}.` : 'Students in this world can\'t read any book yet.'} Change it in the world's settings, under Lab book.</p>`;
+    if (!d.labs || !d.labs.length) {
+      if (!book || !book.open) book = api.book();
+      book.show({ id: 'none', title: 'Lab book', html: `<p>${esc(d.message || 'No lab book is open yet.')}</p>` }); return;
     }
-    win.el.innerHTML = tabs + markdown(d.text.split('\n').slice(1).join('\n'), f => api.asset(f));
-    win.el.scrollTop = 0;
-    for (const b of win.el.querySelectorAll('.bkTabs button')) b.onclick = () => api.net.send('book?', { lab: Number(b.dataset.lab) });
+    if (!book || !book.open) book = api.book();
+    const [, over, title] = (d.title || `Lab ${d.lab}`).match(/^(Lab \d+):\s*(.*)$/) || [0, '', d.title || `Lab ${d.lab}`];
+    const many = d.labs.length > 1;
+    book.show({
+      id: `lab${d.lab}`, over, title, cover: leather(bookColour(d.lab)), html: markdown(d.text.split('\n').slice(1).join('\n'), f => api.asset(f)),
+      tabs: many ? d.labs.map(n => ({ label: `Lab ${n}`, color: bookColour(n), on: n === d.lab, fn: () => api.net.send('book?', { lab: n }) })) : [],
+      note: many && d.staff ? `Staff see every book. Students here ${d.current ? `can read only Lab ${d.current}` : 'can\'t read any yet'} (world Settings, Lab book).` : '',
+    });
   });
-  api.net.on('bookChanged', () => { if (win && win.open) api.net.send('book?', {}); });
+  api.net.on('bookChanged', () => { if (book && book.open) api.net.send('book?', {}); });
   api.key('KeyB', () => api.net.send('book?', {}), 'Read this lab\'s book');
   for (let n = 1; n <= 9; n++) api.onUse(`book_${n}`, () => api.net.send('book?', { lab: n }));
 

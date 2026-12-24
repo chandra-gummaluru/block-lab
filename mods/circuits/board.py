@@ -181,6 +181,7 @@ class Board:
         self.problems = []
         self.comp_at = {}       # pos -> comp (every block of a chip too)
         self.pending = {}       # pos -> (block, meta): visual changes to make this tick
+        self.power = None      # fn() -> is there electricity? None: circuits don't need any (see the machines mod's generator)
         self.devices = []       # fn(board) run every tick: the story's sensors and machines
         self.chip_placing = []  # fn(player, chip name) -> None, or a reason it can't be placed (e.g. not enough materials)
         self.chip_removed = []  # fn(player, chip name) when a player breaks a chip
@@ -276,9 +277,10 @@ class Board:
     # ----- every tick -----
     def tick(self):
         if self.dirty: self.rebuild()
+        on = self.power is None or bool(self.power())
         if self.sim:
-            self.refresh_sources()
-            self.sim.run(20000)
+            self.sim.off = not on
+            if on: self.refresh_sources(); self.sim.run(20000)
         for fn in self.devices:   # the story's machines run even before any circuit is built
             try: fn(self)
             except Exception as e: self.api.log(f'device error: {e!r}')
@@ -315,6 +317,7 @@ class Board:
         if fam is None: return None
         spec = self.cat.specs[fam]
         lines = [spec.get('display', fam)]
+        if self.sim and self.sim.off: return lines + ['No power: the generator isn\'t turning.']
         if self.dirty or not self.sim: return lines + ['(working out the circuit...)']
         s = self.sim
         if spec['kind'] == 'wire':
