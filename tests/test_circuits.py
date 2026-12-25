@@ -214,14 +214,17 @@ class CircuitsTest(unittest.TestCase):
         self.put((0, 2, 'const', N)); self.board.set_params((0, Y, 2), v=0b1010, w=4); self.put((0, 1, 'wire', 0)); self.tick()
         self.put((0, 0, 'splitter', N))
         spec = self.answer_last({'n': 4}); self.assertEqual(spec['fields'][0]['value'], 4, 'it starts at the size of the wire behind it')
-        self.assertEqual([self.name(x, 0) for x in range(5)], ['circuits:splitter_4', 'circuits:splitter_bit2', 'circuits:splitter_bit1', 'circuits:splitter_bit0', 'air'])
+        self.assertEqual([self.name(x, 0) for x in range(5)], ['circuits:splitter_4', 'circuits:splitter_4_2', 'circuits:splitter_4_1', 'circuits:splitter_4_0', 'air'])
         self.put(*[(x, -1, 'cross', 0) for x in range(4)], *[(x, -2, 'lamp', N) for x in range(4)]); self.tick()
         lit = lambda: [self.name(x, -2) == 'circuits:lamp_on' for x in range(4)]
         self.assertEqual(lit(), [True, False, True, False])
         self.assertEqual(self.board.describe((2, Y, 0))[:3], ['Splitter: 1 pin of 4 bits in, 4 pins of 1 bit out', 'Bit 1: 1', 'In: 1010 (= 10, 0xA) · 4 bits'])
         self.board.set_params((0, Y, 2), v=0b0111); self.tick(); self.assertEqual(lit(), [False, True, True, True])
+        # one built when every size looked the same still works
+        for x, i in ((1, 2), (2, 1), (3, 0)): self.r.world.set_block(x, Y, 0, self.r.registry.B[f'circuits:splitter_bit{i}'], N)
+        self.tick(); self.assertEqual(lit(), [False, True, True, True])
         # made smaller, then broken from the middle: all of it goes
-        self.use(1, 0); self.answer_last({'n': 3}); self.tick(); self.assertEqual([self.name(x, 0) for x in range(4)], ['circuits:splitter_3', 'circuits:splitter_bit1', 'circuits:splitter_bit0', 'air'])
+        self.use(1, 0); self.answer_last({'n': 3}); self.tick(); self.assertEqual([self.name(x, 0) for x in range(4)], ['circuits:splitter_3', 'circuits:splitter_3_1', 'circuits:splitter_3_0', 'air'])
         self.assertIn('not 3', self.board.describe((0, Y, 0))[-1])
         self.r.handle(self.p, {'t': 'set', 'list': [[1, Y, 0, 'air', 0]]}); self.tick(); self.assertEqual([self.name(x, 0) for x in range(4)], ['air'] * 4)
 
@@ -237,7 +240,7 @@ class CircuitsTest(unittest.TestCase):
     def test_splitter_and_combiner_up_a_wall_and_in_a_chip(self):
         m = E | 1 << 2           # on the wall to the north, turned so its front points right: the row goes down
         self.r.handle(self.p, {'t': 'set', 'list': [[0, Y + 5, 0, 'circuits:splitter', m]]}); self.answer_last({'n': 3})
-        self.assertEqual([self.r.world.block_name(0, Y + 5 - i, 0) for i in range(3)], ['circuits:splitter_3', 'circuits:splitter_bit1', 'circuits:splitter_bit0'])
+        self.assertEqual([self.r.world.block_name(0, Y + 5 - i, 0) for i in range(3)], ['circuits:splitter_3', 'circuits:splitter_3_1', 'circuits:splitter_3_0'])
         # x[1:0] swapped, as a chip
         self.pin(0, 12, 'pin_in', N, 'x', 2); self.put((0, 11, 'splitter', N)); self.answer_last({'n': 2}); self.put((0, 10, 'not', N), (1, 10, 'cross', 0), (0, 9, 'combiner', N)); self.answer_last({'n': 2})
         self.pin(0, 8, 'pin_out', N, 'y', 2); self.tick()

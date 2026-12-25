@@ -53,6 +53,7 @@ export function seedFrom(str) {
 
 // ----- leaving and entering worlds -----
 export function clearWorld() {
+  $('chatLog').replaceChildren(); $('chatLog').classList.remove('open'); $('chatInput').value = ''; $('chatInput').classList.add('hidden');      // what was said in it stays in it
   hooks.worldCleared?.();
   for (const ch of [...chunks.values()]) disposeChunk(ch); for (const a of [...animals]) removeAnimal(a);
   chunks.clear(); dirtyQueue.clear(); G.control = null; G.mining = null; G.target = null; G.targetAnimal = null;

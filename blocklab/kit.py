@@ -311,29 +311,23 @@ def chip():
                 parts=[{'box': [0, 1, 3, 16, 5, 13], 'tex': {'side': 'epoxy', 'top': 'top'}}, *legs, *contacts({'front': 'out', 'back': 'in'}, reach=3)])
 
 
-def bits(kind, bit, n=None):
-    """One block of a splitter ('split') or a combiner ('merge'): a row of them makes one long package. There's a small terminal for every single
-    bit, with its number, and on the first block (n given) one wide terminal for all n, marked with how many that is."""
+def bits(kind, bit, n):
+    """One block of a splitter ('split') or a combiner ('merge'): a row of them makes one long chip, one leg for each single bit. Bars etched on top
+    say which end is which: they climb from the lowest bit to the highest, and the notch is at the low end, where a chip's first pin is.
+    The first block has the connector for the whole value, a row of leads side by side. n: how many bits."""
     split = kind == 'split'; one, bus = ('front', 'back') if split else ('back', 'front')
-    t = Grid('d'); t.rect(0, 0, 15, 0, 's'); t.rect(0, 15, 15, 15, 's')
-    t.rect(8 if n else 0, 7, 8 if bit == 0 else 15, 8, 'b')                                    # the wide wire inside, along the row,
-    t.rect(7, 1 if split else 8, 8, 7 if split else 14, 'b')                                   # a branch for this bit,
-    if n: t.rect(6, 8 if split else 1, 9, 14 if split else 7, 'b')                             # and the way in (or out) for all of them
-    def label(s, x, y, c):
-        t.rect(x - 1, y - 1, x + len(s) * 4 - 1, y + 5, 'd')
-        for ch in s:
-            for dy, r in enumerate(FONT[ch]):
-                for dx, p in enumerate(r):
-                    if p == '#': t.px(x + dx, y + dy, c)
-            x += 4
-    s = str(bit); label(s, 10 if len(s) == 1 else 9, 2 if split else 9, 'w')
-    if n: label(str(n), 2 if n < 10 else 0, 9 if split else 2, 'y')
-    z = lambda side, r: (0, r) if side == 'front' else (16 - r, 16)
+    t = Grid('d'); t.rect(0, 2, 15, 2, 's'); t.rect(0, 13, 15, 13, 'k')
+    first, k = bit == n - 1, 1 + round(9 * bit / (n - 1)); t.rect(7, 13 - k, 9, 12, 'w')
+    if bit == 0: t.rect(14, 6, 14, 9, 'k'); t.rect(15, 5, 15, 10, 'k'); t.px(13, 7, 'k'); t.px(13, 8, 'k')
     pin1, pinn = ('out', 'in') if split else ('in', 'out')
-    x0, x1 = 1 if n else 0, 15 if bit == 0 else 16
-    parts = [{'box': [x0, 0, 2, x1, 4, 14], 'tex': {'side': 'epoxy', 'top': 'face'}}, {'box': [6, 0, z(one, 2)[0], 10, 3, z(one, 2)[1]], 'tex': {'side': pin1, 'top': f'{pin1}_top'}, 'fit': True}]
-    if n: parts.append({'box': [2, 0, z(bus, 2)[0], 14, 4, z(bus, 2)[1]], 'tex': {'side': pinn, 'top': f'{pinn}_top'}, 'fit': True})
-    return dict(texture={**MATERIALS, 'side': MATERIALS['epoxy'], 'bottom': MATERIALS['epoxy'], 'top': sprite(SYMBOLS[kind]), 'face': t.tex({'d': '#1d2126', 's': '#343a43', 'b': '#c98a52', 'w': '#f0f3f6', 'y': AMBER})}, parts=parts)
+    def leg(side, x0, x1, tex):       # bent like a chip's: a foot on the board, and up to the package
+        z = (lambda a, b: (a, b)) if side == 'front' else (lambda a, b: (16 - b, 16 - a))
+        return [{'box': [x0, 0, z(0, 1)[0], x1, 3, z(0, 1)[1]], 'tex': {'side': tex, 'top': f'{tex}_top'}, 'fit': True},
+                {'box': [x0, 2, z(1, 3)[0], x1, 3, z(1, 3)[1]], 'tex': f'{tex}_lead'}]
+    parts = [{'box': [0, 1, 3, 16, 5, 13], 'tex': {'side': 'epoxy', 'top': 'face'}}, *leg(one, 6, 10, pin1)]
+    if first: parts += [p for x in (2, 5, 8, 11) for p in leg(bus, x, x + 3 if x == 11 else x + 2, pinn)]
+    return dict(texture={**MATERIALS, 'in_lead': MATERIALS['silver'], 'out_lead': MATERIALS['copper'], 'side': MATERIALS['epoxy'], 'bottom': MATERIALS['epoxy'], 'top': sprite(SYMBOLS[kind]),
+                         'face': t.tex({'d': '#1d2126', 's': '#343a43', 'k': '#0b0d10', 'w': mix('#7d8792', '#f4f7f9', (k - 1) / 9)})}, parts=parts)
 
 
 def tester(state):

@@ -109,7 +109,7 @@ def build(blocks, cat, params, chips, chip_at, mode='world'):
             n = spec['size'].get(name)
             if n is None: continue
             segs = row(pos, meta, n)
-            if any(blocks.get(s) != (spec['bits'][n - 1 - i], meta) for i, s in enumerate(segs) if i):
+            if any(blocks.get(s) not in ((spec['bits'][n, n - 1 - i], meta), (spec['old'][n - 1 - i], meta)) for i, s in enumerate(segs) if i):
                 problems.append(f'{spec["display"]} at {key(*pos)} is missing some of its blocks'); continue
             c = {'pos': pos, 'family': fam, 'kind': spec['kind'], 'p': {**(params(pos) or {}), 'n': n}, 'ins': [], 'outs': [], 'key': key(*pos), 'segs': segs}
             front, back = side_vec('front', meta), side_vec('back', meta); split = spec['kind'] == 'split'

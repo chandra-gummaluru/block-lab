@@ -106,8 +106,8 @@ def setup(api):
     plate('const', 'Constant', 'const', {'front': 'out'})
     cat.add('const', {'kind': 'const', 'display': 'Constant', 'ports': [('front', 'out', 'y')]}, ['circuits:const'])
     # A splitter takes one n-bit value apart into n single bits, and a combiner puts n single bits together into one n-bit value. Each is a row
-    # of n blocks, going to the right from the one you place, the highest bit first. That one is a block of its own for every size (the item is
-    # the 2-bit one), and the others are one for each bit's number.
+    # of n blocks, going to the right from the one you place, the highest bit first. Every block has a name of its own for each size and bit
+    # (they look different); the item is the first of a 2-bit one.
     for fam, kind in ROWS.items():
         name = lambda n: fam if n == 2 else f'{fam}_{n}'
         shown = 'Splitter (one n-bit input to n single bits)' if kind == 'split' else 'Combiner (n single bits to one n-bit output)'
@@ -115,11 +115,12 @@ def setup(api):
         for n in range(2, MAX_BITS + 1):
             api.blocks.define(name(n), display=shown if n == 2 else fam.capitalize(), hardness=0.3, facing=True, mount=True, shape='model', drops=None if n == 2 else fam, on_use=lambda x, y, z, w: resize_ask(api.actor(), (x, y, z)),
                               connects=['front', 'back'], **kit.bits(kind, n - 1, n))
-        for i in range(MAX_BITS - 1):
-            api.blocks.define(f'{fam}_bit{i}', display=fam.capitalize(), hardness=0.3, facing=True, mount=True, shape='model', drops=fam, on_use=lambda x, y, z, w: resize_ask(api.actor(), (x, y, z)),
-                              connects=[one], **kit.bits(kind, i))
-        size = {f'circuits:{name(n)}': n for n in range(2, MAX_BITS + 1)}; bit = [f'circuits:{fam}_bit{i}' for i in range(MAX_BITS - 1)]
-        cat.add(fam, {'kind': kind, 'display': fam.capitalize(), 'ports': [], 'size': size, 'bits': bit}, [*size, *bit])
+        # the rest of the row: how it looks depends on the size too. The ones named bit are from before it did.
+        for i, n, b in [(i, n, f'{fam}_{n}_{i}') for n in range(2, MAX_BITS + 1) for i in range(n - 1)] + [(i, MAX_BITS, f'{fam}_bit{i}') for i in range(MAX_BITS - 1)]:
+            api.blocks.define(b, display=fam.capitalize(), hardness=0.3, facing=True, mount=True, shape='model', drops=fam, on_use=lambda x, y, z, w: resize_ask(api.actor(), (x, y, z)),
+                              connects=[one], **kit.bits(kind, i, n))
+        size = {f'circuits:{name(n)}': n for n in range(2, MAX_BITS + 1)}; bit = {(n, i): f'circuits:{fam}_{n}_{i}' for n in range(2, MAX_BITS + 1) for i in range(n - 1)}; old = [f'circuits:{fam}_bit{i}' for i in range(MAX_BITS - 1)]
+        cat.add(fam, {'kind': kind, 'display': fam.capitalize(), 'ports': [], 'size': size, 'bits': bit, 'old': old}, [*size, *bit.values(), *old])
     # the ones from before: any range of bits, and two values of any width. Only here for circuits built with them.
     plate('tap', 'Splitter (takes some bits)', 'tap', {'back': 'in', 'front': 'out'}, listed=False)
     cat.add('tap', {'kind': 'tap', 'display': 'Splitter', 'ports': [('back', 'in', 'a'), ('front', 'out', 'y')]}, ['circuits:tap'])
@@ -190,7 +191,7 @@ def setup(api):
         w = board.world; had = rows().get(key(*at)); old = set(row(at, meta, had[2])) if had else {at}; new = row(at, meta, n)
         if any(w.get_block(*s) != 0 for s in new if s not in old): return f'A {n}-bit {fam} is {n} blocks long: it needs {n - 1} empty block{"s" if n > 2 else ""} to its right.'
         spec = cat.specs[fam]; first = next(b for b, k in spec['size'].items() if k == n)
-        quietly([(s, None, 0) for s in old - set(new)] + [(s, spec['bits'][n - 1 - i] if i else first, meta) for i, s in enumerate(new)])
+        quietly([(s, None, 0) for s in old - set(new)] + [(s, spec['bits'][n, n - 1 - i] if i else first, meta) for i, s in enumerate(new)])
         rows()[key(*at)] = [fam, meta, n]; board.dirty = True
 
     def wire_width(at, side, meta):
