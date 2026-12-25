@@ -69,9 +69,9 @@ Don't build the station as one big tangle of gates. Build these smaller circuits
 | `label` | `s` (2 bits) | `l` (7 bits) | which segments to light to show o, i or G. `s` is never 3, so it doesn't matter what it does then. | `lab3_label` |
 | `station` | `sel`, `otemp`, `itemp`, `gtemp` | `l` (7 bits), `minus`, `ten`, `d` (7 bits) | the whole display board: the chips above, wired together. `l` drives the display above the dial, `minus` the sign display, `ten` the tens display and `d` the ones display. | `lab3_station` |
 
-A Combiner puts two values together into a wider one, and a Splitter takes some of the bits out of a value (press R while looking at a Splitter to choose its bits). You'll need them to build the 7-bit outputs from single bits, and to take the bits of a reading apart.
+A Combiner puts single bits together into one wide value: it has an input for each bit at the back, and one wide output at the front. A Splitter does the opposite: it takes one wide value in at the back, and gives out each of its bits at the front. Both are one block long for every bit, with the highest bit on the left, and every pin is marked with its bit's number. You choose how many bits when you place one, and right-clicking it changes that. As with a chip, the pins are next to each other, so use crossovers to lead the wires apart. You'll need these parts to build the 7-bit outputs from single bits, and to take the bits of a reading apart.
 
-Gates work on every bit of a wide value at once: an AND gate with two 5-bit inputs gives a 5-bit output. But a 1-bit value meets only the lowest bit of a wider one, so to use a select bit with 5-bit values, first copy it into all five bits with Combiners.
+Gates work on every bit of a wide value at once: an AND gate with two 5-bit inputs gives a 5-bit output. But a 1-bit value meets only the lowest bit of a wider one, so to use a select bit with 5-bit values, first copy it into all five bits: wire it to all five inputs of a 5-bit Combiner.
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 

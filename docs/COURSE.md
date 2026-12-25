@@ -100,15 +100,17 @@ On the title screen, pick **Staff** and sign in with your email and password. Do
 **Server** the people and settings that every world shares:
 
 - **Staff** (owners only): type an email and press **Send invite** to invite TAs and instructors. They get a link (valid for 7 days) where
-  they choose their name and password. The menu next to each person changes their role or removes them. *Staff* can enter
+  they choose their name and password. Next to each person is a menu for their role, and a button to
+  remove them (not for yourself). *Staff* can enter
   every group's world, edit templates, and manage groups and students; *owners* can also make worlds, change the server's
   settings and add or remove staff.
 - **Students**: everyone who can sign in as a student. It starts from the roster file. Type or paste a list
-  (one on each line: name, email) and press **Add**, or upload a class list as a CSV file. Adding an email again with a
+  (one on each line: name, email) and press **Add**, or upload a class list as a CSV file (with a section column, if
+  you like). Choose each student's section from the menu next to them. Adding an email again with a
   different name corrects the name. **Remove** stops someone signing in and takes them out of
   their groups, even if they're on the roster file. What you change here is kept in `students.json`; the roster file
   itself isn't touched.
-- **Settings** (owners only): the course's name, the time zone new worlds start with, and email.
+- **Settings** (owners only): the course's name, the time zone new worlds start with, its sections (like `PRA0101`), and email.
 
 ## 5. Worlds and groups
 
@@ -129,7 +131,8 @@ circuits, signs and so on). Then put students in groups on the world's **Groups*
   ```json
   {"g01": ["ann.lee@mail.utoronto.ca", "bob.ng@mail.utoronto.ca"], "g02": ["cat.wu@mail.utoronto.ca"]}
   ```
-- **Section**: type the section each group is in (like `PRA0101`) next to it. Lab sessions on the **Schedule** tab can
+- **Section**: a group is in the section its students are all in (see **Students** above). The menu next to a group puts it in a different
+  one. Lab sessions on the **Schedule** tab can
   be for one section, so each group can only play in its own. In a groups file, give a group a section with
   `{"g01": {"section": "PRA0101", "members": ["ann.lee@mail.utoronto.ca"]}}`.
 - **Download** saves the world's groups as a file, to keep or to upload to another world.

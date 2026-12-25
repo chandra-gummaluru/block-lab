@@ -199,6 +199,23 @@ def parse_students(text):
     return out
 
 
+def parse_student_sections(text, known=()):
+    """{email: section} from the same class list: its section column, or on a line without headings, something that's one of the known sections or
+    looks like one (PRA0101, TUT 0201)."""
+    out, col, known = {}, None, {k.lower(): k for k in known}
+    for n, row in enumerate(csv.reader(str(text).lstrip('\ufeff').splitlines())):
+        found = [e for cell in row for e in EMAIL_RE.findall(cell)]
+        if n == 0 and not found:
+            heads = [c.strip().lower().replace('_', ' ') for c in row]
+            col = next((heads.index(w) for w in ('section', 'lab section', 'practical', 'practical section', 'tutorial', 'tutorial section', 'pra', 'tut') if w in heads), None)
+            continue
+        if len(found) != 1: continue
+        cells = [row[col]] if col is not None and col < len(row) else row
+        s = next((c.strip() for c in cells if c.strip() and '@' not in c and (col is not None or c.strip().lower() in known or re.fullmatch(r'(LEC|TUT|PRA|LAB)[ -]?\d+', c.strip(), re.I))), '')
+        if s and SECTION_RE.match(s): out[norm_email(found[0])] = known.get(s.lower(), s)
+    return out
+
+
 GROUP_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$')
 
 
@@ -467,15 +484,15 @@ class Course:
     # ----- the server's students: the roster file, changed by what staff add and remove here -----
     def _student_changes(self): return read_json(self.dir / 'students.json', {'added': {}, 'removed': []})
     def _save_students(self, ch):
-        write_json(self.dir / 'students.json', {'added': dict(sorted(ch['added'].items())), 'removed': sorted(set(ch['removed']))})
+        write_json(self.dir / 'students.json', {'added': dict(sorted(ch['added'].items())), 'removed': sorted(set(ch['removed'])), 'sections': dict(sorted(ch.get('sections', {}).items()))})
 
     def students(self):
-        """Everyone who can sign in as a student: [{email, name, groups: {world id: group}}], by name."""
+        """Everyone who can sign in as a student: [{email, name, section, groups: {world id: group}}], by name."""
         ch = self._student_changes(); names = {**self.roster(), **{e: n for e, n in ch['added'].items() if n or e not in self.roster()}}; groups = {}
         for w in self.worlds():
             for e, g in self.groups(w['id']).items(): groups.setdefault(e, {})[w['id']] = g; names.setdefault(e, '')
         gone = set(ch['removed'])
-        return sorted(({'email': e, 'name': n, 'groups': groups.get(e, {})} for e, n in names.items() if e not in gone), key=lambda s: ((s['name'] or s['email']).lower(), s['email']))
+        return sorted(({'email': e, 'name': n, 'section': ch.get('sections', {}).get(e, ''), 'groups': groups.get(e, {})} for e, n in names.items() if e not in gone), key=lambda s: ((s['name'] or s['email']).lower(), s['email']))
 
     def add_students(self, text):
         """Add students from a typed or uploaded list. Returns how many are new."""
@@ -485,16 +502,47 @@ class Course:
         before = {s['email'] for s in self.students()}; ch = self._student_changes()
         for e, n in new.items(): ch['added'][e] = n or ch['added'].get(e, '')
         ch['removed'] = [e for e in ch['removed'] if e not in new]
+        ch.setdefault('sections', {}).update(parse_student_sections(text, self.course_sections()))
         self._save_students(ch); return len(set(new) - before)
 
     def remove_student(self, email):
         """They can't sign in any more, and leave their groups. The groups' worlds stay as they are."""
         e = norm_email(email)
         if e not in {s['email'] for s in self.students()}: raise CourseError(f'{email} is not one of the students.')
-        ch = self._student_changes(); ch['added'].pop(e, None); ch['removed'].append(e); self._save_students(ch)
+        ch = self._student_changes(); ch['added'].pop(e, None); ch.get('sections', {}).pop(e, None); ch['removed'].append(e); self._save_students(ch)
         for w in self.worlds():
             m = dict(self.groups(w['id']))
             if m.pop(e, None) is not None: self.save_groups(w['id'], m)
+
+    # ----- the course's sections: the ones in its settings, and which one each student is in -----
+    def course_sections(self):
+        """The sections there are, in the order they were added, and any others that students or groups are in."""
+        out = list(self.cfg.get('sections') or [])
+        used = [*self._student_changes().get('sections', {}).values(), *(s for w in self.worlds() for s in (w.get('sections') or {}).values())]
+        for s in sorted(set(used)):
+            if not any(same_section(s, x) for x in out): out.append(s)
+        return out
+
+    def set_course_sections(self, names):
+        """Students and groups in a section that's taken off the list aren't in one any more."""
+        new = []
+        for s in names[:200]:
+            s = clean_section(s)
+            if s and not any(same_section(s, x) for x in new): new.append(s)
+        there = lambda s: any(same_section(s, x) for x in new)
+        ch = self._student_changes(); ch['sections'] = {e: s for e, s in ch.get('sections', {}).items() if there(s)}; self._save_students(ch)
+        for w in self.worlds():
+            own = self.own_sections(w['id'])
+            if any(not there(s) for s in own.values()): self.save_sections(w['id'], {g: s for g, s in own.items() if there(s)})
+        self.cfg['sections'] = new
+
+    def set_student_section(self, email, section):
+        e, s = norm_email(email), clean_section(section)
+        if e not in {x['email'] for x in self.students()}: raise CourseError(f'{email} is not one of the students.')
+        if s and not any(same_section(s, x) for x in self.course_sections()): raise CourseError(f'There is no section {s}. Add it under Settings first.')
+        ch = self._student_changes(); ch.setdefault('sections', {}); ch['sections'].pop(e, None)
+        if s: ch['sections'][e] = s
+        self._save_students(ch); return s
 
     def _welcome_back(self, emails):
         """Putting removed students in a group makes them students again."""
@@ -502,12 +550,13 @@ class Course:
         if len(left) != len(ch['removed']): ch['removed'] = left; self._save_students(ch)
 
     # ----- the course's name, and the time zone new worlds start with -----
-    def set_info(self, name=None, timezone=None):
+    def set_info(self, name=None, timezone=None, sections=None):
         if name is not None:
             name = ' '.join(str(name).split())[:60]
             if not name: raise CourseError('Give the course a name, like CSC258 Winter 2027.')
             self.cfg['name'] = self.name = name
         if timezone is not None: self.cfg['timezone'] = self.clean_tz(timezone)
+        if isinstance(sections, list): self.set_course_sections(sections)
         write_json(self.dir / 'course.json', self.cfg)
 
     # ----- worlds -----
@@ -752,7 +801,14 @@ class Course:
 
     # ----- sections: which section of the course each group is in -----
     def sections(self, wid):
-        """{group: section} for the groups that have one."""
+        """{group: section}: the one it was given, or else the one its students are all in."""
+        theirs, by = self._student_changes().get('sections', {}), {}
+        for e, g in self.groups(wid).items():
+            if theirs.get(e): by.setdefault(g, set()).add(theirs[e])
+        return {**{g: next(iter(s)) for g, s in by.items() if len(s) == 1}, **self.own_sections(wid)}
+
+    def own_sections(self, wid):
+        """{group: section} for the groups that were given one themselves."""
         return self.world(wid).get('sections') or {}
 
     def save_sections(self, wid, sections):
@@ -766,7 +822,7 @@ class Course:
         group = str(group or '')
         if group not in self.groups(wid).values(): raise CourseError(f'No group "{group}" in this world.')
         section = clean_section(section)
-        self.save_sections(wid, {**self.sections(wid), group: section})
+        self.save_sections(wid, {**self.own_sections(wid), group: section})
         return section
 
     def set_group(self, wid, email, group):
@@ -786,7 +842,7 @@ class Course:
         """Groups from an uploaded file. Adds to (or with replace, replaces) the world's groups. Returns (count, bad entries)."""
         new, bad = parse_groups(data)
         if not new: raise CourseError('No email-to-group entries in that file.' + (f' Not understood: {", ".join(bad[:3])}' if bad else ''))
-        sections = {**({} if replace else self.sections(wid)), **parse_sections(data)}
+        sections = {**({} if replace else self.own_sections(wid)), **parse_sections(data)}
         m = {} if replace else dict(self.groups(wid))
         m.update(new); self.save_groups(wid, m); self.save_sections(wid, sections); self._welcome_back(set(new))
         return len(new), bad
@@ -819,7 +875,7 @@ class Course:
             new_map[ng] = name; taken.add(name)
         w['copyOf'] = {g: n for g, n in new_map.items() if n != group_file_name(g)}
         self.save_world(wid, w)
-        old_sections = self.sections(wid)
+        old_sections = self.own_sections(wid)
         self.save_groups(wid, new)
         self.save_sections(wid, {**{ng: old_sections[og] for og, ng in carried.items() if og in old_sections}, **(sections or {})})
         return carried
@@ -859,8 +915,8 @@ class Course:
         """Every group in a world: id, section, members, whether its copy exists yet."""
         by = {}
         for e, g in self.groups(wid).items(): by.setdefault(g, []).append(e)
-        copies, sections = self.world_dir(wid) / 'copies', self.sections(wid)
-        return [{'id': g, 'section': sections.get(g, ''), 'members': sorted(m), 'started': (copies / f'{self.copy_name(wid, g)}.json').exists()} for g, m in sorted(by.items())]
+        copies, sections, own = self.world_dir(wid) / 'copies', self.sections(wid), self.own_sections(wid)
+        return [{'id': g, 'section': sections.get(g, ''), 'own': own.get(g, ''), 'members': sorted(m), 'started': (copies / f'{self.copy_name(wid, g)}.json').exists()} for g, m in sorted(by.items())]
 
     # ----- one-time codes for students -----
     def send_code(self, email):

@@ -14,6 +14,8 @@ export default function setup(api) {
   api.onName(t => api.net.send('name', { x: t.x, y: t.y, z: t.z }));
   api.net.on('name', d => api.toast(d.text, 5000));
 
+  api.net.on('back', d => { if (api.mode() === 'survival') api.give(d.item, 1); });      // there was no room for it
+
   api.key('KeyI', () => {
     panel.toggle(); clearInterval(timer);
     if (panel.visible) { ask(); timer = setInterval(ask, 200); }

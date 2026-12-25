@@ -207,6 +207,45 @@ class CircuitsTest(unittest.TestCase):
         self.r.handle(self.p, {'t': 'set', 'list': [[0, Y, 31, 'air', 0]]}); self.tick()
         self.assertEqual([self.name(0, z) for z in (30, 31, 32)], ['air'] * 3)
 
+    def bus(self, x, z): return self.board.sim.read(self.board.built['wire_net'][(x, Y, z)])
+
+    def test_splitter(self):
+        # a 4-bit constant into the back of a splitter facing north: its bits come out in front, the highest on the left
+        self.put((0, 2, 'const', N)); self.board.set_params((0, Y, 2), v=0b1010, w=4); self.put((0, 1, 'wire', 0)); self.tick()
+        self.put((0, 0, 'splitter', N))
+        spec = self.answer_last({'n': 4}); self.assertEqual(spec['fields'][0]['value'], 4, 'it starts at the size of the wire behind it')
+        self.assertEqual([self.name(x, 0) for x in range(5)], ['circuits:splitter_4', 'circuits:splitter_bit2', 'circuits:splitter_bit1', 'circuits:splitter_bit0', 'air'])
+        self.put(*[(x, -1, 'cross', 0) for x in range(4)], *[(x, -2, 'lamp', N) for x in range(4)]); self.tick()
+        lit = lambda: [self.name(x, -2) == 'circuits:lamp_on' for x in range(4)]
+        self.assertEqual(lit(), [True, False, True, False])
+        self.assertEqual(self.board.describe((2, Y, 0))[:3], ['Splitter: 1 pin of 4 bits in, 4 pins of 1 bit out', 'Bit 1: 1', 'In: 1010 (= 10, 0xA) · 4 bits'])
+        self.board.set_params((0, Y, 2), v=0b0111); self.tick(); self.assertEqual(lit(), [False, True, True, True])
+        # made smaller, then broken from the middle: all of it goes
+        self.use(1, 0); self.answer_last({'n': 3}); self.tick(); self.assertEqual([self.name(x, 0) for x in range(4)], ['circuits:splitter_3', 'circuits:splitter_bit1', 'circuits:splitter_bit0', 'air'])
+        self.assertIn('not 3', self.board.describe((0, Y, 0))[-1])
+        self.r.handle(self.p, {'t': 'set', 'list': [[1, Y, 0, 'air', 0]]}); self.tick(); self.assertEqual([self.name(x, 0) for x in range(4)], ['air'] * 4)
+
+    def test_combiner(self):
+        self.put((0, 0, 'combiner', N)); self.answer_last({'n': 3}); self.put(*[(x, 1, 'switch', N) for x in range(3)], (0, -1, 'wire', 0)); self.tick()
+        self.assertEqual(self.bus(0, -1), (0, 3))
+        self.use(0, 1); self.use(2, 1); self.tick(); self.assertEqual(self.bus(0, -1), (0b101, 3))
+        self.put((3, 0, 'wire', 0)); self.use(0, 0); self.answer_last({'n': 5})          # no room to grow
+        self.assertIn('needs 4 empty blocks', self.inbox.mods('ask')[-1]['lines'][0]); self.tick(); self.assertEqual(self.bus(0, -1), (0b101, 3))
+        # and none to put one down: you get it back
+        self.put((5, 8, 'wire', 0), (4, 8, 'combiner', N)); self.assertEqual(self.name(4, 8), 'air'); self.assertEqual(self.inbox.mods('back')[-1], {'item': 'circuits:combiner'})
+
+    def test_splitter_and_combiner_up_a_wall_and_in_a_chip(self):
+        m = E | 1 << 2           # on the wall to the north, turned so its front points right: the row goes down
+        self.r.handle(self.p, {'t': 'set', 'list': [[0, Y + 5, 0, 'circuits:splitter', m]]}); self.answer_last({'n': 3})
+        self.assertEqual([self.r.world.block_name(0, Y + 5 - i, 0) for i in range(3)], ['circuits:splitter_3', 'circuits:splitter_bit1', 'circuits:splitter_bit0'])
+        # x[1:0] swapped, as a chip
+        self.pin(0, 12, 'pin_in', N, 'x', 2); self.put((0, 11, 'splitter', N)); self.answer_last({'n': 2}); self.put((0, 10, 'not', N), (1, 10, 'cross', 0), (0, 9, 'combiner', N)); self.answer_last({'n': 2})
+        self.pin(0, 8, 'pin_out', N, 'y', 2); self.tick()
+        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'chips', 'data': {'target': {'x': 0, 'y': Y, 'z': 9}}})
+        self.answer_last(button='Save a chip'); self.answer_last({'name': 'flip'}); self.assertIn('Saved', self.inbox.mods('ask')[-1]['title'], self.inbox.mods('ask')[-1])
+        chip = csim.ChipInstance(self.r.mods.mods['circuits'].data['chips']['flip']['netlist'], lambda n: None)
+        self.assertEqual([chip.step([(v, 2)])[0] for v in range(4)], [(v ^ 2, 2) for v in range(4)])
+
     def test_chip_needs_room(self):
         self.r.mods.mods['circuits'].data['chips'] = {'k3': {'netlist': {'nets': 1, 'parts': [{'k': 'src', 'o': [0], 'p': {'w': 1}}] * 3,
                                                                           'inputs': [{'name': n, 'w': 1, 'part': i} for i, n in enumerate('abc')],

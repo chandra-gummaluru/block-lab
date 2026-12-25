@@ -248,6 +248,7 @@ class Server:
                                'noSection': sum(not g['section'] for g in gl), 'events': w.get('events') or []})
         m['course']['worlds'] = worlds
         if s['role'] != 'student':
+            m['course']['sections'] = c.course_sections()
             m['course']['commands'] = [{'name': k, 'help': v} for k, v in BUILTIN_COMMANDS.items()] + self.mod_commands()
         if s['role'] == 'owner': m['course']['sites'] = c.sites(); m['course']['staff'] = c.staff_list(); m['course']['email'] = c.email_settings(); m['course']['timezone'] = c.tz_name()
         return m
@@ -495,17 +496,21 @@ class Server:
             send({'t': 'groups', 'world': wid, 'groups': gl})
             if msg.get('edited') is True: send({'t': 'students', 'students': c.students()})      # the student list shows their groups
             return
-        if t in ('students', 'studentsAdd', 'studentRemove'):      # the server's students; any staff
+        if t in ('students', 'studentsAdd', 'studentRemove', 'studentSection'):      # the server's students; any staff
             note = None
             if t == 'studentsAdd':
                 n = c.add_students(msg.get('text', '')); note = f'Added {n} {"student" if n == 1 else "students"}.' if n else 'They were all students already. Their names are up to date.'
+            elif t == 'studentSection':
+                sec = c.set_student_section(msg.get('email', ''), msg.get('section')); note = f'{msg.get("email")} is in section {sec}.' if sec else f'{msg.get("email")} has no section now.'
             elif t == 'studentRemove':
                 email = str(msg.get('email', '')).strip(); c.remove_student(email); note = f'Removed {email}.'
                 for r in list(self.rooms.values()):
                     for p in list(r.players.values()):
                         if ((getattr(p, 'conn', None) or {}).get('session') or {}).get('email') == email.lower(): self.kick(r, p, 'You were taken off the class list. Contact your course staff.')
             if note: self.log(f'[course] {s["email"]}: {note}'); send({'t': 'notice', 'message': note})
-            send({'t': 'students', 'students': c.students()}); return
+            send({'t': 'students', 'students': c.students()})
+            if t in ('studentsAdd', 'studentSection'): send(self.course_lobby(conn))      # the sections there are, and the groups that have none
+            return
         if t == 'copyReset':   # throw a group's copy away; the next join starts again from the template
             wid, group = str(msg.get('world', '')), str(msg.get('group', ''))
             c.world(wid)
@@ -562,7 +567,7 @@ class Server:
             self.log(f'[course] {s["email"]} {"put back the earlier template of" if site is None else "put " + site + " in as the template of"} {wid}')
             send({'t': 'notice', 'message': ('The earlier template is back.' if site is None else f'{c.sites()[site]} is the template now. The old one is kept.') + ' Groups that have already started are unchanged.'}); send(self.course_lobby(conn)); return
         if t == 'courseSet':
-            c.set_info(msg.get('name'), msg.get('timezone'))
+            c.set_info(msg.get('name'), msg.get('timezone'), msg.get('sections'))
             self.log(f'[course] {s["email"]} changed the course settings')
             send({'t': 'notice', 'message': 'Course settings saved.'}); send(self.course_lobby(conn)); return
         if t == 'emailSet':

@@ -41,6 +41,12 @@ def side_vec(side, meta):
     return mounted(meta >> 2 & 7, {'front': (fx, 0, fz), 'back': (-fx, 0, -fz), 'right': (rx, 0, rz), 'left': (-rx, 0, -rz), 'up': (0, 1, 0), 'down': (0, -1, 0)}[side])
 
 
+def row(pos, meta, n):
+    """The n blocks of a part that's a row, from its first, going to its right."""
+    r = side_vec('right', meta)
+    return [(pos[0] + r[0] * i, pos[1] + r[1] * i, pos[2] + r[2] * i) for i in range(n)]
+
+
 class Catalog:
     """What each kind of circuit block is. Filled in by mod.py (and outpost.py for the story's devices)."""
 
@@ -98,6 +104,18 @@ def build(blocks, cat, params, chips, chip_at, mode='world'):
             for axis, (dx, dz) in AXES.items():
                 node = cross_node[(pos, axis)] = uf.new()
                 m = meta >> 2 & 7; end_at[(pos, mounted(m, (dx, 0, dz)))] = end_at[(pos, mounted(m, (-dx, 0, -dz)))] = node
+            continue
+        if spec['kind'] in ('split', 'merge'):      # a splitter or a combiner: a row of blocks, found from its first one, which says how many
+            n = spec['size'].get(name)
+            if n is None: continue
+            segs = row(pos, meta, n)
+            if any(blocks.get(s) != (spec['bits'][n - 1 - i], meta) for i, s in enumerate(segs) if i):
+                problems.append(f'{spec["display"]} at {key(*pos)} is missing some of its blocks'); continue
+            c = {'pos': pos, 'family': fam, 'kind': spec['kind'], 'p': {**(params(pos) or {}), 'n': n}, 'ins': [], 'outs': [], 'key': key(*pos), 'segs': segs}
+            front, back = side_vec('front', meta), side_vec('back', meta); split = spec['kind'] == 'split'
+            node = uf.new(); c['ins' if split else 'outs'].append(node); port_at[(pos, back if split else front)] = node; is_out[node] = not split
+            for s in segs: node = uf.new(); c['outs' if split else 'ins'].append(node); port_at[(s, front if split else back)] = node; is_out[node] = split
+            comps.append(c)
             continue
         if spec['kind'] == 'chipbody':
             got = chip_at(pos)
@@ -166,6 +184,7 @@ def build(blocks, cat, params, chips, chip_at, mode='world'):
         if k == 'chip': part['p'] = {'name': p['name']}
         elif k == 'const': part['p'] = {'v': int(p.get('v', 0)), 'w': int(p.get('w', 1))}
         elif k == 'tap': part['p'] = {'lo': int(p.get('lo', 0)), 'hi': int(p.get('hi', 0))}
+        elif k in ('split', 'merge'): part['p'] = {'n': p['n']}
         elif k == 'src': part['p'] = {'v': 0, 'w': int(p.get('w', 1))}
         c['part'] = len(parts)
         parts.append(part)
@@ -388,6 +407,15 @@ class Board:
             outs = ', '.join(f'{p["name"]} ({p["w"]})' for p in net.get('outputs', []))
             lines.append(f'Inputs, left to right: {ins or "none"}')
             lines.append(f'Outputs, left to right: {outs or "none"}')
+            return lines
+        if c['kind'] in ('split', 'merge'):
+            n = c['p']['n']; i = c['segs'].index(pos) if pos in c['segs'] else 0; many = f'{n} pins of 1 bit'
+            split = c['kind'] == 'split'; bus = s.read(s.ins[part][0]) if split else s.last[part][0]
+            lines[0] += f': 1 pin of {n} bits in, {many} out' if split else f': {many} in, 1 pin of {n} bits out'
+            lines.append(f'Bit {n - 1 - i}: {s.last[part][i][0] if split else s.read(s.ins[part][i])[0] & 1}')
+            lines.append(('In: ' if split else 'Out: ') + self.value_text(bus))
+            if split and bus[1] != n and s.drivers[s.ins[part][0]]: lines.append(f'Its wire has {bus[1]} bit{"s" if bus[1] > 1 else ""}, not {n}: right-click it to change its size')
+            if not split and any(s.read(k)[1] > 1 for k in s.ins[part]): lines.append('Each pin takes 1 bit. A wider wire gives only its lowest bit.')
             return lines
         if c['family'] in ('pin_in', 'pin_out'):
             lines[0] += f' "{c["p"].get("name", "")}" · {c["p"].get("w", 1)} bit' + ('s' if int(c['p'].get('w', 1)) != 1 else '')

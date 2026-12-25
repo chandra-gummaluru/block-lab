@@ -22,7 +22,7 @@ COSTS = {
     'not': {'copper': 1, 'clay': 1}, 'nand': {'copper': 2, 'clay': 1}, 'nor': {'copper': 2, 'clay': 1},
     'and': {'copper': 3, 'clay': 2}, 'or': {'copper': 3, 'clay': 2},
     'xor': {'copper': 4, 'clay': 2, 'quartz': 1}, 'xnor': {'copper': 5, 'clay': 3, 'quartz': 1},
-    'tap': {'copper': 1, 'iron': 1}, 'join': {'copper': 1, 'iron': 1}, 'switch': {'copper': 1, 'iron': 1},
+    'tap': {'copper': 1, 'iron': 1}, 'join': {'copper': 1, 'iron': 1}, 'split': {'copper': 1, 'iron': 1}, 'merge': {'copper': 1, 'iron': 1}, 'switch': {'copper': 1, 'iron': 1},
     'pin_in': {'copper': 1, 'iron': 1}, 'pin_out': {'copper': 1},
     'lamp': {'copper': 1, 'glass': 1, 'quartz': 1},
     'clock': {'copper': 2, 'gold': 1, 'quartz': 1}, 'dff': {'copper': 4, 'clay': 2, 'gold': 1},
@@ -36,7 +36,7 @@ MENU = [('circuits:wire', 8, 'wire', 'Copper wire (8)'), ('circuits:cross', 4, '
         ('circuits:not', 1, 'not', 'NOT gate'), ('circuits:and', 1, 'and', 'AND gate'), ('circuits:or', 1, 'or', 'OR gate'),
         ('circuits:nand', 1, 'nand', 'NAND gate'), ('circuits:nor', 1, 'nor', 'NOR gate'), ('circuits:xor', 1, 'xor', 'XOR gate'),
         ('circuits:xnor', 1, 'xnor', 'XNOR gate'), ('circuits:const', 1, 'const', 'Constant'),
-        ('circuits:tap', 1, 'tap', 'Splitter'), ('circuits:join', 1, 'join', 'Combiner'),
+        ('circuits:splitter', 1, 'split', 'Splitter'), ('circuits:combiner', 1, 'merge', 'Combiner'),
         ('circuits:pin_in', 1, 'pin_in', 'Input pin'), ('circuits:pin_out', 1, 'pin_out', 'Output pin'),
         ('circuits:clock', 1, 'clock', 'Clock'), ('circuits:dff', 1, 'dff', 'D flip-flop'),
         ('circuits:chip', 1, None, 'Chip (pay when you place it)'), ('circuits:tester', 1, None, 'Chip tester'),
@@ -47,7 +47,7 @@ STARTING = {'copper': 32, 'clay': 16, 'iron': 8, 'quartz': 4, 'glass': 2, 'gold'
 
 
 FAMILY_COST = {'display_sign': 'display', 'display_tens': 'display', 'dial_sel': 'dial', 'dial_house': 'dial', 'dial_green': 'dial',
-               'dial_drift': 'dial', 'warning': 'light', 'frost': 'light', 'lamp_red': 'lamp', 'lamp_green': 'lamp', 'lamp_blue': 'lamp',
+               'dial_drift': 'dial', 'warning': 'light', 'frost': 'light', 'lamp_red': 'lamp', 'splitter': 'split', 'combiner': 'merge', 'lamp_green': 'lamp', 'lamp_blue': 'lamp',
                'valve_house': 'valve', 'valve_garden': 'valve', 'valve_barrel': 'valve', 'valve_lake': 'valve', 'house_tank': 'tank', 'garden_tank': 'tank'}
 
 

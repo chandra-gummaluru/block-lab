@@ -26,6 +26,12 @@ function onOff(label, hint, on, set, locked) {
 }
 /** A button that asks once more before it does anything. */
 function sure(label, act, ask = 'Sure?') { const b = button(label, '', () => { if (b.dataset.sure) act(); else { b.dataset.sure = '1'; b.textContent = ask; } }); return b; }
+/** One of the course's sections, as a menu. none: what the choice of no section says. */
+function sectionMenu(value, none, label, set) {
+  const all = course().sections || [], same = v => v.toLowerCase() === (value || '').toLowerCase(), list = !value || all.some(same) ? all : [...all, value];
+  const s = el('select', { className: 'secMenu', onchange: () => set(s.value) }, el('option', { value: '', textContent: none }), ...list.map(v => el('option', { value: v, textContent: v, selected: !!value && same(v) })));
+  s.setAttribute('aria-label', label); return s;
+}
 const onEnter = (input, go) => { input.onkeydown = e => { if (e.key === 'Enter') go(); }; return input; };
 const search = (hint, draw) => { const i = el('input', { type: 'search', className: 'find', placeholder: hint, value: V.q, oninput: e => { V.q = e.target.value; draw(); } }); i.dataset.key = 'search'; return i; };
 const upload = (label, accept, read) => { const f = el('input', { type: 'file', accept, className: 'hiddenFile', onchange: async () => { const x = f.files[0]; f.value = ''; if (x) read(await x.text(), x.name); } }); return el('label', { className: 'filebtn' }, label, f); };
@@ -56,7 +62,7 @@ const sayTime = at => { const d = new Date(`${at}:00Z`); return isNaN(d) ? 'No d
 /** Draw it all again, and show it if the menu is up. */
 export function renderStaff() {
   const L = course(), worlds = L.worlds || [];
-  if (V.server) V.server = { name: L.name, timezone: L.timezone, email: emailNow(), ...V.server };      // what isn't being changed follows the server
+  if (V.server) V.server = { name: L.name, timezone: L.timezone, sections: [...(L.sections || [])], email: emailNow(), ...V.server };      // what isn't being changed follows the server
   if (V.making && worlds.length > V.making.had) { const w = worlds.find(x => !V.making.ids.includes(x.id)); V.making = null; if (w) go('world', w.id); }
   if (V.inviting && L.staff?.invites.some(i => i.email === V.inviting)) V.inviting = V.invite = null;      // it's been sent
   const allowed = V.page === 'world' ? worlds.some(w => w.id === V.id) : V.page === 'students' || (owner() && V.page);
@@ -106,7 +112,7 @@ document.getElementById('saveUndo').onclick = () => { if (V.page === 'settings')
 document.getElementById('saveNow').onclick = () => {
   if (V.page === 'settings') {
     const { name, timezone, email } = V.server;
-    if (courseChanged()) send({ t: 'courseSet', name, timezone });
+    if (courseChanged()) send({ t: 'courseSet', name, timezone, sections: V.server.sections });
     if (emailChanged()) { const { password, ...rest } = email; send({ t: 'emailSet', settings: password ? email : rest }); }
     return;
   }
@@ -123,7 +129,6 @@ function worldPage() {
 
 function groupsTab(w) {
   const rows = el('div', { className: 'rows' }), groups = V.groups[w.id], everyone = V.students, ids = el('datalist', { id: 'groupIds' }, ...(groups || []).map(g => el('option', { value: g.id })));
-  const sections = el('datalist', { id: 'groupSections' }, ...[...new Set((groups || []).map(g => g.section).filter(Boolean))].sort().map(s => el('option', { value: s })));
   const put = (email, group) => send({ t: 'groupSet', world: w.id, email, group });
   const groupBox = () => { const i = el('input', { placeholder: 'Group, like g01', maxLength: 40, className: 'gid' }); i.setAttribute('list', 'groupIds'); i.setAttribute('aria-label', 'Group'); return i; };
   const list = () => {
@@ -132,9 +137,8 @@ function groupsTab(w) {
     const loose = everyone.filter(s => !s.groups[w.id]);
     if (!groups.length) rows.append(note(everyone.length ? 'No groups yet. Give each student below a group: type a new one, like g01, to start it.' : 'No groups yet. Add your students first, under Server on the left.'));
     for (const g of groups.filter(g => has(g.id, g.section, ...g.members, ...g.members.map(nameOf))).slice(0, 300)) {
-      const sec = el('input', { className: 'gsec', value: g.section, placeholder: 'Section', maxLength: 40, onblur: () => { if (!V.drawing && sec.value.trim() !== g.section) send({ t: 'groupSection', world: w.id, group: g.id, section: sec.value.trim() }); } });
-      sec.dataset.key = `section ${g.id}`; onEnter(sec, () => sec.blur());
-      sec.setAttribute('list', 'groupSections'); sec.setAttribute('aria-label', `Section of group ${g.id}`);
+      const sec = (course().sections || []).length ? sectionMenu(g.own, g.section && !g.own ? g.section : 'No section', `Section of group ${g.id}`, v => send({ t: 'groupSection', world: w.id, group: g.id, section: v })) : null;
+      if (sec) sec.title = g.section && !g.own ? 'All its students are in this section' : '';
       const reset = g.started && !g.online ? sure('Reset', () => { send({ t: 'copyReset', world: w.id, group: g.id }); send({ t: 'groups', world: w.id }); }, 'Erase its world?') : null;
       if (reset) reset.title = 'Throw this group\'s world away. Next time they start again from the template.';
       rows.append(el('div', { className: 'worldRow groupRow' }, el('b', { textContent: g.id }), sec,
@@ -152,7 +156,7 @@ function groupsTab(w) {
   };
   V.list = list; list();
   const replace = el('input', { type: 'checkbox' });
-  return [el('div', { className: 'tools cform' }, search('Search by group, section, name or email', list), button(V.adding ? 'Close' : 'Groups file', '', () => { V.adding = !V.adding; draw(); })), ids, sections,
+  return [el('div', { className: 'tools cform' }, search('Search by group, section, name or email', list), button(V.adding ? 'Close' : 'Groups file', '', () => { V.adding = !V.adding; draw(); })), ids,
     V.adding ? box('Groups file', note('Set all the groups at once from a file, or save them to use in another world. A file looks like {"g01": ["ann@school.edu", "bob@school.edu"]}, or with sections {"g01": {"section": "PRA0101", "members": ["ann@school.edu"]}}. Students in it who aren\'t on the server yet are added.'),
       el('label', { className: 'check' }, replace, el('span', { textContent: 'Replace all the groups there are now' })),
       el('div', { className: 'btns' }, upload('Upload a file', '.json,application/json', (text, name) => {
@@ -166,25 +170,24 @@ function scheduleTab(w, d) {
   const sc = d.rules.schedule, known = w.sections || [], same = (a, b) => (a || '').toLowerCase() === (b || '').toLowerCase();
   const warn = el('p', { className: 'small warn' }), check = () => {
     const used = sc.sessions.map(x => (x.section || '').trim()).filter(Boolean), out = [], none = [...new Set(used.filter(s => !known.some(k => same(k, s))))];
-    if (none.length) out.push(`No group is in ${none.join(', ')} yet: set each group's section under Groups.`);
+    if (none.length) out.push(`No group is in ${none.join(', ')} yet. Give your students their sections under Students.`);
     if (used.length && w.noSection) out.push(`${plural(w.noSection, 'group has', 'groups have')} no section, so ${w.noSection === 1 ? 'it' : 'they'} can only play in sessions for every section.`);
     warn.textContent = out.join(' ');
   }; check();
   const sessions = sc.sessions.map((x, n) => {
     const days = el('div', { className: 'days' }, ...DAYS.map((name, i) => { const b = button(name.slice(0, 2), 'toggle day', () => { x.days = x.days.includes(i) ? x.days.filter(k => k !== i) : [...x.days, i].sort(); b.setAttribute('aria-pressed', String(x.days.includes(i))); bar(); }); b.title = name; b.setAttribute('aria-pressed', String(x.days.includes(i))); return b; }));
     const time = (k, label) => { const i = el('input', { type: 'time', value: x[k], onchange: () => { x[k] = i.value; bar(); } }); i.setAttribute('aria-label', label); return i; };
-    const sec = el('input', { className: 'section', value: x.section || '', placeholder: 'Every section', maxLength: 40, oninput: () => { if (sec.value.trim()) x.section = sec.value.trim(); else delete x.section; check(); bar(); } });
-    sec.setAttribute('list', 'sectionIds'); sec.setAttribute('aria-label', 'Section');
+    const sec = sectionMenu(x.section, 'Every section', 'Section', v => { if (v) x.section = v; else delete x.section; check(); bar(); });
     return el('div', { className: 'session' }, days, el('span', { className: 'times' }, time('start', 'Starts'), el('span', { className: 'dim', textContent: 'to' }), time('end', 'Ends')), sec, Object.assign(button('×', 'x', () => { sc.sessions.splice(n, 1); draw(); }), { title: 'Remove this session' }));
   });
   const date = k => { const i = el('input', { type: 'date', value: sc[k] || '', onchange: () => { sc[k] = i.value; bar(); } }); return i; };
   const zone = field('Time zone', zoneSelect(d.timezone, v => { d.timezone = v; bar(); }));
   return [box('When students can play',
     pick([[false, 'Any time'], [true, 'Only in lab sessions']], !!sc.limit, v => { sc.limit = v; if (v && !sc.sessions.length) sc.sessions.push({ days: [1], start: '14:00', end: '16:00' }); draw(); }),
-    ...(sc.limit ? [el('datalist', { id: 'sectionIds' }, ...known.map(s => el('option', { value: s }))), ...sessions, warn,
+    ...(sc.limit ? [...sessions, warn,
       el('div', { className: 'btns' }, button('+ Add a session', '', () => { const last = sc.sessions[sc.sessions.length - 1]; sc.sessions.push(last ? { ...last, days: [...last.days] } : { days: [1], start: '14:00', end: '16:00' }); draw(); })),
       el('div', { className: 'side3' }, field('First day', date('from')), field('Last day', date('until')), zone),
-      note('A session with a section is only for its groups. Leave the days empty to repeat every week. Students are warned 5 minutes and 1 minute before a session ends, then sent back to the title screen with their work saved.')] : [el('div', { className: 'side3' }, zone)])),
+      note('A session with a section is only for its groups (add sections under Settings). Leave the days empty to repeat every week. Students are warned 5 minutes and 1 minute before a session ends, then sent back to the title screen with their work saved.')] : [el('div', { className: 'side3' }, zone)])),
     eventsBox(d)];
 }
 
@@ -252,13 +255,15 @@ function newWorldPage() {
 
 // ----- the server -----
 const ROLE = { owner: 'Owner', staff: 'Staff' };
-/** Someone's role as a menu, which can also remove them. A choice waits for a yes before anything changes. */
-function roleMenu(a, removeLabel) {
+/** Someone's role as a menu, and a button that takes them off. A new role waits for a yes before anything changes. mine: your own, which you can't change. */
+function roleMenu(a, removeLabel, mine = false) {
   const span = el('span', { className: 'roleMenu' }), menu = () => {
-    const s = el('select', { onchange: () => ask(s.value) }, ...Object.entries(ROLE).map(([v, t]) => el('option', { value: v, textContent: t, selected: v === a.role })), el('hr'), el('option', { value: 'remove', textContent: removeLabel }));
-    s.setAttribute('aria-label', `Role of ${a.name || a.email}`); span.replaceChildren(s);
+    const s = el('select', { disabled: mine, onchange: () => ask(s.value) }, ...Object.entries(ROLE).map(([v, t]) => el('option', { value: v, textContent: t, selected: v === a.role })));
+    const remove = sure(removeLabel, () => send({ t: 'removeStaff', email: a.email })); remove.disabled = mine;
+    s.title = remove.title = mine ? 'You can\'t change your own role or remove yourself. Another owner can.' : '';
+    s.setAttribute('aria-label', `Role of ${a.name || a.email}`); span.replaceChildren(s, remove);
   };
-  const ask = v => { const yes = button(v === 'remove' ? removeLabel : `Make ${v}`, 'primary', () => send(v === 'remove' ? { t: 'removeStaff', email: a.email } : { t: 'staffRole', email: a.email, role: v })); span.replaceChildren(yes, button('Keep as is', '', menu)); yes.focus(); };
+  const ask = v => { const yes = button(`Make ${v}`, 'primary', () => send({ t: 'staffRole', email: a.email, role: v })); span.replaceChildren(yes, button('Keep as is', '', menu)); yes.focus(); };
   menu(); return span;
 }
 function staffPage() {
@@ -266,34 +271,34 @@ function staffPage() {
   const email = onEnter(el('input', { type: 'email', placeholder: 'ta@school.edu', value: d.email, oninput: () => { d.email = email.value; } }), invite); email.dataset.key = 'invite';
   const form = box('Add someone', el('div', { className: 'addLine' }, field('Email', email), el('div', { className: 'field cfield' }, el('span', { textContent: 'Role' }), pick(Object.entries(ROLE).reverse(), d.role, v => { d.role = v; })), button('Send invite', 'primary', invite)),
     note('They get an email with a link to choose their name and password. Staff can enter every group\'s world, edit templates, and manage groups and students. Owners can also make worlds, change the settings here, and add or remove staff.'));
-  return [head('Staff'), form, row(`${me().name || me().email} (you)`, me().email, el('span', { className: 'myRole', textContent: ROLE[me().role] })), ...(s?.accounts || []).filter(a => a.email !== me().email).map(a => row(a.name || a.email, a.email, roleMenu(a, 'Remove'))),
+  return [head('Staff'), form, row(`${me().name || me().email} (you)`, me().email, roleMenu(me(), 'Remove', true)), ...(s?.accounts || []).filter(a => a.email !== me().email).map(a => row(a.name || a.email, a.email, roleMenu(a, 'Remove'))),
     ...(s?.invites || []).map(i => row(i.email, `Invited · the link works until ${new Date(i.expires * 1000).toLocaleDateString()}`, roleMenu(i, 'Cancel invite'), 'pending'))];
 }
 
 function studentsPage() {
-  const rows = el('div', { className: 'rows' }), titles = Object.fromEntries((course().worlds || []).map(w => [w.id, w.title]));
+  const rows = el('div', { className: 'rows' });
   const list = () => {
-    const q = V.q.trim().toLowerCase(), all = V.students, some = (all || []).filter(s => !q || s.name.toLowerCase().includes(q) || s.email.includes(q) || Object.values(s.groups).some(g => g.toLowerCase() === q));
+    const q = V.q.trim().toLowerCase(), all = V.students, some = (all || []).filter(s => !q || s.name.toLowerCase().includes(q) || s.email.includes(q) || (s.section || '').toLowerCase().includes(q));
     rows.replaceChildren(); if (!all) return void rows.append(note('Loading…'));
     rows.append(note(!all.length ? 'No students yet. Add them above.' : some.length === all.length ? plural(all.length, 'student') : `${some.length} of ${plural(all.length, 'student')}`));
     for (const s of some.slice(0, 300)) {
       const remove = sure('Remove', () => send({ t: 'studentRemove', email: s.email })); remove.title = 'They can\'t sign in any more, and leave their groups. The groups\' worlds stay as they are.';
       rows.append(el('div', { className: 'worldRow' }, el('span', { className: 'wname' }, s.name || s.email, s.name ? el('small', { className: 'when', textContent: s.email }) : null),
-        el('span', { className: 'dim', textContent: Object.entries(s.groups).map(([w, g]) => Object.keys(titles).length > 1 ? `${titles[w] || w}: ${g}` : g).join(' · ') || 'no group' }), remove));
+        (course().sections || []).length ? sectionMenu(s.section, 'No section', `Section of ${s.name || s.email}`, v => send({ t: 'studentSection', email: s.email, section: v })) : null, remove));
     }
     if (some.length > 300) rows.append(note(`And ${some.length - 300} more. Search to find them.`));
   };
   V.list = list; list();
   const text = el('textarea', { rows: 3, value: V.names || '', placeholder: 'Ann Lee, ann.lee@mail.utoronto.ca\nBob Ng, bob.ng@mail.utoronto.ca', oninput: () => { V.names = text.value; } }), add = t => { if (t.trim()) { V.sent = true; send({ t: 'studentsAdd', text: t }); } }; text.dataset.key = 'names';
   return [head('Students'), box('Add students', field('One on each line: name, email', text), el('div', { className: 'btns' }, button('Add', 'primary', () => add(text.value)), upload('Upload a class list', '.csv,.txt,text/csv,text/plain', add)),
-    note('A class list is a CSV file with an email column. Students sign in with their email and a code sent to it. Put them in groups inside each world. To correct a name, add the same email again.')),
-  el('div', { className: 'tools cform' }, search('Search by name, email or group', list)), rows];
+    note('A class list is a CSV file with an email column, and a section column if you like. Students sign in with their email and a code sent to it. Put them in groups inside each world. To correct a name, add the same email again.' + ((course().sections || []).length || !owner() ? '' : ' Add your sections under Settings, and you can choose each student\'s here.'))),
+  el('div', { className: 'tools cform' }, search('Search by name, email or section', list)), rows];
 }
 
 const MAIL_PRESETS = { 'Microsoft 365 / Outlook': { host: 'smtp.office365.com', port: 587, security: 'starttls' }, 'Gmail': { host: 'smtp.gmail.com', port: 587, security: 'starttls' } };
 const emailNow = () => { const e = course().email || {}; return { method: e.method || 'console', from: e.from || '', host: e.host || '', port: String(e.port || 587), security: e.security || 'starttls', user: e.user || '', password: '' }; };
-const serverDraft = () => V.server ||= { name: course().name, timezone: course().timezone, email: emailNow() };
-const courseChanged = () => !!V.server && (V.server.name !== course().name || V.server.timezone !== course().timezone);
+const serverDraft = () => V.server ||= { name: course().name, timezone: course().timezone, sections: [...(course().sections || [])], email: emailNow() };
+const courseChanged = () => !!V.server && (V.server.name !== course().name || V.server.timezone !== course().timezone || JSON.stringify(V.server.sections) !== JSON.stringify(course().sections || []));
 const emailChanged = () => !!V.server && JSON.stringify(V.server.email) !== JSON.stringify(emailNow());
 function settingsPage() {
   const L = course(), d = serverDraft(), e = d.email;
@@ -305,8 +310,13 @@ function settingsPage() {
     el('div', { className: 'side3' }, field('Username', text(e, 'user', { placeholder: 'you@school.edu', autocomplete: 'off' })), field('Password', text(e, 'password', { type: 'password', autocomplete: 'new-password',
       placeholder: L.email?.passwordFromEnv ? `Set on the server ($${L.email.passwordFromEnv})` : L.email?.passwordSaved ? 'Saved. Leave blank to keep it' : 'Password or app password' }))),
     ...(L.email?.passwordSaved && !L.email.passwordFromEnv ? [el('div', { className: 'small' }, link('Forget the saved password', () => send({ t: 'emailSet', settings: { method: L.email.method, clearPassword: true } })))] : [])];
+  const known = v => d.sections.some(x => x.toLowerCase() === v.toLowerCase()), sec = el('input', { placeholder: 'PRA0101', maxLength: 40, value: V.newSection || '', oninput: () => { V.newSection = sec.value; } }); sec.dataset.key = 'new section';
+  const addSection = () => { for (const v of sec.value.split(',').map(x => x.trim()).filter(Boolean)) if (!known(v)) d.sections.push(v); V.newSection = ''; sec.value = ''; draw(); };
   return [head('Settings'),
     box('Course', el('div', { className: 'side3' }, field('Name', text(d, 'name', { maxLength: 60, placeholder: 'CSC258 Winter 2027' })), field('Time zone for new worlds', zoneSelect(d.timezone, v => { d.timezone = v; bar(); })))),
+    box('Sections', d.sections.length ? el('div', { className: 'secList' }, ...d.sections.map((v, i) => el('span', { className: 'secTag' }, v, Object.assign(button('×', '', () => { d.sections.splice(i, 1); draw(); }), { title: `Remove ${v}` })))) : null,
+      el('div', { className: 'addLine' }, field('Add a section', onEnter(sec, addSection)), button('Add', '', addSection)),
+      note('Then choose each student\'s section under Students. A group is in the section its students are in, and lab sessions can be for one section only. Removing a section takes its students out of it.')),
     box('Email', note('How students get their sign-in codes and new staff get their invites.'), field('Send by', choose('method', [['console', "Don't email (codes show in the server console)"], ['smtp', 'SMTP mail server'], ['sendmail', "This machine's sendmail"]], draw)),
       e.method === 'console' ? null : field('From', text(e, 'from', { placeholder: 'CSC258 BlockLab <you@school.edu>' })), ...smtp,
       el('div', { className: 'btns' }, button('Send me a test email', '', () => { if (emailChanged()) toast('Save your changes first, then send a test.'); else send({ t: 'emailTest' }); })))];
@@ -318,7 +328,7 @@ export function staffEvent(msg) {
   else if (msg.t === 'students') { V.students = msg.students; if (V.sent) { V.sent = false; V.names = ''; } }
   else if (msg.t === 'notice') { if (msg.message === 'Saved.' && V.saving) { delete V.drafts[V.saving]; V.saving = V.open = null; }
     if (V.server && msg.message === 'Email settings saved.') delete V.server.email;       // the saved ones come next, with the lobby
-    if (V.server && msg.message === 'Course settings saved.') { delete V.server.name; delete V.server.timezone; }
+    if (V.server && msg.message === 'Course settings saved.') { delete V.server.name; delete V.server.timezone; delete V.server.sections; }
     return;
   }
   const here = V.page === 'students' ? msg.t === 'students' : V.page === 'world' && V.tab === 'groups' && (msg.t === 'students' || msg.world === V.id);

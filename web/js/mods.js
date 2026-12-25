@@ -18,7 +18,7 @@ import { mouse } from './interaction.js';
 import { logError } from './scripting.js';
 import { net, netModHooks } from './net.js';
 import { clearBodies, machineAPI } from './bodies.js';
-import { nameHooks } from './interaction.js';
+import { nameHooks, swapHeld } from './interaction.js';
 import { makeBook } from './book.js';
 
 const modules = new Map();        // url -> imported module (a page imports each mod file once)
@@ -160,6 +160,8 @@ function clientAPI(mod) {
     },
     /** The local player: position, where they look, and their inventory. */
     me: () => ({ pos: [player.pos.x, player.pos.y, player.pos.z], yaw: player.yaw, pitch: player.pitch, inventory: G.inv.map(s => s ? { item: s.item, count: s.count } : null) }),
+    /** 'survival' or 'creative'. */
+    mode: () => G.mode,
     /** Where the player is looking: the block and the face hit, or null. */
     target: () => { const t = G.target; return t ? { x: t.x, y: t.y, z: t.z, block: BLOCKS[t.id ?? 0]?.name ?? 'air', face: t.normal ? [...t.normal] : [0, 0, 0] } : null; },
     /** Groups of blocks that move: see machineAPI in bodies.js and docs/MODS.md. */
@@ -167,6 +169,8 @@ function clientAPI(mod) {
     give: (item, count = 1) => { const n = ITEMS[item] ? item : `${mod}:${item}`; if (!ITEMS[n]) throw new Error(`No item "${item}"`); addItem(n, count); },
     /** How many of an item the player carries. */
     count: item => usableSlots().reduce((n, i) => n + (G.inv[i]?.item === item ? G.inv[i].count : 0), 0),
+    /** Turn one of the item in the player's hand into another, in the same place (a pail filled or emptied). False if they aren't holding it any more. */
+    swap(item, to) { if (G.inv[G.selected]?.item !== item || !ITEMS[to]) return false; swapHeld(to); G.invDirty = true; return true; },
     /** Take up to `count` of an item out of the player's inventory. Returns how many were taken. */
     take(item, count = 1) {
       let left = count;

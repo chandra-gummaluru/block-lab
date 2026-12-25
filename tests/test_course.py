@@ -214,7 +214,7 @@ class CourseTest(unittest.TestCase):
 
         ta = self.conn(); self.msg(ta, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
         groups = self.msg(ta, t='groups', world='lab-1')[0]
-        self.assertEqual(groups['groups'], [{'id': 'g01', 'section': '', 'members': ['ann.lee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca'], 'started': True, 'online': 2}])
+        self.assertEqual(groups['groups'], [{'id': 'g01', 'section': '', 'own': '', 'members': ['ann.lee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca'], 'started': True, 'online': 2}])
         self.assertIn('No group', self.msg(ta, t='join', world='lab-1', group='g99'))
         self.msg(ta, t='join', world='lab-1', group='g01')
         self.assertIs(ta['room'], ann_room)
@@ -238,6 +238,27 @@ class CourseTest(unittest.TestCase):
         ta = self.conn(); self.msg(ta, t='inviteAccept', token=ta_link.split('invite=')[1], name='Tess', password='12345678')
         self.assertIn('owner', self.msg(ta, t='invite', email='x@y.ca'))
 
+
+    def test_the_course_sections_and_each_students(self):
+        c = self.course; owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'}); wid = 'lab-1'; ann, bob, cat = 'ann.lee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca', 'cat.wu@mail.utoronto.ca'
+        self.msg(owner, t='groupsUpload', world=wid, data={'g01': [ann, bob], 'g02': [cat]})
+        self.assertIn('Settings first', self.msg(owner, t='studentSection', email=ann, section='PRA0101'))
+        self.msg(owner, t='courseSet', name='CSC258', timezone='UTC', sections=['PRA0101', 'pra0101', ' PRA0201 ', 'PRA0301'])
+        self.assertEqual((c.course_sections(), owner['out'][-1]['course']['sections']), (['PRA0101', 'PRA0201', 'PRA0301'],) * 2)
+        self.assertIsInstance(self.msg(owner, t='courseSet', name='CSC258', sections=['<b>']), str); self.assertEqual(len(c.course_sections()), 3)
+        for e in (ann, bob, cat): self.msg(owner, t='studentSection', email=e, section='PRA0201')
+        self.assertEqual({s['email']: s['section'] for s in c.students()}, dict.fromkeys((ann, bob, cat), 'PRA0201'))
+        # a group is in the section its students are all in, unless it was given one itself
+        self.assertEqual(c.sections(wid), {'g01': 'PRA0201', 'g02': 'PRA0201'}); self.msg(owner, t='studentSection', email=bob, section='PRA0301'); self.assertEqual(c.sections(wid), {'g02': 'PRA0201'})
+        self.msg(owner, t='groupSection', world=wid, group='g01', section='PRA0101'); self.assertEqual(c.sections(wid)['g01'], 'PRA0101')
+        self.assertEqual([(g['section'], g['own']) for g in c.group_list(wid)], [('PRA0101', 'PRA0101'), ('PRA0201', '')])
+        # from a class list, a new section joins the course's; and one that's taken away takes its students out
+        self.msg(owner, t='studentsAdd', text='Dee Fox, dee@mail.utoronto.ca, PRA0401'); self.assertEqual(c.course_sections()[-1], 'PRA0401')
+        self.msg(owner, t='courseSet', sections=['PRA0201', 'PRA0301']); self.assertEqual(c.course_sections(), ['PRA0201', 'PRA0301'])
+        self.assertEqual((c.own_sections(wid), {s['email']: s['section'] for s in c.students()}['dee@mail.utoronto.ca']), ({}, ''))
+        student = self.sign_in_student(ann); self.assertNotIn('sections', student['out'][-1]['course'])
+        self.assertIsInstance(self.msg(student, t='studentSection', email=ann, section='PRA0301'), str); self.assertEqual({s['email']: s['section'] for s in c.students()}[ann], 'PRA0201')
 
     def test_sections_and_time_zone(self):
         from datetime import datetime
@@ -364,6 +385,15 @@ class EmailSettingsTest(unittest.TestCase):
             c.set_email({'method': 'smtp', 'password': 'right'})
             c.test_email('prof@utoronto.ca')
         self.assertEqual(sent[-4:], [('connect', 'smtp.x.ca', 587), ('starttls',), ('login', 'me@x.ca'), ('send', 'prof@utoronto.ca', 'Lab <me@x.ca>')])
+
+class SectionsTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, self.dir, ignore_errors=True)
+
+    def test_sections_come_from_the_class_list(self):
+        from blocklab.course import parse_student_sections as p
+        self.assertEqual(p('Name,Email,Section\nAnn Lee,ann@x.ca,PRA0101\nBob Ng,bob@x.ca,\n'), {'ann@x.ca': 'PRA0101'})
+        self.assertEqual(p('Ann Lee, ann@x.ca, TUT 0201\nBob Ng, bob@x.ca\nCat Wu, cat@x.ca, evening', known=['Evening']), {'ann@x.ca': 'TUT 0201', 'cat@x.ca': 'Evening'})
 
 
 if __name__ == '__main__':

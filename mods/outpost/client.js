@@ -90,7 +90,7 @@ export default function setup(api) {
     const t = api.target(); if (!t || !/^outpost:((house_|garden_)?tank|rain_barrel)(_\d)?$/.test(t.block)) return false;
     api.net.send('dip', { at: [t.x, t.y, t.z], item });
   });
-  api.net.on('dipped', d => { if (d.item && api.take(d.item, 1)) api.give(d.becomes, 1); api.toast(d.text, 3000); });
+  api.net.on('dipped', d => { if (d.item && !api.swap(d.item, d.becomes) && api.take(d.item, 1)) api.give(d.becomes, 1); api.toast(d.text, 3000); });
 
   // ----- the computer (Lab 7) -----
   let pc = null;   // { win, pos, canvas, ctx, ... }

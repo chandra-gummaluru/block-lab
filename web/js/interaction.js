@@ -113,7 +113,7 @@ export function useItem() {
   }
   // an item a mod does something with (a book to read...)
   const modUse = G.inv[G.selected] && G.itemUse?.get(G.inv[G.selected].item);
-  if (modUse && modUse() !== false) return;
+  if (modUse && modUse() !== false) { mouse.right = false; return; }   // once for each click, however long it's held
   // Water: drink with an empty hand, fill an empty flask or a pail, or pour a pail out
   const held = G.inv[G.selected], pail = held && BLOCKS[ITEMS[held.item]?.block ?? 0];
   if (useBucket(held, pail)) { mouse.right = false; return; }
@@ -208,7 +208,7 @@ function till() {
   if (ok) { wearTool(); player.exhaustion += 0.01; }
 }
 /** One of the held item becomes another (a pail is filled or emptied). */
-function swapHeld(to) {
+export function swapHeld(to) {
   const s = G.inv[G.selected];
   if (s.count === 1) { G.inv[G.selected] = { item: to, count: 1 }; G.invDirty = true; } else { consumeSelected(); dropAtFeet(to, addItem(to, 1)); }
 }
@@ -468,7 +468,7 @@ export function updateDrops(dt) {
     d.age += dt; const p = d.sprite.position;
     if (d.age > DESPAWN) { removeDrop(d); continue; }
     const dx = feet.x - p.x, dy = feet.y + 0.6 - p.y, dz = feet.z - p.z, dist = Math.hypot(dx, dy, dz);
-    const room = d.age > 0 && G.mode === 'survival' && canAdd(d.item, 1);
+    const room = d.age > 0 && canAdd(d.item, 1);
     if (room && dist < PICKUP_DIST) {
       const left = addItem(d.item, d.count);
       if (!left) { removeDrop(d); continue; } else d.count = left;

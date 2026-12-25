@@ -16,6 +16,8 @@ Parts ('kind', what it reads, what it drives):
     sink                       any number      -        read from outside (lamp, output pin, pump)
     tap                        a               y        bits lo..hi of a (params: lo, hi)
     join                       hi, lo          y        hi above lo: (hi << width of lo) | lo
+    split                      a               n bits   the bits of a, one on each output, the highest first (params: n)
+    merge                      n bits          y        its inputs side by side as one n-bit value, the first the highest (params: n)
     dff                        d, clk          q        a D flip-flop: takes d when clk goes from 0 to 1
     chip                       its inputs      its outputs   a saved circuit (params: name)
 """
@@ -154,6 +156,13 @@ class Sim:
         if k == 'join':
             (h, wh), (l, wl) = self._in(c, 0), self._in(c, 1)
             return [fit((h << wl) | l, wh + wl)]
+        if k == 'split':
+            a, _ = self._in(c, 0); n = int(self.params[c]['n'])
+            return [(a >> (n - 1 - i) & 1, 1) for i in range(n)]
+        if k == 'merge':
+            n = int(self.params[c]['n']); v = 0
+            for i in range(n): v = v << 1 | self._in(c, i)[0] & 1
+            return [(v, n)]
         if k == 'dff':
             st = self.state[c]
             d, (clk, _) = self._in(c, 0), self._in(c, 1)
