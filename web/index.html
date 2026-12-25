@@ -104,11 +104,11 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
   </div>
 </div>
 <div id="courseScreen" class="screen hidden">
-  <div class="pageHead"><button id="pageBack">Back</button><h2 id="pageTitle"></h2><button id="pageNew" class="primary"></button></div>
+  <div class="pageHead"><h2 id="pageTitle"></h2><button id="pageNew" class="primary"></button><button id="pageBack">Back</button></div>
   <div id="coursePage" class="pageBody"></div>
 </div>
 <div id="groupsScreen" class="screen hidden">
-  <div class="pageHead"><button id="groupsBack">Back</button><h2 id="groupsTitle">Groups</h2></div>
+  <div class="pageHead"><h2 id="groupsTitle">Groups</h2><button id="groupsBack">Back</button></div>
   <div class="pageBody">
     <div id="groupTools" class="cform inset">
       <div class="gAdd"><input id="gAddEmail" type="email" placeholder="student@school.edu"><input id="gAddGroup" placeholder="Group ID, e.g. g01" list="gIds"><button id="gAddBtn" class="primary">Add to group</button></div>
@@ -558,7 +558,7 @@ kbd{display:inline-block;font:600 12px/1 "Pixelify Sans",ui-monospace,monospace;
 .guide-tabs{display:flex;gap:6px;margin:0 0 6px}.gtab{font-size:22px;padding:6px 18px;min-height:0;background:none;box-shadow:none;color:var(--muted,#aaa);text-shadow:var(--shadow)}
 .gtab[aria-pressed=true]{color:#fffaee;background:rgba(0,0,0,.28);box-shadow:inset 0 -4px 0 #e3b448}
 .gtab:hover{color:#fffaee}
-.newWorld{margin:0 0 14px}.worldRow.pending .wname{opacity:.75}.emailBox{margin-top:22px}.roleMenu{display:flex;align-items:center;flex:none}:is(#course,#coursePage) .roleMenu select{width:150px;flex:none;margin:6px}
+.newWorld{margin:0 0 14px}.worldRow.pending .wname{opacity:.75}.signIn .guide-tabs{margin:0 0 6px}.signIn .gtab{flex:1;margin:0;text-align:center}.roleMenu{display:flex;align-items:center;flex:none}:is(#course,#coursePage) .roleMenu select{width:150px;flex:none;margin:6px}
 #invRecipes{display:none}.invCard.showRecipes>:not(.inv-tabs):not(#invRecipes){display:none!important}.invCard.showRecipes #invRecipes{display:block;width:min(820px,88vw)}
 .inv-tabs{justify-content:flex-start}.inv-tabs .gtab{font-size:18px;padding:4px 14px}
 #invRecipes .rtop{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 8px;text-align:left}#invRecipes .rtop input{flex:0 1 300px;margin:4px 0}
@@ -648,7 +648,7 @@ body{image-rendering:pixelated}
 .pageHead h2{flex:1;margin:0;min-width:0;font-size:30px;font-weight:700;color:#fffaee;text-shadow:3px 3px 0 #0c0b10}.pageHead button{width:auto;margin:0;flex:none}
 .pageBody{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;margin-top:5px;padding:18px max(18px,calc(50vw - 480px)) 40px;text-align:left}
 .pageBody .worldRow{padding:10px 10px 10px 16px}.pageBody .worldRow .wname{font-size:18px}
-#title .signedIn{text-align:center;margin:4px 0 0}
+.myRole{width:150px;margin:6px;padding:0 10px;color:var(--muted)}#title .signedIn{text-align:center;margin:4px 0 0}
 @media (max-width:640px){#coursePage .worldRow{flex-wrap:wrap}#coursePage .worldRow .wname{flex:1 0 100%}.pageHead h2{font-size:24px}}
 #createScreen,#worldsScreen,#modsScreen,#controlsScreen,#worldFile,#texScreen{background:rgba(10,8,14,.62)}
 #dead{background:rgba(90,10,10,.5)}

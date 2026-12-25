@@ -40,7 +40,7 @@ worlds/<id>/       one folder per world: world.json, template.json, copies/<grou
 
 ## 2. How sign-in codes are emailed
 
-Sign in as the owner and open **Email** on the title screen:
+Sign in as the owner, open **Server settings**:
 
 - **Send by**: *Don't email* (codes only appear in the server's console; fine for trying it out), *SMTP mail server*,
   or *this machine's sendmail*.
@@ -95,13 +95,14 @@ Without a `changapp.sh`, `deploy/blocklab.sh` starts BlockLab in its own tmux se
 
 ## 4. Staff
 
-Sign in on the title screen with **Course staff? Sign in with your password**. As the owner you can open **Staff** to
-invite TAs and instructors by email. They get a link (valid for 7 days) where they choose their name and password.
-You can remove staff there too.
+On the title screen, pick **Staff** and sign in with your email and password. As the owner you can open **Staff** and press
+**+ Add staff** to invite TAs and instructors by email. They get a link (valid for 7 days) where they choose their name and password. The menu next to each person changes
+their role or removes them: *staff* can enter every group's world, edit templates and manage groups; *owners* can also make
+worlds, change the server settings and add or remove staff.
 
 ## 5. Worlds and groups
 
-As the owner, open **New world** on the title screen: give it a title (e.g. `Lab 1: Logic gates`) and pick normal,
+As the owner, open **Worlds** and press **+ New world**: give it a title (e.g. `Lab 1: Logic gates`) and pick normal,
 flat or empty, or **From a world file** to start from a world you built playing alone (pause menu, World file).
 
 New worlds start **hidden** from students. Use **Template** to go into the template and build the lab (place the

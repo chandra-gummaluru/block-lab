@@ -296,11 +296,12 @@ function renderCourse() {
   box.classList.toggle('hidden', staff);
   if (!staff && !$('courseScreen').classList.contains('hidden')) showScreen('title');   // signed out meanwhile
   courseSubtitle(L.course.name);
-  if (!user) return void box.append(C.invite ? inviteForm() : C.staff ? staffForm() : studentForm());
+  if (!user) return void box.append(C.invite ? inviteForm() : signInForm());
   const signOut = () => { try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* storage blocked */ } C.page = null; send({ t: 'signOut' }); };
   const worlds = L.course.worlds || [];
+  const out = [button('Sign out', '', signOut), el('div', { className: 'small signedIn', textContent: `Signed in as ${user.email}` })];
   if (user.role === 'student') {
-    box.append(el('div', { className: 'small who' }, `Signed in as ${user.email} · `, button('Sign out', 'linkish', signOut)));
+    $('titleBtns').append(...out);
     if (!worlds.length) box.append(el('p', { className: 'small', textContent: 'No worlds are open yet. Your course staff will open them when a lab starts.' }));
     for (const w of worlds) box.append(el('div', { className: 'worldRow' },
       el('span', { className: 'wname' }, w.title, w.when ? el('small', { className: 'when' + (w.open ? ' open' : ''), textContent: w.when }) : null),
@@ -312,27 +313,28 @@ function renderCourse() {
   }
   // staff: a button for each page
   $('titleBtns').append(button('Worlds', 'primary', () => openPage('worlds')));
-  if (user.role === 'owner') $('titleBtns').append(button('Accounts', '', () => openPage('accounts')));
-  $('titleBtns').append(el('div', { className: 'small signedIn' }, `Signed in as ${user.email} · `, button('Sign out', 'linkish', signOut)));
-  if (C.page) renderPage(signOut);
+  if (user.role === 'owner') $('titleBtns').append(button('Staff', '', () => openPage('staff')), button('Server settings', '', () => openPage('server')));
+  $('titleBtns').append(...out);
+  if (C.page) renderPage();
 }
 
-/** A whole page over the menu: 'worlds' or 'accounts'. */
-function openPage(page) { C.page = page; C.editing = C.making = C.inviting = null; C.emailOpen = false; $('coursePage').scrollTop = 0; renderTitle(); showScreen('courseScreen'); }
+/** A whole page over the menu: 'worlds', 'staff' or 'server'. */
+function openPage(page) { C.page = page; C.editing = C.making = C.inviting = null; $('coursePage').scrollTop = 0; renderTitle(); showScreen('courseScreen'); }
 $('pageBack').onclick = () => { C.page = null; renderTitle(); showScreen('title'); };
 document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; for (const [s, b] of [['groupsScreen', 'groupsBack'], ['courseScreen', 'pageBack']]) if (!$(s).classList.contains('hidden')) return void $(b).click(); });
 
-function renderPage(signOut) {
+function renderPage() {
   const L = net.lobby, user = L.course.user, worlds = L.course.worlds || [], owner = user.role === 'owner', list = $('coursePage'), top = list.scrollTop, add = $('pageNew');
-  const accounts = C.page === 'accounts';
-  list.innerHTML = ''; $('pageTitle').textContent = accounts ? 'Accounts' : 'Worlds';
+  list.innerHTML = ''; $('pageTitle').textContent = { worlds: 'Worlds', staff: 'Staff', server: 'Server settings' }[C.page];
   if (C.inviting && L.course.staff?.invites.some(i => i.email === (C.inviting.email || '').trim().toLowerCase() && i.expires > C.inviting.since)) C.inviting = null;   // it's been sent
   if (C.making && worlds.length > C.making.had) C.making = null;   // it's been made
-  add.classList.toggle('hidden', !owner || !!(accounts ? C.inviting : C.making)); add.textContent = accounts ? '+ New account' : '+ New world';
-  add.onclick = () => { if (accounts) C.inviting = { role: 'staff', since: 0 }; else C.making = { had: worlds.length }; list.scrollTop = 0; renderTitle(); };
-  if (accounts) {
-    if (C.inviting) list.append(newAccountForm());
-    list.append(...staffRows(user, L.course.staff, signOut), emailPanel(L.course.email));
+  const staffPage = C.page === 'staff';
+  add.classList.toggle('hidden', !owner || C.page === 'server' || !!(staffPage ? C.inviting : C.making)); add.textContent = staffPage ? '+ Add staff' : '+ New world';
+  add.onclick = () => { if (staffPage) C.inviting = { role: 'staff', since: 0 }; else C.making = { had: worlds.length }; list.scrollTop = 0; renderTitle(); };
+  if (C.page === 'server') { list.append(emailPanel(L.course.email)); list.scrollTop = top; return; }
+  if (staffPage) {
+    if (C.inviting) list.append(newStaffForm());
+    list.append(...staffRows(user, L.course.staff));
     list.scrollTop = top; return;
   }
   if (C.making) list.append(newWorldForm());
@@ -353,32 +355,29 @@ function renderPage(signOut) {
   list.scrollTop = top;   // redrawn, but still where you had scrolled to
 }
 
-function studentForm() {
-  const f = el('div', { className: 'cform' });
-  if (C.step === 'code') {
-    const code = el('input', { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, placeholder: '123456' });
-    const go = () => send({ t: 'codeVerify', email: C.email, code: code.value.trim() });
-    code.onkeydown = e => { if (e.key === 'Enter') go(); };
-    f.append(el('p', { textContent: `If ${C.email} is on the course roster, a 6-digit code is on its way. It works for 10 minutes.` }),
-      field('Code', code), button('Sign in', 'primary', go),
+/** Signing in: students with a code sent to their email, staff with a password. */
+function signInForm() {
+  const f = el('div', { className: 'cform signIn' });
+  const enter = (input, go) => { input.onkeydown = e => { if (e.key === 'Enter') go(); }; return input; };
+  if (!C.staff && C.step === 'code') {
+    const code = el('input', { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, placeholder: '123456' }), go = () => send({ t: 'codeVerify', email: C.email, code: code.value.trim() });
+    f.append(el('p', { textContent: `If ${C.email} is on the course roster, a 6-digit code is on its way. It works for 10 minutes.` }), field('Code', enter(code, go)), button('Sign in', 'primary', go),
       el('div', { className: 'small staffLink' }, button('Use a different email', 'linkish', () => { C.step = 'email'; renderTitle(); }), ' · ',
         button('Send another code', 'linkish', () => send({ t: 'codeRequest', email: C.email }))));
     setTimeout(() => code.focus(), 0);
-  } else {
-    const email = el('input', { type: 'email', autocomplete: 'email', placeholder: 'you@school.edu', value: C.email });
-    const go = () => send({ t: 'codeRequest', email: email.value.trim() });
-    email.onkeydown = e => { if (e.key === 'Enter') go(); };
-    f.append(el('p', { textContent: 'Sign in with your institutional email. We will email you a one-time code.' }), field('Email', email), button('Send code', 'primary', go));
+    return f;
   }
-  f.append(el('div', { className: 'small staffLink' }, button('Course staff? Sign in with your password', 'linkish', () => { C.staff = true; renderTitle(); })));
+  const who = (staff, label) => { const b = button(label, 'gtab', () => { C.staff = staff; renderTitle(); }); b.setAttribute('aria-pressed', String(C.staff === staff)); return b; };
+  const email = el('input', { type: 'email', autocomplete: 'username', placeholder: 'you@school.edu', value: C.email, oninput: () => { C.email = email.value.trim(); } });
+  f.append(el('div', { className: 'guide-tabs' }, who(false, 'Student'), who(true, 'Staff')), field('Email', email));
+  if (C.staff) {
+    const pw = el('input', { type: 'password', autocomplete: 'current-password' }), go = () => send({ t: 'staffSignIn', email: C.email, password: pw.value });
+    enter(email, () => pw.focus()); f.append(field('Password', enter(pw, go)), button('Sign in', 'primary', go));
+  } else {
+    const go = () => send({ t: 'codeRequest', email: C.email });
+    enter(email, go); f.append(button('Email me a code', 'primary', go));
+  }
   return f;
-}
-function staffForm() {
-  const email = el('input', { type: 'email', autocomplete: 'username', placeholder: 'you@school.edu' }), pw = el('input', { type: 'password', autocomplete: 'current-password' });
-  const go = () => send({ t: 'staffSignIn', email: email.value.trim(), password: pw.value });
-  pw.onkeydown = e => { if (e.key === 'Enter') go(); };
-  return el('div', { className: 'cform' }, el('p', { textContent: 'Course staff sign in.' }), field('Email', email), field('Password', pw), button('Sign in', 'primary', go),
-    el('div', { className: 'small staffLink' }, button('Student? Sign in with your email', 'linkish', () => { C.staff = false; renderTitle(); })));
 }
 function inviteForm() {
   const name = el('input', { autocomplete: 'name', placeholder: 'Your name' }), pw = el('input', { type: 'password', autocomplete: 'new-password' }), pw2 = el('input', { type: 'password', autocomplete: 'new-password' });
@@ -564,22 +563,22 @@ function roleMenu(a, removeLabel) {
   menu(); return box;
 }
 /** Everyone with an account, one row each like the worlds: your own first, then the others, then invites nobody has used yet. */
-function staffRows(user, staff, signOut) {
+function staffRows(user, staff) {
   const row = (name, about, end, pending) => el('div', { className: `worldRow${pending ? ' pending' : ''}` },
     el('span', { className: 'wname' }, name, el('small', { className: 'when', textContent: about })), end);
-  return [row(`${user.name || user.email} (you)`, `${user.email} · ${ROLE[user.role]}`, button('Sign out', '', signOut)),
+  return [row(`${user.name || user.email} (you)`, user.email, el('span', { className: 'myRole', textContent: ROLE[user.role] })),
     ...(staff?.accounts || []).filter(a => a.email !== user.email).map(a => row(a.name || a.email, a.email, roleMenu(a, 'Remove'))),
     ...(staff?.invites || []).map(i => row(i.email, `Invited · the link works until ${new Date(i.expires * 1000).toLocaleDateString()}`, roleMenu(i, 'Cancel invite'), true))];
 }
-function newAccountForm() {
+function newStaffForm() {
   const d = C.inviting;
   const email = el('input', { type: 'email', placeholder: 'ta@school.edu', value: d.email || '', oninput: () => { d.email = email.value; } });
   const go = () => { if (email.value.trim()) send({ t: 'invite', email: email.value.trim(), role: d.role }); };
   email.onkeydown = e => { if (e.key === 'Enter') go(); };
-  return el('div', { className: 'cform inset newWorld' }, el('div', { className: 'inv-h', textContent: 'New account' }),
+  return el('div', { className: 'cform inset newWorld' }, el('div', { className: 'inv-h', textContent: 'Add staff' }),
     field('Email', email), field('Role', toggles([['staff', 'Staff'], ['owner', 'Owner']], d.role, v => { d.role = v; })),
     el('div', { className: 'btns' }, button('Send invite', 'primary', go), button('Cancel', '', () => { C.inviting = null; renderTitle(); })),
-    el('p', { className: 'small', textContent: 'They get an email with a link to choose their name and password. Staff can enter every group\'s world, edit templates and manage groups. Owners can also make worlds, change the email settings and manage accounts.' }));
+    el('p', { className: 'small', textContent: 'They get an email with a link to choose their name and password. Staff can enter every group\'s world, edit templates and manage groups. Owners can also make worlds, change the server settings and add or remove staff.' }));
 }
 
 // owner: how sign-in codes and staff invites are emailed
@@ -607,16 +606,11 @@ function emailPanel(e) {
   const show = () => { smtpBox.style.display = method.value === 'smtp' ? '' : 'none'; fromBox.style.display = method.value === 'console' ? 'none' : ''; };
   method.onchange = show; show();
   const settings = () => ({ method: method.value, from: from.value, host: host.value, port: port.value, security: security.value, user: user.value, ...(pw.value ? { password: pw.value } : {}) });
-  const about = e.method === 'smtp' ? `Sent through ${e.host}` : e.method === 'sendmail' ? "Sent by this machine's sendmail" : 'Off: codes show in the server console';
-  const open = C.emailOpen;
-  return el('div', { className: 'emailBox' }, el('div', { className: 'worldRow' },
-    el('span', { className: 'wname' }, 'Sign-in emails', el('small', { className: 'when', textContent: about })),
-    button(open ? 'Close' : 'Settings', '', () => { C.emailOpen = !C.emailOpen; renderTitle(); })),
-  open ? el('div', { className: 'cform inset' },
-    el('p', { className: 'small', textContent: 'Sign-in codes and staff invites are sent this way. Save, then send yourself a test.' }),
+  return el('div', { className: 'cform inset' }, el('div', { className: 'inv-h', textContent: 'Email' }),
+    el('p', { className: 'small', textContent: 'How students get their sign-in codes and new staff get their invites. Save, then send yourself a test.' }),
     field('Send by', method), fromBox, smtpBox,
     el('div', { className: 'btns' }, button('Save', 'primary', () => { send({ t: 'emailSet', settings: settings() }); pw.value = ''; }),
-      button('Send me a test email', '', () => send({ t: 'emailTest' })))) : null);
+      button('Send me a test email', '', () => send({ t: 'emailTest' }))));
 }
 
 // staff: one world's groups, with a search box
