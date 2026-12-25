@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Draws the lab books' pictures (mods/outpost/assets/*.png) again, out of the game's own blocks.
+
+Run it from the project's folder after changing how a part looks, what it costs or what it's called:
+
+    pip install playwright && playwright install chromium
+    python3 tools/book_pictures.py            (or: python3 tools/book_pictures.py parts beacon ... for just those)
+
+It starts BlockLab by itself, opens it in a browser nobody sees, and takes the pictures there: see tools/book_pictures.js, which says what is in each.
+"""
+import asyncio, base64, os, shutil, subprocess, sys, tempfile, time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT), str(ROOT / 'mods' / 'outpost')]
+PORT = 8797
+# What Lab 7's picture from the robot's camera shows: a code for each block, row by row
+CAMERA = [
+    '1111111111111111',
+    '1111122211111111',
+    '1111220022111111',
+    '1112200002211311',
+    '1122000000221331',
+    '1120000000022111',
+    '1200000000002111',
+    '1200000000000211',
+    '1200000700000211',
+    '1120000000002111',
+    '1112000000021111',
+    '1114400000211111',
+    '1114441112111551',
+    '1111441111115551',
+    '1166611111111511',
+    '1166661111111111',
+]
+KINDS = [('air', '#101018'), ('stone', '#808080'), ('dirt', '#866043'), ('coal', '#262626'), ('iron', '#D8AF93'), ('copper', '#E0744A'), ('water', '#3F76E4'), ('robot', '#F2D02C')]
+
+
+def data():
+    from fabricator import ITEM_OF, COSTS, MENU
+    from devices import SEGMENTS
+    names = {'display': '7-segment display', 'pipe': '8 pipes', 'wire': '8 wires', 'cross': '4 crossovers', 'const': 'constant', 'intake': 'lake intake'}
+    parts = []
+    for item, count, key, shown in MENU:
+        if key is None: continue
+        cost = {m: round(n * count) for m, n in COSTS[key].items()}
+        name = names.get(item.split(':')[1]) or (shown if shown.split()[0].isupper() else shown[0].lower() + shown[1:]).replace('d flip', 'D flip').replace(' (LED)', '')
+        parts.append({'block': item, 'name': name, 'cost': cost})
+    return {'parts': parts, 'items': ITEM_OF, 'segments': SEGMENTS, 'camera': CAMERA, 'kinds': KINDS}
+
+
+async def draw():
+    from playwright.async_api import async_playwright
+    async with async_playwright() as p:
+        chrome = shutil.which('google-chrome') if not os.environ.get('PLAYWRIGHT_BUNDLED') else None
+        b = await p.chromium.launch(executable_path=chrome, args=['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
+        pg = await b.new_page(viewport={'width': 600, 'height': 500}); errors = []; pg.on('pageerror', lambda e: errors.append(str(e)))
+        await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_timeout(2500)
+        await pg.evaluate("game.newWorld({seed:5,mode:'creative',name:'pictures',worldType:'flat',weather:false,animals:false,daylight:false,mods:['circuits','outpost']})")
+        await pg.wait_for_timeout(5000)
+        out = await pg.evaluate((ROOT / 'tools' / 'book_pictures.js').read_text(encoding='utf-8'), data())
+        await b.close()
+        if errors: print('The page said:', *errors[:3], sep='\n  ')
+        return out
+
+
+def main(only):
+    worlds = tempfile.mkdtemp()
+    server = subprocess.Popen([sys.executable, '-m', 'blocklab', '--no-browser', '--port', str(PORT), '--worlds-dir', worlds], cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(2); pictures = asyncio.run(draw())
+    finally:
+        server.terminate(); server.wait(); shutil.rmtree(worlds, ignore_errors=True)
+    for name, url in pictures.items():
+        if only and name not in only: continue
+        (ROOT / 'mods' / 'outpost' / 'assets' / f'{name}.png').write_bytes(base64.b64decode(url.split(',')[1])); print('drew', name)
+
+
+if __name__ == '__main__': main(set(sys.argv[1:]))

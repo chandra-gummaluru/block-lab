@@ -102,10 +102,10 @@ export function quitToTitle() {
 // ----- the title screen -----
 export const newWorldSettings = { ...DEFAULT_SETTINGS };
 const MODS_KEY = 'blocklab.mods';
-export function enabledMods() {   // the mods new worlds get (chosen on the Mods screen; all of them until you choose)
-  const all = (net.lobby?.mods || []).map(m => m.id);
+export function enabledMods() {   // the mods new worlds get (chosen on the Mods screen; until you choose, all but the examples)
+  const mods = net.lobby?.mods || [], all = mods.map(m => m.id);
   try { const v = JSON.parse(localStorage.getItem(MODS_KEY)); if (Array.isArray(v)) return v.filter(id => all.includes(id)); } catch (e) { /* none saved */ }
-  return all;
+  return mods.filter(m => !m.example).map(m => m.id);
 }
 const setEnabledMods = ids => { try { localStorage.setItem(MODS_KEY, JSON.stringify(ids)); } catch (e) { /* storage blocked */ } };
 export const button = (label, cls, fn) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; };
@@ -255,6 +255,7 @@ $('texFile').onchange = e => {
 try { const saved = JSON.parse(localStorage.getItem(PACK_KEY) || 'null'); if (saved && saved.url) loadPackFromURL(saved.url, saved.name, false).catch(() => {}); } catch (e) { /* no saved pack */ }
 if ($('consoleBtn')) $('consoleBtn').onclick = () => { showScreen(null); openConsole(); };
 setInterval(() => { if (G.state === 'playing' || G.state === 'console') save(); }, 15000);
+addEventListener('pagehide', save);      // closing the tab keeps what you were carrying
 addEventListener('pagehide', save);
 
 
@@ -305,8 +306,8 @@ function renderCourse() {
     $('titleBtns').append(...out);
     if (!worlds.length) box.append(el('p', { className: 'small', textContent: 'No worlds are open yet. Your course staff will open them when a lab starts.' }));
     for (const w of worlds) box.append(el('div', { className: 'worldRow' },
-      el('span', { className: 'wname' }, w.title, w.when ? el('small', { className: 'when' + (w.open ? ' open' : ''), textContent: w.when }) : null),
-      el('span', { className: 'dim gtag', textContent: w.group ? `Group ${w.group}${w.section ? ` · ${w.section}` : ''}` : 'Not in a group' }),
+      el('span', { className: 'wname' }, w.title, el('small', { className: 'when', textContent: w.group ? `Group ${w.group}${w.section ? ` · ${w.section}` : ''}` : 'Not in a group' }),
+        w.when ? el('small', { className: 'when' + (w.open ? ' open' : ''), textContent: w.when }) : null),
       !w.group ? el('span', { className: 'dim', textContent: 'Ask course staff' })
         : w.open ? button('Join', 'primary', () => send({ t: 'join', world: w.id }))
         : Object.assign(button('Closed', '', null), { disabled: true, title: w.when || 'Not open right now' })));

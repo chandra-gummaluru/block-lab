@@ -8,7 +8,7 @@ A tank holds 8 buckets, and tanks put together make one bigger tank. In the cell
 
 Pipes run from the lake and the rain barrel to both tanks, with a pump to move the water and four valves to choose where it comes from and where it goes. You can also fill a tank by hand, by right-clicking it with a pail of water. The filter sits on the lake line. The pipes are glass, so you can see the water run through them. Sensors report how much water is in each tank and the barrel, whether it's raining, whether the filter is clogged, and whether the lake is muddy or frozen. You'll put up a warning light to tell you when the house is running low and nothing can refill it. The warning light is a lamp from the Fabricator. Right-click a lamp to change its colour.
 
-![The water system around the house, the greenhouse and the lake.](water-system.png)
+![The water system. Here the rain barrel is filling the house tank.](water-system.png)
 
 Everything is already cabled to the spot in the cellar where the water controller will go. Look at a cable end and press N or the middle mouse button to see what it's connected to. Every tank, sensor and machine has just one pin: copper if a value comes out of it, silver if one goes in. If the value has several bits, they all go through that one pin and along one wire.
 

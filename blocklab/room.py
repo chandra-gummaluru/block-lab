@@ -168,12 +168,14 @@ class Room:
         self.dirty = False
 
     # ----- players -----
-    def join(self, name, send, local=False, welcome=True, rules=None):
-        """A player arrives. With welcome=False (playing alone, before a world is chosen) they wait in the lobby."""
+    def join(self, name, send, local=False, welcome=True, rules=None, key=None):
+        """A player arrives. With welcome=False (playing alone, before a world is chosen) they wait in the lobby. key is what their
+        things are saved under in this world: their name, unless the server knows better (a course's accounts)."""
         pid = self.next_id; self.next_id += 1
-        name = NAME_RE.sub('', str(name or '')).strip()[:16] or f'Player {pid}'
+        name = NAME_RE.sub('', str(name or '')).strip()[:24] or f'Player {pid}'
         if any(p.name == name for p in self.players.values()): name = f'{name} {pid}'
         p = Player(pid, name, send, local)
+        p.key = NAME_RE.sub('', key).strip()[:16] if key else name[:16]
         p.rules = rules
         self.players[pid] = p
         if self.world is not None and welcome:
@@ -185,7 +187,7 @@ class Room:
         return p
 
     def welcome(self, p):
-        saved = self.players_saved.get(p.name)
+        saved = self.players_saved.get(p.key)
         x, y, z = saved['pos'] if saved and 'pos' in saved else self.world.spawn_point()
         p.pos, p.wanted, p.sent = (x, y, z), [], set()
         info = self.world_info()
@@ -276,7 +278,7 @@ class Room:
                 self.dirty = True
         elif t == 'state':   # the player's own things (inventory, health, where they are), kept with the world
             if isinstance(msg.get('data'), dict) and len(json.dumps(msg['data'])) < 200_000:
-                self.players_saved[p.name] = msg['data']; self.dirty = True
+                self.players_saved[p.key] = msg['data']; self.dirty = True
         elif t == 'admin' and (self.single or p.local):
             op, v = msg.get('op'), msg.get('value')
             if op == 'time' and isinstance(v, (int, float)): self.day_time = float(v) % 1; self.clock()

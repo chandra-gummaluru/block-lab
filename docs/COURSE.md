@@ -173,8 +173,8 @@ script console, and which chat commands they can use: the general ones (`/who`, 
 ones each of the world's mods adds. Commands that are only for staff (`/givebook`, `/ores`, and `/outpost` with anything
 after it) aren't in the list, and students can't use them.
 
-**World**: its name and **Students can see this world** (new worlds start hidden). **Template** has **Edit template**, and for
-owners its land. A world that comes with BlockLab (one named *Wired to Survive*) also gets **Update template** when BlockLab
+**World**: its name and **Students can see this world** (new worlds start hidden). **Template** has **Edit template**.
+For owners, a world that comes with BlockLab (one named *Wired to Survive*) also gets **Update template** when BlockLab
 has a newer version of it: that replaces the template and anything built in it, keeps the old one (**Undo update** puts it
 back), and leaves groups that have started alone. Owners also have the mods here.
 
@@ -199,7 +199,8 @@ Blocks you place in the template still only reach groups that haven't started ye
 ## 6. During a lab
 
 Students sign in, see the worlds that are open with their group ID, and press **Join**. They land in their group's
-copy; groupmates see each other there.
+copy; groupmates see each other there. Someone who joins again from another tab, or after their connection drops, carries on
+with their own things, and the earlier window goes back to the title screen.
 
 A world's **Groups** tab shows every group, its members and how many are playing now
 (it keeps itself up to date). Search by group, section, name or email, then **Enter** to join that copy (staff can change time, weather and
@@ -226,12 +227,10 @@ The world id is the name of its folder in `worlds/`. This changes the template a
 server again afterwards.
 
 
-## Adding mountains and caves to a world
+## Mountains and caves
 
-On the **World** tab, under **Template**, **Land**, press **Add mountains and caves** (owner only, when nobody is playing). It
-rings the middle of the world with mountains and puts a large cave system underneath, with every kind of ore, including
-everything the Fabricator uses. It changes the template only, so groups that start afterwards get it. **Add to groups that
-have started** then does the same for the copies that already exist. Neither can be undone from there.
+*Wired to Survive* comes with mountains around the middle of the world and a large cave system underneath, with every kind
+of ore, including everything the Fabricator uses.
 
 - The ground in the middle keeps its shape (about 80 blocks north of the centre and 100 the other ways), and everything
   people built stays. Below about 42 blocks high, the rock is replaced by the caves and new ore.
@@ -242,6 +241,8 @@ have started** then does the same for the copies that already exist. Neither can
 ## Lab books (CSC258's outpost)
 
 Each lab in the outpost has a book (the `outpost` mod's `books/lab1.md` to `lab7.md`, with pictures in `assets/`).
+The pictures are drawn from the game's own blocks: after changing how a part looks or what it costs, run
+`python3 tools/book_pictures.py` to draw them again.
 Students read it at the book stand in the house, or with **B** anywhere.
 
 Staff can also hand a lab's book to everyone with `/givebook N`, usually as a scheduled change at the time the lab

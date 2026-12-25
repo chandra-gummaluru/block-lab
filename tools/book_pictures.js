@@ -1,0 +1,221 @@
+// Draws the pictures in the lab books out of the game's own blocks. tools/book_pictures.py runs this inside the game's page.
+// Everything is on one grid of pixels, the size the book shows them at, with no smoothing.
+async (D) => {
+  const mod = n => import(`/js/${n}.js`), THREE = await import('three');
+  const [R, En, Me, St, Ic] = await Promise.all(['render', 'engine', 'meshing', 'state', 'icons'].map(mod));
+  const INK = '#33261a', SOFT = '#7a6243', RED = '#a03522', PAPER = '#fbf3de', LINE = '#cdb27a';
+  await document.fonts.load('16px VT323').catch(() => {});
+  const face = new FontFace('BookVT', 'url(/vendor/fonts/vt323-latin-400-normal.woff2)'); await face.load(); document.fonts.add(face);
+
+  // ----- photographs: blocks put together in mid-air, seen from a corner (2 pixels across for 1 down) or straight on -----
+  const X0 = 4, Y0 = 84, Z0 = 4, N = 0, E = 1, S = 2, W = 3, canvas = document.createElement('canvas');
+  const keep = En.setCause ? (await mod('engine')) : En; keep.setCause?.('net');
+  const gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, preserveDrawingBuffer: true }); gl.setPixelRatio(1); gl.outputColorSpace = R.renderer.outputColorSpace;
+  /** blocks: [x, y, z, name, meta]. p: pixels for a sixteenth of a block. Returns the picture and at(x, y, z): where a point of the scene is in it. */
+  function shoot(blocks, { p = 2, view = 'corner', yaw = 45, tilt = 30 } = {}) {
+    const put = (b, id, m) => En.setBlock(X0 + b[0], Y0 + b[1], Z0 + b[2], id, m);
+    for (const b of blocks) { if (En.B[b[3]] === undefined) throw Error(`no block ${b[3]}`); put(b, En.B[b[3]], b[4] || 0); }
+    Me.flushDirty();
+    if (view === 'front') { yaw = 0; tilt = 0; }
+    const a = yaw * Math.PI / 180, t = tilt * Math.PI / 180, s = view === 'front' ? 16 * p : 16 * p / Math.SQRT1_2;       // pixels for a block
+    const dir = new THREE.Vector3(Math.sin(a) * Math.cos(t), Math.sin(t), Math.cos(a) * Math.cos(t)), cam = new THREE.OrthographicCamera();
+    const lo = [0, 1, 2].map(k => Math.min(...blocks.map(b => b[k]))), hi = [0, 1, 2].map(k => Math.max(...blocks.map(b => b[k])) + 1);
+    const mid = new THREE.Vector3(X0 + (lo[0] + hi[0]) / 2, Y0 + (lo[1] + hi[1]) / 2, Z0 + (lo[2] + hi[2]) / 2);
+    const right = new THREE.Vector3(Math.cos(a), 0, -Math.sin(a)), up = new THREE.Vector3().crossVectors(dir, right);
+    let w = 0, h = 0;
+    for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) for (const z of [lo[2], hi[2]]) { const v = new THREE.Vector3(X0 + x, Y0 + y, Z0 + z).sub(mid); w = Math.max(w, Math.abs(v.dot(right))); h = Math.max(h, Math.abs(v.dot(up))); }
+    const cw = 2 * (Math.ceil(w * s) + 4), ch = 2 * (Math.ceil(h * s) + 4);
+    Object.assign(cam, { left: -cw / 2 / s, right: cw / 2 / s, top: ch / 2 / s, bottom: -ch / 2 / s, near: 1, far: 79 }); cam.updateProjectionMatrix();
+    cam.position.copy(mid).addScaledVector(dir, 40).addScaledVector(right, 0.31 / s).addScaledVector(up, 0.27 / s); cam.lookAt(cam.position.clone().sub(dir)); cam.updateMatrixWorld();
+    const hid = R.scene.children.filter(o => o.visible && !(o.isMesh && (o.material === R.solidMat || o.material === R.waterMat))), fog = [R.scene.fog.near, R.scene.fog.far], day = R.dayU.value, amp = R.windAmp.value, bg = R.scene.background;
+    hid.forEach(o => { o.visible = false; }); R.scene.fog.near = 1e5; R.scene.fog.far = 2e5; R.dayU.value = 1; R.lightCountU.value = 0; R.windAmp.value = 0; R.scene.background = null; R.shaderTime.value = 0.2;
+    gl.setSize(cw, ch, false);
+    const snap = c => { gl.setClearColor(c, 1); gl.render(R.scene, cam); const o = document.createElement('canvas'); o.width = cw; o.height = ch; const g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(canvas, 0, 0); return g.getImageData(0, 0, cw, ch); };
+    const k = snap(0x000000), l = snap(0xffffff), out = new ImageData(cw, ch);        // on black and on white: the difference says how see-through each pixel is
+    for (let i = 0; i < k.data.length; i += 4) {
+      const al = 255 - Math.round((l.data[i] - k.data[i] + l.data[i + 1] - k.data[i + 1] + l.data[i + 2] - k.data[i + 2]) / 3);
+      for (let j = 0; j < 3; j++) out.data[i + j] = al ? Math.min(255, k.data[i + j] * 255 / al) : 0; out.data[i + 3] = al;
+    }
+    hid.forEach(o => { o.visible = true; }); [R.scene.fog.near, R.scene.fog.far] = fog; R.dayU.value = day; R.windAmp.value = amp; R.scene.background = bg;
+    for (const b of blocks) put(b, 0, 0); Me.flushDirty();
+    const c = document.createElement('canvas'); c.width = cw; c.height = ch; c.getContext('2d').putImageData(out, 0, 0);
+    // trim the empty edges
+    let x0 = cw, y0 = ch, x1 = 0, y1 = 0; for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (out.data[(y * cw + x) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const pic = document.createElement('canvas'); pic.width = x1 - x0 + 1; pic.height = y1 - y0 + 1; pic.getContext('2d').drawImage(c, -x0, -y0);
+    pic.at = (x, y, z) => { const v = new THREE.Vector3(X0 + x, Y0 + y, Z0 + z).sub(mid); return [Math.round(cw / 2 + v.dot(right) * s) - x0, Math.round(ch / 2 - v.dot(up) * s) - y0]; };
+    return pic;
+  }
+
+  // ----- drawing -----
+  function sheet(w, h) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingEnabled = false; g.fillStyle = PAPER; g.fillRect(0, 0, w, h);
+    const q = {
+      c, g, rect: (x, y, W, H, col) => { g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), Math.round(W), Math.round(H)); },
+      width: (t, k = 1) => { g.font = `${16 * k}px BookVT`; return Math.ceil(g.measureText(t).width); },
+      /** Words, with every pixel fully on or off. y: the top of the capitals. */
+      text(t, x, y, { col = INK, align = 'left', k = 1 } = {}) {
+        const W = q.width(t, k), o = document.createElement('canvas'); o.width = W + 4; o.height = 20 * k; const og = o.getContext('2d', { willReadFrequently: true });
+        og.font = `16px BookVT`; const small = document.createElement('canvas'); small.width = Math.ceil(og.measureText(t).width) + 4; small.height = 20; const sg = small.getContext('2d', { willReadFrequently: true });
+        sg.font = '16px BookVT'; sg.fillStyle = '#000'; sg.fillText(t, 0, 13); const d = sg.getImageData(0, 0, small.width, 20), [r, gg, b] = [1, 3, 5].map(i => parseInt(col.slice(i, i + 2), 16));
+        for (let i = 0; i < d.data.length; i += 4) { const on = d.data[i + 3] > 110; d.data.set([r, gg, b, on ? 255 : 0], i); } sg.putImageData(d, 0, 0);
+        const X = Math.round(align === 'left' ? x : align === 'right' ? x - (small.width - 4) * k : x - (small.width - 4) * k / 2); g.drawImage(small, X, Math.round(y - 3 * k), small.width * k, 20 * k);
+      },
+      img: (p, x, y) => g.drawImage(p, Math.round(x), Math.round(y)),
+      /** A copper wire along a row or a column, lit from above. */
+      wire(x0, y0, x1, y1) { const [a, b] = [Math.min(x0, x1), Math.max(x0, x1)], [c0, d0] = [Math.min(y0, y1), Math.max(y0, y1)]; q.rect(a - 2, c0 - 2, b - a + 4, d0 - c0 + 4, '#8a4a22'); q.rect(a - 2, c0 - 2, b - a + 4 - (y0 !== y1 ? 1 : 0), d0 - c0 + 3 - (y0 === y1 ? 0 : -1), '#c9743b'); if (y0 === y1) q.rect(a - 2, c0 - 2, b - a + 4, 1, '#eda36b'); else q.rect(a - 2, c0 - 2, 1, d0 - c0 + 4, '#eda36b'); },
+      line(x0, y0, x1, y1, col = SOFT) { q.rect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0) + 1, Math.abs(y1 - y0) + 1, col); },
+      bits(x, y, n) { for (let i = -4; i <= 4; i++) q.rect(x - i, y + i, 2, 1, INK); q.text(String(n), x + 5, y - 14, { col: INK }); },
+      /** One you make yourself: a small gold plus. */
+      yours(x, y) { q.rect(x, y, 11, 11, '#5e4310'); q.rect(x + 1, y + 1, 9, 9, '#f0c25a'); q.rect(x + 5, y + 3, 1, 5, '#2a1d04'); q.rect(x + 3, y + 5, 5, 1, '#2a1d04'); },
+      leg(x, y, side, kind) { const [hi, md, lo] = kind === 'in' ? ['#eef2f6', '#b9c2cb', '#7d8894'] : ['#f0ab78', '#cf7d45', '#8a4a22']; const X = side === 'left' ? x - 10 : x; q.rect(X, y - 5, 10, 10, lo); q.rect(X, y - 5, 10, 9, md); q.rect(X, y - 5, 10, 2, hi); },
+      /** A chip from above: silver legs where values go in, copper where they come out, each with its name. */
+      chip(x, y, w2, h2, name, ins, outs) {
+        q.rect(x - 1, y - 1, w2 + 2, h2 + 2, '#0c0e11'); q.rect(x, y, w2, h2, '#1d2126'); q.rect(x, y, w2, 2, '#3b434d'); q.rect(x, y, 2, h2, '#2c323a'); q.rect(x, y + h2 - 2, w2, 2, '#121519');
+        const m = Math.round(x + w2 / 2); q.rect(m - 7, y - 1, 14, 5, '#0c0e11'); q.rect(m - 5, y - 1, 10, 3, PAPER);
+        for (const [list, side] of [[ins, 'left'], [outs, 'right']]) for (const [lab, yy] of list) { q.leg(side === 'left' ? x : x + w2, yy, side, side === 'left' ? 'in' : 'out'); q.text(lab, side === 'left' ? x + 7 : x + w2 - 7, yy - 5, { col: '#e8dfca', align: side }); }
+        q.text(name, m, y + 12, { col: '#f0c25a', align: 'center' });
+      },
+    };
+    return q;
+  }
+  const o = n => (n.includes(':') ? n : `outpost:${n}`), out = {}, done = (name, q) => { out[name] = q.c.toDataURL('image/png'); };
+  /** A device on its own. Its wire is at the front if it gives a value, and at the back if it takes one; a display is read from the back. */
+  const cache = {};
+  const facing = (n, input) => (/tank|barrel|filter/.test(n) ? N : /pump|valve/.test(n) ? S : input && n.startsWith('display') ? W : E);
+  const dev = (n, m = E, p = 2) => cache[n + m + p] ??= shoot([[0, 0, 0, o(n), m]], { p });
+  const MADE = 'You make and place the ones with a plus.';
+
+  /** Everything around one controller. ins, outs: [device, its name (| between lines), signal, bits, one you make?]. */
+  function cabling(file, name, ins, outs, { pitch = 62, chipW = 124 } = {}) {
+    const n = Math.max(ins.length, outs.length), any = [...ins, ...outs].some(d => d[4]), Wd = 484, top = 26, Hh = top + n * pitch + (any ? 26 : 8), q = sheet(Wd, Hh), cx = Math.round((Wd - chipW) / 2);
+    const rows = list => list.map((d, i) => Math.round(top + (n * pitch) * (i + 0.5) / list.length + 6)), yi = rows(ins), yo = rows(outs), cy = 8, chH = n * pitch + 18;
+    const words = (d, x0, x1, y) => { const ls = d[1].split('|'); ls.forEach((t, i) => q.text(t, (x0 + x1) / 2, y - 9 - 12 * (ls.length - i), { align: 'center' })); };
+    ins.forEach((d, i) => { const p = dev(d[0], facing(d[0])), [ax, ay] = p.at(1, 0.1, 0.5), x = 40 - p.at(0.5, 0, 0.5)[0], y = yi[i]; q.wire(x + ax - 2, y, cx - 10, y); q.img(p, x, y - ay); words(d, 68, cx - 22, y); if (d[3] > 1) q.bits(cx - 20, y, d[3]); if (d[4]) q.yours(4, y - 26); });
+    outs.forEach((d, i) => { const p = dev(d[0], facing(d[0], true)), [ax, ay] = p.at(0, 0.1, 0.5), x = Wd - 42 - p.at(0.5, 0, 0.5)[0], y = yo[i]; q.wire(cx + chipW + 10, y, x + ax + 8, y); q.img(p, x, y - ay); words(d, cx + chipW + (d[3] > 1 ? 30 : 14), Wd - (d[3] > 1 ? 66 : 72), y); if (d[3] > 1) q.bits(cx + chipW + 18, y, d[3]); if (d[4]) q.yours(Wd - 15, y - 26); });
+    q.chip(cx, cy, chipW, chH, name, ins.map((d, i) => [d[2], yi[i]]), outs.map((d, i) => [d[2], yo[i]]));
+    if (any) { const w = q.width(MADE); q.yours((Wd - w) / 2 - 16, Hh - 17); q.text(MADE, (Wd - w) / 2, Hh - 16, { col: SOFT }); }
+    done(file, q);
+  }
+  /** The controller by itself. ins, outs: [signal, bits]. */
+  function controller(file, name, ins, outs, chipW = 170) {
+    const pitch = 26, n = Math.max(ins.length, outs.length), Wd = chipW + 120, Hh = n * pitch + 52, q = sheet(Wd, Hh), cx = 60, rows = l => l.map((_, i) => Math.round(38 + n * pitch * (i + 0.5) / l.length)), yi = rows(ins), yo = rows(outs);
+    ins.forEach(([, b], i) => { q.wire(16, yi[i], cx - 10, yi[i]); if (b > 1) q.bits(26, yi[i], b); }); outs.forEach(([, b], i) => { q.wire(cx + chipW + 10, yo[i], Wd - 16, yo[i]); if (b > 1) q.bits(cx + chipW + 22, yo[i], b); });
+    q.chip(cx, 10, chipW, Hh - 20, name, ins.map((d, i) => [d[0], yi[i]]), outs.map((d, i) => [d[0], yo[i]])); done(file, q);
+  }
+
+  // ===================== the pictures =====================
+  const chip3d = n => o(`circuits:${n}`);
+
+  // ----- Lab 1 -----
+  { // what each part costs, straight from the Fabricator's own list
+    const list = D.parts, rowsN = Math.ceil(list.length / 2), pitch = 40, colW = 238, q = sheet(484, rowsN * pitch + 32);
+    const mats = [...new Set(list.flatMap(p => Object.keys(p.cost)))], art = {};
+    for (const m of mats) { const im = new Image(); im.src = Ic.icon(D.items[m]); await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 0, 16, 16); art[m] = c; }
+    list.forEach((it, i) => {
+      const x = 8 + (i / rowsN | 0) * colW, y = 4 + (i % rowsN) * pitch;
+      const row = it.block === 'circuits:splitter' || it.block === 'circuits:combiner', p = it.block === 'circuits:wire' ? shoot([[-1, 0, 0, chip3d('wire')], [0, 0, 0, chip3d('wire')]], { p: 1.4 }) : it.block === 'outpost:pipe' ? shoot([[-1, 0, 0, o('pipe_wet'), 19], [0, 0, 0, o('pipe_wet'), 19]], { p: 1.4 })
+        : row ? shoot([[0, 0, 0, it.block, S], [-1, 0, 0, `${it.block}_2_0`, S]], { p: 1.1 }) : shoot([[0, 0, 0, it.block, it.block.includes('display') ? W : E]], { p: p2(it.block) });
+      q.img(p, x + 30 - p.width / 2, y + 20 - p.height / 2); q.text(it.name, x + 68, y + 5);
+      let xx = x + 68; for (const [m, n] of Object.entries(it.cost)) { q.img(art[m], xx, y + 18); q.text(String(n), xx + 17, y + 22, { col: SOFT }); xx += 17 + q.width(String(n)) + 9; }
+    });
+    const y = rowsN * pitch + 14; let x = 14; q.rect(8, y - 9, 468, 1, LINE);
+    for (const m of mats) { q.img(art[m], x, y - 3); q.text(m, x + 19, y, { col: SOFT }); x += 19 + q.width(m) + 14; }
+    done('parts', q);
+  }
+  function p2(b) { return /tank|valve|intake|radio|display/.test(b) ? 1.1 : /switch|lamp/.test(b) ? 1.4 : /dial|cross|clock/.test(b) ? 1.7 : 2; }
+
+  { // an AND gate with a wire on each terminal
+    const w = 'circuits:wire', p = shoot([[0, 0, 0, 'circuits:and', E], [1, 0, 0, w], [2, 0, 0, w], [0, 0, 1, w], [0, 0, 2, w], [0, 0, -1, w], [0, 0, -2, w]], { p: 3 }), q = sheet(484, p.height + 60), x = 242 - p.at(0.5, 0, 0.5)[0], y = 18; q.img(p, x, y);
+    const at = (...a) => { const [u, v] = p.at(...a); return [x + u, y + v]; }, [ax, ay] = at(0.5, 0, 3), [bx, by] = at(0.5, 0, -2), [cx, cy] = at(3, 0, 0.5);
+    q.text('input', ax - 8, ay - 8, { align: 'right' }); q.text('input', bx + 10, by - 6); q.text('output', cx + 8, cy - 8);
+    const fy = p.height + 38; q.leg(136, fy + 5, 'left', 'in'); q.text('silver: input', 142, fy, { col: SOFT }); q.leg(262, fy + 5, 'left', 'out'); q.text('copper: output', 268, fy, { col: SOFT }); done('and-gate', q);
+  }
+
+  { // the beacon, a wire through the roof, and the switch on the back wall
+    const b = []; for (let x = 0; x < 6; x++) { for (let y = 0; y < 5; y++) b.push([x, y, 0, x === 0 || x === 5 ? 'spruce_log' : 'spruce_planks']); for (let z = 1; z < 4; z++) b.push([x, -1, z, 'spruce_planks']); b.push([x, -1, 0, 'cobblestone']); }
+    for (let x = -1; x < 7; x++) for (const z of [-1, 0, 1]) if (!(x === 3 && z === 1)) b.push([x, 5, z, 'grass']);
+    b.push([3, 6, 1, o('beacon_on'), S], [3, 5, 1, 'circuits:wire_on', 4], [3, 4, 1, 'circuits:wire_on', 4], [3, 3, 1, 'circuits:wire_on', 4], [3, 2, 1, 'circuits:wire_on', 4], [3, 1, 1, 'circuits:switch_on', N | 4], [1, 0, 1, 'crafting_table'], [5, 0, 1, 'spruce_chest', S]);
+    const p = shoot(b, { p: 1.5 }), q = sheet(484, p.height + 16), x = 230 - p.width / 2; q.img(p, x, 8); const at = (...a) => { const [u, v] = p.at(...a); return [x + u, 8 + v]; };
+    const call = (t, pt, tx, right) => { const [u, v] = at(...pt); q.line(right ? u + 6 : tx + 4, v, right ? tx - 4 : u - 6, v); q.text(t, tx, v - 5, { align: right ? 'left' : 'right' }); };
+    call('beacon light', [3.9, 6.6, 1.5], 352, true); call('wire', [3.6, 2.5, 1.1], 408, true); call('switch', [3.8, 1.5, 1.3], 408, true); done('beacon', q);
+  }
+
+  // ----- Lab 2 -----
+  { // all the plumbing, on a floor that says where each part of it is
+    const b = [], pw = o('pipe_wet'), floor = (x, z) => (x === 0 && z >= 3 ? 'water' : x < 3 ? 'grass' : z >= 3 && x >= 8 ? 'farmland_wet' : z < 3 && x > 8 ? null : 'stone_bricks');
+    for (let x = 0; x < 10; x++) for (let z = 0; z < 5; z++) { const f = floor(x, z); if (f) b.push([x, -1, z, f]); }
+    // the barrel is filling the house tank. (A pipe's meta says which side the water comes from, and which it goes to: from * 6 + to.)
+    const pipe = o('pipe');
+    b.push([0, 0, 0, o('sensor_rain'), E], [0, 0, 2, o('sensor_mud'), E], [1, 0, 2, o('sensor_ice'), E], [1, 0, 0, o('rain_barrel_3'), E], [2, 0, 0, pw, 19], [3, 0, 0, o('valve_on'), E], [4, 0, 0, pw, 20], [4, 0, 1, pw, 2], [4, 0, 2, pw, 1], [5, 0, 2, o('pump_on'), E],
+      [6, 0, 2, pw, 18], [6, 0, 1, pw, 12], [6, 0, 0, pw, 13], [7, 0, 0, o('valve_on'), E], [8, 0, 0, o('tank_4'), W], [8, 1, 0, o('tank_1'), W],
+      [1, 0, 4, o('intake'), E], [2, 0, 4, o('filter'), E], [3, 0, 4, o('valve'), E], [4, 0, 4, pipe], [4, 0, 3, pipe], [6, 0, 3, pipe], [6, 0, 4, pipe], [7, 0, 4, o('valve'), E], [8, 0, 4, pipe], [9, 0, 4, o('tank_2'), W]);
+    const p = shoot(b, { p: 1.9 }), up = 84, q = sheet(484, p.height + up + 40), x = 8, at = (...a) => { const [u, v] = p.at(...a); return [Math.round(x + u), up + v]; };
+    const label = (t, sig, x, y, align) => { for (const l of t.split('|')) { q.text(l, x, y, { align }); y += 13; } if (sig) q.text(sig, x, y, { align, col: RED }); };
+    const onFloor = (t, pt) => { const [u, v] = at(...pt); const w = q.width(t); q.rect(u - w / 2 - 5, v - 4, w + 8, 17, '#33261a'); q.text(t, u, v, { align: 'center', col: '#fbf3de' }); };
+    const over = (t, sig, pt, len, side = 1) => { const [u, v] = at(...pt); q.line(u, v - len, u, v - 1); label(t, sig, u + 5 * side, v - len, side > 0 ? 'left' : 'right'); };
+    const under = (t, sig, pt, len) => { const [u, v] = at(...pt); q.line(u, v, u, v + len); label(t, sig, u - 5, v + len - (sig ? 22 : 9), 'right'); };
+    q.img(p, x, up);
+    over('rain sensor', 'raining', [0.5, 0.95, 0.5], 82, -1); over('rain barrel', 'rblvl', [1.5, 0.95, 0.5], 58); over('barrel valve', '', [3.5, 0.9, 0.5], 40); onFloor('pump', [5.2, 0, 3.7]); over('house valve', '', [7.5, 0.9, 0.5], 92); over('house tank', 'htlvl', [8.5, 1.95, 0.5], 40, 1);
+    over('turbidity|sensor', 'muddy', [0.5, 0.95, 2.5], 46, -1); 
+    { const [u, v] = at(1.5, 0.95, 2.5); q.line(u - 0, v - 86, u, v - 1); label('ice sensor', 'frozen', u - 5, v - 86, 'right'); }
+    under('intake', '', [1.5, -1, 5], 14); under('filter', 'clogged', [2.5, -1, 5], 30); under('lake valve', '', [3.5, -1, 5], 40); under('garden valve', '', [7.5, -1, 5], 22); under('garden tank', 'gtlvl', [9.5, -1, 5], 26);
+    onFloor('the cellar', [8, 0, 2.1]);
+    done('water-system', q);
+  }
+  const water = { ins: [['htlvl', 4], ['gtlvl', 3], ['rblvl', 3], ['muddy', 1], ['clogged', 1], ['frozen', 1], ['raining', 1]], outs: [['pump', 1], ['warning', 1], ['housevalve', 1], ['gardenvalve', 1], ['barrelvalve', 1], ['lakevalve', 1]] };
+  cabling('water-cabling', 'waterctl', [['tank_4', 'house tank', 'htlvl', 4], ['tank_2', 'garden tank', 'gtlvl', 3], ['rain_barrel_3', 'rain barrel', 'rblvl', 3], ['sensor_mud', 'turbidity|sensor', 'muddy', 1], ['filter', 'filter', 'clogged', 1], ['sensor_ice', 'ice sensor', 'frozen', 1], ['sensor_rain', 'rain sensor', 'raining', 1]],
+    [['pump_on', 'pump', 'pump', 1], ['circuits:lamp_red_on', 'warning light', 'warning', 1, 1], ['valve_on', 'house valve', 'housevalve', 1], ['valve', 'garden valve', 'gardenvalve', 1], ['valve_on', 'barrel valve', 'barrelvalve', 1], ['valve', 'lake valve', 'lakevalve', 1]], { chipW: 142 });
+  controller('water-controller', 'waterctl', water.ins, water.outs, 190);
+
+  // ----- Lab 3 -----
+  cabling('weather-cabling', 'station', [['thermometer', 'outdoor|thermometer', 'otemp', 5], ['thermometer', 'indoor|thermometer', 'itemp', 5], ['thermometer', 'greenhouse|thermometer', 'gtemp', 5], ['dial_1', 'dial', 'sel', 2, 1]],
+    [['display_92', 'what is|shown', 'l', 7, 1], ['display_sign_on', 'sign', 'minus', 1, 1], ['display_tens_on', 'tens', 'ten', 1, 1], ['display_109', 'ones', 'd', 7, 1]], { pitch: 78 });
+  controller('station', 'station', [['sel', 2], ['otemp', 5], ['itemp', 5], ['gtemp', 5]], [['l', 7], ['minus', 1], ['ten', 1], ['d', 7]]);
+  { // the display from the front, with every segment lit, and its numbers
+    const p = shoot([[0, 0, 0, o('display_127'), N]], { p: 9, view: 'front' }), q = sheet(p.width + 40, p.height + 16); q.img(p, 20, 8);
+    D.segments.forEach(([x0, y0, x1, y1], i) => { const [u, v] = p.at((x0 + x1) / 32, (y0 + y1) / 32, 0.3); q.rect(20 + u - 6, 8 + v - 7, 12, 14, '#fff3d6'); q.text(String(i), 20 + u + 0.5, 8 + v - 5, { align: 'center', col: INK }); }); done('seven-segment', q);
+  }
+  { // taking a value apart, and putting one together, each seen from the side with a leg for every bit
+    const row = (fam, m) => [0, 1, 2, 3].map(i => [m === S ? -i : i, 0, 0, i ? `circuits:${fam}_4_${3 - i}` : `circuits:${fam}_4`, m]), q = sheet(484, 176);
+    for (const [fam, m, X, what] of [['splitter', S, 122, 'one value in'], ['combiner', N, 364, 'one value out']]) {
+      const first = m === S ? 0 : 0, p = shoot([...row(fam, m), [first, 0, -1, 'circuits:wire'], [first, 0, -2, 'circuits:wire']], { p: 1.9 }), x = X - p.width / 2, y = 42; q.img(p, x, y); q.text(fam, X, 8, { align: 'center' });
+      for (let k = 0; k < 4; k++) { const [u, v] = p.at((m === S ? -k : k) + 0.5, 0, 1); q.text(`bit ${3 - k}`, x + u - 6, y + v + 6, { align: 'right', col: RED }); }
+      const [u, v] = p.at(first + 0.5, 0, -2); q.text(what, m === S ? x + u + 4 : 480, y + v - 14, { align: m === S ? 'center' : 'right' });
+    } done('splitter-combiner', q);
+  }
+
+  // ----- Lab 4 -----
+  cabling('heating-cabling', 'heatctl', [['thermometer', 'indoor|thermometer', 'itemp', 5], ['dial_9', 'house dial', 'htarget', 4, 1], ['thermometer', 'greenhouse|thermometer', 'gtemp', 5], ['thermometer', 'outdoor|thermometer', 'otemp', 5], ['dial_6', 'greenhouse|dial', 'gtarget', 4, 1], ['dial_2', 'drift dial', 'gtol', 2, 1]],
+    [['furnace_on', 'furnace', 'furnace', 1], ['heater_on', 'greenhouse|heater', 'gheater', 1], ['vents', 'greenhouse|vents', 'vents', 1], ['circuits:lamp_blue_on', 'frost light', 'frost', 1, 1]]);
+  controller('heating', 'heatctl', [['itemp', 5], ['htarget', 4], ['gtemp', 5], ['otemp', 5], ['gtarget', 4], ['gtol', 2]], [['furnace', 1], ['gheater', 1], ['vents', 1], ['frost', 1]]);
+
+  // ----- Lab 5 -----
+  cabling('sos-cabling', 'sos', [['daylight', 'daylight|sensor', 'day', 1], ['circuits:switch_on', 'switch|(from Lab 1)', 'on', 1], ['circuits:clock', 'clock', 'clk', 1, 1]], [['beacon_on', 'beacon light|(from Lab 1)', 'light', 1]], { pitch: 76 });
+  controller('sos', 'sos', [['day', 1], ['on', 1], ['clk', 1]], [['light', 1]], 130);
+  { // SOS, a square for each unit
+    const bits = '1010100011101110111000101010000000000000', q = sheet(476, 84), X = 18, w = 11;
+    [...bits].forEach((v, i) => { const x = X + i * w; q.rect(x, 30, w - 1, 22, v === '1' ? '#8a5a10' : '#0c0e11'); q.rect(x, 30, w - 1, 21, v === '1' ? '#f0c25a' : '#2a2e35'); q.rect(x, 30, w - 1, 2, v === '1' ? '#fff0b8' : '#3b434d'); });
+    for (const [t, a, b] of [['S', 0, 4], ['O', 8, 18], ['S', 22, 26], ['pause', 27, 39]]) { const x0 = X + a * w, x1 = X + (b + 1) * w - 2; q.line(x0, 25, x1, 25); q.line(x0, 25, x0, 28); q.line(x1, 25, x1, 28); q.text(t, (x0 + x1) / 2, 10, { align: 'center' }); }
+    for (const n of [0, 10, 20, 30, 39]) { q.line(X + n * w + 5, 54, X + n * w + 5, 58); q.text(String(n), X + n * w + 5.5, 62, { align: 'center', col: SOFT }); } done('sos-pattern', q);
+  }
+
+  // ----- Lab 6 -----
+  cabling('fishing-cabling', 'fisher', [['bait_box', 'bait box', 'bait', 1], ['fish_store', 'fish store', 'full', 1], ['sensor_ice', 'ice sensor', 'frozen', 1], ['line_out', 'line sensor|(out)', 'out', 1], ['line_in', 'line sensor|(in)', 'linein', 1], ['float_sensor', 'float sensor', 'bite', 1], ['hook_sensor', 'hook sensor', 'fish', 1], ['circuits:clock', 'clock', 'clk', 1, 1]],
+    [['arm_on', 'casting arm', 'cast', 1], ['reel_on', 'reel', 'reel', 1], ['chute', 'chute', 'store', 1], ['cutter', 'cutter', 'cut', 1], ['display_91', 'digit chip,|display', 'state', 3, 1]], { pitch: 60 });
+  controller('fisher', 'fisher', [['bait', 1], ['full', 1], ['frozen', 1], ['out', 1], ['linein', 1], ['bite', 1], ['fish', 1], ['clk', 1]], [['cast', 1], ['reel', 1], ['store', 1], ['cut', 1], ['state', 3]], 150);
+
+  // ----- Lab 7 -----
+  { // the computer's devices along one ribbon
+    const b = [[0, 0, 0, o('computer'), S], [2, 0, 0, o('screen'), S], [4, 0, 0, o('keyboard'), S], [6, 0, 0, o('radio'), S]]; for (let x = 0; x < 7; x++) { b.push([x, 0, 1, o('bus')]); for (const z of [0, 1]) b.push([x, -1, z, 'spruce_planks']); }
+    const p = shoot(b, { p: 1.9 }), q = sheet(484, p.height + 50), x = 242 - p.width / 2, at = (...a) => { const [u, v] = p.at(...a); return [Math.round(x + u), 40 + v]; }; q.img(p, x, 40);
+    const over = (t, sig, pt, len) => { const [u, v] = at(...pt); q.line(u, v - len, u, v - 2); q.text(t, u + 5, v - len); if (sig) q.text(sig, u + 5, v - len + 12, { col: RED }); };
+    over('computer', '', [0.5, 1, 0.5], 24); over('screen', '', [2.5, 0.95, 0.5], 30); over('keyboard', '', [4.5, 0.25, 0.5], 56); over('radio', '', [6.5, 0.9, 0.5], 42); { const [u, v] = at(6.5, 0.9, 0.5); q.yours(u + 9 + q.width('radio'), v - 43); }
+    { const [u, v] = at(1.5, 0.03, 1.5); q.line(u, v + 2, u, v + 62, '#f6ecd2'); q.line(u, v + 46, u, v + 62); q.text('bus cable', u - 5, v + 53, { align: 'right' }); } done('computer-bus', q);
+  }
+  { // what the camera sends, and what each number means
+    const pic = D.camera, kinds = D.kinds, w = 14, q = sheet(16 * w + 148, 16 * w + 16);
+    pic.forEach((r, y) => [...r].forEach((c, x) => { q.rect(8 + x * w, 8 + y * w, w, w, kinds[c][1]); }));
+    q.rect(8 + 7 * w + 6, 8 + 8 * w + 2, 2, 5, '#2a1d04'); kinds.forEach(([n, c], i) => { const y = 18 + i * 27; q.rect(16 * w + 28, y - 1, 16, 16, INK); q.rect(16 * w + 29, y, 14, 14, c); q.text(`${i} ${n}`, 16 * w + 52, y + 2); }); done('camera', q);
+  }
+  return out;
+}

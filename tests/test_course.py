@@ -187,6 +187,17 @@ class CourseTest(unittest.TestCase):
         self.assertEqual(out[0]['t'], 'session')
         return conn
 
+    def test_one_place_at_a_time(self):
+        """Joining again from another tab, or after the connection dropped, takes over: the same person, with their things."""
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'}); ann = 'ann.lee@mail.utoronto.ca'
+        self.msg(owner, t='studentsAdd', text='"Lee, Ann" <ann.lee@mail.utoronto.ca>'); self.msg(owner, t='groupSet', world='lab-1', email=ann, group='g01'); self.msg(owner, t='worldSet', world='lab-1', hidden=False)
+        a = self.sign_in_student(ann); self.msg(a, t='join', world='lab-1'); r = a['room']; self.assertEqual(a['player'].name, 'Ann Lee')
+        r.handle(a['player'], {'t': 'state', 'data': {'pos': [1, 70, 1], 'inv': ['x']}}); self.assertIn('annlee', r.players_saved)
+        self.course.codes.clear(); b = self.sign_in_student(ann); self.msg(b, t='join', world='lab-1')
+        self.assertIsNone(a['player']); self.assertEqual([p.name for p in r.players.values()], ['Ann Lee']); self.assertEqual(b['player'].key, 'annlee')
+        self.assertTrue(any(m.get('t') == 'kicked' for m in a['out'])); self.assertEqual(next(m for m in b['out'] if m.get('t') == 'welcome')['you']['inv'], ['x'])
+
     def test_copies(self):
         owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
         self.msg(owner, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'})

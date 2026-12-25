@@ -71,6 +71,8 @@ Don't build the station as one big tangle of gates. Build these smaller circuits
 
 A Combiner puts single bits together into one wide value: it has an input for each bit at the back, and one wide output at the front. A Splitter does the opposite: it takes one wide value in at the back, and gives out each of its bits at the front. Both are one block long for every bit, with the highest bit on the left: the bars on top climb toward it, and the notch is at the low end. You choose how many bits when you place one, and right-clicking it changes that. As with a chip, the pins are next to each other, so use crossovers to lead the wires apart. You'll need these parts to build the 7-bit outputs from single bits, and to take the bits of a reading apart.
 
+![A 4-bit splitter and a 4-bit combiner, from the side with a leg for each bit.](splitter-combiner.png)
+
 Gates work on every bit of a wide value at once: an AND gate with two 5-bit inputs gives a 5-bit output. But a 1-bit value meets only the lowest bit of a wider one, so to use a select bit with 5-bit values, first copy it into all five bits: wire it to all five inputs of a 5-bit Combiner.
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.

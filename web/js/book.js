@@ -62,12 +62,12 @@ const CSS = () => `
 .bookFlow h4,.bookFlow h5{font:600 20px/1.15 var(--title);color:#4c3420;margin:.8em 0 .25em;break-after:avoid;text-shadow:none}
 .bookFlow ul,.bookFlow ol{margin:.2em 0 .7em;padding-left:27px}.bookFlow li{margin:.14em 0;break-inside:avoid}.bookFlow ol li::marker{color:#a03522}
 .bookFlow ul{list-style:none;padding-left:0}.bookFlow ul:not(.bkCheck)>li{padding-left:24px;background:linear-gradient(#a03522,#a03522) 6px .42em/6px 6px no-repeat}
-.bookFlow ul.bkCheck label{display:grid;grid-template-columns:33px 1fr;cursor:pointer}
-.bookFlow input[type=checkbox]{appearance:none;width:21px;min-width:0;height:21px;min-height:0;box-sizing:border-box;align-self:start;margin:1px 0 0;padding:0;background:#f8f0d4;box-shadow:none;border:3px solid #6b4a26;border-radius:0;cursor:pointer;position:relative}
+.bookFlow ul.bkCheck label{display:block;position:relative;padding-left:33px;min-height:23px;cursor:pointer}.bookFlow ul.bkCheck input{position:absolute;left:0;top:0}
+.bookFlow input[type=checkbox]{appearance:none;width:21px;min-width:0;height:21px;min-height:0;box-sizing:border-box;align-self:start;margin:1px 0 0;padding:0;background:#f8f0d4;box-shadow:none;border:3px solid #6b4a26;border-radius:0;cursor:pointer}
 .bookFlow input[type=checkbox]:checked::after{content:"";position:absolute;left:-3px;top:-6px;width:21px;height:18px;background:${pix(TICK, { '#': '#2450b8' })} no-repeat}
 .bookFlow table{border-collapse:collapse;width:100%;margin:.3em 0 .8em;font-size:.92em;line-height:1.12}
-.bookFlow table.tight{font-size:.8em}.bookFlow table.tight th{font-size:14px}.bookFlow table.tight :is(td,th){padding-right:6px;overflow-wrap:anywhere}
-.bookFlow tr{break-inside:avoid}.bookFlow th,.bookFlow td{padding:5px 9px 5px 0;text-align:left;vertical-align:top;border-bottom:3px solid #dcc794}
+.bookFlow table.tight{font-size:.8em}.bookFlow table.tight th{font-size:14px}.bookFlow table.tight :is(td,th){padding-right:6px}.bookFlow table.tight td{overflow-wrap:anywhere}.bookFlow table.tight code{white-space:nowrap;overflow-wrap:normal}
+.bookFlow tr{break-inside:avoid}.bookFlow thead,.bookFlow thead tr{break-after:avoid}.bookFlow tbody tr:first-child{break-before:avoid}.bookFlow th,.bookFlow td{padding:5px 9px 5px 0;text-align:left;vertical-align:top;border-bottom:3px solid #dcc794}
 .bookFlow th{font:600 16px/1.2 var(--title);color:#7a2a1a;border-bottom-color:#b0905a}
 .bookFlow code{font:inherit;color:#234a8f;background:#e0d0a0;padding:0 3px}
 .bookFlow pre{font:.9em/1.12 var(--body);background:#e4d5a8;border-left:6px solid #b0905a;padding:9px 12px;margin:.3em 0 .8em;white-space:pre-wrap;color:inherit}
@@ -115,11 +115,11 @@ export function makeBook(win) {
   }
   /** Letters whose squares land on the screen's own pixels are sharp: a size near 21 that does that here, if there is one. */
   const textSize = () => [2, 3, 4].map(k => k * 16 / devicePixelRatio).find(v => v >= 19 && v <= 22) || 21;
-  /** Pictures are pixel art too: whole multiples (or half) of their own size keep them sharp. Otherwise they fill the page's width. */
+  /** Pictures are pixel art too: whole multiples of their own size keep them sharp. One too large for the page is made to fit it. */
   function fitPictures(f) {
     for (const img of f.querySelectorAll('img')) {
       const n = sizes.get(img.getAttribute('src')); if (!n) continue;
-      const most = Math.min((W - 6) / n[0], H * 0.55 / n[1]), k = [3, 2, 1, 0.5].map(v => v / devicePixelRatio).find(v => v <= most && v >= most * 0.72);
+      const most = Math.min((W - 6) / n[0], H * 0.82 / n[1]), k = [3, 2, 1].map(v => v / devicePixelRatio).find(v => v <= most && v >= most * 0.5);
       img.style.width = `${Math.floor(n[0] * (k || most))}px`; img.style.height = `${Math.floor(n[1] * (k || most))}px`; img.style.imageRendering = k ? 'pixelated' : 'auto';
     }
   }

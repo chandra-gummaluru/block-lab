@@ -28,6 +28,14 @@ class Inbox:
 def quiet(*a): pass
 
 
+class BooksTest(unittest.TestCase):
+    def test_every_picture_in_the_lab_books_is_there(self):
+        """tools/book_pictures.py draws them, and none are left over."""
+        import re
+        out = MODS / 'outpost'; used = {n for f in (out / 'books').glob('*.md') for n in re.findall(r'!\[[^\]]+\]\(([^)]+)\)', f.read_text(encoding='utf-8'))}
+        self.assertEqual(used, {f.name for f in (out / 'assets').glob('*.png')})
+
+
 class CircuitsTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())

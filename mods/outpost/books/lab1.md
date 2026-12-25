@@ -26,11 +26,11 @@ Each lab gets one part of the outpost ready for winter. Only this lab's book can
 
 Every part has to be printed by the Fabricator from materials you've gathered, so a wrong design costs you resources. Right-click the Fabricator to print parts, or to put in materials you've mined and smelted. If you remove a part after placing it, you get only half of its materials back, rounded down. Plan on paper first and keep your circuits small.
 
-![The materials the Fabricator needs for each part.](parts.png)
+![What the Fabricator needs to print each part.](parts.png)
 
-Every part has inputs, where signals come in, and outputs, where its result goes out. On the parts themselves, inputs have silver terminals and outputs have copper ones. In the diagrams, inputs are blue and outputs are orange. An AND gate, for example, takes one input on its left side and one on its right, and sends its output out the front:
+Every part has inputs, where signals come in, and outputs, where its result goes out. Inputs have silver terminals and outputs have copper ones, both on the parts and in the pictures in this book. An AND gate, for example, takes one input on its left side and one on its right, and sends its output out the front:
 
-![An AND gate. Inputs are blue and the output is orange.](and-gate.png)
+![An AND gate, with a wire on each terminal.](and-gate.png)
 
 Wires and parts can go on the floor, on a wall or on a ceiling: click where you want them. Wires join any wire they touch, so leave a gap between two wires that carry different signals. Where two wires have to cross, use a crossover: one wire goes straight over the other without touching it. Crossovers can also sit side by side, which keeps signals apart where they come out of a chip right next to each other. The Fabricator prints 4 crossovers for 1 copper.
 

@@ -168,7 +168,7 @@ class Server:
         """What the title screen shows: playing alone, your worlds and the mods for new ones; hosting, the shared world."""
         mods = self.room.mods_on_disk()
         m = {'t': 'lobby', 'single': self.single, 'registry': self.preview_reg.to_client(),
-             'mods': [{'id': k, 'name': m['name'], 'version': m['version'], 'description': m.get('description', '')} for k, (_, m) in mods.items()]}
+             'mods': [{'id': k, 'name': m['name'], 'version': m['version'], 'description': m.get('description', ''), 'example': bool(m.get('example'))} for k, (_, m) in mods.items()]}
         if self.single: m['worlds'] = self.room.list_worlds()
         else: m.update({'world': self.room.name, 'motd': self.room.motd, 'players': [p.name for p in self.room.players.values()]})
         return m
@@ -226,7 +226,7 @@ class Server:
         c, s = self.course, conn.get('session')
         mods = self.room.mods_on_disk()
         m = {'t': 'lobby', 'single': False, 'registry': self.preview_reg.to_client(), 'course': {'name': c.name, 'user': None},
-             'mods': [{'id': k, 'name': mm['name'], 'version': mm['version'], 'description': mm.get('description', '')} for k, (_, mm) in mods.items()]}
+             'mods': [{'id': k, 'name': mm['name'], 'version': mm['version'], 'description': mm.get('description', ''), 'example': bool(mm.get('example'))} for k, (_, mm) in mods.items()]}
         if not s: return m
         m['course']['user'] = {'email': s['email'], 'name': s['name'], 'role': s['role']}
         online = {}
@@ -463,7 +463,11 @@ class Server:
                 acc = c.access(wid, section=c.sections(wid).get(group, ''))
                 if not acc['open']: raise CourseError(f'{w.get("title", wid)} is closed right now.' + (f' {acc["text"]}.' if acc['text'] != 'Closed' else ''))
             r = self.course_room(wid, None if group is None else str(group))
-            conn['room'], conn['player'] = r, r.join(s['name'], send, local=staff, rules=None if staff else c.rules(wid))
+            # already in there from another tab, or from a connection that dropped a moment ago: that one goes, so there's one of you with one set of things
+            for p in list(r.players.values()):
+                if getattr(p, 'email', None) == s['email']: self.kick(r, p, 'You joined this world from another window, so this one has left it.')
+            conn['room'], conn['player'] = r, r.join(s['name'] if staff else c.student_name(s['email']), send, local=staff, rules=None if staff else c.rules(wid), key=s['name'])
+            conn['player'].email = s['email']
             conn['player'].conn = conn
             if group is not None and not staff: r.system_chat(f'You are in group {group}.', to=conn['player'])
             return

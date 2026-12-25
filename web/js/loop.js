@@ -68,7 +68,7 @@ export function frame(now) {
   if (renderer.getPixelRatio() !== scale) { renderer.setPixelRatio(scale); renderer.domElement.style.imageRendering = scale < 1 ? 'auto' : ''; }
   renderer.render(scene, camera);
   if (G.state !== 'title') renderHUD();
-  $('hud').style.visibility = $('crosshair').style.visibility = $('weatherHud').style.visibility = G.state === 'title' ? 'hidden' : 'visible';
+  for (const id of ['hud', 'crosshair', 'weatherHud', 'vitals', 'poisonTint', 'coldTint', 'hotTint', 'modPanels']) $(id).style.visibility = G.state === 'title' ? 'hidden' : '';
   if (!$('debug').classList.contains('hidden')) {
     const p = player.pos, h = (G.dayTime * 24 + 6) % 24;
     $('debug').textContent = `BlockLab  ${fps} fps\nXYZ ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}\nChunk ${Math.floor(p.x) >> 4}, ${Math.floor(p.z) >> 4}  loaded ${chunks.size}  animals ${animals.length}\n` +

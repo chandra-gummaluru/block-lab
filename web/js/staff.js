@@ -72,7 +72,8 @@ export function renderStaff() {
 }
 export function forget() { Object.assign(V, { names: '', page: null, id: null, tab: 'groups', drafts: {}, server: null, groups: {}, students: null, q: '', open: null, adding: false, invite: null, making: null }); }
 function go(p, id = null, tab = V.tab) {
-  Object.assign(V, { page: p, id, tab, q: '', open: null, adding: false, sent: false }); page().scrollTop = 0;
+  Object.assign(V, { page: p, id, tab, q: '', open: null, adding: false, sent: false }); page().scrollTop = 0; $('staffMsg').classList.remove('on');      // what was said about the last page doesn't follow you to this one
+ 
   if (p === 'world') send({ t: 'groups', world: id });
   if (p === 'students' || p === 'world') send({ t: 'students' });
 }
@@ -168,7 +169,8 @@ function groupsTab(w) {
   V.list = list; list();
   const replace = el('input', { type: 'checkbox' });
   return [el('div', { className: 'tools cform' }, search('Search by group, section, name or email', list), button(V.adding ? 'Close' : 'Groups file', '', () => { V.adding = !V.adding; draw(); })), ids,
-    V.adding ? box('Groups file', note('Set all the groups at once from a file, or save them to use in another world. A file looks like {"g01": ["ann@school.edu", "bob@school.edu"]}, or with sections {"g01": {"section": "PRA0101", "members": ["ann@school.edu"]}}. Students in it who aren\'t on the server yet are added.'),
+    V.adding ? box('Groups file', note('Set all the groups at once from a file, or save them to use in another world. Students in it who aren\'t on the server yet are added. It looks like this, with or without a section:'),
+      el('pre', { className: 'sample', textContent: '{\n  "g01": ["ann@school.edu", "bob@school.edu"],\n  "g02": {"section": "PRA0101", "members": ["cat@school.edu"]}\n}' }),
       el('label', { className: 'check' }, replace, el('span', { textContent: 'Replace all the groups there are now' })),
       el('div', { className: 'btns' }, upload('Upload a file', '.json,application/json', (text, name) => {
         let data; try { data = JSON.parse(text); } catch (e) { return void toast(`${name} is not valid JSON.`); }
@@ -229,23 +231,22 @@ function permissionsTab(w, d) {
   const modeNote = note(''), say = () => { modeNote.textContent = r.mode === 'creative' ? 'They have every block, and can fly.' : 'They gather and make what they need.'; }; say();
   return [el('div', { className: 'cols' }, el('div', {},
     box('Students play in', pick([['survival', 'Survival'], ['creative', 'Creative']], r.mode, v => { set('mode', v); say(); }), modeNote),
-    box('Students can', onOff('Build and break blocks', 'Off: they can only look around', r.build, v => set('build', v)), onOff('Chat', 'With the others in their world', r.chat, v => set('chat', v)), onOff('Use the script console', 'Opened with the ` key', r.console, v => set('console', v)))),
+    box('Students can', note('Staff can always do everything.'), onOff('Build and break blocks', 'Off: they can only look around', r.build, v => set('build', v)), onOff('Chat', 'With the others in their world', r.chat, v => set('chat', v)), onOff('Use the script console', 'Opened with the ` key', r.console, v => set('console', v)))),
   el('div', {}, box('Commands students can use', el('div', { className: 'group', textContent: 'General' }), ...all.filter(c => !c.mod).map(cmd),
-    ...mods.flatMap(m => [el('div', { className: 'group', textContent: m.name }), ...all.filter(c => c.mod === m.id).map(cmd)])), note('Staff can always do everything.')))];
+    ...mods.flatMap(m => [el('div', { className: 'group', textContent: m.name }), ...all.filter(c => c.mod === m.id).map(cmd)]))))];
 }
 
 function worldTab(w, d) {
   if (V.deletingAt !== w.id) { V.deletingAt = w.id; V.deleting = ''; }
   const name = el('input', { value: d.title, maxLength: 60, oninput: () => { d.title = name.value; bar(); } });
   const about = box('', field('Name', name), onOff('Students can see this world', 'Turn it off while you\'re still building', !d.hidden, on => { d.hidden = !on; bar(); }));
-  // the world every group starts from: go into it, swap it for another, add land to it
+  // the world every group starts from: go into it, or bring it up to date
   const edit = button('Edit template', 'primary', () => send({ t: 'join', world: w.id, group: '__template__' }));
-  const template = (swaps = [], ...land) => box('Template', note('The world every group starts from. What you build in it reaches the groups that haven\'t started yet; commands like /weather run in every group\'s world.'),
-    el('div', { className: 'btns' }, edit, ...swaps), w.update?.new ? note('There\'s a newer version of this world. Updating replaces the template, with anything you built in it. The old one is kept.') : null, ...land);
+  const template = (swaps = []) => box('Template', note('The world every group starts from. What you build in it reaches the groups that haven\'t started yet; commands like /weather run in every group\'s world.'),
+    el('div', { className: 'btns' }, edit, ...swaps), w.update?.new ? note('There\'s a newer version of this world. Updating replaces the template, with anything you built in it. The old one is kept.') : null);
   if (!owner()) return [about, template()];
   // a world made from one that comes with BlockLab can be brought up to date with it
   const swap = (label, site, ask) => sure(label, () => send({ t: 'templateReplace', world: w.id, site }), ask);
-  const land = (label, copies) => sure(label, () => send({ t: 'worldLand', world: w.id, land: 'valley', copies }), 'Sure? It can\'t be undone');
   const wanted = new Set(), on = button('Turn on', 'primary', () => send({ t: 'worldMods', world: w.id, mods: [...wanted] })); on.disabled = true;
   const more = net.lobby.mods.some(m => !w.mods.includes(m.id));
   // deleting asks for the world's name, because it takes away every group's work
@@ -255,10 +256,7 @@ function worldTab(w, d) {
   const del = box('Delete this world', note(`It goes away for everyone, with ${w.started ? `the work of the ${plural(w.started, 'group')} that ${w.started === 1 ? 'has' : 'have'} started` : 'its template and groups'}. Students stay on the server, and you can put the world back under Settings.`),
     el('div', { className: 'addLine' }, field(`Type its name to delete it`, onEnter(sure2, remove)), gone));
   return [el('div', { className: 'cols' }, el('div', {}, about,
-    template([...(w.update?.new ? [swap('Update template', w.update.site, 'Replace what\'s in it?')] : []), ...(w.canUndo ? [swap('Undo update', null, 'Put the old one back?')] : [])],
-      el('div', { className: 'group', textContent: 'Land' }),
-      note(w.land ? (w.land === 'wilds' ? 'Mountains, caves and thick forest.' : 'Mountains and caves.') : 'Ordinary. Mountains can stand around the middle, with big caves and every kind of ore underneath. What\'s built stays.'),
-      !w.land || (w.land === 'valley' && w.started) ? el('div', { className: 'btns' }, !w.land ? land('Add mountains and caves', false) : land('Add to groups that have started', true)) : null)),
+    template([...(w.update?.new ? [swap('Update template', w.update.site, 'Replace what\'s in it?')] : []), ...(w.canUndo ? [swap('Undo update', null, 'Put the old one back?')] : [])])),
   el('div', {}, box('Mods', note('Extra blocks, tools and machines. Once a mod is on it stays on, because things may be built with it.'),
     ...net.lobby.mods.map(m => onOff(m.name, m.description, w.mods.includes(m.id), v => { v ? wanted.add(m.id) : wanted.delete(m.id); on.disabled = !wanted.size; }, w.mods.includes(m.id))),
     more ? el('div', { className: 'btns' }, on) : null, more ? note('It goes into the template and every group\'s world straight away, when nobody is playing.') : null), del))];

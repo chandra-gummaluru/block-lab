@@ -487,6 +487,11 @@ class Course:
     def _save_students(self, ch):
         write_json(self.dir / 'students.json', {'added': dict(sorted(ch['added'].items())), 'removed': sorted(set(ch['removed'])), 'sections': dict(sorted(ch.get('sections', {}).items()))})
 
+    def student_name(self, email):
+        """A student's name as others see it in a world: from the class list ("Lee, Ann" reads "Ann Lee"), or the start of their email."""
+        name = self._student_changes()['added'].get(email) or self.roster().get(email) or email.split('@')[0]
+        return ' '.join(' '.join(reversed(name.split(',', 1))).split())
+
     def students(self):
         """Everyone who can sign in as a student: [{email, name, section, groups: {world id: group}}], by name."""
         ch = self._student_changes(); names = {**self.roster(), **{e: n for e, n in ch['added'].items() if n or e not in self.roster()}}; groups = {}

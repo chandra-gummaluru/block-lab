@@ -2,6 +2,7 @@
   "id": "hello",
   "name": "Hello",
   "version": "2.0.0",
+  "example": true,
   "description": "The smallest useful mod: a block, a recipe, a chat command and a greeting.",
   "apiVersion": 1
 }
