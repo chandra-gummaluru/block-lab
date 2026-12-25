@@ -79,6 +79,7 @@ class Generator:
         jt = (noise2(x / 6, z / 6, S + 90) - 0.5) * 0.09 + (hash3(x, 0, z, S + 91) - 0.5) * 0.012
         jm = (noise2(x / 6, z / 6, S + 92) - 0.5) * 0.09 + (hash3(x, 0, z, S + 93) - 0.5) * 0.012
         biome = self._pick_biome(x, z, h, t + jt, m + jm, mnt + jt, swamp + jm * 3, river, bad + jt * 3)
+        if self.land and self.land.woods: biome = int(self.land.biomes(np.array([float(x)]), np.array([float(z)]), np.array([biome]))[0])
         return (h, t, m, mnt, swamp, river, bad, biome)
 
     def _pick_biome(self, x, z, h, t, m, mnt, swamp, river, bad):
@@ -137,6 +138,7 @@ class Generator:
                    BI['swamp'], BI['badlands'], np.where(Mo > 0.5, BI['snowy_taiga'], BI['tundra']), BI['taiga'], BI['desert'],
                    np.where(Mo > 0.6, BI['jungle'], BI['savanna']), BI['plains']]
         biome = np.select(conds, choices, np.where(birch, BI['birch_forest'], BI['forest'])).astype(np.int64)
+        if self.land and self.land.woods: biome = self.land.biomes(x, z, biome).astype(np.int64)
         return {'h': h, 't': t, 'm': m, 'mnt': mnt, 'swamp': swamp, 'river': river, 'bad': bad, 'biome': biome}
 
     def is_cave(self, x, y, z):
@@ -302,7 +304,9 @@ class Generator:
         for wz, wx, rr in zip(zs[r <= 0.05].tolist(), xs[r <= 0.05].tolist(), r[r <= 0.05].tolist()):   # same order as the original
             info = self.column_info(wx, wz)
             d = DECOR.get(self.keys[info[7]])
-            if not d or rr >= d[0] or info[0] <= SEA or self.is_cave(wx, info[0], wz): continue
+            wild = self.land and self.land.woods
+            if not d or rr >= (0.05 if wild and d[0] > .03 else d[0]) or info[0] <= SEA or self.is_cave(wx, info[0], wz): continue
+            if wild and self.land.treeless(wx, wz): continue
             Trees(self, put).place(info[7], wx, info[0] + 1, wz, hash3(wx, 7, wz, self.seed + 9))
 
     def _plants(self, data, x0, z0, heights, bio, keys):
@@ -325,6 +329,7 @@ class Generator:
                 continue
             if not d or h <= SEA or h >= HEIGHT - 2 or data[above] != 0: continue
             un, r3 = UNDER.get(bk), hash3(wx, 47, wz, S + 23)
+            if un and self.land and self.land.woods: un = [un[0] * 1.6 + .04, un[1] * 2]
             if un and ground in (grass, snow):
                 if r3 < un[0]: data[above] = B['fern']; continue
                 if r3 < un[0] + un[1]: data[above] = B['shrub']; continue

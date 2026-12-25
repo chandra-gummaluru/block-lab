@@ -5,6 +5,8 @@ walkable tunnels, thinner cracks between them, underground lakes, and ore of eve
 terrain, not of the saved changes, so it costs nothing in a world's file and every group's copy shares it. What people
 built stays: saved blocks always win over terrain.
 
+'wilds' is the valley grown over: thick forest from the lake to the mountains, with one ragged clearing for a camp (clearing()).
+
 The ground around the middle of the valley (about 80 blocks north and 100 the other ways) keeps its shape exactly.
 """
 import math
@@ -13,7 +15,7 @@ import numpy as np
 
 from .noise import fbm2_v, hash3_v, noise2_v, noise3_v, smooth_v
 
-LANDS = {'valley': 'Mountains and caves'}
+LANDS = {'valley': 'Mountains and caves', 'wilds': 'Mountains, caves and thick forest'}
 
 # name: centre (x, y, z), half sizes (across x, up, across z), and what is special about it
 CAVERNS = {
@@ -46,6 +48,8 @@ ROCKS = (('granite', 0.0, 0.2), ('andesite', 0.29, 0.36), ('limestone', 0.6, 0.6
 
 
 class Valley:
+    woods = False
+
     def __init__(self, gen):
         self.reg, self.B, self.S = gen.reg, gen.reg.B, gen.seed
         self.ores = [(self.B[n], w) for n, w in ORES if n in self.B]
@@ -163,5 +167,34 @@ class Valley:
         return out
 
 
+# the camp's clearing in the wilds, as rough ovals: centre (x, z) and half sizes. The hut, the lake, and the scar the plane cut
+CLEARING = (((3, -21), (20, 12)), ((1, 7), (30, 20)), ((-22, -13), (15, 8)), ((-46, -13), (24, 4.5)), ((28, -29), (13, 4)), ((40, -34), (6, 6)))
+
+
+def clearing(x, z, seed=0):
+    """How far out of the clearing a column is: under 1 inside it. The edge is ragged."""
+    s = np.minimum.reduce([np.sqrt(((x - cx) / a) ** 2 + ((z - cz) / b) ** 2) for (cx, cz), (a, b) in CLEARING])
+    return s + (noise2_v(x / 7, z / 7, seed + 419) - .5) * .45
+
+
+class Wilds(Valley):
+    """The valley with thick forest all over it, but for the clearing."""
+    woods = True
+
+    def __init__(self, gen):
+        super().__init__(gen)
+        self.key = ('wilds', *self.key[1:])
+
+    def biomes(self, x, z, bio):
+        """Grassland becomes forest: broad-leaved in some places, pine and spruce in others."""
+        BI = self.reg.biome_index if hasattr(self.reg, 'biome_index') else {b['key']: i for i, b in enumerate(self.reg.biomes)}
+        n = noise2_v(np.asarray(x) / 34, np.asarray(z) / 34, self.S + 421) + (hash3_v(np.asarray(x), 3, np.asarray(z), self.S + 431) - .5) * .7
+        return np.where(np.isin(bio, [BI['plains'], BI['birch_forest'], BI['savanna']]), np.where(n < .52, BI['taiga'], BI['forest']), bio)
+
+    def treeless(self, x, z):
+        return clearing(np.asarray(x, float), np.asarray(z, float), self.S) < 1.12
+
+
 def make_land(name, gen):
-    return Valley(gen) if name == 'valley' and gen.world_type == 'normal' else None
+    kind = {'valley': Valley, 'wilds': Wilds}.get(name)
+    return kind(gen) if kind and gen.world_type == 'normal' else None

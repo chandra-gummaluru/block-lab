@@ -20,6 +20,7 @@ import hmac
 import json
 import os
 import re
+import shutil
 import secrets
 import smtplib
 import socket
@@ -44,6 +45,7 @@ TIME_RE = re.compile(r'^([01]?\d|2[0-3]):([0-5]\d)$')
 COMMAND_RE = re.compile(r'^[a-z][a-z0-9_-]{0,30}$')
 SECTION_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$')
 DEFAULT_TZ = 'America/Toronto'      # for courses that never chose a time zone
+SITES = Path(__file__).resolve().parent.parent / 'sites'      # ready-made starting worlds
 MAX_TEMPLATE_COMMANDS = 200         # how many commands run in the template are kept for copies that aren't open
 
 
@@ -492,6 +494,42 @@ class Course:
             tmp = f.with_suffix('.tmp'); tmp.write_text(json.dumps(data, separators=(',', ':')), encoding='utf-8'); os.replace(tmp, f)
         self._mods.pop(wid, None)
         return n
+
+    # ----- starting worlds that come with BlockLab, and swapping a template for one -----
+    def sites(self):
+        """The ready-made starting worlds in sites/: {name: title}."""
+        out = {}
+        for f in sorted(SITES.glob('*.json')):
+            d = read_json(f, None)
+            if isinstance(d, dict) and d.get('format') == 'blocklab-world': out[f.stem] = str(d.get('title') or f.stem)
+        return out
+
+    def can_undo_template(self, wid): return (self.world_dir(wid) / 'template-before.json').exists()
+
+    def replace_template(self, wid, site=None):
+        """Put a ready-made world in place of a world's template, or with site=None put back the one it replaced. The template may not be open.
+        The old one is kept: template-before.json, and a dated copy in old-templates/. Groups that have started keep their copies. The date the
+        story starts, how many people there are and which books are out carry over, because staff set those in the template."""
+        self.world(wid); d = self.world_dir(wid); now, before = d / 'template.json', d / 'template-before.json'
+        src = before if site is None else SITES / f'{site}.json'
+        if site is not None and site not in self.sites(): raise CourseError('There is no such starting world.')
+        new = read_json(src, None)
+        if not isinstance(new, dict) or new.get('format') != 'blocklab-world': raise CourseError('There is no earlier template to put back.')
+        old = read_json(now, {})
+        if site is not None:
+            new.pop('title', None)
+            had, has = (old.get('modData') or {}).get('outpost') or {}, new.setdefault('modData', {}).setdefault('outpost', {})
+            for k in ('epoch', 'people', 'booksGiven'):
+                if k in had: has[k] = had[k]
+            new['eventsDone'] = old.get('eventsDone', [])
+        if now.exists():
+            keep = d / 'old-templates'; keep.mkdir(exist_ok=True)
+            shutil.copyfile(now, keep / f'{time.strftime("%Y%m%d-%H%M%S")}.json')
+            shutil.copyfile(now, d / 'template-before.tmp')
+        tmp = d / 'template.tmp'; tmp.write_text(json.dumps(new, separators=(',', ':')), encoding='utf-8')
+        if now.exists(): os.replace(d / 'template-before.tmp', before)
+        os.replace(tmp, now)
+        self._mods.pop(wid, None)
 
     def save_world(self, wid, w):
         write_json(self.world_dir(wid) / 'world.json', {k: v for k, v in w.items() if k != 'id'})

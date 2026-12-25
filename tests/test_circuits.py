@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODS = ROOT / 'mods'
 sys.path.insert(0, str(MODS / 'circuits'))
 import sim as csim   # noqa: E402
+import board as cboard   # noqa: E402
 sys.path.insert(0, str(MODS / "outpost"))
 
 N, E, S, W = 0, 1, 2, 3
@@ -74,6 +75,45 @@ class CircuitsTest(unittest.TestCase):
         self.assertEqual(self.name(3, 0), 'circuits:lamp_on')
         self.use(0, 0); self.tick()
         self.assertEqual(self.name(3, 0), 'circuits:lamp')
+
+    def test_crossover_keeps_two_wires_apart(self):
+        # west to east through (2, 0), north to south through it too
+        self.put((0, 0, 'switch', 0), (1, 0, 'wire', 0), (2, 0, 'cross', 0), (3, 0, 'wire', 0), (4, 0, 'lamp', 0))
+        self.put((2, -2, 'switch', 0), (2, -1, 'wire', 0), (2, 1, 'wire', 0), (2, 2, 'lamp', 0))
+        def lamps(): self.tick(); return self.name(4, 0) == 'circuits:lamp_on', self.name(2, 2) == 'circuits:lamp_on', self.name(2, 0)
+        self.assertEqual(lamps(), (False, False, 'circuits:cross'))
+        self.use(0, 0); self.assertEqual(lamps(), (True, False, 'circuits:cross_ew'))
+        self.use(2, -2); self.assertEqual(lamps(), (True, True, 'circuits:cross_on'))
+        self.use(0, 0); self.assertEqual(lamps(), (False, True, 'circuits:cross_ns'))
+        self.assertIn('North-south wire: 1', self.board.describe((2, Y, 0)))
+        self.assertIn('East-west wire: 0', self.board.describe((2, Y, 0)))
+
+    def test_crossovers_side_by_side_and_against_parts(self):
+        # two switches next door to each other, each straight down its own lane of crossovers to a lamp; a NOT gate's output goes into one too
+        self.put(*[(x, z, 'cross', 0) for x in (0, 1) for z in (1, 2, 3)], (0, 0, 'const', S), (1, 0, 'const', S), (0, 4, 'not', S), (1, 4, 'not', S),
+                 (0, 5, 'cross', 0), (1, 5, 'cross', 0), (0, 6, 'pin_out', S), (1, 6, 'pin_out', S))
+        self.board.set_params((0, Y, 0), v=1, w=1); self.board.set_params((1, Y, 0), v=0, w=1); self.tick(5)
+        net = self.board.built['cross_net']; read = lambda x, z: self.board.sim.read(net[((x, Y, z), 'ns')])[0]
+        self.assertEqual([read(0, 3), read(1, 3), read(0, 5), read(1, 5)], [1, 0, 0, 1])
+        self.assertFalse(any(self.board.sim.conflict))
+
+    def test_crossover_inside_a_saved_chip(self):
+        # a and b swap sides: a goes east through the crossover, b south through it
+        self.pin(0, 0, 'pin_in', E, 'a'); self.pin(1, -1, 'pin_in', S, 'b'); self.put((1, 0, 'cross', 0))
+        self.pin(2, 0, 'pin_out', E, 'x'); self.pin(1, 1, 'pin_out', S, 'y')
+        blocks = self.board.collect(list(self.board.parts()))
+        built = cboard.build(blocks, self.board.cat, self.board.params, self.board.library, self.board.chip_at, mode='chip')
+        net, problems = cboard.to_chip(built, self.board.cat, 'swap')
+        self.assertEqual(problems, [])
+        chip = csim.ChipInstance(net, lambda n: None)
+        src = {p['name']: net['parts'][p['part']]['o'][0] for p in net['inputs']}; out = {p['name']: p['net'] for p in net['outputs']}
+        self.assertEqual((src['a'], src['b']), (out['x'], out['y'])); self.assertNotEqual(out['x'], out['y'])
+
+    def test_right_click_turns_a_machine_and_it_keeps_its_direction(self):
+        self.put((8, 20, 'outpost:furnace', 0), (9, 20, 'switch', 0)); self.tick()
+        self.use(8, 20); self.assertEqual(self.r.world.get_meta(8, Y, 20) & 3, 1)
+        self.use(9, 20); self.tick()
+        self.assertEqual((self.name(8, 20), self.r.world.get_meta(8, Y, 20) & 3), ('outpost:furnace_on', 1))
 
     def test_wire_colours_dont_touch(self):
         self.put((0, 0, 'switch', 0), (1, 0, 'wire', 0), (1, 1, 'wire_blue', 0), (1, 2, 'lamp', 0))

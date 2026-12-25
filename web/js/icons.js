@@ -165,6 +165,12 @@ function spriteArt(src16) {
   }
   g.putImageData(im, 0, 0); return pixelOutline(c);
 }
+/** A mod's part, at full size: its symbol has to be readable (a gate, a dial). A wire is a strip of itself. */
+function partArt(def) {
+  const src = tileCanvas(def.tiles[2], null); if (def.form !== 'wire') return src;
+  const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  g.drawImage(src, 0, 6, S, 4, 0, 4, S, 8); return c;
+}
 export function icon(name) {
   if (iconCache[name]) return iconCache[name];
   const c = document.createElement('canvas'); c.width = c.height = 64;
@@ -173,7 +179,7 @@ export function icon(name) {
   let art;
   if (it.block !== undefined && !it.icon) {   // a block as a little cube (doors, ladders, lanterns have their own pictures)
     const def = BLOCKS[it.block];
-    art = def.cross ? spriteArt(tileCanvas(def.tiles[0], ICON_TINT[def.tint[0]])) : def.form ? spriteArt(tileCanvas(def.tiles[2], null)) : cubeArt(def, ICON_GRID);
+    art = def.cross ? spriteArt(tileCanvas(def.tiles[0], ICON_TINT[def.tint[0]])) : def.form ? partArt(def) : cubeArt(def, ICON_GRID);
   } else {   // items: their 16x16 art redrawn at 8x8, so each pixel is twice the size
     const a64 = document.createElement('canvas'); a64.width = a64.height = 64; const ag = a64.getContext('2d'); ag.imageSmoothingEnabled = false;
     if (it.draw) it.draw(ag); else if (it.icon) drawPattern(ag, it.icon[0], it.icon[1]);

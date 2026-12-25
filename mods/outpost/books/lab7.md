@@ -1,8 +1,8 @@
 # Lab 7: Mining Robot
 
-Deep winter has set in, and it's too cold to spend more than a few seconds outside. But the furnace still needs coal from the mine in the foothills. Before the cold set in, you built a small robot from the plane's parts and left it in the mine. Now you'll drive it from the warmth of the house.
+Deep winter has set in, and it's too cold to spend more than a few seconds outside. But the furnace still needs coal from the caves under the valley. Before the cold set in, you built a small robot from the plane's parts and left it down there. Now you'll drive it from the warmth of the house.
 
-The robot has a camera, and every few seconds it sends back a picture of the blocks around it. The mountains block any signal out of the valley, but the mine is in the valley too, so the robot can reach the house. All that's missing is a way for the computer to hear it, and a program that shows the robot's pictures on the screen and turns your key presses into commands it can follow.
+The robot has a camera, and every few seconds it sends back a picture of the blocks around it. The mountains block any signal out of the valley, but the caves are inside the valley, so the robot can reach the house. All that's missing is a way for the computer to hear it, and a program that shows the robot's pictures on the screen and turns your key presses into commands it can follow.
 
 There's the computer you salvaged from the cockpit, with its screen and keyboard. The robot has a radio built in, and you'll attach another radio to the computer, so the two can talk. Every radio has a link address: set the computer's radio to the same link address as the robot's, and they're connected. Right-click the robot to see its link address, and right-click the computer's radio to set it. You'll need to make the computer's radio with the Fabricator.
 
@@ -55,7 +55,7 @@ Radios send one bit at a time. Inside the computer's radio, a shift register lik
 
 The robot sends a picture as a stream of 257 bytes: first the byte `0xFF`, which marks the start of a picture, then the 256 blocks, one byte each, row by row from the top left. A new byte arrives about every 2,500 instructions. No block code is ever `0xFF`, so a `0xFF` always means a new picture is starting. Now and then interference cuts a picture short.
 
-To command the robot, send it a single byte: 1 to move forward one block, 2 to move back one block, 3 to turn left, 4 to turn right, or 5 to dig the block in front. Driving it into water shorts it out, and someone has to walk to the mine to reset it (right-click it).
+To command the robot, send it a single byte: 1 to move forward one block, 2 to move back one block, 3 to turn left, 4 to turn right, or 5 to dig the block in front. Driving it into water shorts it out, and someone has to walk down to the caves to reset it (right-click it).
 
 The screen has 4 times as many pixels across as the picture has blocks, so each block fills a square of 4 by 4 pixels.
 

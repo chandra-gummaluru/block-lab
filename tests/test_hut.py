@@ -1,0 +1,123 @@
+"""The hut: the ready-made starting world for CSC258. Every cable goes where the lab books say, and nothing touches."""
+import json
+import shutil
+import tempfile
+import unittest
+from pathlib import Path
+
+from blocklab.room import Room
+from blocklab.server import ROOT
+
+SITE = ROOT / 'sites' / 'wired-to-survive-hut.json'
+N, E, S, DOCK = -29, 7, -19, 55
+# cable: (the part it comes from or goes to, its bare ends)
+CABLES = {
+    'htlvl': ('gauge_house', [(-6, 54, N)]), 'gtlvl': ('gauge_garden', [(-4, 54, N)]), 'rblvl': ('gauge_barrel', [(-2, 54, N)]), 'clogged': ('sensor_filter', [(-6, 52, N)]),
+    'muddy': ('sensor_mud', [(-4, 52, N)]), 'frozen': ('sensor_ice', [(-2, 52, N), (0, DOCK, 1)]), 'raining': ('sensor_rain', [(0, 52, N)]),
+    'pump': ('pump', [(2, 54, N)]), 'housevalve': ('valve_house', [(4, 54, N)]), 'gardenvalve': ('valve_garden', [(6, 54, N)]), 'barrelvalve': ('valve_barrel', [(2, 52, N)]),
+    'lakevalve': ('valve_lake', [(4, 52, N)]), 'warning': (None, [(6, 52, N), (-4, 60, -25)]),
+    'itemp': ('thermo_house', [(E, 54, -28), (-6, 52, S)]), 'gtemp': ('thermo_green', [(E, 54, -26), (-4, 54, S)]), 'otemp': ('thermo_out', [(E, 52, -26), (-6, 54, S)]),
+    'htarget': (None, [(E, 52, -28), (4, 60, -23)]), 'gtarget': (None, [(E, 54, -24), (4, 60, -21)]), 'gtol': (None, [(E, 52, -24), (4, 58, -23)]),
+    'furnace': ('furnace', [(E, 54, -22)]), 'gheater': ('heater', [(E, 52, -22)]), 'vents': ('vents', [(E, 54, -20)]), 'frost': (None, [(E, 52, -20), (-4, 60, -21)]),
+    'sel': (None, [(-4, 52, S), (-1, 58, -26)]), 'shown': (None, [(-2, 54, S), (-1, 60, -26)]), 'sign': (None, [(0, 54, S)]), 'tens': (None, [(0, 52, S)]), 'ones': (None, [(-2, 52, S)]),
+    'day': ('daylight', [(3, 54, S)]), 'on': (None, [(3, 52, S), (-3, 58, -26)]), 'light': (None, [(5, 54, S), (-3, 60, -26)]),
+    'bait': ('bait_box', [(0, DOCK, -3)]), 'full': ('fish_store', [(0, DOCK, -1)]), 'out': ('line_out', [(0, DOCK, 3)]), 'linein': ('line_in', [(2, DOCK, -2)]),
+    'bite': ('float_sensor', [(2, DOCK, 0)]), 'fish': ('hook_sensor', [(2, DOCK, 2)]), 'arm': ('arm', [(8, DOCK, -3)]), 'reel': ('reel', [(8, DOCK, -1)]),
+    'chute': ('chute', [(8, DOCK, 1)]), 'cutter': ('cutter', [(8, DOCK, 3)])}
+
+
+class HutTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp()); shutil.copyfile(SITE, cls.tmp / 'hut.json')
+        cls.r = Room(cls.tmp, ROOT / 'mods', log=lambda *a: None); cls.r.open('hut')
+        cls.load()
+        cls.board = cls.r.mods.mods['circuits'].circuits
+        cls.tick()
+
+    @classmethod
+    def load(cls):
+        for cx in range(-7, 7):
+            for cz in range(-5, 5): cls.r.world.chunk(cx, cz)
+
+    @classmethod
+    def tearDownClass(cls): shutil.rmtree(cls.tmp)
+
+    @classmethod
+    def tick(cls, n=30):
+        for _ in range(n): cls.r.tick()
+
+    def name(self, *p): return self.r.world.block_name(*p)
+
+    def put(self, p, name, meta=0): self.r.world.set_block(*p, self.r.registry.B[name], meta)
+
+    def test_cables(self):
+        b = self.board.built; net = b['wire_net']; seen = {}
+        self.assertEqual([c['pos'] for c in b['comps'] if c['family'] == 'chip'], [])
+        parts = {}
+        for c in b['comps']:
+            s = self.board.sim; ports = {n for n in (*s.ins[c['part']], *s.outs[c['part']]) if n >= 0}
+            parts.setdefault(c['family'], set()).update(ports)
+        for cable, (part, ends) in CABLES.items():
+            for p in ends: self.assertEqual(self.name(*p).replace('_on', ''), 'circuits:wire', (cable, p))
+            ids = {net[p] for p in ends}
+            self.assertEqual(len(ids), 1, f'{cable} is in pieces')
+            if part: self.assertLessEqual(ids, parts.get(part, set()), f'{cable} does not reach its {part}')
+            self.assertNotIn(ids.copy().pop(), seen, f'{cable} touches {seen.get(min(ids))}'); seen[ids.pop()] = cable
+        self.assertFalse(any(self.board.sim.conflict))
+        # the three digits come out of the display board one beside the other
+        for cable, x in (('sign', 1), ('tens', 2), ('ones', 3)): self.assertEqual(b['cross_net'][((x, 59, -26), 'ns')], net[CABLES[cable][1][0]], cable)
+
+    def test_a_bare_end_says_what_it_is_for(self):
+        self.assertIn('From: House tank level gauge (htlvl, 4 bits)', self.board.describe((-6, 54, N)))
+        self.assertTrue(any(l.startswith('To: Pump') for l in self.board.describe((2, 54, N))))
+
+    def test_water(self):
+        out = self.r.mods.mods['outpost'].outpost; s = out['state'](); drive = lambda cable, v: self.put(next((x, y, z + 1) for x, y, z in CABLES[cable][1]), 'circuits:switch_on' if v else 'air')
+        s.update(house=0, garden=0, barrel=24, grit=0); s['forced'].update(frozen=0, muddy=0, clogged=0, raining=0)
+        try:
+            for c in ('pump', 'barrelvalve', 'housevalve'): drive(c, 1)
+            self.tick(200); self.assertGreater(s['house'], 0, out['flows']()); self.assertEqual(s['garden'], 0)
+            drive('housevalve', 0); drive('gardenvalve', 1); self.tick(200); self.assertGreater(s['garden'], 0, out['flows']())
+            drive('barrelvalve', 0); drive('lakevalve', 1); self.tick(80)
+            self.assertIn('Filtering lake water into the garden tank', out['flows']())
+        finally:
+            for c in ('pump', 'barrelvalve', 'housevalve', 'gardenvalve', 'lakevalve'): drive(c, 0)
+            self.tick(10)
+
+    def test_you_can_walk_from_the_door_to_the_dock_and_down_to_the_robot(self):
+        self.load(); w = self.r.world; reg = w.reg
+        def open_(x, y, z):
+            b = reg.blocks[w.get_block(x, y, z)]
+            return not w.get_block(x, y, z) or b.name in ('torch',) or reg.cross[w.get_block(x, y, z)] or 'carpet' in b.name
+        solid = lambda x, y, z: w.get_block(x, y, z) and not open_(x, y, z) and self.name(x, y, z) != 'water'
+        start = (0, 58, -19); todo, seen = [start], {start}
+        while todo:
+            x, y, z = todo.pop()
+            for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                for dy in (0, 1, -1, -2, -3):
+                    q = (x + dx, y + dy, z + dz)
+                    if q in seen or not (-70 < q[0] < 70 and -60 < q[2] < 40): continue
+                    if not (open_(*q) and open_(q[0], q[1] + 1, q[2]) and solid(q[0], q[1] - 1, q[2])): continue
+                    if dy == 1 and not open_(x, y + 2, z) or dy < 0 and not all(open_(q[0], h, q[2]) for h in range(q[1], y + 2)): continue
+                    seen.add(q); todo.append(q)
+        self.assertIn((4, DOCK + 1, 0), seen, 'the dock'); self.assertIn((-13, 57, -17), seen, 'the workshop')
+        r = self.r.mods.data['outpost']['robot']['pos']; self.assertTrue(any((r[0] + a, r[1], r[2] + b) in seen for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))), 'the robot')
+
+    def test_what_the_labs_need_is_there(self):
+        self.load(); w = self.r.world; found = {}
+        for (cx, cz), ch in w.chunks.items():
+            for y in range(4, 80):
+                for i in range(256):
+                    b = ch.data[i + y * 256]
+                    if b: found[w.reg.blocks[b].name] = found.get(w.reg.blocks[b].name, 0) + 1
+        for n in ('fabricator', 'book_stand', 'computer', 'screen', 'keyboard', 'robot', 'intake', 'filter', 'pump'): self.assertEqual(found.get(f'outpost:{n}'), 1, n)
+        self.assertEqual({w.reg.blocks[w.get_block(*p)].name for p in ((-3, y, -21) for y in range(52, 58))}, {'ladder'})
+        self.assertGreater(sum(v for k, v in found.items() if k.endswith('leaves')), 15000)
+        self.assertEqual(w.boxes['-2,58,-25'][0]['item'], 'outpost:beacon')
+        x, y, z = (int(v // 1) for v in w.spawn_point()); self.assertEqual((self.name(x, y, z) in ('air', 'tall_grass', 'fern', 'shrub'), self.name(x, y + 1, z), self.name(x, y - 1, z) != 'air'), (True, 'air', True), (x, y, z))
+        self.assertEqual(w.settings['land'], 'wilds')
+        self.assertGreater(sum(w.get_block(-8 + i, 19, -14 + k) == 0 for i in range(-6, 7) for k in range(-6, 7)), 150, 'the big cave is still under it')
+
+
+if __name__ == '__main__': unittest.main()

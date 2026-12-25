@@ -2,25 +2,14 @@
 filter line, sight-glass level gauges for the tanks, a turbidity probe and a freeze sensor.
 
 models(tx) gives, per sensor, the texture dict (materials) and the parts for api.blocks.define(shape='model')."""
+from blocklab import kit
+
 
 
 def models(tx):
     G = tx.Grid
 
-    def metal(base, light, dark, streaks=True):
-        t = G('a')
-        if streaks:
-            for y in range(0, 16, 3):
-                for x in range((y * 5) % 7, 16, 7): t.px(x, y, 'l')
-            for y in range(1, 16, 4):
-                for x in range((y * 3) % 5, 16, 9): t.px(x, y, 'd')
-        return t.tex({'a': base, 'l': light, 'd': dark})
-
-    base = metal('#4c525b', '#59606a', '#40454d')
-    pole = metal('#8d949e', '#a3aab3', '#7a818b')
-    brass = metal('#b8913a', '#d3ad55', '#987530')
-    steel = metal('#b9c0c9', '#d5dbe2', '#9ea6b0')
-    black = metal('#25282d', '#30343a', '#1d2024')
+    base, pole, brass, steel, black = (kit.MATERIALS[k] for k in ('slate', 'steel', 'brass', 'steel', 'dark'))
 
     # rain gauge: a clear graduated cylinder with water in the bottom, and a funnel on top
     t = G('g')
@@ -39,25 +28,20 @@ def models(tx):
     funnel = t.tex({'r': '#c3c9d1', 'i': '#8d959f', 'j': '#5f6670', 'k': '#1d2024', 'e': '#9aa1ab'})
 
     # pressure gauge: black bezel, white face, green and red bands, a needle in the red when the filter clogs
-    t = G('k')
-    for y in range(16):
-        for x in range(16):
-            dx, dy = x + 0.5 - 8, y + 0.5 - 8
-            d = (dx * dx + dy * dy) ** 0.5
-            if d < 6.6: t.px(x, y, 'w')
-            if 4.6 < d < 6.0 and dy < 1.5: t.px(x, y, 'g' if dx < 1 else 'r')
-    for (x, y) in ((8, 8), (7, 8), (6, 7), (5, 6), (4, 5)): t.px(x, y, 'n')
-    t.px(7, 7, 'n'); t.rect(7, 7, 8, 8, 'c'); t.rect(6, 11, 9, 11, 'm')
+    t = G('k')                              # 8 x 8, where it sits
+    for y, r in enumerate(['.gggrrr.', 'gwwwwwwr', 'gnwwwwwr', 'wwnwwwww', 'wwwncwww', 'wwwccwww', 'wwwwwwww', '.wmmmmw.'], start=1):
+        for x, c in enumerate(r):
+            if c != '.': t.px(4 + x, y, c)
     dial = t.tex({'k': '#1f2328', 'w': '#f3f2ec', 'g': '#4fbf6a', 'r': '#d9534f', 'n': '#c22f2f', 'c': '#333840', 'm': '#9aa0a8'})
 
     # sight glass level gauge: a white scale board, and a glass tube with water and a red float
-    t = G('w'); t.frame('e')
-    for y in range(2, 15):
-        t.rect(2, y, 4 if y % 4 == 2 else 3, y, 'k') if y % 2 == 0 else None
-        if y % 2 == 0: t.rect(11, y, 13 if y % 4 == 2 else 12, y, 'k')
-    scale = t.tex({'w': '#eeece4', 'e': '#8d949e', 'k': '#2b2f37'})
-    t = G('g'); t.rect(0, 7, 15, 15, 'w'); t.rect(0, 6, 15, 6, 'r'); t.rect(4, 0, 5, 15, 'h'); t.rect(0, 0, 0, 15, 'e'); t.rect(15, 0, 15, 15, 'e')
-    sight = t.tex({'g': '#d6e8f1', 'w': '#3f7fd0', 'r': '#e04a3f', 'h': '#f6fcff', 'e': '#9fb4c2'})
+    t = G('w')
+    for y in range(2, 14, 2):
+        long = y % 4 == 2
+        t.rect(4, y, 5 if long else 4, y, 'k'); t.rect(10 if long else 11, y, 11, y, 'k')
+    scale = t.tex({'w': '#eeece4', 'k': '#2b2f37'})
+    t = G('g'); t.rect(0, 7, 15, 15, 'w'); t.rect(0, 6, 15, 6, 'r'); t.rect(7, 0, 7, 5, 'h')
+    sight = t.tex({'g': '#c4dcea', 'w': '#3f7fd0', 'r': '#e04a3f', 'h': '#f6fcff'})
 
     # turbidity probe: a black cylinder with a band of optical windows near its tip, and a cable out the top
     t = G('b'); t.rect(0, 11, 15, 13, 'o'); t.rect(3, 11, 4, 13, 'O'); t.rect(10, 11, 11, 13, 'O'); t.rect(0, 3, 15, 3, 'y'); t.rect(2, 0, 2, 15, 'h')
@@ -89,14 +73,14 @@ def models(tx):
                  {'box': [1, 0, 4, 3, 5, 12], 'tex': 'steel'},
                  {'box': [13, 0, 4, 15, 5, 12], 'tex': 'steel'},
                  {'box': [7, 4, 7, 9, 7, 9], 'tex': 'brass'},
-                 {'box': [4, 7, 7, 12, 15, 9], 'tex': {'z': 'dial', 'side': 'black'}, 'fit': True}])
+                 {'box': [4, 7, 7, 12, 15, 9], 'tex': {'z': 'dial', 'side': 'black'}}])
 
-    level = ({**mats, 'top': tx.icon('gauge'), 'scale': scale, 'sight': sight},
-             [{'box': [4, 0, 5, 12, 1, 11], 'tex': 'base'},
-              {'box': [3, 1, 9, 13, 16, 11], 'tex': {'z': 'scale', 'side': 'pole'}, 'fit': True},
-              {'box': [6, 1, 5, 10, 3, 9], 'tex': 'brass'},
-              {'box': [6, 14, 5, 10, 16, 9], 'tex': 'brass'},
-              {'box': [7, 3, 6, 9, 14, 8], 'tex': {'side': 'sight', 'top': 'sight'}, 'fit': True}])
+    def level(paint):      # in the colour of its tank's valve
+        return ({**mats, 'scale': scale, 'sight': sight, 'paint': paint},
+                [{'box': [4, 0, 4, 12, 1, 12], 'tex': 'base'}, {'box': [4, 1, 7, 12, 15, 9], 'tex': 'scale'},
+                 {'box': [3, 1, 6, 4, 15, 10], 'tex': 'paint'}, {'box': [12, 1, 6, 13, 15, 10], 'tex': 'paint'}, {'box': [3, 15, 6, 13, 16, 10], 'tex': 'paint'},
+                 *[{'box': [6, y, z, 10, y + 2, z + 2], 'tex': 'brass'} for y in (1, 13) for z in (5, 9)],
+                 *[{'box': [7, 3, z, 9, 13, z + 1], 'tex': 'sight'} for z in (5, 10)], *[{'box': [7, 3, z, 9, 13, z + 1], 'tex': 'sight'} for z in (6, 9)]])
 
     turbidity = ({**mats, 'top': tx.icon('mud'), 'probe': probe, 'probe_top': probe_top},
                  [{'box': [4, 0, 4, 14, 1, 12], 'tex': 'base'},
@@ -110,4 +94,5 @@ def models(tx):
             {'box': [7, 7, 7, 9, 13, 9], 'tex': 'steel'},
             {'box': [6, 13, 6, 10, 16, 10], 'tex': 'frost'}])
 
+    for look, parts in (rain, pressure, turbidity, ice): look['top'] = kit.portrait(parts, look)      # their pictures in the inventory
     return {'rain': rain, 'pressure': pressure, 'level': level, 'turbidity': turbidity, 'ice': ice}

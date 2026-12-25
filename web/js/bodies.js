@@ -35,6 +35,7 @@ function bodyGeometry(blocks) {
       let fu = us > 0 ? c[ua] : 1 - c[ua], fv = vs > 0 ? c[va] : 1 - c[va];
       if (fit) { fu = CU[i]; fv = CV[i]; }
       for (let r = 0; r < turn; r++) [fu, fv] = [1 - fv, fu];
+      if (fit) { const w = hi[ua] - lo[ua], h = hi[va] - lo[va]; fu *= turn & 1 ? h : w; fv *= turn & 1 ? w : h; }      // drawn at the face's own size, in its tile's corner
       vert(x + c[0], y + c[1], z + c[2], u0 + (u1 - u0) * fu, v0 + (v1 - v0) * fv, F.c);
     }
     o.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);

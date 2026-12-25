@@ -4,7 +4,9 @@ Every circuit block's position is kept in api.data['parts']. When one is placed 
 worked out again on the next tick (labs are small enough that this is quick, and it is much simpler than patching).
 
 How blocks connect:
-  - Wire joins wire of the same colour on all six sides. Different colours can run side by side without touching.
+  - Wire joins wire with the same colour of band on all six sides. Different bands can run side by side without touching.
+  - A crossover is two wires that don't touch, one running north-south and one east-west. Each goes straight through to whatever is on that
+    side: a wire, a port, or the next crossover. So a row of crossovers side by side carries that many signals without joining them.
   - A part's port connects to whatever is right next to that side: a wire of any colour, or another part's port
     on the side facing back.
   - Parts that face a direction (gates, pins, chips) have their ports on named sides; switches, clocks and lamps
@@ -16,6 +18,7 @@ from sim import Sim, ChipError, EMPTY, fit
 
 DIRS4 = ((0, -1), (1, 0), (0, 1), (-1, 0))          # facing (meta & 3): north, east, south, west, as (dx, dz)
 SIX = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
+AXES = {'ns': (0, 1), 'ew': (1, 0)}                 # a crossover's two wires, as (dx, dz)
 GATE_KINDS = ('and', 'or', 'xor', 'nand', 'nor', 'xnor')
 
 
@@ -68,6 +71,8 @@ def build(blocks, cat, params, chips, chip_at, mode='world'):
     Returns a Netlist: parts and nets for the simulator, plus where each part and net is in the world."""
     uf = _UF()
     wire_node = {}             # pos -> node
+    cross_node = {}            # (pos, 'ns' or 'ew') -> node: the two wires of a crossover
+    end_at = {}                # (pos, dir) -> node: the four ends of those
     port_at = {}               # (pos, dir) -> node: a port someone next door can connect to
     is_out = {}                # node -> True for an output port
     comps = []                 # {'pos', 'family', 'kind', 'p', 'ins': [node], 'outs': [node], 'key'}
@@ -80,6 +85,11 @@ def build(blocks, cat, params, chips, chip_at, mode='world'):
         spec = cat.specs[fam]
         if spec['kind'] == 'wire':
             wire_node[pos] = uf.new()
+            continue
+        if spec['kind'] == 'cross':
+            for axis, (dx, dz) in AXES.items():
+                node = cross_node[(pos, axis)] = uf.new()
+                end_at[(pos, (dx, 0, dz))] = end_at[(pos, (-dx, 0, -dz))] = node
             continue
         if spec['kind'] == 'chipbody':
             got = chip_at(pos)
@@ -125,12 +135,19 @@ def build(blocks, cat, params, chips, chip_at, mode='world'):
         for dx, dy, dz in SIX:
             n = (pos[0] + dx, pos[1] + dy, pos[2] + dz)
             if n in wire_node and cat.of(blocks[n][0]) == fam: uf.union(node, wire_node[n])
-    # ports join the wire or port next to them
+    # a crossover's ends join the wire or crossover next to them
+    for (pos, dv), node in end_at.items():
+        n = (pos[0] + dv[0], pos[1] + dv[1], pos[2] + dv[2])
+        other = wire_node.get(n, end_at.get((n, (-dv[0], -dv[1], -dv[2]))))
+        if other is not None: uf.union(node, other)
+    # ports join the wire, crossover or port next to them
     for (pos, dv), node in port_at.items():
         n = (pos[0] + dv[0], pos[1] + dv[1], pos[2] + dv[2])
+        back = (-dv[0], -dv[1], -dv[2])
         if n in wire_node: uf.union(node, wire_node[n])
+        elif (n, back) in end_at: uf.union(node, end_at[(n, back)])
         else:
-            other = port_at.get((n, (-dv[0], -dv[1], -dv[2])))
+            other = port_at.get((n, back))
             if other is not None and is_out[other] != is_out[node]: uf.union(node, other)   # an output straight into an input
 
     # number the nets
@@ -146,7 +163,8 @@ def build(blocks, cat, params, chips, chip_at, mode='world'):
         c['part'] = len(parts)
         parts.append(part)
     wire_net = {pos: net(node) for pos, node in wire_node.items()}
-    return {'nets': len(net_of_root), 'parts': parts, 'comps': comps, 'wire_net': wire_net, 'problems': problems}
+    cross_net = {at: net(node) for at, node in cross_node.items()}
+    return {'nets': len(net_of_root), 'parts': parts, 'comps': comps, 'wire_net': wire_net, 'cross_net': cross_net, 'problems': problems}
 
 
 def to_chip(built, cat, name):
@@ -298,10 +316,11 @@ class Board:
             lit = cat.specs[fam].get('lit')
             on = lit(self, c) if lit else any(s.read(n)[0] for n in s.ins[c['part']])
             want[c['pos']] = (fam, on)
+        for pos, axis in b['cross_net']:
+            if axis == 'ns': want[pos] = ('cross', tuple(s.read(b['cross_net'][(pos, a)])[0] != 0 for a in AXES))
         for pos, (fam, on) in want.items():
-            off_b, on_b = cat.variants[fam]
             name, meta = self.block(pos)
-            target = on_b if on else off_b
+            target = cat.specs[fam]['looks'][on] if fam == 'cross' else cat.variants[fam][1 if on else 0]
             if name != target: self.world.set_block(*pos, self.world.reg.B[target], meta)
 
     # ----- looking at things -----
@@ -309,6 +328,17 @@ class Board:
         val, w = v
         if w == 1: return str(val)
         return f'{val:0{w}b} (= {val}, 0x{val:X}) · {w} bits'
+
+    def ends(self, n):
+        """What a net joins: the parts that drive it and the parts that read it, by name, so that a cable's bare end says what it's for."""
+        came, went = [], []
+        for c in self.built['comps']:
+            if c['part'] is None or c['part'] < 0: continue
+            says = self.cat.specs[c['family']].get('display', c['family']) if c['kind'] != 'chip' else c['p'].get('name') or 'a chip'
+            if n in self.sim.outs[c['part']] and says not in came: came.append(says)
+            if n in self.sim.ins[c['part']] and says not in went: went.append(says)
+        short = lambda names: ', '.join(names[:3]) + (f' and {len(names) - 3} more' if len(names) > 3 else '')
+        return ([f'From: {short(came)}'] if came else []) + ([f'To: {short(went)}'] if went else [])
 
     def describe(self, pos):
         """Lines for the info panel about the block at pos."""
@@ -324,7 +354,15 @@ class Board:
             n = self.built['wire_net'].get(pos)
             if n is None: return lines
             lines.append('Value: ' + self.value_text(s.read(n)))
+            lines += self.ends(n)
             if s.conflict[n]: lines.append('Problem: more than one output drives this wire')
+            return lines
+        if spec['kind'] == 'cross':
+            for axis, shown in (('ns', 'North-south'), ('ew', 'East-west')):
+                n = self.built['cross_net'].get((pos, axis))
+                if n is None: continue
+                lines.append(f'{shown} wire: ' + self.value_text(s.read(n)))
+                if s.conflict[n]: lines.append('Problem: more than one output drives this wire')
             return lines
         c = self.comp_at.get(pos)
         if not c: return lines + ['(not connected)']

@@ -89,7 +89,7 @@ export function buildMesh(ch) {
       [5, P(x1, y0, z0), P(x0, y0, z0), P(x0, y1, z0), P(x1, y1, z0), 1 - x1, 1 - x0, y0, y1, 0.84],    // -z
     ];
     for (const [f, a, b, c, d, s0, s1, t0, t1, br] of sides) {
-      const [u0, v0, u1, v1] = fit ? sub(tiles[f], 0, 1, 0, 1) : sub(tiles[f], s0, s1, t0, t1);
+      const [u0, v0, u1, v1] = fit ? sub(tiles[f], 0, s1 - s0, 0, t1 - t0) : sub(tiles[f], s0, s1, t0, t1);
       quad(S, [a, b, c, d], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], br, sk);
     }
     // the top, turned with a facing block; its texture follows x and z so the pieces of one wire line up
@@ -97,6 +97,7 @@ export function buildMesh(ch) {
     const uvAt = (px, pz) => {
       let a = fit ? (px - x0) / (x1 - x0) : px, b = 1 - (fit ? (pz - z0) / (z1 - z0) : pz);   // north (-z) at the top
       for (let r = 0; r < rot; r++) [a, b] = [1 - b, a];        // a block facing east, south or west: turn its top with it
+      if (fit) { a *= rot & 1 ? z1 - z0 : x1 - x0; b *= rot & 1 ? x1 - x0 : z1 - z0; }      // drawn at the face's own size, in its tile's corner (see mods.py)
       return [tu0 + (tu1 - tu0) * a, tv0 + (tv1 - tv0) * b];
     };
     quad(S, [P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0)], [uvAt(x0, z1), uvAt(x1, z1), uvAt(x1, z0), uvAt(x0, z0)], 1.0, sk);

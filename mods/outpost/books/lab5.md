@@ -14,7 +14,7 @@ Written as bits, 1 for light and 0 for dark, from unit 0 to unit 39:
 
 The beacon light is already on the roof, and the switch from Lab 1 is inside the house. You'll put up a daylight sensor, so the beacon knows when it's dark, and a clock to time the flashes. You'll need to make the clock with the Fabricator.
 
-Everything is already cabled to the spot in the house where the SOS circuit will go:
+Everything is already cabled to the spot in the cellar where the SOS circuit will go. Two of the cables come up to the back wall of the house, by the display board: one for the switch and one for the beacon light. Take out your wire from Lab 1 and connect each of them to its own cable:
 
 ![The daylight sensor, switch and clock cabled to the SOS circuit.](sos-cabling.png)
 
@@ -65,7 +65,7 @@ For `ring40`, number the five `shift8`s 1 to 5 from the front. Each one's `in` c
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
-Once `sos` passes its test bench, place it in the house and wire it to the cable ends.
+Once `sos` passes its test bench, place it in the cellar and wire it to the cable ends.
 
 ## Demo Checklist
 

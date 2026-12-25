@@ -4,7 +4,7 @@ Now that you can see how cold it is, you need a way to keep the house warm and t
 
 There is a furnace to warm the house, a heater to warm the greenhouse, and vents in the greenhouse roof to let outside air in. To set how warm each place should be, you'll put up three dials: one for the house, one for the greenhouse, and a drift dial for how far the greenhouse may stray from its setting before anything happens. Finally, you'll put up a frost light to warn you whenever it's freezing in the greenhouse. You'll need to make the dials and the frost light with the Fabricator.
 
-Everything is already cabled to the spot in the house where the heating controller will go:
+Everything is already cabled to the spot in the cellar where the heating controller will go:
 
 ![The sensors, dials and outputs cabled to the heating controller.](heating-cabling.png)
 
@@ -56,7 +56,7 @@ Don't build the heating as one big tangle of gates. Build these smaller circuits
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
-Once `heatctl` passes its test bench, place it in the house and wire it to the cable ends.
+Once `heatctl` passes its test bench, place it in the cellar and wire it to the cable ends.
 
 ## Demo Checklist
 

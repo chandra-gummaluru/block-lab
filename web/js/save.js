@@ -471,6 +471,13 @@ function worldSettingsForm(w, course) {
     w.land ? null : landButton('Add mountains and caves', false),
     w.land && w.started ? el('p', { className: 'small', textContent: 'Groups that started before this can have them too. Everything they built stays.' }) : null,
     w.land && w.started ? landButton('Add to groups that have started', true) : null);
+  // the owner can swap the template for a ready-made world; the old one is kept and can be put back
+  const siteButton = (label, site) => { const b = button(label, '', () => {
+    if (b.dataset.sure) send({ t: 'templateReplace', world: w.id, site }); else { b.dataset.sure = '1'; b.textContent = 'Sure? The old template is kept'; } }); return b; };
+  const sites = Object.entries(net.lobby?.course?.sites || {});
+  const swap = net.lobby?.course?.user?.role !== 'owner' || !(sites.length || w.canUndo) ? null : el('details', { className: 'mods swap' }, el('summary', { textContent: 'Starting world' }),
+    el('p', { className: 'small', textContent: 'Puts a ready-made world in place of the template. The old template is kept on the server, and you can put it back here. Groups that have already started don\'t change.' }),
+    ...sites.map(([k, title]) => siteButton(`Use "${title}"`, k)), w.canUndo ? siteButton('Put back the earlier template', null) : null);
   return el('div', { className: 'cform inset wsettings' },
     field('Title', title),
     check('Students can see this world', !d.hidden, on => { d.hidden = !on; }),
@@ -491,7 +498,7 @@ function worldSettingsForm(w, course) {
     check('Chat', r.chat, on => { r.chat = on; }),
     check('Script console', r.console, on => { r.console = on; }, '(the ` key)'),
     el('div', { className: 'small', textContent: 'Commands they can use:' }), cmds,
-    mods, land,
+    mods, land, swap,
     el('p', { className: 'small', textContent: 'Staff are never limited. Changes apply right away, also to students who are playing.' }),
     el('div', { className: 'btns' },
       button('Save', 'primary', () => { C.saving = w.id; send({ t: 'worldSet', world: w.id, title: d.title, hidden: d.hidden, timezone: d.timezone, rules: r, events: d.events }); }),

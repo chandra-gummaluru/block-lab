@@ -38,6 +38,26 @@ class CourseTest(unittest.TestCase):
         except CourseError as e: return str(e)
         return conn['out']
 
+    def test_a_ready_made_world_replaces_the_template(self):
+        c = self.course; wid = 'lab-1'; boss = self.conn(); self.msg(boss, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(boss, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'}); d = c.world_dir(wid)
+        old = {'format': 'blocklab-world', 'version': 1, 'title': 'Village', 'modData': {'outpost': {'epoch': 123.0, 'people': 7, 'robot': 'old'}}, 'eventsDone': ['e1'], 'edits': {}}
+        (d / 'template.json').write_text(json.dumps(old))
+        read = lambda: json.loads((d / 'template.json').read_text())
+        # only the owner, never while someone is in it
+        ta = self.sign_in_student('ann.lee@mail.utoronto.ca')
+        self.assertIsInstance(self.msg(ta, t='templateReplace', world=wid, site='wired-to-survive-hut'), str); self.assertEqual(read(), old)
+        self.srv.rooms[(wid, '')] = mock.Mock(players={1: {}})
+        self.assertIn('right now', self.msg(boss, t='templateReplace', world=wid, site='wired-to-survive-hut')); self.assertEqual(read(), old)
+        self.srv.rooms.clear()
+        self.assertIn('no such', self.msg(boss, t='templateReplace', world=wid, site='../groups'))
+        self.assertFalse(c.can_undo_template(wid))
+        self.assertIsInstance(self.msg(boss, t='templateReplace', world=wid, site='wired-to-survive-hut'), list)
+        new = read(); o = new['modData']['outpost']
+        self.assertEqual((o['epoch'], o['people'], new['eventsDone'], new['settings']['land']), (123.0, 7, ['e1'], 'wilds')); self.assertNotEqual(o.get('robot'), 'old')
+        self.assertTrue(c.can_undo_template(wid)); self.assertEqual(len(list((d / 'old-templates').iterdir())), 1)
+        self.msg(boss, t='templateReplace', world=wid, site=None); self.assertEqual(read(), old)
+
     def test_roster_and_codes(self):
         c = self.course
         self.assertEqual(c.roster(), {'ann.lee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca', 'cat.wu@mail.utoronto.ca'})

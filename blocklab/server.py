@@ -241,12 +241,12 @@ class Server:
                 worlds.append({'id': w['id'], 'title': w.get('title', w['id']), 'hidden': bool(w.get('hidden')),
                                'groups': len(gl), 'started': sum(g['started'] for g in gl), 'online': sum(online.get(w['id'], {}).values()),
                                'rules': c.rules(w['id']), 'schedule': c.schedule_text(w['id']), 'when': c.access(w['id'])['text'],
-                               'timezone': c.tz_name(w['id']), 'mods': c.world_mods(w['id']), 'land': c.world_land(w['id']), 'sections': sorted({g['section'] for g in gl if g['section']}),
+                               'timezone': c.tz_name(w['id']), 'mods': c.world_mods(w['id']), 'land': c.world_land(w['id']), 'canUndo': c.can_undo_template(w['id']), 'sections': sorted({g['section'] for g in gl if g['section']}),
                                'noSection': sum(not g['section'] for g in gl), 'events': w.get('events') or []})
         m['course']['worlds'] = worlds
         if s['role'] != 'student':
             m['course']['commands'] = [{'name': k, 'help': v} for k, v in BUILTIN_COMMANDS.items()] + self.mod_commands()
-        if s['role'] == 'owner': m['course']['staff'] = c.staff_list(); m['course']['email'] = c.email_settings()
+        if s['role'] == 'owner': m['course']['sites'] = c.sites(); m['course']['staff'] = c.staff_list(); m['course']['email'] = c.email_settings()
         return m
 
     def mod_commands(self):
@@ -527,6 +527,14 @@ class Server:
             if not c.turn_on_land(wid, land, copies): raise CourseError('It already has them.')
             self.log(f'[course] {s["email"]} laid {land} over {wid}{" and its copies" if copies else ""}')
             send({'t': 'notice', 'message': f'{LANDS[land]} added to the template{" and every group that has started" if copies else ". Groups that have already started are unchanged"}.'}); send(self.course_lobby(conn)); return
+        if t == 'templateReplace':   # a ready-made world in place of the template (or, with no site, the one it replaced)
+            wid = str(msg.get('world', '')); w = c.world(wid); site = msg.get('site'); site = None if site is None else str(site)
+            open_ = [(k, r) for k, r in self.rooms.items() if k[0] == wid and not k[1]]
+            if any(r.players for _, r in open_): raise CourseError(f"Someone is in {w.get('title', wid)}'s template right now. Do this when nobody is.")
+            for k, r in open_: r.close(); self.rooms.pop(k)
+            c.replace_template(wid, site)
+            self.log(f'[course] {s["email"]} {"put back the earlier template of" if site is None else "put " + site + " in as the template of"} {wid}')
+            send({'t': 'notice', 'message': ('The earlier template is back.' if site is None else f'{c.sites()[site]} is the template now. The old one is kept.') + ' Groups that have already started are unchanged.'}); send(self.course_lobby(conn)); return
         if t == 'emailSet':
             c.set_email(msg.get('settings'))
             self.log(f'[course] {s["email"]} changed the email settings ({c.mailer.cfg.get("method")})')

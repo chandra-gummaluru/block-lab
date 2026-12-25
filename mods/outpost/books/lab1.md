@@ -16,7 +16,7 @@ From the plane, you've salvaged:
 
 ## Your Outpost
 
-In the outpost, you'll find a house by the lake, a little greenhouse, a workshop with a furnace for smelting, some old fields, a mine in the foothills (copper, iron, coal and more), the lake for water, and the forest for wood and food.
+In the days after the crash, you put up a small house on the hillside from logs and pieces of the plane, with a stone cellar dug out underneath it. Next to it are a little greenhouse and a workshop under a parachute, with a furnace for smelting. There's nothing else here but the lake for water, the forest all around for wood and food, and a trail through the trees to the mouth of a huge cave (copper, iron, coal and more).
 
 You keep a log of the days and number them. You call them *sols*: one sol is a whole day and night in the valley, and passes in 20 minutes of real time. Your world keeps running even when nobody is online, so sols keep passing and the outpost keeps using its supplies. Press O at any time to see the sol, your supplies and the weather.
 
@@ -28,9 +28,11 @@ Every part has to be printed by the Fabricator from materials you've gathered, s
 
 ![The materials the Fabricator needs for each part.](parts.png)
 
-Every part has inputs, where signals come in, and outputs, where its result goes out. In the diagrams, inputs are blue and outputs are orange. An AND gate, for example, takes one input on its left side and one on its right, and sends its output out the front:
+Every part has inputs, where signals come in, and outputs, where its result goes out. On the parts themselves, inputs have silver terminals and outputs have copper ones. In the diagrams, inputs are blue and outputs are orange. An AND gate, for example, takes one input on its left side and one on its right, and sends its output out the front:
 
 ![An AND gate. Inputs are blue and the output is orange.](and-gate.png)
+
+Wires join any wire they touch, so leave a gap between two wires that carry different signals. Where two wires have to cross, use a crossover: one wire goes straight over the other without touching it. Crossovers can also sit side by side, which keeps signals apart where they come out of a chip right next to each other. The Fabricator prints 4 crossovers for 1 copper.
 
 These keys help while you build:
 
@@ -48,7 +50,7 @@ To test a chip, place it on top of a chip tester and right-click the tester. Cho
 
 ## Your Task
 
-Your first job is a small one. Take the plane's beacon light up onto the roof of the house, run a wire down inside, and connect it to a switch, so you can flash the light on and off by hand. You'll need to make the wire and the switch with the Fabricator. It's not much of a signal yet, but in a later lab you'll connect it to a circuit that flashes SOS on its own.
+Your first job is a small one. Take the plane's beacon light up onto the roof of the house, run a wire down inside, and connect it to a switch on the back wall, so you can flash the light on and off by hand. You'll need to make the wire and the switch with the Fabricator. It's not much of a signal yet, but in a later lab you'll connect it to a circuit that flashes SOS on its own.
 
 ![The beacon light on the roof, wired to a switch inside the house.](beacon.png)
 

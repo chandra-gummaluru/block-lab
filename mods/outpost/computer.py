@@ -15,6 +15,8 @@ instructions, and follows the one-byte commands it's sent: 1 forward, 2 back, 3 
 import base64
 import random
 from mips import Program, CPU, AsmError, CpuError
+from blocklab import kit
+import appliances
 
 INSTR_PER_TICK = 10000
 BYTE_EVERY = 2500             # instructions between bytes from the robot
@@ -358,22 +360,14 @@ def setup_computer(api, board, tx, ctx):
         return d
 
     # ----- blocks -----
-    def pic(draw, pal):
-        t = tx.Grid('k'); t.frame('F', 0); t.frame('f', 1); t.rect(2, 2, 13, 13, 'k'); draw(t)
-        return t.tex({'f': '#9aa0a8', 'F': '#6c727b', 'k': '#2b2f37', **pal})
-
     def use_computer(x, y, z, w):
         p = api.actor()
         if p is not None: open_window(p, (x, y, z))
         return True
-    api.blocks.define('computer', display='Computer (MIPS)', hardness=1.0, on_use=use_computer,
-                      texture={'top': pic(lambda t: (t.rect(4, 4, 11, 9, 'g'), t.rect(5, 11, 10, 11, 's')), {'g': '#5fe08a', 's': '#cfd3d8'}),
-                               'side': tx.machine_side('CPU', '#5fe08a'), 'bottom': tx.plate_bottom()})
-    api.blocks.define('screen', display='Screen (64 x 64)', hardness=0.8, on_use=lambda x, y, z, w: use_screen(x, y, z),
-                      texture={'top': pic(lambda t: t.rect(3, 3, 12, 12, 'b'), {'b': '#1d2b4a'}), 'side': pic(lambda t: t.rect(3, 3, 12, 12, 'b'), {'b': '#1d2b4a'})})
-    api.blocks.define('keyboard', display='Keyboard', hardness=0.5, shape='plate', height=2, on_use=lambda x, y, z, w: use_screen(x, y, z),
-                      texture={'top': pic(lambda t: [t.rect(3 + 2 * i, 4 + 3 * j, 3 + 2 * i, 5 + 3 * j, 's') for i in range(5) for j in range(3)], {'s': '#cfd3d8'}),
-                               'side': '#2b2f37'})
+    api.blocks.define('computer', display='Computer (MIPS)', hardness=1.0, on_use=use_computer, shape='model', solid=True, facing=True, **appliances.computer())
+    api.blocks.define('screen', display='Screen (64 x 64)', hardness=0.8, on_use=lambda x, y, z, w: use_screen(x, y, z), shape='model', solid=True,
+                      facing=True, **appliances.screen())
+    api.blocks.define('keyboard', display='Keyboard', hardness=0.5, on_use=lambda x, y, z, w: use_screen(x, y, z), shape='model', facing=True, **appliances.keyboard())
 
     def use_radio(x, y, z, w):
         p = api.actor()
@@ -388,10 +382,8 @@ def setup_computer(api, board, tx, ctx):
         ask(p, {'title': 'Radio', 'text': 'Two radios with the same link address can talk to each other.',
                 'fields': [{'name': 'link', 'label': 'Link address', 'value': str(cur), 'type': 'number'}], 'buttons': ['Save', 'Cancel']}, done)
         return True
-    api.blocks.define('radio', display='Radio', hardness=0.8, on_use=use_radio,
-                      texture={'top': pic(lambda t: (t.rect(7, 2, 8, 9, 's'), t.rect(4, 10, 11, 13, 'g')), {'s': '#cfd3d8', 'g': '#5b616b'}),
-                               'side': tx.machine_side('RAD', '#ffe27a'), 'bottom': tx.plate_bottom()})
-    api.blocks.define('bus', display='Bus cable', hardness=0.1, shape='wire', group='bus', texture='#6b6f78')
+    api.blocks.define('radio', display='Radio', hardness=0.8, on_use=use_radio, shape='model', solid=True, facing=True, **appliances.radio())
+    api.blocks.define('bus', display='Bus cable', hardness=0.1, shape='wire', group='bus', texture=kit.ribbon())
 
     def use_robot(x, y, z, w):
         p = api.actor(); r = D()['robot']
@@ -403,7 +395,7 @@ def setup_computer(api, board, tx, ctx):
         return True
     body = '#e0b92c'
     api.blocks.define('robot', display='Mining robot', hardness=2.0, facing=True, shape='model', on_use=use_robot,
-                      texture={'top': '#f2d02c', 'side': body, 'body': body, 'dark': '#2b2f37', 'eye': '#9fd3ff'},
+                      texture={'top': '#f2d02c', 'side': body, 'body': body, 'dark': kit.MATERIALS['dark'], 'eye': kit.ICE},
                       parts=[{'box': [2, 0, 2, 14, 3, 14], 'tex': 'dark'},
                              {'box': [3, 3, 3, 13, 11, 13], 'tex': 'body'},
                              {'box': [5, 11, 5, 11, 15, 11], 'tex': 'body'},

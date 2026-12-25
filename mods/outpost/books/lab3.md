@@ -2,9 +2,9 @@
 
 Winter is coming, and before you can keep the house warm and the greenhouse alive, you need to know how cold it is, inside and out. Temperature is measured in *notches*. Water freezes at 0 notches: above that, rain falls and the lake flows; below it, it snows and the lake ices over.
 
-There are three thermometers: one outside, one inside the house and one in the greenhouse. By the door is an empty display board. On it you'll put up a dial to choose which temperature to show, a 7-segment display above the dial that says which one you're looking at, and three displays side by side for the reading itself: a sign display for the minus, a tens display, and a 7-segment display for the ones. You'll need to make the dial and the displays with the Fabricator.
+There are three thermometers: one outside, one inside the house and one in the greenhouse. On the back wall of the house is an empty display board. On it you'll put up a dial to choose which temperature to show, a 7-segment display above the dial that says which one you're looking at, and three displays side by side for the reading itself: a sign display for the minus, a tens display, and a 7-segment display for the ones. You'll need to make the dial and the displays with the Fabricator.
 
-Everything is already cabled to the spot behind the display board where the weather station will go:
+Everything is already cabled to the spot in the cellar, under the display board, where the weather station will go:
 
 ![The thermometers, dial and displays cabled to the weather station.](weather-cabling.png)
 
@@ -75,7 +75,7 @@ Gates work on every bit of a wide value at once: an AND gate with two 5-bit inpu
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
-Once `station` passes its test bench, place it behind the display board and wire it to the cable ends.
+Once `station` passes its test bench, place it in the cellar and wire it to the cable ends.
 
 ## Demo Checklist
 

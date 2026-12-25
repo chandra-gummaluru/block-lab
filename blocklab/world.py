@@ -213,7 +213,9 @@ class World:
 
     # ----- finding places -----
     def spawn_point(self):
-        """A dry place near the middle of the world to start."""
+        """Where to start: the world's own spot (the setting 'spawn'), or a dry place near the middle."""
+        at = self.settings.get('spawn')
+        if isinstance(at, (list, tuple)) and len(at) == 3: return tuple(float(v) for v in at)
         if self.settings['worldType'] != 'normal': return (0.5, FLAT_H + 1, 0.5)
         for r in range(0, 400, 8):
             for k in range(max(1, r // 4)):

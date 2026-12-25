@@ -4,13 +4,13 @@ Water is the first thing you need. Each of you drinks a cup every sol (a bucket 
 
 There's a lake nearby, but its water has to be filtered before it's safe to drink. Your only filter is a small one, and it's slow: it gives only 2 cups per sol, which is enough to drink but nothing else. It needs looking after as well. As it fills up with grit, it slows down, to 1 cup per sol and eventually to nothing, until someone cleans it by hand (right-click it). Muddy water clogs it much faster.
 
-There are two water tanks. The house tank in the basement holds 16 buckets, and the garden tank in the greenhouse holds 8. There's also a rain barrel that holds 8 buckets. Rain doesn't come often (about once every 5 sols), but when it rains, it pours and fills the barrel quickly. Once the barrel is full, whatever isn't pumped into the tanks is lost.
+There are two water tanks. The house tank in the cellar holds 16 buckets, and the garden tank in the greenhouse holds 8. There's also a rain barrel that holds 8 buckets. Rain doesn't come often (about once every 5 sols), but when it rains, it pours and fills the barrel quickly. Once the barrel is full, whatever isn't pumped into the tanks is lost.
 
 Pipes run from the lake and the rain barrel to both tanks, with a pump to move the water and four valves to choose where it comes from and where it goes. The filter sits on the lake line. Sensors report how much water is in each tank and the barrel, whether it's raining, whether the filter is clogged, and whether the lake is muddy or frozen. You'll put up a warning light to tell you when the house is running low and nothing can refill it. You'll need to make the warning light with the Fabricator.
 
 ![The water system around the house, the greenhouse and the lake.](water-system.png)
 
-Everything is already cabled to the spot in the basement where the water controller will go:
+Everything is already cabled to the spot in the cellar where the water controller will go. Look at a cable end to see what it's connected to:
 
 ![The sensors and outputs cabled to the water controller.](water-cabling.png)
 
@@ -72,14 +72,14 @@ Don't build the water controller as one big tangle of gates. Build these smaller
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
-Once `waterctl` passes its test bench, place it in the basement and wire it to the cable ends.
+Once `waterctl` passes its test bench, place it in the cellar and wire it to the cable ends.
 
 ## Demo Checklist
 
 Before your demo, make sure you can show your TA:
 
 - [ ] every chip in the table passing its test bench in the chip tester
-- [ ] `waterctl` placed in the basement and wired to every sensor, the pump, the four valves and the warning light
+- [ ] `waterctl` placed in the cellar and wired to every sensor, the pump, the four valves and the warning light
 - [ ] the house tank filling from the barrel when it's low, and from the lake once the barrel is empty
 - [ ] the garden tank filling only once the house tank is at least OK
 - [ ] the lake left alone when it's muddy, frozen or raining, or the filter is clogged

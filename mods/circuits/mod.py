@@ -9,11 +9,12 @@ How it works: board.py turns the blocks into a circuit, sim.py runs it, testbenc
 """
 import re
 import textures as tx
+from blocklab import kit
 from board import Board, Catalog, DIRS4, key, unkey, build, to_chip, SIX
 from sim import ChipInstance, ChipError, chip_parts_used, count_parts
 import testbenches
 
-WIRES = {'copper': '#d98b4a', 'red': '#e05555', 'blue': '#4a8be0', 'green': '#4ac06a', 'yellow': '#e0c64a', 'purple': '#9a6fe0'}
+WIRES = ('copper', 'red', 'blue', 'green', 'yellow', 'purple')
 GATES = {'and': 'AND', 'or': 'OR', 'xor': 'XOR', 'nand': 'NAND', 'nor': 'NOR', 'xnor': 'XNOR'}
 NAME_RE = re.compile(r'^[a-z][a-z0-9_]{0,31}$')
 CONFIGURABLE = ('pin_in', 'pin_out', 'const', 'tap', 'clock')
@@ -33,29 +34,40 @@ def setup(api):
     board.textures = tx
 
     # ===================== blocks =====================
-    # Parts are low plates with a symbol on top (output to the front, marked orange; inputs marked blue), and wires
-    # lie flat on the ground, reaching toward wires of their colour and parts with a port on that side.
-    SIDE_IN, SIDE_OUT, SIDE, BOTTOM = tx.plate_side('in'), tx.plate_side('out'), tx.plate_side(), tx.plate_bottom()
-
-    def plate(name, display, top, ports, height=3, **kw):
+    # Parts look like the real ones, on a square of circuit board, with terminals where wires join (output to the front, copper; inputs silver): see
+    # blocklab/kit.py. Wires lie flat on the ground, reaching toward wires with the same band and parts with a contact on that side.
+    def plate(name, display, symbol, ports, **kw):
         """ports: {side: 'in'|'out'} for a facing part. The wire-joining sides come from it."""
-        tex = {'top': top, 'bottom': BOTTOM}
-        for side in ('front', 'back', 'left', 'right'): tex[side] = {'in': SIDE_IN, 'out': SIDE_OUT}.get(ports.get(side), SIDE)
-        api.blocks.define(name, display=display, facing=True, shape='plate', height=height, hardness=0.3,
-                          connects=[s for s in ports], texture=tex, **kw)
+        api.blocks.define(name, display=display, facing=True, shape='model', hardness=0.3, connects=[s for s in ports], **kit.part(symbol, ports), **kw)
 
-    for colour, hexc in WIRES.items():
+    # Plain copper wire is the one everybody uses. The banded ones are only here for circuits built before the crossover: they aren't on any list.
+    for colour in WIRES:
         n = 'wire' if colour == 'copper' else f'wire_{colour}'
-        disp = 'Wire' if colour == 'copper' else f'Wire ({colour})'
-        api.blocks.define(n, display=disp, texture={'top': tx.cable(colour, False), 'side': tx.cable(colour, False), 'bottom': tx.cable(colour, False, True)}, hardness=0.1, shape='wire', group=colour)
+        disp = 'Copper wire' if colour == 'copper' else f'Copper wire ({colour} band)'
+        api.blocks.define(n, display=disp, texture={'top': tx.cable(colour, False), 'side': tx.cable(colour, False), 'bottom': tx.cable(colour, False, True)}, hardness=0.1, shape='wire', group=colour,
+                          listed=None if colour == 'copper' else False)
         api.blocks.define(f'{n}_on', display=f'{disp}, carrying a 1', texture={'top': tx.cable(colour, True), 'side': tx.cable(colour, True), 'bottom': tx.cable(colour, True, True)}, hardness=0.1, drops=n, light=4,
                           shape='wire', group=colour)
         cat.add(f'wire:{colour}', {'kind': 'wire', 'display': disp, 'ports': []}, [f'circuits:{n}', f'circuits:{n}_on'])
 
+    # The crossover: one wire lies flat, the other hops over it
+    looks = {}
+    for ns in (False, True):
+        for ew in (False, True):
+            n = {(False, False): 'cross', (True, False): 'cross_ns', (False, True): 'cross_ew', (True, True): 'cross_on'}[ns, ew]
+            looks[ns, ew] = f'circuits:{n}'
+            api.blocks.define(n, display='Crossover (two wires that don\'t touch)', hardness=0.1, drops='cross', light=4 if ns or ew else 0, shape='model',
+                              connects=['front', 'back', 'left', 'right'], texture=tx.crossing(ns, ew), parts=[
+                                  {'box': [0, 0, 6, 16, 1, 10], 'tex': 'ew'},
+                                  {'box': [6, 0, 0, 10, 1, 3], 'tex': 'ns'}, {'box': [6, 0, 13, 10, 1, 16], 'tex': 'ns'},
+                                  {'box': [6, 0, 3, 10, 5, 4], 'tex': 'ns'}, {'box': [6, 0, 12, 10, 5, 13], 'tex': 'ns'},
+                                  {'box': [6, 4, 4, 10, 5, 12], 'tex': 'ns'}])
+    cat.add('cross', {'kind': 'cross', 'display': 'Crossover', 'ports': [], 'looks': looks}, list(looks.values()))
+
     for g, label in GATES.items():
-        plate(g, f'{label} gate', tx.gate_top(g), {'left': 'in', 'right': 'in', 'front': 'out'})
+        plate(g, f'{label} gate', g, {'left': 'in', 'right': 'in', 'front': 'out'})
         cat.add(g, {'kind': g, 'display': f'{label} gate', 'ports': [('left', 'in', 'a'), ('right', 'in', 'b'), ('front', 'out', 'y')]}, [f'circuits:{g}'])
-    plate('not', 'NOT gate', tx.gate_top('not'), {'back': 'in', 'front': 'out'})
+    plate('not', 'NOT gate', 'not', {'back': 'in', 'front': 'out'})
     cat.add('not', {'kind': 'not', 'display': 'NOT gate', 'ports': [('back', 'in', 'a'), ('front', 'out', 'y')]}, ['circuits:not'])
 
     def flip_switch(x, y, z, w):
@@ -63,14 +75,12 @@ def setup(api):
         w.set_block(x, y, z, 'switch' if name == 'circuits:switch_on' else 'switch_on', w.get_meta(x, y, z))
         return True
     for n, on in (('switch', False), ('switch_on', True)):
-        api.blocks.define(n, display='Switch (on)' if on else 'Switch', hardness=0.3, on_use=flip_switch, shape='plate', height=3, connects=True,
-                          drops='switch', texture={'top': tx.switch_top(on), 'side': SIDE_OUT, 'bottom': BOTTOM})
+        api.blocks.define(n, display='Switch (on)' if on else 'Switch', hardness=0.3, on_use=flip_switch, shape='model', connects=True,
+                          drops='switch', **kit.switch(on))
     cat.add('switch', {'kind': 'src', 'display': 'Switch', 'ports': [('all', 'out', 'y')], 'in_chips': False}, ['circuits:switch', 'circuits:switch_on'])
 
-    api.blocks.define('lamp', display='Lamp (LED)', hardness=0.3, shape='plate', height=4, connects=True,
-                      texture={'top': tx.led_top(False, '#ffd45a'), 'side': SIDE_IN, 'bottom': BOTTOM})
-    api.blocks.define('lamp_on', display='Lamp (LED, lit)', hardness=0.3, drops='lamp', light=12, shape='plate', height=4, connects=True,
-                      texture={'top': tx.led_top(True, '#ffd45a'), 'side': SIDE_IN, 'bottom': BOTTOM})
+    api.blocks.define('lamp', display='Lamp (LED)', hardness=0.3, shape='model', connects=True, **kit.light(kit.AMBER, False))
+    api.blocks.define('lamp_on', display='Lamp (LED, lit)', hardness=0.3, drops='lamp', light=12, shape='model', connects=True, **kit.light(kit.AMBER, True))
     cat.add('lamp', {'kind': 'sink', 'display': 'Lamp', 'ports': [('all', 'in', 'a')], 'in_chips': False}, ['circuits:lamp', 'circuits:lamp_on'])
 
     def use_pin(x, y, z, w):
@@ -80,35 +90,34 @@ def setup(api):
         else:
             configure(api.actor(), (x, y, z))
         return True
-    plate('pin_in', 'Input pin', tx.symbol_top('IN', out='front'), {'front': 'out'}, on_use=use_pin)
+    plate('pin_in', 'Input pin', 'pin_in', {'front': 'out'}, on_use=use_pin)
     cat.add('pin_in', {'kind': 'src', 'display': 'Input pin', 'ports': [('front', 'out', 'y')]}, ['circuits:pin_in'])
-    plate('pin_out', 'Output pin', tx.symbol_top('OUT', out=None, ins=('back',)), {'back': 'in'})
+    plate('pin_out', 'Output pin', 'pin_out', {'back': 'in'})
     cat.add('pin_out', {'kind': 'sink', 'display': 'Output pin', 'ports': [('back', 'in', 'a')]}, ['circuits:pin_out'])
-    plate('const', 'Constant', tx.symbol_top('K', out='front'), {'front': 'out'})
+    plate('const', 'Constant', 'const', {'front': 'out'})
     cat.add('const', {'kind': 'const', 'display': 'Constant', 'ports': [('front', 'out', 'y')]}, ['circuits:const'])
-    plate('tap', 'Splitter (takes some bits)', tx.symbol_top('TAP', out='front', ins=('back',)), {'back': 'in', 'front': 'out'})
+    plate('tap', 'Splitter (takes some bits)', 'tap', {'back': 'in', 'front': 'out'})
     cat.add('tap', {'kind': 'tap', 'display': 'Splitter', 'ports': [('back', 'in', 'a'), ('front', 'out', 'y')]}, ['circuits:tap'])
-    plate('join', 'Combiner (puts two values together)', tx.symbol_top('J', out='front', ins=('left', 'right')), {'left': 'in', 'right': 'in', 'front': 'out'})
+    plate('join', 'Combiner (puts two values together)', 'join', {'left': 'in', 'right': 'in', 'front': 'out'})
     cat.add('join', {'kind': 'join', 'display': 'Combiner', 'ports': [('left', 'in', 'hi'), ('right', 'in', 'lo'), ('front', 'out', 'y')]}, ['circuits:join'])
-    api.blocks.define('clock', display='Clock', hardness=0.3, shape='plate', height=3, connects=True,
-                      texture={'top': tx.clock_top(), 'side': SIDE_OUT, 'bottom': BOTTOM})
+    api.blocks.define('clock', display='Clock', hardness=0.3, shape='model', connects=True, **kit.part('clock', 'all out'))
     cat.add('clock', {'kind': 'src', 'display': 'Clock', 'ports': [('all', 'out', 'clk')]}, ['circuits:clock'])
-    plate('dff', 'D flip-flop', tx.dff_top(), {'back': 'in', 'left': 'in', 'front': 'out'})
+    plate('dff', 'D flip-flop', 'dff', {'back': 'in', 'left': 'in', 'front': 'out'})
     cat.add('dff', {'kind': 'dff', 'display': 'D flip-flop', 'ports': [('back', 'in', 'd'), ('left', 'in', 'clk'), ('front', 'out', 'q')]}, ['circuits:dff'])
 
-    api.blocks.define('chip', display='Chip', facing=True, hardness=0.5, drops=[], shape='plate', height=4, connects=['front', 'back'],
-                      texture={'top': tx.chip_top(), 'front': SIDE_OUT, 'back': SIDE_IN, 'left': SIDE, 'right': SIDE, 'bottom': BOTTOM})
+    api.blocks.define('chip', display='Chip', facing=True, hardness=0.5, drops=[], shape='model', connects=['front', 'back'], **kit.chip())
     cat.add('chip', {'kind': 'chipbody', 'display': 'Chip', 'ports': []}, ['circuits:chip'])
 
     def use_tester(x, y, z, w):
         tester_menu(api.actor(), (x, y, z)); return True
     for state in ('idle', 'pass', 'fail'):
         n = 'tester' if state == 'idle' else f'tester_{state}'
-        api.blocks.define(n, display='Chip tester', hardness=0.5, drops='tester', on_use=use_tester, texture=tx.tester(state),
-                          light=6 if state != 'idle' else 0)
+        api.blocks.define(n, display='Chip tester', hardness=0.5, drops='tester', on_use=use_tester, light=6 if state != 'idle' else 0, shape='model', solid=True,
+                          **kit.tester(state))
 
     # ===================== recipes (survival) =====================
     api.recipes.add(('wire', 8), shapeless=['iron_ingot', 'stick'])
+    api.recipes.add(('cross', 1), shapeless=['wire', 'wire'])
     api.recipes.add(('switch', 1), shape=['s', 'c'], key={'s': 'stick', 'c': 'cobblestone'})
     api.recipes.add(('lamp', 2), shape=['g', 'c', 'g'], key={'g': 'glass', 'c': 'coal'})
 

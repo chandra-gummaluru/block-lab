@@ -215,15 +215,17 @@ class _Blocks:
         shape='model': built from boxes, like a Minecraft block model. parts: a list of
         {'box': [x0, y0, z0, x1, y1, z1] in sixteenths, 'tex': name, 'fit': bool}, where name is a key of `texture`
         (any extra keys there are materials), or {'top': name, 'side': name, 'x': name, 'z': name, 'bottom': name} per
-        face. A face normally shows the part of its texture where it sits in the block; fit=True stretches the whole
-        texture over each face, for dials and labels. The 'top' texture is the block's inventory icon.
+        face. A face normally shows the part of its texture where it sits in the block; fit=True redraws the whole
+        texture at the size of each face, for dials and labels: pixels stay the same size as everything else's, so small faces
+        keep only the main shapes. The 'top' texture is the block's inventory icon.
         shape='pipe': a pipe through the middle of the block, reaching toward pipes of its `group` and toward blocks
         with plumb=True (or a list of their own sides: 'front', 'back', 'left', 'right', 'up', 'down'), in all six
         directions. A model with plumb draws pipe stubs out to those neighbours too, and a facing model turns with
         its block.
         shape='trough': an open channel, joined to troughs of its `group` beside it, or beside it and one lower. With wet=True
         it's drawn with water in it (a 'water' texture).
-        All of these except slabs are see-through and can be walked through.
+        All of these except slabs are see-through and can be walked through (solid=True: a full block you can't walk through).
+        For electrical things, take texture and parts from blocklab/kit.py, so they match the rest.
         wet: there's water in it: soil near it is watered, and players can drink and fill flasks and pails from it.
         listed: whether creative's item list shows it. By default a block that drops another block of this mod isn't shown: it's
         that block in another state (a lamp that's on, a dial's needle), not a thing of its own.
@@ -233,6 +235,7 @@ class _Blocks:
         a = self._api
         if not NAME_RE.match(name): raise ModError('Block names use lowercase letters, digits and _')
         full = a._full(name)
+        if shape == 'model' and parts and isinstance(texture, dict) and 'rows' not in texture: texture, parts = _fit(texture, parts)
         faces = _faces(texture, full, facing, extra=(shape in ('model', 'trough')))
         reg = a._host.room.registry
         if shape not in (None, 'plate', 'wire', 'model', 'pipe', 'slab', 'trough'): raise ModError(f'{full}: shape is "plate", "wire", "model", "pipe", "slab" or "trough"')
@@ -249,7 +252,7 @@ class _Blocks:
                 clean.append({'box': bx, 'tex': tex, **({'fit': True} if p.get('fit') else {})})
             parts = clean
         builtin = shape == 'slab'          # drawn and collided with like the built-in shape of that name
-        if shape and not builtin: transparent, solid = True, False
+        if shape and not builtin: transparent, solid = True, bool(solid)
         drop_data = None
         if isinstance(drops, str): drop_data = [[a._item_name(drops), 1, 1, 1]]
         elif isinstance(drops, (list, tuple)): drop_data = [[a._item_name(i), c, c, 1] for i, c in drops]
@@ -398,6 +401,36 @@ def _check_texture(t, block):
     if not isinstance(rows, list) or len(rows) != 16 or any(not isinstance(r, str) or len(r) != 16 for r in rows):
         raise ModError(f'{block}: a texture needs 16 rows of 16 characters')
     return {'pal': t.get('pal', {}), 'rows': rows}
+
+
+def _shrink(t, w, h):
+    """A 16x16 texture redrawn w by h, in the bottom left corner of a new one: each pixel takes the colour that covers most of it."""
+    if not isinstance(t, dict) or 'rows' not in t or (w, h) == (16, 16): return t
+    rows = [['.'] * 16 for _ in range(16)]
+    for j in range(h):
+        for i in range(w):
+            x0, x1, y0, y1, n = i * 16 / w, (i + 1) * 16 / w, j * 16 / h, (j + 1) * 16 / h, {}
+            for y in range(int(y0), min(16, int(y1 + .999))):
+                for x in range(int(x0), min(16, int(x1 + .999))):
+                    c = t['rows'][y][x]; n[c] = n.get(c, 0) + max(0, min(x + 1, x1) - max(x, x0)) * max(0, min(y + 1, y1) - max(y, y0))
+            rows[16 - h + j][i] = max(n, key=n.get)
+    return {'pal': t['pal'], 'rows': [''.join(r) for r in rows]}
+
+
+def _fit(texture, parts):
+    """Gives each fit=True part its textures at the size of its own faces, so a pixel is the same size on everything."""
+    texture, out = dict(texture), []
+    for p in parts:
+        tex = p.get('tex', 'side')
+        if p.get('fit') and len(p.get('box', ())) == 6:
+            x0, y0, z0, x1, y1, z1 = (int(v) for v in p['box']); new = {}
+            for face, w, h in (('x', z1 - z0, y1 - y0), ('z', x1 - x0, y1 - y0), ('top', x1 - x0, z1 - z0), ('bottom', x1 - x0, z1 - z0)):
+                n = tex if isinstance(tex, str) else tex.get(face, tex.get('side', 'side'))
+                if n not in texture or not (0 < w <= 16 and 0 < h <= 16): new[face] = n; continue
+                new[face] = f'{n}_{w}x{h}'; texture[new[face]] = _shrink(texture[n], w, h)
+            p = {**p, 'tex': new}
+        out.append(p)
+    return texture, out
 
 
 def _faces(texture, block, facing=False, extra=False):

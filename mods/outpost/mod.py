@@ -19,6 +19,8 @@ from computer import setup_computer
 from sensors import models as sensor_models
 import plumbing as pl
 from datetime import datetime
+from blocklab import kit
+import appliances
 
 SOL_SECONDS = 1200
 CUP = 1
@@ -78,29 +80,19 @@ def setup(api):
         return min(cap - 1, cups // BUCKET)
 
     # ===================== blocks =====================
-    def labelled(name, display, label, fill, **kw):
-        api.blocks.define(name, display=display, texture={'top': tx.labelled(label, fill), 'side': tx.labelled(label, fill)}, hardness=0.6, **kw)
-
     MODELS = sensor_models(tx)
 
-    def sensor(name, display, label, width, read, pic='level'):
-        texture, parts = MODELS[pic]
-        api.blocks.define(name, display=display, hardness=0.6, connects=True, shape='model', texture=texture, parts=parts)
+    def sensor(name, display, width, read, pic='level'):
+        texture, parts = MODELS['level'](appliances.PLACES[name[6:]]) if pic == 'level' else MODELS[pic]
+        texture['top'] = kit.portrait(parts, texture)
+        api.blocks.define(name, display=display, hardness=0.6, connects=True, shape='model', texture={**kit.MATERIALS, **texture}, parts=[kit.FOOT, *parts, *kit.contacts('all out')])
         cat.add(name, {'kind': 'src', 'display': display, 'ports': [('all', 'out', 'y')], 'in_chips': False,
                        'read': lambda b, c: (read(), width)}, [f'outpost:{name}'])
 
-    def actuator(name, display, label, colour, light=0, pic='valve'):
-        api.blocks.define(name, display=display, hardness=0.6, connects=True,
-                          texture={'top': tx.icon(pic), 'side': tx.machine_side(label), 'bottom': tx.plate_bottom()})
-        api.blocks.define(f'{name}_on', display=f'{display} (on)', hardness=0.6, drops=name, light=light, connects=True,
-                          texture={'top': tx.icon(pic), 'side': tx.machine_side(label, colour), 'bottom': tx.plate_bottom()})
-        cat.add(name, {'kind': 'sink', 'display': display, 'ports': [('all', 'in', 'a')], 'in_chips': False}, [f'outpost:{name}', f'outpost:{name}_on'])
-
     # Lab 1: the plane's beacon
-    api.blocks.define('beacon', display='Beacon light', hardness=0.6, connects=True,
-                      texture={'top': tx.led_top(False, '#ff5040'), 'side': tx.led_top(False, '#ff5040'), 'bottom': tx.plate_bottom()})
-    api.blocks.define('beacon_on', display='Beacon light (on)', hardness=0.6, drops='beacon', light=15, connects=True,
-                      texture={'top': tx.led_top(True, '#ff5040'), 'side': tx.led_top(True, '#ff5040'), 'bottom': tx.plate_bottom()})
+    for on in (False, True):
+        api.blocks.define('beacon_on' if on else 'beacon', display='Beacon light (on)' if on else 'Beacon light', hardness=0.6, connects=True, drops='beacon' if on else None, light=15 if on else 0,
+                          shape='model', solid=True, **kit.beacon(on))
     cat.add('beacon', {'kind': 'sink', 'display': 'Beacon light', 'ports': [('all', 'in', 'a')], 'in_chips': False}, ['outpost:beacon', 'outpost:beacon_on'])
 
     # Lab 2: the water system
@@ -111,18 +103,17 @@ def setup(api):
         return True
     pl.define(api, tx, cat, S, None, clean_filter)
 
-    sensor('gauge_house', 'House tank level gauge (htlvl, 4 bits)', 'HTL', 4, lambda: buckets(S()['house'], 16))
-    sensor('gauge_garden', 'Garden tank level gauge (gtlvl, 3 bits)', 'GTL', 3, lambda: buckets(S()['garden'], 8))
-    sensor('gauge_barrel', 'Rain barrel level gauge (rblvl, 3 bits)', 'RBL', 3, lambda: buckets(S()['barrel'], 8))
-    sensor('sensor_filter', 'Filter gauge (clogged)', 'CLG', 1, clogged, 'pressure')
-    sensor('sensor_mud', 'Turbidity sensor (muddy)', 'MUD', 1, muddy, 'turbidity')
-    sensor('sensor_ice', 'Ice sensor (frozen)', 'ICE', 1, frozen, 'ice')
-    sensor('sensor_rain', 'Rain sensor (raining)', 'RAN', 1, raining, 'rain')
+    sensor('gauge_house', 'House tank level gauge (htlvl, 4 bits)', 4, lambda: buckets(S()['house'], 16))
+    sensor('gauge_garden', 'Garden tank level gauge (gtlvl, 3 bits)', 3, lambda: buckets(S()['garden'], 8))
+    sensor('gauge_barrel', 'Rain barrel level gauge (rblvl, 3 bits)', 3, lambda: buckets(S()['barrel'], 8))
+    sensor('sensor_filter', 'Filter gauge (clogged)', 1, clogged, 'pressure')
+    sensor('sensor_mud', 'Turbidity sensor (muddy)', 1, muddy, 'turbidity')
+    sensor('sensor_ice', 'Ice sensor (frozen)', 1, frozen, 'ice')
+    sensor('sensor_rain', 'Rain sensor (raining)', 1, raining, 'rain')
 
-    api.blocks.define('warning', display='Warning light', hardness=0.6, connects=True, shape='plate', height=4,
-                      texture={'top': tx.led_top(False), 'side': tx.plate_side('in'), 'bottom': tx.plate_bottom()})
-    api.blocks.define('warning_on', display='Warning light (on)', hardness=0.6, drops='warning', light=12, connects=True, shape='plate', height=4,
-                      texture={'top': tx.led_top(True), 'side': tx.plate_side('in'), 'bottom': tx.plate_bottom()})
+    for on in (False, True):
+        api.blocks.define('warning_on' if on else 'warning', display='Warning light (on)' if on else 'Warning light', hardness=0.6, connects=True, drops='warning' if on else None, light=12 if on else 0,
+                          shape='model', **kit.light(kit.RED, on))
     cat.add('warning', {'kind': 'sink', 'display': 'Warning light', 'ports': [('all', 'in', 'a')], 'in_chips': False}, ['outpost:warning', 'outpost:warning_on'])
 
     # ===================== running the outpost =====================

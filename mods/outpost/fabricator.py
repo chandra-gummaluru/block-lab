@@ -7,15 +7,18 @@ copper, gives nothing back).
 
 The economy applies to players in survival mode. Staff building a template in creative mode pay nothing.
 """
+from blocklab import kit
+import appliances
+
 MATERIALS = ('copper', 'clay', 'iron', 'quartz', 'glass', 'gold')
 # The world's own metals (smelted in the workshop's furnace), its clay and glass; quartz is the outpost's own
 ITEM_OF = {'copper': 'copper_ingot', 'clay': 'clay', 'iron': 'iron_ingot', 'quartz': 'outpost:quartz',
            'glass': 'glass', 'gold': 'gold_ingot'}
 MATERIAL_OF = {v: k for k, v in ITEM_OF.items()}
 
-# From Lab 1's table of parts. Wire is printed 8 at a time for 1 copper.
+# From Lab 1's table of parts. Wire is printed 8 at a time for 1 copper, crossovers 4 at a time.
 COSTS = {
-    'wire': {'copper': 1 / 8}, 'const': {'copper': 1},
+    'wire': {'copper': 1 / 8}, 'cross': {'copper': 1 / 4}, 'const': {'copper': 1},
     'not': {'copper': 1, 'clay': 1}, 'nand': {'copper': 2, 'clay': 1}, 'nor': {'copper': 2, 'clay': 1},
     'and': {'copper': 3, 'clay': 2}, 'or': {'copper': 3, 'clay': 2},
     'xor': {'copper': 4, 'clay': 2, 'quartz': 1}, 'xnor': {'copper': 5, 'clay': 3, 'quartz': 1},
@@ -28,8 +31,7 @@ COSTS = {
     'radio': {'copper': 4, 'gold': 1, 'quartz': 2},
 }
 # What the Fabricator can print: (item, how many, cost key, shown as)
-MENU = [('circuits:wire', 8, 'wire', 'Wire (8)'), ('circuits:wire_red', 8, 'wire', 'Red wire (8)'), ('circuits:wire_blue', 8, 'wire', 'Blue wire (8)'),
-        ('circuits:wire_green', 8, 'wire', 'Green wire (8)'), ('circuits:wire_yellow', 8, 'wire', 'Yellow wire (8)'), ('circuits:wire_purple', 8, 'wire', 'Purple wire (8)'),
+MENU = [('circuits:wire', 8, 'wire', 'Copper wire (8)'), ('circuits:cross', 4, 'cross', 'Crossover (4)'),
         ('circuits:switch', 1, 'switch', 'Switch'), ('circuits:lamp', 1, 'lamp', 'Lamp (LED)'),
         ('circuits:not', 1, 'not', 'NOT gate'), ('circuits:and', 1, 'and', 'AND gate'), ('circuits:or', 1, 'or', 'OR gate'),
         ('circuits:nand', 1, 'nand', 'NAND gate'), ('circuits:nor', 1, 'nor', 'NOR gate'), ('circuits:xor', 1, 'xor', 'XOR gate'),
@@ -112,8 +114,8 @@ def setup_fabricator(api, board, S, tx, room):
     # The Fabricator (a cube in the house)
     def use_fabricator(x, y, z, w):
         menu(api.actor()); return True
-    api.blocks.define('fabricator', display='Fabricator', hardness=1.5, on_use=use_fabricator,
-                      texture={'top': tx.icon('fabricator'), 'side': tx.machine_side('FAB', '#5fe08a'), 'bottom': tx.plate_bottom()})
+    api.blocks.define('fabricator', display='Fabricator', hardness=1.5, on_use=use_fabricator, shape='model', solid=True,
+                      facing=True, **appliances.fabricator())
 
     # Parts given back as materials, never as themselves (in survival); see the block_change rule below
     def no_drops():

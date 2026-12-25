@@ -50,6 +50,23 @@ Everything a mod defines is named `<mod id>:<name>`, so two mods can both have a
 names find your own things first, then BlockLab's (`'lamp'` means `'switches:lamp'` inside the switches mod, and
 `'stone'` is still stone). Other mods' things need the full name. `api.world.get_block` always returns full names.
 
+## Electrical parts
+
+`blocklab/kit.py` draws every circuit part, sensor, display and machine from the same pieces. Parts look like the real component
+on a green circuit board: a gate is a black chip with legs, a light is an LED, a switch is a toggle. Machines are steel cabinets.
+Silver terminals are inputs and copper ones are outputs. Use it for yours too, so they match:
+
+```python
+from blocklab import kit
+api.blocks.define('buzzer', shape='model', connects=True, **kit.module(kit.sprite(ROWS), 'all in'))      # a chip with legs; ROWS is a 12x12 picture
+api.blocks.define('oven', shape='model', solid=True, connects=True, **kit.cabinet(kit.FLAME, kit.AMBER, on=False))   # a full-size machine
+```
+
+For anything more particular, build it from boxes: `mods/outpost/appliances.py` has a stove, a heater, louvres, a pump, a 3D printer and more to copy from.
+`kit.portrait(parts, texture)` draws the inventory picture from the model. Keep one pixel to a sixteenth of a block, so everything has the same amount of detail.
+
+There's also `kit.light(colour, on)`, `kit.switch(on)`, `kit.dial(colour, position, positions)`, and the shared colours and `MATERIALS`.
+
 ## The API (mod.py)
 
 Everything comes through the `api` object passed to `setup(api)`.
