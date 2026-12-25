@@ -103,9 +103,13 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
     <p id="titleMsg" class="small"></p>
   </div>
 </div>
+<div id="courseScreen" class="screen hidden">
+  <div class="pageHead"><button id="pageBack">Back</button><h2 id="pageTitle"></h2><button id="pageNew" class="primary"></button></div>
+  <div id="coursePage" class="pageBody"></div>
+</div>
 <div id="groupsScreen" class="screen hidden">
-  <div class="card" style="max-width:760px">
-    <h2 id="groupsTitle">Groups</h2>
+  <div class="pageHead"><button id="groupsBack">Back</button><h2 id="groupsTitle">Groups</h2></div>
+  <div class="pageBody">
     <div id="groupTools" class="cform inset">
       <div class="gAdd"><input id="gAddEmail" type="email" placeholder="student@school.edu"><input id="gAddGroup" placeholder="Group ID, e.g. g01" list="gIds"><button id="gAddBtn" class="primary">Add to group</button></div>
       <datalist id="gIds"></datalist><datalist id="gSections"></datalist>
@@ -115,7 +119,6 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
     </div>
     <label class="field cfield"><span>Search</span><input id="groupSearch" placeholder="Group ID, section or email"></label>
     <div id="groupList"></div>
-    <div class="stack"><button id="groupsBack">Back</button></div>
   </div>
 </div>
 <div id="worldsScreen" class="screen hidden">
@@ -515,29 +518,29 @@ input::placeholder,textarea::placeholder{color:#8a97a8}
 #invScreen .inv-h{margin-top:14px}#invScreen .card>.inv-h:first-child,#invScreen .card>div:first-child>.inv-h:first-child{margin-top:0}
 /* a course server's title screen */
 #course{display:flex;flex-direction:column;gap:8px;margin-bottom:8px}
-#title.staffView .card{max-width:780px}
+
 .gAdd{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:4px 0}.gAdd input[type=email],.gAdd input:not([type]){flex:1;min-width:150px;margin:4px 0}
 .gReplace{display:flex;align-items:center;gap:6px;font-size:14px;color:var(--muted,#bbb)}.gReplace input{appearance:auto;-webkit-appearance:checkbox;accent-color:#e3b448;width:16px;height:16px;min-height:0;padding:0;margin:0;box-shadow:none}.gSpacer{flex:1}
 #groupTools code{font-size:12px;color:var(--text,#eee)}#groupTools .small{margin:6px 2px 0}
 .member{display:inline-flex;align-items:center;gap:2px;margin-right:8px;white-space:nowrap}.member button{padding:0 5px;min-width:0;min-height:0;font-size:13px;line-height:1.2;margin:0;background:none;box-shadow:none;color:var(--muted,#aaa)}.member button:hover{color:#ff8a7a}
 .worldRow .members{flex:1;white-space:normal}
-#course select{flex:1;min-width:0;font:inherit;font-size:15px;min-height:42px;margin:6px 4px;padding:0 10px;border:0;border-radius:0;background:#17161c;color:var(--text,#eee);box-shadow:0 0 0 3px #0c0b10,inset 3px 3px 0 #000;cursor:pointer}
-#course select option{background:#17161c;color:#eee}
-#course a{color:var(--gold,#e3b448);text-decoration:underline;text-underline-offset:3px}#course a:hover{color:#ffde82}
-.worldRow .gtag{white-space:nowrap;flex:none}#course .worldRow .wname{flex:1;min-width:0}#course .worldRow>button{flex:none}
-#course .wname small.when{display:block;font-size:12px;color:var(--muted,#aaa);margin-top:2px;font-weight:400}#course .wname small.when.open{color:#9fe08a}
-#course .check{display:flex;align-items:center;gap:10px;margin:8px 2px;cursor:pointer}#course .check input{appearance:auto;-webkit-appearance:checkbox;accent-color:#e3b448;width:17px;height:17px;min-height:0;padding:0;margin:0;box-shadow:none;flex:none}
-#course .check small{font-size:12px}
-#course input[type=time],#course input[type=date]{color-scheme:dark;width:auto;min-width:0}
+:is(#course,#coursePage) select{flex:1;min-width:0;font:inherit;font-size:15px;min-height:42px;margin:6px 4px;padding:0 10px;border:0;border-radius:0;background:#17161c;color:var(--text,#eee);box-shadow:0 0 0 3px #0c0b10,inset 3px 3px 0 #000;cursor:pointer}
+:is(#course,#coursePage) select option{background:#17161c;color:#eee}
+:is(#course,#coursePage) a{color:var(--gold,#e3b448);text-decoration:underline;text-underline-offset:3px}:is(#course,#coursePage) a:hover{color:#ffde82}
+.worldRow .gtag{white-space:nowrap;flex:none}:is(#course,#coursePage) .worldRow .wname{flex:1;min-width:0}:is(#course,#coursePage) .worldRow>button{flex:none}
+:is(#course,#coursePage) .wname small.when{display:block;font-size:12px;color:var(--muted,#aaa);margin-top:2px;font-weight:400}:is(#course,#coursePage) .wname small.when.open{color:#9fe08a}
+:is(#course,#coursePage) .check{display:flex;align-items:center;gap:10px;margin:8px 2px;cursor:pointer}:is(#course,#coursePage) .check input{appearance:auto;-webkit-appearance:checkbox;accent-color:#e3b448;width:17px;height:17px;min-height:0;padding:0;margin:0;box-shadow:none;flex:none}
+:is(#course,#coursePage) .check small{font-size:12px}
+:is(#course,#coursePage) input[type=time],:is(#course,#coursePage) input[type=date]{color-scheme:dark;width:auto;min-width:0}
 .wsettings .inv-h{margin-top:14px}.wsettings .row.opts{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}.wsettings .row{display:flex;align-items:center;gap:12px}
 .wsettings .event{display:flex;flex-direction:column;gap:6px;margin:8px 0;padding:8px;background:rgba(0,0,0,.18)}.wsettings .event .row{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.wsettings .event input[type=datetime-local]{min-width:230px}.wsettings .event textarea{font:13px/1.35 ui-monospace,monospace;width:100%;box-sizing:border-box;resize:vertical}
 .wsettings .session{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;padding:8px;background:rgba(0,0,0,.18)}
 .wsettings .days{display:flex;gap:4px}.wsettings button.day{min-width:0;width:38px;padding:0;font-size:13px;min-height:34px}
 .wsettings .times{display:flex;align-items:center;gap:6px}.wsettings .times input{margin:4px 0}
-#course .session input.section,#groupList input.section{flex:none;width:130px;min-width:0;min-height:38px;font-size:14px;margin:4px}.wsettings .warn{color:var(--gold,#e3b448)}.wsettings .warn:empty{display:none}
+:is(#course,#coursePage) .session input.section,#groupList input.section{flex:none;width:130px;min-width:0;min-height:38px;font-size:14px;margin:4px}.wsettings .warn{color:var(--gold,#e3b448)}.wsettings .warn:empty{display:none}
 .wsettings .range{display:flex;gap:10px;flex-wrap:wrap}.wsettings .range .cfield{flex:1;min-width:200px}
 .wsettings .cmds{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:0 12px}
-#course button:disabled{opacity:.55;cursor:not-allowed}
+:is(#course,#coursePage) button:disabled{opacity:.55;cursor:not-allowed}
 .wsettings .toggle[aria-pressed=true]{background:#e3b448;color:#1d1c22;text-shadow:none;box-shadow:inset -3px -3px 0 #a77d1f,inset 3px 3px 0 #ffde82,0 0 0 3px #0c0b10}
 .wsettings .toggle[aria-pressed=false]{opacity:.8}
 .ctrl-card{max-width:820px;width:min(820px,94vw)}
@@ -555,7 +558,7 @@ kbd{display:inline-block;font:600 12px/1 "Pixelify Sans",ui-monospace,monospace;
 .guide-tabs{display:flex;gap:6px;margin:0 0 6px}.gtab{font-size:22px;padding:6px 18px;min-height:0;background:none;box-shadow:none;color:var(--muted,#aaa);text-shadow:var(--shadow)}
 .gtab[aria-pressed=true]{color:#fffaee;background:rgba(0,0,0,.28);box-shadow:inset 0 -4px 0 #e3b448}
 .gtab:hover{color:#fffaee}
-.courseTabs{margin:0 0 14px;justify-content:flex-start}.courseTabs .newWorldBtn{margin:0 6px 0 auto;width:auto;align-self:center;min-height:36px;padding-top:6px;padding-bottom:6px}.newWorld{margin:0 0 14px}.panes{display:grid}.pane{grid-area:1/1;min-width:0}.worldRow.pending .wname{opacity:.75}.emailBox{margin-top:22px}.roleMenu{display:flex;align-items:center;flex:none}#course .roleMenu select{width:150px;flex:none;margin:6px}.pane.off,.newWorldBtn.off{visibility:hidden}
+.newWorld{margin:0 0 14px}.worldRow.pending .wname{opacity:.75}.emailBox{margin-top:22px}.roleMenu{display:flex;align-items:center;flex:none}:is(#course,#coursePage) .roleMenu select{width:150px;flex:none;margin:6px}
 #invRecipes{display:none}.invCard.showRecipes>:not(.inv-tabs):not(#invRecipes){display:none!important}.invCard.showRecipes #invRecipes{display:block;width:min(820px,88vw)}
 .inv-tabs{justify-content:flex-start}.inv-tabs .gtab{font-size:18px;padding:4px 14px}
 #invRecipes .rtop{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 8px;text-align:left}#invRecipes .rtop input{flex:0 1 300px;margin:4px 0}
@@ -597,13 +600,13 @@ kbd{display:inline-block;font:600 12px/1 "Pixelify Sans",ui-monospace,monospace;
 .cform p{margin:0}
 .field.cfield{display:flex;flex-direction:row;align-items:center;gap:10px;margin:2px 0;text-align:left}.cfield>span{min-width:96px}.cfield input,.cfield>.row{flex:1;min-width:0;width:auto;margin:6px 4px}
 #course{background:#36363e var(--ds) 0 0/48px 48px;box-shadow:var(--trim),var(--blk),var(--bev);padding:16px 20px;text-align:left;margin:6px 6px 14px}
-#course p{color:var(--text)}
-#course .worldRow .wname{min-width:170px}
+:is(#course,#coursePage) p{color:var(--text)}
+:is(#course,#coursePage) .worldRow .wname{min-width:170px}
 .cform.inset{background:rgba(0,0,0,.28);padding:10px 12px}
 .cpanel summary{cursor:pointer;font-weight:600;color:var(--gold,#e3b448);padding:6px 0;text-shadow:2px 2px 0 #000}
 .staffLink,.who{text-align:center}
 .hiddenFile{display:none}
-#groupList{max-height:52vh;overflow:auto;display:flex;flex-direction:column;gap:4px;margin:8px 0}
+#groupList{display:flex;flex-direction:column;gap:4px;margin:8px 0}
 #groupList .members{flex:1;white-space:normal;font-size:13px;line-height:1.7}
 /* title and create screens: short and simple */
 #title .card{max-width:520px}
@@ -637,13 +640,16 @@ body{image-rendering:pixelated}
 .slot,.panel,.keys,.worldRow,.rec,.modRow,.ref,#conLog,#chatLog div{clip-path:none}
 .screen{background:rgba(10,8,14,.45)}
 /* blocky scroll bars, shown only where something doesn't fit */
-::-webkit-scrollbar{width:14px;height:14px}::-webkit-scrollbar-track{background:#17161c;box-shadow:inset 2px 2px 0 #000}::-webkit-scrollbar-thumb{background:#6b6a78;border:3px solid #17161c;box-shadow:inset 2px 2px 0 #8d8c9b}::-webkit-scrollbar-thumb:hover{background:#e3b448}::-webkit-scrollbar-corner{background:#17161c}
+::-webkit-scrollbar{width:14px;height:14px}::-webkit-scrollbar-track{background:#17161c}::-webkit-scrollbar-thumb{background:#6b6a78;border:3px solid #17161c}::-webkit-scrollbar-thumb:hover{background:#e3b448}::-webkit-scrollbar-corner{background:#17161c}   /* flat colours only: some graphics cards draw a shadow on a scroll bar in the wrong place */
 @supports not selector(::-webkit-scrollbar){*{scrollbar-color:#6b6a78 #17161c}}
-/* the course page for staff: the logo and the tabs stay put, and what's under the tabs scrolls */
-#title.staffView .card{margin:0;padding-top:10px;padding-bottom:10px;max-height:calc(100vh - 32px);display:flex;flex-direction:column}
-#title.staffView .card>*{flex:none}#title.staffView #course{flex:0 1 auto;min-height:260px;display:flex;flex-direction:column}
-#title.staffView .courseTabs{flex:none}#title.staffView .panes{flex:0 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden}
-@media (max-height:760px){#title.staffView .pixlogo{width:260px!important}#title.staffView h1.logo{margin-bottom:2px!important}}
+/* Worlds and Accounts: whole pages, with their name and buttons along the top and the rest scrolling below */
+#courseScreen,#groupsScreen{padding:0;display:flex;flex-direction:column;align-items:stretch;overflow:hidden;background:#36363e var(--ds) 0 0/48px 48px}#courseScreen.hidden,#groupsScreen.hidden{display:none}
+.pageHead{flex:none;display:flex;align-items:center;gap:14px;padding:12px max(18px,calc(50vw - 480px));background:rgba(0,0,0,.35);box-shadow:0 3px 0 #0c0b10,0 5px 0 #e3b448}
+.pageHead h2{flex:1;margin:0;min-width:0;font-size:30px;font-weight:700;color:#fffaee;text-shadow:3px 3px 0 #0c0b10}.pageHead button{width:auto;margin:0;flex:none}
+.pageBody{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;margin-top:5px;padding:18px max(18px,calc(50vw - 480px)) 40px;text-align:left}
+.pageBody .worldRow{padding:10px 10px 10px 16px}.pageBody .worldRow .wname{font-size:18px}
+#title .signedIn{text-align:center;margin:4px 0 0}
+@media (max-width:640px){#coursePage .worldRow{flex-wrap:wrap}#coursePage .worldRow .wname{flex:1 0 100%}.pageHead h2{font-size:24px}}
 #createScreen,#worldsScreen,#modsScreen,#controlsScreen,#worldFile,#texScreen{background:rgba(10,8,14,.62)}
 #dead{background:rgba(90,10,10,.5)}
 

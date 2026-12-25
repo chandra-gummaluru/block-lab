@@ -292,11 +292,12 @@ function courseSubtitle(name) {
 }
 
 function renderCourse() {
-  const L = net.lobby, box = $('course'), user = L.course.user, was = box.querySelector('.panes'), scrolled = was && { tab: was.dataset.pane, top: was.scrollTop }; box.innerHTML = '';
-  $('title').classList.toggle('staffView', !!user && user.role !== 'student');
+  const L = net.lobby, box = $('course'), user = L.course.user, staff = !!user && user.role !== 'student'; box.innerHTML = '';
+  box.classList.toggle('hidden', staff);
+  if (!staff && !$('courseScreen').classList.contains('hidden')) showScreen('title');   // signed out meanwhile
   courseSubtitle(L.course.name);
   if (!user) return void box.append(C.invite ? inviteForm() : C.staff ? staffForm() : studentForm());
-  const signOut = () => { try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* storage blocked */ } C.tab = 'worlds'; send({ t: 'signOut' }); };
+  const signOut = () => { try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* storage blocked */ } C.page = null; send({ t: 'signOut' }); };
   const worlds = L.course.worlds || [];
   if (user.role === 'student') {
     box.append(el('div', { className: 'small who' }, `Signed in as ${user.email} · `, button('Sign out', 'linkish', signOut)));
@@ -309,26 +310,32 @@ function renderCourse() {
         : Object.assign(button('Closed', '', null), { disabled: true, title: w.when || 'Not open right now' })));
     return;
   }
-  // staff: two tabs, the worlds and everything about signing in
-  const tab = (id, label) => { const b = button(label, 'gtab', () => { C.tab = id; $('titleMsg').textContent = ''; renderTitle(); }); b.setAttribute('aria-pressed', String((C.tab || 'worlds') === id)); return b; };
-  const tabs = el('div', { className: 'guide-tabs courseTabs' }, tab('worlds', 'Worlds'), tab('account', 'Account'));
-  box.append(tabs);
-  // both tabs are laid out in the same place and only one shows, so the box keeps its height; the other one is laid out with nothing opened up
-  const onAccount = C.tab === 'account', account = el('div', { className: 'pane' }), list = el('div', { className: 'pane' });
-  Object.assign(onAccount ? list : account, { inert: true, className: 'pane off' });
-  const panes = el('div', { className: 'panes' }, list, account); panes.dataset.pane = onAccount ? 'account' : 'worlds';
-  box.append(panes);
+  // staff: a button for each page
+  $('titleBtns').append(button('Worlds', 'primary', () => openPage('worlds')));
+  if (user.role === 'owner') $('titleBtns').append(button('Accounts', '', () => openPage('accounts')));
+  $('titleBtns').append(el('div', { className: 'small signedIn' }, `Signed in as ${user.email} · `, button('Sign out', 'linkish', signOut)));
+  if (C.page) renderPage(signOut);
+}
+
+/** A whole page over the menu: 'worlds' or 'accounts'. */
+function openPage(page) { C.page = page; C.editing = C.making = C.inviting = null; C.emailOpen = false; $('coursePage').scrollTop = 0; renderTitle(); showScreen('courseScreen'); }
+$('pageBack').onclick = () => { C.page = null; renderTitle(); showScreen('title'); };
+document.addEventListener('keydown', e => { if (e.key !== 'Escape') return; for (const [s, b] of [['groupsScreen', 'groupsBack'], ['courseScreen', 'pageBack']]) if (!$(s).classList.contains('hidden')) return void $(b).click(); });
+
+function renderPage(signOut) {
+  const L = net.lobby, user = L.course.user, worlds = L.course.worlds || [], owner = user.role === 'owner', list = $('coursePage'), top = list.scrollTop, add = $('pageNew');
+  const accounts = C.page === 'accounts';
+  list.innerHTML = ''; $('pageTitle').textContent = accounts ? 'Accounts' : 'Worlds';
   if (C.inviting && L.course.staff?.invites.some(i => i.email === (C.inviting.email || '').trim().toLowerCase() && i.expires > C.inviting.since)) C.inviting = null;   // it's been sent
-  if (user.role === 'owner' && C.inviting && onAccount) account.append(newAccountForm());
-  account.append(...staffRows(user, L.course.staff, signOut));
-  if (user.role === 'owner') account.append(emailPanel(L.course.email, onAccount));
   if (C.making && worlds.length > C.making.had) C.making = null;   // it's been made
-  if (user.role === 'owner') {
-    if (C.making && !onAccount) list.append(newWorldForm());
-    tabs.append(onAccount
-      ? button('+ New account', `primary newWorldBtn${C.inviting ? ' off' : ''}`, () => { C.inviting = { role: 'staff', since: 0 }; renderTitle(); })
-      : button('+ New world', `primary newWorldBtn${C.making ? ' off' : ''}`, () => { C.making = { had: worlds.length }; renderTitle(); }));
+  add.classList.toggle('hidden', !owner || !!(accounts ? C.inviting : C.making)); add.textContent = accounts ? '+ New account' : '+ New world';
+  add.onclick = () => { if (accounts) C.inviting = { role: 'staff', since: 0 }; else C.making = { had: worlds.length }; list.scrollTop = 0; renderTitle(); };
+  if (accounts) {
+    if (C.inviting) list.append(newAccountForm());
+    list.append(...staffRows(user, L.course.staff, signOut), emailPanel(L.course.email));
+    list.scrollTop = top; return;
   }
+  if (C.making) list.append(newWorldForm());
   if (!worlds.length && !C.making) list.append(el('p', { className: 'small', textContent: user.role === 'owner' ? 'No worlds yet.' : 'No worlds yet. The server owner makes them.' }));
   for (const w of worlds) {
     const row = el('div', { className: 'worldRow' },
@@ -341,9 +348,9 @@ function renderCourse() {
     row.append(tpl);
     row.append(button(C.editing === w.id ? 'Close' : 'Settings', '', () => { C.editing = C.editing === w.id ? null : w.id; delete C.drafts[w.id]; renderTitle(); }));
     list.append(row);
-    if (C.editing === w.id && !onAccount) list.append(worldSettingsForm(w, L.course));
+    if (C.editing === w.id) list.append(worldSettingsForm(w, L.course));
   }
-  if (scrolled && scrolled.tab === panes.dataset.pane) panes.scrollTop = scrolled.top;   // redrawn, but still where you had scrolled to
+  list.scrollTop = top;   // redrawn, but still where you had scrolled to
 }
 
 function studentForm() {
@@ -534,7 +541,7 @@ function newWorldForm() {
   file.onchange = async () => {
     const f = file.files[0]; if (!f) return;
     try { send({ t: 'worldCreate', title: title.value.trim() || f.name.replace(/\.json$/, ''), timezone: myZone(), data: JSON.parse(await f.text()) }); }
-    catch (e) { $('titleMsg').textContent = 'That file is not a BlockLab world.'; }
+    catch (e) { toast('That file is not a BlockLab world.'); }
   };
   return el('div', { className: 'cform inset newWorld' }, el('div', { className: 'inv-h', textContent: 'New world' }),
     el('div', { className: 'cform' }, field('Title', title), field('World', types),
@@ -580,7 +587,7 @@ const MAIL_PRESETS = {
   'Microsoft 365 / Outlook': { host: 'smtp.office365.com', port: 587, security: 'starttls' },
   'Gmail': { host: 'smtp.gmail.com', port: 587, security: 'starttls' },
 };
-function emailPanel(e, shown) {
+function emailPanel(e) {
   e = e || { method: 'console', port: 587, security: 'starttls' };
   const sel = (opts, v) => { const s = el('select'); for (const [val, label] of opts) s.append(el('option', { value: val, textContent: label, selected: val === v })); return s; };
   const method = sel([['console', "Don't email (codes show in the server console)"], ['smtp', 'SMTP mail server'], ['sendmail', "This machine's sendmail"]], e.method);
@@ -601,7 +608,7 @@ function emailPanel(e, shown) {
   method.onchange = show; show();
   const settings = () => ({ method: method.value, from: from.value, host: host.value, port: port.value, security: security.value, user: user.value, ...(pw.value ? { password: pw.value } : {}) });
   const about = e.method === 'smtp' ? `Sent through ${e.host}` : e.method === 'sendmail' ? "Sent by this machine's sendmail" : 'Off: codes show in the server console';
-  const open = shown && C.emailOpen;
+  const open = C.emailOpen;
   return el('div', { className: 'emailBox' }, el('div', { className: 'worldRow' },
     el('span', { className: 'wname' }, 'Sign-in emails', el('small', { className: 'when', textContent: about })),
     button(open ? 'Close' : 'Settings', '', () => { C.emailOpen = !C.emailOpen; renderTitle(); })),
@@ -655,4 +662,4 @@ $('gDownload').onclick = () => {
   const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })), download: `${w?.id || 'groups'}-groups.json` });
   document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 };
-$('groupsBack').onclick = () => { showScreen('title'); send({ t: 'worlds' }); };
+$('groupsBack').onclick = () => { showScreen('courseScreen'); send({ t: 'worlds' }); };
