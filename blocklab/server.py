@@ -54,7 +54,9 @@ class Server:
         # Browsers must check for a newer copy of every game file (cheap: unchanged files answer 304). Without this a
         # browser can mix a new page with old cached scripts after an update, and the game fails to start.
         if request.path.endswith(('/', '.js', '.html', '.css', '.json', '.woff2')):
-            response.headers['Cache-Control'] = 'no-cache'
+            # "private" keeps Cloudflare from storing them: for files it stores, it tells browsers to keep them for 4 hours
+            response.headers['Cache-Control'] = 'private, no-cache'
+
     def app(self, prefix=''):
         """The web app. With a prefix such as '/f26/csc258' everything is served under that path, so several courses can
         share one site (the proxy in front passes the path through unchanged)."""
@@ -89,7 +91,7 @@ class Server:
         mod_id = request.match_info['id']
         found = self.room.available_mods.get(mod_id) or self.room.mods_on_disk().get(mod_id)
         if not found or not (found[0] / 'client.js').is_file(): raise web.HTTPNotFound()
-        return web.FileResponse(found[0] / 'client.js', headers={'Content-Type': 'text/javascript', 'Cache-Control': 'no-cache'})
+        return web.FileResponse(found[0] / 'client.js', headers={'Content-Type': 'text/javascript', 'Cache-Control': 'private, no-cache'})
 
     async def mod_asset(self, request):
         """A file from a mod's assets/ folder (pictures for books and panels). Only plain file names, only that folder."""
