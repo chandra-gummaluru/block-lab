@@ -253,6 +253,10 @@ class Room:
                 try: b.on_use(self.world, x, y, z)
                 except Exception as e: self.log_error(f'{b.name}.on_use: {e!r}')
                 self.world.cause, self.world.actor = 'script', None
+        elif t == 'sleep':     # one player slept: the night is over for everyone
+            if self.day_time > 0.5:
+                self.day_time = 0.02; self.dirty = True; self.clock()
+                if len(self.players) > 1: self.system_chat(f'{p.name} slept through the night')
         elif t in ('stationGet', 'stationStart', 'stationTake'):
             self.station_msg(p, t, msg)
         elif t in ('boxGet', 'boxSet'):

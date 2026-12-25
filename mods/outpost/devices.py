@@ -206,7 +206,7 @@ def setup_devices(api, board, cat, tx, ctx):
     def heat_step(dt):
         s = st(); t = temps()
         out = t['out']
-        day = (sol_now() % 1)
+        day = room.day_time
         sun = max(0.0, math.sin(2 * math.pi * day)) if room.weather not in ('rain', 'storm', 'snow') else 0.0   # morning to evening
         h, g = s['houseTemp'], s['greenTemp']
         h += (out - h) * (1 - math.exp(-dt * (VENT_FACTOR if device_on('vents', 'house', 'green') else 1.0) / HOUSE_TAU))
@@ -218,7 +218,7 @@ def setup_devices(api, board, cat, tx, ctx):
         s['houseTemp'] = max(-15.0, min(15.0, h)); s['greenTemp'] = max(-15.0, min(15.0, g))
 
     # ===================== Lab 5: daylight =====================
-    src('daylight', 'Daylight sensor (day, 1 bit)', 1, lambda c: int((sol_now() % 1) < 0.5 if 'day' not in st()['forced'] else st()['forced']['day']),
+    src('daylight', 'Daylight sensor (day, 1 bit)', 1, lambda c: int(room.day_time < 0.5 if 'day' not in st()['forced'] else st()['forced']['day']),
         kit.photocell())
 
     # ===================== Lab 6: fishing =====================

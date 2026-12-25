@@ -5,7 +5,7 @@ Lab 1 the beacon, Lab 2 the water. (Later labs add the weather station, heating,
 
 Time: one sol is a whole day and night. Sols follow real time (by default 20 minutes each), counted from the
 start date staff set with /outpost start, so the outpost keeps using water while nobody is online. When a world
-opens again, the sols that passed are caught up.
+opens again, the sols that passed are caught up. The sun has its own time, saved with the world: it never jumps to match.
 
 Devices are circuit parts (see the circuits mod): sensors are sources that put a value on any wire touching them;
 the pump, valves and lights read any wire touching them.
@@ -62,9 +62,10 @@ def setup(api):
     def outdoor_temp(sol=None):
         """Notches: colder as winter comes on, colder at night and in rain or snow. Always -15 to 15."""
         if sol is None and 'otemp' in S()['forced']: return S()['forced']['otemp']
+        phase = room.day_time if sol is None else sol % 1
         sol = sol_now() if sol is None else sol
         season = 9 - 15 * min(1.0, sol / 5000)                     # +9 in early January to -6 by mid March
-        day = 5 * math.cos(2 * math.pi * ((sol % 1) - 0.25))       # warmest at noon (a quarter of the way through)
+        day = 5 * math.cos(2 * math.pi * (phase - 0.25))       # warmest at noon (a quarter of the way through)
         wet = -2 if room.weather in ('rain', 'storm') else 0
         return max(-15, min(15, round(season + day + wet)))
 
@@ -257,6 +258,21 @@ def setup(api):
         if e['to'] in TANK_OF: tank_cells()[k] = TANK_OF[e['to']]
         elif e['from'] in TANK_OF: tank_cells().pop(k, None); S()['water'].pop(k, None)
 
+    # By hand: a pail or a flask on a tank or a barrel. What it does to the water, in cups, and what the item becomes.
+    DIPS = {'water_pail': (BUCKET, 'wooden_pail'), 'wooden_pail': (-BUCKET, 'water_pail'), 'flask_empty': (-2, 'flask_clean')}
+
+    @api.net.on('dip')
+    def dip(data, player):
+        try: p = tuple(int(data['at'][i]) for i in range(3)); item = data['item']; cups, becomes = DIPS[item]
+        except (TypeError, KeyError, ValueError, IndexError): return
+        t = tanks.at(p)
+        if not t or api.world.get_block(*p) not in TANK_OF: return
+        have = tanks.level(t); what = called(t)
+        if cups > 0 and have >= tanks.cap(t): api.net.send('dipped', {'text': f'{what.capitalize()} is full'}, to=player); return
+        if have + cups < 0: api.net.send('dipped', {'text': f'There isn\'t enough water in {what}'}, to=player); return
+        tanks.fill(t, have + cups); show_levels(S())
+        api.net.send('dipped', {'item': item, 'becomes': becomes, 'text': f'{what[4:].capitalize()}: {tanks.level(t) / BUCKET:g} of {tanks.cap(t) // BUCKET} buckets'}, to=player)
+
     def catch_up():
         s = S()
         now = int(sol_now())
@@ -277,9 +293,8 @@ def setup(api):
         s = S()
         t = w.tick_count
         if w.settings.get('dayLength') != SOL_SECONDS:
-            w.settings['dayLength'] = SOL_SECONDS
-        if t % 600 == 0:   # keep the sun in step with the sol, and the browsers with the server
-            room.day_time = sol_now() % 1; room.clock()
+            w.settings['dayLength'] = SOL_SECONDS; room.clock()
+        if t % 600 == 0: room.clock()   # keep the browsers' sun in step with the server's. The sky has its own time: it carries on from where it was, and you can sleep through a night. Only the count of sols follows the calendar.
         if t % 20 == 0: catch_up()
         if t % 10: return
         # rain fills the barrel quickly; once it stops the lake stays muddy for a while
@@ -309,7 +324,7 @@ def setup(api):
         lake = []
         if frozen(): lake.append('frozen')
         if muddy(): lake.append('muddy')
-        lines = [f'Sol {int(sol)}, {"day" if (sol % 1) < 0.5 else "night"} · outside {outdoor_temp()} notches · {room.weather}',
+        lines = [f'Sol {int(sol)}, {"day" if room.day_time < 0.5 else "night"} · outside {outdoor_temp()} notches · {room.weather}',
                  f'Plane\'s water: {water_left} sols left' if water_left else 'Plane\'s water: gone. You drink from the house tank.',
                  f'Plane\'s food: {food_left} sols left' if food_left else 'Plane\'s food: gone.',
                  ' · '.join(f'{called(t)[4:].capitalize()} {tanks.level(t) / BUCKET:.1f}/{tanks.cap(t) // BUCKET} buckets' for t in tanks.all()) or 'No tanks yet',

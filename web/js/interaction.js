@@ -113,7 +113,7 @@ export function useItem() {
   }
   // an item a mod does something with (a book to read...)
   const modUse = G.inv[G.selected] && G.itemUse?.get(G.inv[G.selected].item);
-  if (modUse) { modUse(); return; }
+  if (modUse && modUse() !== false) return;
   // Water: drink with an empty hand, fill an empty flask or a pail, or pour a pail out
   const held = G.inv[G.selected], pail = held && BLOCKS[ITEMS[held.item]?.block ?? 0];
   if (useBucket(held, pail)) { mouse.right = false; return; }
@@ -324,7 +324,7 @@ export function trySleep(x, y, z) {
   if (!isNight() && !tired) { toast('You can only sleep at night, or when tired'); return; }
   if (animals.some(a => a.sp.predator && a.pos.distanceTo(player.pos) < 16)) { toast('You can\'t sleep with danger nearby'); return; }
   G.spawn = [x + 0.5, y + 1, z + 0.5];
-  G.dayTime = isNight() ? 0.02 : (G.dayTime + 0.1) % 1;
+  if (isNight()) { G.dayTime = 0.02; hooks.slept?.(); }   // the night passes for everyone in the world; a nap by day only rests you
   player.energy = 20;
   if (settings.hunger) player.hunger = Math.max(0, player.hunger - 3);
   if (settings.thirst) player.thirst = Math.max(0, player.thirst - 4);

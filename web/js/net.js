@@ -62,6 +62,7 @@ export function connect() {
 }
 hooks.use = (x, y, z) => send({ t: 'use', at: [x, y, z] });
 hooks.toast = m => toast(m);
+hooks.slept = () => send({ t: 'sleep' });
 
 function placeChunk(kind, ch) {
   net.requested.delete(key(ch.cx, ch.cz));

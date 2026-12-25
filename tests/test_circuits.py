@@ -263,6 +263,22 @@ class OutpostTest(CircuitsTest):
         self.assertEqual(level(6), 32, 'half the water went with the other tank')
         self.assertEqual((self.name(6, 60), self.r.world.block_name(6, Y + 1, 60)), ('outpost:tank_2', 'outpost:tank'), 'stacked, the bottom one fills first')
 
+    def test_water_by_hand_with_a_pail(self):
+        o, level, fill = self.plumb_barrel_to_house(); fill(6, 60)
+        dip = lambda x, item: self.r.handle(self.p, {'t': 'mod', 'mod': 'outpost', 'type': 'dip', 'data': {'at': [x, Y, 60], 'item': item}})
+        said = lambda: self.inbox.mods('dipped')[-1]
+        dip(6, 'water_pail'); self.assertEqual((level(6), said()['becomes'], said()['text']), (64, 'wooden_pail', 'Tank: 8 of 8 buckets'))
+        dip(6, 'water_pail'); self.assertNotIn('item', said()); self.assertIn('full', said()['text'])
+        dip(6, 'wooden_pail'); self.assertEqual((level(6), said()['becomes']), (56, 'water_pail'))
+        dip(0, 'wooden_pail'); self.assertEqual(level(0), 0); self.assertNotIn('item', said())
+        dip(3, 'water_pail'); self.assertEqual(level(6), 56)          # the pump isn't a tank
+
+    def test_the_sun_never_jumps(self):
+        s = self.r.mods.mods['outpost'].outpost['state'](); s['epoch'] -= 0.7 * 1200; self.r.day_time = 0.05      # by the calendar it's the middle of the night
+        self.tick(700); self.assertAlmostEqual(self.r.day_time, 0.05 + 700 / 20 / 1200, delta=0.01)
+        self.r.day_time = 0.8; self.r.handle(self.p, {'t': 'sleep'}); self.assertEqual(self.r.day_time, 0.02)
+        self.r.day_time = 0.3; self.r.handle(self.p, {'t': 'sleep'}); self.assertEqual(self.r.day_time, 0.3)
+
     def test_a_valve_turned_by_hand(self):
         o, level, fill = self.plumb_barrel_to_house(); fill(0, 40); fill(6, 0); self.say('/outpost force raining 1'); self.tick(5)
         self.use(1, 60); self.use(5, 60); self.tick(5)

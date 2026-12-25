@@ -142,10 +142,10 @@ function clientAPI(mod) {
     book: () => makeBook(bigWindow(mod, 'Book', 'bookWin')),
     /** The URL of a file in this mod's assets/ folder, e.g. an image for a book. */
     asset: file => `mods/${mod}/assets/${file}`,
-    /** Run fn when the player right-clicks while holding this item (and isn't using a block). */
+    /** Run fn when the player right-clicks while holding this item (and isn't using a block). If fn returns false, the item does what it normally does. */
     onUse(item, fn) {
       const n = ITEMS[item] ? item : `${mod}:${item}`;
-      (G.itemUse ||= new Map()).set(n, () => { try { fn(n); } catch (err) { logError(`${mod} use ${n}: ${err.message}`); } });
+      (G.itemUse ||= new Map()).set(n, () => { try { return fn(n); } catch (err) { logError(`${mod} use ${n}: ${err.message}`); } });
     },
     /** Run fn when a key is pressed while playing (KeyboardEvent.code, e.g. 'KeyG'). */
     key(code, fn, help = '') {

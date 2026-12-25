@@ -85,6 +85,13 @@ export default function setup(api) {
   api.key('KeyB', () => api.net.send('book?', {}), 'Read this lab\'s book');
   for (let n = 1; n <= 9; n++) api.onUse(`book_${n}`, () => api.net.send('book?', { lab: n }));
 
+  // ----- filling a tank or a barrel by hand, or taking water out of it -----
+  for (const item of ['water_pail', 'wooden_pail', 'flask_empty']) api.onUse(item, () => {
+    const t = api.target(); if (!t || !/^outpost:((house_|garden_)?tank|rain_barrel)(_\d)?$/.test(t.block)) return false;
+    api.net.send('dip', { at: [t.x, t.y, t.z], item });
+  });
+  api.net.on('dipped', d => { if (d.item && api.take(d.item, 1)) api.give(d.becomes, 1); api.toast(d.text, 3000); });
+
   // ----- the computer (Lab 7) -----
   let pc = null;   // { win, pos, canvas, ctx, ... }
   const PC_CSS = `
