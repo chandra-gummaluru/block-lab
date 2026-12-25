@@ -274,7 +274,7 @@ export function courseEvent(msg) {
     if (C.invite) { C.invite = null; history.replaceState(null, '', location.pathname); }
     C.step = 'email'; C.staff = false;
   }
-  else if (msg.t === 'codeSent') { C.step = 'code'; C.email = msg.email; renderTitle(); }
+  else if (msg.t === 'codeSent') { const again = C.step === 'code'; C.step = 'code'; C.email = msg.email; renderTitle(); if (again) formError('A new code is on its way.', true); }
   else if (msg.t === 'invite') { C.inviteEmail = msg.email; renderTitle(); }
   else if (msg.t === 'groups') { C.groups = msg.groups; C.groupsWorld = msg.world; renderGroups(); }
   else if (msg.t === 'notice') {
@@ -355,15 +355,24 @@ function renderPage() {
   list.scrollTop = top;   // redrawn, but still where you had scrolled to
 }
 
+/** What went wrong goes right under the form's button, on a line kept free for it, so nothing moves. It clears as soon as they try again. False if there's no form. */
+export function formError(text, good = false) {
+  const line = $('course').querySelector('.formMsg'); if (!line || !line.offsetHeight) return false;
+  line.textContent = text; line.classList.toggle('good', good); return true;
+}
+const formMsg = () => el('p', { className: 'small formMsg', role: 'status' });
+$('course').addEventListener('input', () => formError(''));
+$('course').addEventListener('click', e => { if (e.target.closest('button')) formError(''); }, true);
+$('course').addEventListener('keydown', e => { if (e.key === 'Enter') formError(''); }, true);
+
 /** Signing in: students with a code sent to their email, staff with a password. */
 function signInForm() {
   const f = el('div', { className: 'cform signIn' });
   const enter = (input, go) => { input.onkeydown = e => { if (e.key === 'Enter') go(); }; return input; };
   if (!C.staff && C.step === 'code') {
     const code = el('input', { inputMode: 'numeric', autocomplete: 'one-time-code', maxLength: 6, placeholder: '123456' }), go = () => send({ t: 'codeVerify', email: C.email, code: code.value.trim() });
-    f.append(el('p', { textContent: `If ${C.email} is on the course roster, a 6-digit code is on its way. It works for 10 minutes.` }), field('Code', enter(code, go)), button('Sign in', 'primary', go),
-      el('div', { className: 'small staffLink' }, button('Use a different email', 'linkish', () => { C.step = 'email'; renderTitle(); }), ' · ',
-        button('Send another code', 'linkish', () => send({ t: 'codeRequest', email: C.email }))));
+    f.append(el('p', { className: 'small', textContent: `If ${C.email} is on the course roster, a 6-digit code is on its way. It works for 10 minutes.` }), field('Code', el('span', { className: 'withButton' }, enter(code, go), button('Resend', '', () => send({ t: 'codeRequest', email: C.email })))),
+      button('Sign in', 'primary', go), button('Back', 'wide', () => { C.step = 'email'; renderTitle(); }), formMsg());
     setTimeout(() => code.focus(), 0);
     return f;
   }
@@ -374,22 +383,22 @@ function signInForm() {
     field('Email', email));
   if (C.staff) {
     const pw = el('input', { type: 'password', autocomplete: 'current-password' }), go = () => send({ t: 'staffSignIn', email: C.email, password: pw.value });
-    enter(email, () => pw.focus()); f.append(field('Password', enter(pw, go)), button('Sign in', 'primary', go));
+    enter(email, () => pw.focus()); f.append(field('Password', enter(pw, go)), button('Sign in', 'primary', go), formMsg());
   } else {
     const go = () => send({ t: 'codeRequest', email: C.email });
-    enter(email, go); f.append(button('Email me a code', 'primary', go));
+    enter(email, go); f.append(button('Email me a code', 'primary', go), formMsg());
   }
   return f;
 }
 function inviteForm() {
   const name = el('input', { autocomplete: 'name', placeholder: 'Your name' }), pw = el('input', { type: 'password', autocomplete: 'new-password' }), pw2 = el('input', { type: 'password', autocomplete: 'new-password' });
   const go = () => {
-    if (pw.value.length < 8) return void ($('titleMsg').textContent = 'Use a password of at least 8 characters.');
-    if (pw.value !== pw2.value) return void ($('titleMsg').textContent = 'The two passwords are different.');
+    if (pw.value.length < 8) return void formError('Use a password of at least 8 characters.');
+    if (pw.value !== pw2.value) return void formError('The two passwords are different.');
     send({ t: 'inviteAccept', token: C.invite, name: name.value.trim(), password: pw.value });
   };
-  return el('div', { className: 'cform' }, el('p', { textContent: C.inviteEmail ? `Set up your staff account for ${C.inviteEmail}.` : 'Checking your invite…' }),
-    field('Name', name), field('Password', pw), field('Again', pw2), button('Create account', 'primary', go));
+  return el('div', { className: 'cform signIn' }, el('p', { className: 'small', textContent: C.inviteEmail ? `Set up your staff account for ${C.inviteEmail}.` : 'Checking your invite…' }),
+    field('Name', name), field('Password', pw), field('Password again', pw2), button('Create account', 'primary', go), formMsg());
 }
 // staff: a world's title, whether students see it, when they can play and what they can do
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];

@@ -14,7 +14,7 @@ import { forceWeather } from './ui.js';
 import { setWeather, weather } from './weather.js';
 import { FRESH_STATS, player } from './player.js';
 import { $, showScreen, toast } from './ui.js';
-import { clearWorld, courseEvent, courseHello, enterWorld, renderTitle, savedSession } from './save.js';
+import { clearWorld, courseEvent, courseHello, enterWorld, formError, renderTitle, savedSession } from './save.js';
 import { emit } from './scripting.js';
 import { lockPointer, recipesChanged, setMode } from './ui.js';
 
@@ -76,7 +76,7 @@ async function handle(data) {
       break;
     case 'welcome': await onWelcome(msg); break;
     case 'session': case 'codeSent': case 'invite': case 'groups': case 'notice': courseEvent(msg); break;
-    case 'error': toast(msg.message); if (G.state === 'title') $('titleMsg').textContent = msg.message; break;
+    case 'error': if (G.state === 'title' && formError(msg.message)) break; toast(msg.message); if (G.state === 'title') $('titleMsg').textContent = msg.message; break;
     case 'toast': toast(msg.message); break;
     case 'station': hooks.stationJob?.(msg); break;
     case 'box': hooks.boxSlots?.(msg); break;   // what's in a chest someone has open (ui.js)

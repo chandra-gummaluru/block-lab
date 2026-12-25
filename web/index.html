@@ -563,7 +563,9 @@ kbd{display:inline-block;font:600 12px/1 "Pixelify Sans",ui-monospace,monospace;
 .signIn .guide-tabs{gap:0;margin:3px 3px 10px;padding:6px;background:#17161c;box-shadow:0 0 0 3px #0c0b10,inset 3px 3px 0 #000}
 .signIn .gtab{flex:1;margin:0;min-height:38px;padding:4px 10px;font-size:17px;text-align:center;color:var(--muted);background:none;box-shadow:none}.signIn .gtab:hover{color:#fffaee;background:none}
 .signIn .gtab[aria-pressed=true]{color:#fffaee;background:#55556a var(--dsl) 0 0/48px 48px;box-shadow:var(--bev)}
-.signIn p.small{margin:0 3px 4px;font-size:14px;line-height:1.45}.signIn>button.primary{width:calc(100% - 6px);margin:9px 3px 3px}.signIn .field input{margin-right:3px}
+#title #titleMsg{position:absolute;left:0;right:0;top:100%;margin:0;text-align:center}   /* under the menu, without moving it */
+.signIn p.small{margin:0 3px 4px;font-size:14px;line-height:1.45}#course .signIn p.formMsg{min-height:21px;line-height:21px;margin:0 0 -6px;text-align:center;color:#ff8a7a}.signIn .withButton{flex:1;min-width:0;display:flex;align-items:stretch;gap:9px}.signIn .withButton input{flex:1;min-width:0;width:auto}.signIn .withButton button{flex:none;width:auto}#course .signIn p.formMsg.good{color:#9fe08a}
+
 .roleMenu{display:flex;align-items:center;flex:none}:is(#course,#coursePage) .roleMenu select{width:150px;flex:none;margin:6px}
 #invRecipes{display:none}.invCard.showRecipes>:not(.inv-tabs):not(#invRecipes){display:none!important}.invCard.showRecipes #invRecipes{display:block;width:min(820px,88vw)}
 .inv-tabs{justify-content:flex-start}.inv-tabs .gtab{font-size:18px;padding:4px 14px}
@@ -724,6 +726,13 @@ input::placeholder,textarea::placeholder{color:#6e6858}
 .modPanelHead{background:rgba(0,0,0,.35);color:var(--gold);box-shadow:inset 0 -2px 0 rgba(227,180,72,.45)}
 #consolePanel{background:#1a1920;color:var(--text);box-shadow:-2px 0 0 #e3b448,-6px 0 0 #0c0b10}
 #conLog{background:#0c0b10}
+/* forms: each name above its box, and every box and button the same height */
+.field.cfield{flex-direction:column;align-items:stretch;gap:3px;margin:5px 0}.cfield>span:first-child{min-width:0;margin:0 3px;font-size:15px}
+.cform :is(input:not([type=checkbox]):not([type=file]),select,button:not(.linkish,.gtab),.filebtn),#coursePage .cform select,#groupSearch{box-sizing:border-box;height:42px;min-height:42px;margin:3px}
+.cfield>:is(input,select),#coursePage .cfield>select{flex:none;width:calc(100% - 6px)}.cfield>.row{flex:none;margin:0}
+.cform .btns{margin:9px 0;gap:9px}.cform .session{align-items:center}.cform button.day{height:42px}.gAdd{gap:9px}
+.signIn .guide-tabs{height:42px;box-sizing:border-box;padding:4px;margin:3px 3px 10px}.cform.signIn .gtab{height:auto;min-height:0;margin:0;padding:0 10px}
+.signIn>button.primary,.signIn>button.wide{width:calc(100% - 6px)}.cform.signIn>button.primary{margin-top:8px}.signIn .withButton{gap:7px;align-items:center}.signIn .withButton button{padding:0 16px}
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 <script type="module" src="js/main.js"></script>

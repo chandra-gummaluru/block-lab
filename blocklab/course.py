@@ -800,7 +800,7 @@ class Course:
             self.log(f'[course] sign-in code asked for {email}: not on the roster or in any group')
             return   # the reply does not say whether the email is on the roster
         c = self.codes.get(email)
-        if c and time.time() - c['sent'] < CODE_GAP: raise CourseError('A code was just sent. Wait a minute before asking for another.')
+        if c and time.time() - c['sent'] < CODE_GAP: raise CourseError('A code was just sent. Try again in a minute.')
         code = f'{secrets.randbelow(10 ** 6):06d}'
         self.codes[email] = {'hash': _hash(email + code), 'expires': time.time() + CODE_LIFE, 'tries': 0, 'sent': time.time()}
         self.mailer.send(email, *emails.code_email(self.name, code, CODE_LIFE // 60))
