@@ -60,7 +60,7 @@ class CourseTest(unittest.TestCase):
 
     def test_roster_and_codes(self):
         c = self.course
-        self.assertEqual(c.roster(), {'ann.lee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca', 'cat.wu@mail.utoronto.ca'})
+        self.assertEqual(set(c.roster()), {'ann.lee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca', 'cat.wu@mail.utoronto.ca'})
         c.send_code('ANN.lee@mail.utoronto.ca')
         code = self.code_for('ann.lee@mail.utoronto.ca')
         with self.assertRaises(CourseError): c.check_code('ann.lee@mail.utoronto.ca', '000000' if code != '000000' else '111111')
@@ -91,6 +91,38 @@ class CourseTest(unittest.TestCase):
         self.assertIsNone(c.session(token))
         self.assertIn('scrypt$', (self.tmp / 'course' / 'staff.json').read_text())
         self.assertNotIn('ta password', (self.tmp / 'course' / 'staff.json').read_text())
+
+    def test_students(self):
+        from blocklab.course import parse_students
+        self.assertEqual(parse_students('Ann Lee, Ann.Lee@u.ca\n"Ng, Bob" <bob@u.ca>\ncat@u.ca\n\nnot an email'), {'ann.lee@u.ca': 'Ann Lee', 'bob@u.ca': 'Ng, Bob', 'cat@u.ca': ''})
+        self.assertEqual(parse_students('\ufeffUTORid,First Name,Last Name,Email\nleeann1,Ann,Lee,ann@u.ca\n'), {'ann@u.ca': 'Ann Lee'})
+        c = self.course; owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'})
+        rows = lambda: {s['email']: s for s in c.students()}
+        self.assertEqual({e: s['name'] for e, s in rows().items()}, {'ann.lee@mail.utoronto.ca': 'Ann', 'bob.ng@mail.utoronto.ca': 'Bob', 'cat.wu@mail.utoronto.ca': 'Cat'})
+        out = self.msg(owner, t='studentsAdd', text='Dee Fox, dee@mail.utoronto.ca\nann.lee@mail.utoronto.ca'); self.assertEqual(out[0]['message'], 'Added 1 student.'); self.assertEqual(len(out[1]['students']), 4)
+        self.assertEqual(rows()['ann.lee@mail.utoronto.ca']['name'], 'Ann')      # her name from the file is kept
+        self.assertIn('no email', self.msg(owner, t='studentsAdd', text='Dee Fox'))
+        dee = self.sign_in_student('dee@mail.utoronto.ca')                       # added here, so she can sign in
+        self.msg(owner, t='studentRename', email='dee@mail.utoronto.ca', name='  Dee   F. '); self.assertEqual(rows()['dee@mail.utoronto.ca']['name'], 'Dee F.')
+        self.msg(owner, t='groupSet', world='lab-1', email='dee@mail.utoronto.ca', group='g01'); self.assertEqual(rows()['dee@mail.utoronto.ca']['groups'], {'lab-1': 'g01'})
+        for e in ('dee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca'): self.msg(owner, t='studentRemove', email=e)      # one added here, one from the file
+        self.assertEqual(set(rows()), {'ann.lee@mail.utoronto.ca', 'cat.wu@mail.utoronto.ca'}); self.assertEqual(c.groups('lab-1'), {})
+        self.assertIn('Sign in first', self.msg(dee, t='students')); self.assertFalse(c.may_sign_in('bob.ng@mail.utoronto.ca'))
+        self.msg(owner, t='groupSet', world='lab-1', email='bob.ng@mail.utoronto.ca', group='g02'); self.assertTrue(c.may_sign_in('bob.ng@mail.utoronto.ca'))   # put back by hand
+        ann = self.sign_in_student('ann.lee@mail.utoronto.ca'); self.assertIn('Only course staff', self.msg(ann, t='students'))
+
+    def test_course_settings(self):
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='courseSet', name=' CSC258  Winter 2027 ', timezone='Europe/Paris')
+        again = Course(self.tmp / 'course', log=lambda *a: None); self.assertEqual((again.name, again.tz_name()), ('CSC258 Winter 2027', 'Europe/Paris'))
+        self.assertIn('Give the course a name', self.msg(owner, t='courseSet', name=' ')); self.assertIn('time zone', self.msg(owner, t='courseSet', timezone='Mars/Base'))
+
+    def test_the_commands_students_can_be_given(self):
+        srv = Server(single=False, world=None, worlds_dir=self.tmp / 'unused2', mods_dir=ROOT / 'mods', course=self.course, log=lambda *a: None)
+        cmds = {c['name']: c for c in srv.mod_commands()}                       # no world has been open yet
+        self.assertEqual((cmds['chips']['mod'], cmds['benches']['mod'], cmds['outpost']['mod']), ('circuits', 'circuits', 'outpost'))
+        self.assertNotIn('Staff', cmds['outpost']['help']); self.assertFalse({'givebook', 'ores'} & set(cmds))
 
     def test_roles(self):
         c = self.course; accept = lambda link, name: c.accept_invite(link.split('invite=')[1], name, 'a password!')

@@ -34,13 +34,14 @@ This makes the course folder:
 ```
 course.json        settings (below)
 staff.json         staff accounts and open invites (passwords are stored as scrypt hashes)
+students.json      students added, renamed or removed in the game
 sessions.json      who is signed in
 worlds/<id>/       one folder per world: world.json, template.json, copies/<group>.json
 ```
 
 ## 2. How sign-in codes are emailed
 
-Sign in as the owner, open **Server settings**:
+Sign in as the owner, open **Settings** (under *Server*):
 
 - **Send by**: *Don't email* (codes only appear in the server's console; fine for trying it out), *SMTP mail server*,
   or *this machine's sendmail*.
@@ -95,22 +96,30 @@ Without a `changapp.sh`, `deploy/blocklab.sh` starts BlockLab in its own tmux se
 
 ## 4. Staff
 
-On the title screen, pick **Staff** and sign in with your email and password. As the owner you can open **Staff** and press
-**+ Add staff** to invite TAs and instructors by email. They get a link (valid for 7 days) where they choose their name and password. The menu next to each person changes
-their role or removes them: *staff* can enter every group's world, edit templates and manage groups; *owners* can also make
-worlds, change the server settings and add or remove staff.
+On the title screen, pick **Staff** and sign in with your email and password. Down the left are your worlds, and under
+**Server** the people and settings that every world shares:
+
+- **Staff** (owners only): **+ Add staff** invites TAs and instructors by email. They get a link (valid for 7 days) where
+  they choose their name and password. The menu next to each person changes their role or removes them. *Staff* can enter
+  every group's world, edit templates, and manage groups and students; *owners* can also make worlds, change the server's
+  settings and add or remove staff.
+- **Students**: everyone who can sign in as a student. It starts from the roster file. **+ Add students** takes a list
+  (one on each line: name, email) or a class list as a CSV file. **Remove** stops someone signing in and takes them out of
+  their groups, even if they're on the roster file. What you change here is kept in `students.json`; the roster file
+  itself isn't touched.
+- **Settings** (owners only): the course's name, the time zone new worlds start with, and email.
 
 ## 5. Worlds and groups
 
-As the owner, open **Worlds** and press **+ New world**: give it a title (e.g. `Lab 1: Logic gates`) and pick normal,
+As the owner, press **+ New world** on the left: give it a name (e.g. `Lab 1: Logic gates`) and pick normal,
 flat or empty, or **From a world file** to start from a world you built playing alone (pause menu, World file).
 
-New worlds start **hidden** from students. Use **Template** to go into the template and build the lab (place the
-circuits, signs and so on). Then press **Groups** next to the world to put students in groups:
+New worlds start **hidden** from students. Use **Edit template** to go into the template and build the lab (place the
+circuits, signs and so on). Then put students in groups on the world's **Groups** tab:
 
-- **Add to group**: type a student's email and a group ID (like `g01`). Adding someone who's already in a group moves
-  them. The **×** next to an email takes them out.
-- **Upload groups JSON**: adds everyone in the file (tick **Replace all current groups** to start over). Either form
+- **Not in a group** lists the server's students who aren't in one yet. Type a group (like `g01`; a new one is made if
+  it doesn't exist) and press Enter, which also moves to the next student. The **×** next to a name takes them out.
+- **Groups file**, **Upload a file**: adds everyone in the file (tick **Replace all the groups there are now** to start over). Either form
   works:
 
   ```json
@@ -119,7 +128,7 @@ circuits, signs and so on). Then press **Groups** next to the world to put stude
   ```json
   {"g01": ["ann.lee@mail.utoronto.ca", "bob.ng@mail.utoronto.ca"], "g02": ["cat.wu@mail.utoronto.ca"]}
   ```
-- **Section**: type the section each group is in (like `PRA0101`) next to it. Lab sessions in the world's **Settings** can
+- **Section**: type the section each group is in (like `PRA0101`) next to it. Lab sessions on the **Schedule** tab can
   be for one section, so each group can only play in its own. In a groups file, give a group a section with
   `{"g01": {"section": "PRA0101", "members": ["ann.lee@mail.utoronto.ca"]}}`.
 - **Download** saves the world's groups as a file, to keep or to upload to another world.
@@ -129,7 +138,7 @@ circuits, signs and so on). Then press **Groups** next to the world to put stude
 
 Any staff member can edit groups. A student working alone is a group of one. Students who aren't in a world's groups
 can't join that world and are told to contact course staff. Anyone you put in a group can sign in, even if they're not
-on the roster file. When the groups are ready, go back, press **Settings**, tick **Students can see this world** and save.
+on the roster file. When the groups are ready, open the **World** tab, turn on **Students can see this world** and save.
 
 A world can be used for more than one lab. Groups keep their copies, so work carries over between labs. If a later lab
 needs different groups, make a second world from the same template (save it as a world file and use **From a world
@@ -137,37 +146,43 @@ file**) and give it its own groups.
 
 ## World settings: when students can play, and what they can do
 
-Any staff member can press **Settings** next to a world:
+These are on a world's other tabs. A bar along the bottom shows when something isn't saved yet.
 
-- **Title**, and **Students can see this world** (new worlds start hidden).
-- **When students can play**: *Any time*, or *Only during lab sessions*. A session is some days of the week and a start
+**Schedule**
+
+- **When students can play**: *Any time*, or *Only in lab sessions*. A session is some days of the week and a start
   and end time (e.g. Tu, Th 14:00–16:00), for one section or (left blank) every section. A group with no section can only
   play in the sessions for every section. Add as many as you need, and optionally the dates the sessions run between
   (e.g. the term). Outside the sessions students see when the world opens next and can't join. Five minutes and one
   minute before a session ends they're warned; when it ends they're sent back to the title screen, and their group's
   work is saved. Times are in the **Time zone** chosen here. A new world starts with `"timezone"` in `course.json` if it's
   set, otherwise the time zone of the computer it was made on.
-- **Lab book** (worlds with the outpost mod): which lab's book students can read. See *Lab books* below.
-- **Scheduled changes**: things that happen on their own at a date and time (in the world's time zone): open the
-  world to students, close it, open a lab book, or run commands. Commands run in the template and in every group's
+- **Things that happen on their own**, at a date and time (in the world's time zone): open the world to students, close
+  it, or run commands. Give each one a name, like *Winter starts*. Commands run in the template and in every group's
   copy, as if staff typed them (`/weather storm`, `/time night`, `/givebook 3`, `/outpost force otemp -10`,
   `/say` and a message). A copy that isn't open at that moment gets them when it's next opened (a `/say` more than
   half an hour late is skipped). A change whose time has passed happens as soon as you save. Each runs once; change
   its time or what it does and it runs again at the new time.
-- **What students can do**: the game mode (creative or survival), whether they can build and break blocks, chat, open
-  the script console, and which chat commands they can use (`/who`, `/time`, `/weather`, `/mode`, and any that mods add).
+
+**Permissions**: the game mode (creative or survival), whether students can build and break blocks, chat and open the
+script console, and which chat commands they can use: the general ones (`/who`, `/time`, `/weather`, `/mode`), then the
+ones each of the world's mods adds. Commands that are only for staff (`/givebook`, `/ores`, and `/outpost` with anything
+after it) aren't in the list, and students can't use them.
+
+**World**: its name and **Students can see this world** (new worlds start hidden). Owners also have the starting world,
+the land and the mods here.
 
 Changes apply straight away, also to students who are playing. Staff are never limited. The server enforces the
 schedule, chat, commands and building; the game mode and the script console are applied in each player's browser.
 
 ## Commands in the template
 
-A command that changes the world, typed in the chat while you're in the **Template**, also runs in every group's copy:
+A command that changes the world, typed in the chat while you're in the template, also runs in every group's copy:
 `/time`, `/weather`, `/say`, `/givebook`, `/ores` and the `/outpost` staff commands. Copies that are open get it at once;
 the others get it when they're next opened (a `/say` more than half an hour late is skipped). Commands that only tell you
 something (`/who`, `/benches`) don't. To change the time or weather in the template
 alone, use the script console (the ` key): `game.setTime('noon')` or `game.setWeather('clear')`.
-`/mode` is only for you; set the students' game mode in **Settings**. In one group's copy, a command only affects that copy.
+`/mode` is only for you; set the students' game mode under **Permissions**. In one group's copy, a command only affects that copy.
 
 Blocks you place in the template still only reach groups that haven't started yet.
 
@@ -176,8 +191,8 @@ Blocks you place in the template still only reach groups that haven't started ye
 Students sign in, see the worlds that are open with their group ID, and press **Join**. They land in their group's
 copy; groupmates see each other there.
 
-Staff press **Groups** next to a world to see every group, its members, whether its copy has been started and how many
-are playing now. Search by group ID or email, then **Enter** to join that copy (staff can change time, weather and
+A world's **Groups** tab shows every group, its members, whether its copy has been started and how many are playing now
+(it keeps itself up to date). Search by group, section, name or email, then **Enter** to join that copy (staff can change time, weather and
 game mode there). **Reset** throws a group's copy away so they start again from the template next time; the old copy
 is kept in the copies folder as a `.bak` file. Changes to the template only affect groups that haven't started yet.
 
@@ -186,7 +201,7 @@ is kept in the copies folder as a `.bak` file. Changes to the template only affe
 ## Adding mods to a world that already exists
 
 A world keeps the mods it was made with. To turn more on later (for example the circuits and outpost mods for
-CSC258), the owner opens the world's **Settings**, then **Mods**, ticks them and presses **Turn on**. It adds them to the
+CSC258), the owner opens the **World** tab, switches them on under **Mods** and presses **Turn on**. It adds them to the
 template and every group's copy straight away, when nobody is playing.
 
 Or, on the server, stop it and run:
@@ -203,10 +218,10 @@ server again afterwards.
 
 ## Adding mountains and caves to a world
 
-In a world's **Settings**, open **Land** and press **Add mountains and caves** (owner only, when nobody is playing). It
+On the **World** tab, under **Land**, press **Add mountains and caves** (owner only, when nobody is playing). It
 rings the middle of the world with mountains and puts a large cave system underneath, with every kind of ore, including
 everything the Fabricator uses. It changes the template only, so groups that start afterwards get it. **Add to groups that
-have started** then does the same for the copies that already exist. Neither can be undone from Settings.
+have started** then does the same for the copies that already exist. Neither can be undone from there.
 
 - The ground in the middle keeps its shape (about 80 blocks north of the centre and 100 the other ways), and everything
   people built stays. Below about 42 blocks high, the rock is replaced by the caves and new ore.
@@ -221,11 +236,10 @@ Students read it at the book stand in the house, or with **B** anywhere.
 
 Staff can also hand a lab's book to everyone with `/givebook N`, usually as a scheduled change at the time the lab
 starts: each player gets the book in their inventory (now, or when they next join), can read it by holding it and
-right-clicking, and can keep reading it after the **Lab book** setting moves on.
+right-clicking, and can keep reading it.
 
-Students can read only one book at a time: the one for the lab they're doing. In the world's **Settings**, under
-**Lab book**, choose which lab is open (or **None**). It applies to every group's copy at once, including copies that
-are open right now: players in them are told the new book is open. Staff can read every book, with tabs at the top.
+Otherwise students can read only the book that's open in the world, if there is one. There is no setting for it on the
+world's pages any more, and a world keeps the one it had. Staff can read every book, with tabs at the top.
 
 Put a **Book stand (lab book)** in the house in the template. The devices each lab needs are in the creative
 inventory: thermometers, dials and displays (Lab 3), the furnace, heater, vents and frost light

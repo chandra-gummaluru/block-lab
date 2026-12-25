@@ -25,6 +25,7 @@ from .mods import ModError
 from .land import LANDS
 from .course import CourseError, group_file_name, BUILTIN_COMMANDS
 import shutil
+import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -248,15 +249,25 @@ class Server:
         m['course']['worlds'] = worlds
         if s['role'] != 'student':
             m['course']['commands'] = [{'name': k, 'help': v} for k, v in BUILTIN_COMMANDS.items()] + self.mod_commands()
-        if s['role'] == 'owner': m['course']['sites'] = c.sites(); m['course']['staff'] = c.staff_list(); m['course']['email'] = c.email_settings()
+        if s['role'] == 'owner': m['course']['sites'] = c.sites(); m['course']['staff'] = c.staff_list(); m['course']['email'] = c.email_settings(); m['course']['timezone'] = c.tz_name()
         return m
 
     def mod_commands(self):
-        """Chat commands that mods add, from any world that is loaded (for the rules form)."""
+        """Chat commands that mods add and students can be allowed to use, each with its mod (for the permissions form)."""
         known = self.__dict__.setdefault('known_commands', {})   # remembered once any world with the mod has been loaded
-        for r in [self.room, *self.rooms.values()]:
-            for n, cm in (getattr(getattr(r, 'mods', None), 'commands', None) or {}).items(): known.setdefault(n, cm[1])
-        return [{'name': n, 'help': h} for n, h in sorted(known.items()) if n not in BUILTIN_COMMANDS]
+        def note(r):
+            for n, cm in (getattr(getattr(r, 'mods', None), 'commands', None) or {}).items(): known.setdefault(n, (cm[0], cm[1], cm[4]))
+        for r in [self.room, *self.rooms.values()]: note(r)
+        missing = [m for m in self.room.mods_on_disk() if m not in self.__dict__.setdefault('asked_mods', set())]
+        if missing:      # no world with these mods has been open since the server started: ask the mods themselves
+            self.asked_mods.update(missing)
+            for m in missing:
+                try:
+                    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+                        r = Room(Path(d), self.mods_dir, log=lambda *a: None)
+                        r.open('ask', create={'seed': 1, 'settings': {'worldType': 'empty'}, 'mods': ['circuits', 'outpost'] if m == 'outpost' else [m]}); note(r); r.world = None
+                except Exception as e: self.log(f'[mods] could not list the commands of {m}: {e!r}')
+        return [{'name': n, 'help': re.sub(r'\s*Staff: .*$', '', h, flags=re.S), 'mod': m} for n, (m, h, staff) in sorted(known.items()) if n not in BUILTIN_COMMANDS and staff is not True]
 
     def kick(self, r, p, message):
         """Send a student back to the title screen (their group's copy stays saved)."""
@@ -476,12 +487,26 @@ class Server:
                 note = f'{"Replaced the groups with" if msg.get("replace") else "Added"} {n} students.' + (f' Skipped {len(bad)} entries that were not an email and a group ID.' if bad else '')
             self.log(f'[course] {s["email"]}: {note}')
             send({'t': 'notice', 'message': note})
-            msg = {'t': 'groups', 'world': wid}; t = 'groups'
+            msg = {'t': 'groups', 'world': wid, 'edited': True}; t = 'groups'
         if t == 'groups':
             wid = str(msg.get('world', '')); c.world(wid)
             live = {g: len(r.players) for (w, g), r in self.rooms.items() if w == wid}
             gl = [{**g, 'online': live.get(g['id'], 0)} for g in c.group_list(wid)]
-            send({'t': 'groups', 'world': wid, 'groups': gl}); return
+            send({'t': 'groups', 'world': wid, 'groups': gl})
+            if msg.get('edited') is True: send({'t': 'students', 'students': c.students()})      # the student list shows their groups
+            return
+        if t in ('students', 'studentsAdd', 'studentRename', 'studentRemove'):      # the server's students; any staff
+            note = None
+            if t == 'studentsAdd':
+                n = c.add_students(msg.get('text', '')); note = f'Added {n} {"student" if n == 1 else "students"}.' if n else 'They were all students already.'
+            elif t == 'studentRename': c.rename_student(msg.get('email'), msg.get('name'))
+            elif t == 'studentRemove':
+                email = str(msg.get('email', '')).strip(); c.remove_student(email); note = f'Removed {email}.'
+                for r in list(self.rooms.values()):
+                    for p in list(r.players.values()):
+                        if ((getattr(p, 'conn', None) or {}).get('session') or {}).get('email') == email.lower(): self.kick(r, p, 'You were taken off the class list. Contact your course staff.')
+            if note: self.log(f'[course] {s["email"]}: {note}'); send({'t': 'notice', 'message': note})
+            send({'t': 'students', 'students': c.students()}); return
         if t == 'copyReset':   # throw a group's copy away; the next join starts again from the template
             wid, group = str(msg.get('world', '')), str(msg.get('group', ''))
             c.world(wid)
@@ -537,6 +562,10 @@ class Server:
             c.replace_template(wid, site)
             self.log(f'[course] {s["email"]} {"put back the earlier template of" if site is None else "put " + site + " in as the template of"} {wid}')
             send({'t': 'notice', 'message': ('The earlier template is back.' if site is None else f'{c.sites()[site]} is the template now. The old one is kept.') + ' Groups that have already started are unchanged.'}); send(self.course_lobby(conn)); return
+        if t == 'courseSet':
+            c.set_info(msg.get('name'), msg.get('timezone'))
+            self.log(f'[course] {s["email"]} changed the course settings')
+            send({'t': 'notice', 'message': 'Course settings saved.'}); send(self.course_lobby(conn)); return
         if t == 'emailSet':
             c.set_email(msg.get('settings'))
             self.log(f'[course] {s["email"]} changed the email settings ({c.mailer.cfg.get("method")})')

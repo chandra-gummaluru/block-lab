@@ -15,6 +15,7 @@ the server owner invites them. A world's groups map each student's email to a gr
 their group's copy, students not in it cannot join that world. Staff can enter any group's copy, or the template.
 Anyone in a world's groups may sign in even if the roster file doesn't list them, so staff can add a student by hand.
 """
+import csv
 import hashlib
 import hmac
 import json
@@ -118,7 +119,7 @@ AT_RE = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$')
 
 def event_id(ev):
     """An event's id comes from what it is, so changing its time or what it does makes it a new event (it runs again)."""
-    what = [ev['at'], ev['action'], ev.get('commands', []), ev.get('lab', 0), ev.get('note', ''), ev.get('groups', {})]
+    what = [ev['at'], ev['action'], ev.get('commands', []), ev.get('lab', 0), '', ev.get('groups', {})]     # not its name: renaming it doesn't make it run again
     if ev.get('sections'): what.append(ev['sections'])
     key = json.dumps(what, sort_keys=True)
     return hashlib.sha1(key.encode()).hexdigest()[:10]
@@ -175,6 +176,27 @@ def clean_events(new, old=()):
 
 def fmt_time(dt):
     return dt.strftime('%I:%M %p').lstrip('0')
+
+
+def parse_students(text):
+    """{email: name} from a class list: a CSV (the names come from its name columns), or one student per line such as
+    'Ann Lee, ann.lee@mail.utoronto.ca' or just the email. The name is '' where there isn't one."""
+    out, names = {}, None
+    for n, row in enumerate(csv.reader(str(text).lstrip('\ufeff').splitlines())):
+        found = [e for cell in row for e in EMAIL_RE.findall(cell)]
+        if not found:
+            heads = [c.strip().lower() for c in row]
+            if n == 0 and any('mail' in h for h in heads):
+                pick = lambda *words: [i for i, h in enumerate(heads) if h.replace('_', ' ') in words]
+                names = pick('name', 'full name', 'student name', 'student') or pick('first name', 'given name', 'firstname', 'first', 'preferred name')[:1] + pick('last name', 'surname', 'family name', 'lastname', 'last')[:1]
+            continue
+        if names is not None: name = ' '.join(row[i].strip() for i in names if i < len(row))
+        else:
+            rest = ' '.join(row)
+            for e in found: rest = rest.replace(e, ' ')
+            name = ' '.join(w for w in re.sub(r'[<>"()\t;]', ' ', rest).split() if not re.search(r'\d', w))
+        for e in found: out[norm_email(e)] = name[:60] if len(found) == 1 else ''
+    return out
 
 
 GROUP_ID_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$')
@@ -362,7 +384,7 @@ class Course:
         self.name = self.cfg.get('name') or self.dir.name
         self.mailer = Mailer(self.cfg.get('email'), log, self._email_password)
         self.codes = {}            # email -> {hash, expires, tries, sent}
-        self._roster = (None, set())
+        self._roster = (None, {})
         self._mods = {}            # world id -> (when its template changed, its mods)
         self._groups = {}          # world id -> (mtime, {email: group})
         self._everyone = None      # (when, every email in any world's groups)
@@ -430,16 +452,68 @@ class Course:
 
     # ----- the roster (a file on the server: emails anywhere in it; CSV or one per line both work) -----
     def roster(self):
+        """{email: name} from the roster file."""
         path = Path(os.path.expanduser(self.cfg.get('roster', ''))) if self.cfg.get('roster') else None
         if not path or not path.exists():
             if path: self.log(f'[course] roster file not found: {path}')
-            return set()
+            return {}
         mtime = path.stat().st_mtime
         if self._roster[0] != mtime:
             text = path.read_text(encoding='utf-8', errors='replace')
-            self._roster = (mtime, {norm_email(e) for e in EMAIL_RE.findall(text)})
+            self._roster = (mtime, parse_students(text))
             self.log(f'[course] roster: {len(self._roster[1])} emails from {path}')
         return self._roster[1]
+
+    # ----- the server's students: the roster file, changed by what staff add and remove here -----
+    def _student_changes(self): return read_json(self.dir / 'students.json', {'added': {}, 'removed': []})
+    def _save_students(self, ch):
+        write_json(self.dir / 'students.json', {'added': dict(sorted(ch['added'].items())), 'removed': sorted(set(ch['removed']))})
+
+    def students(self):
+        """Everyone who can sign in as a student: [{email, name, groups: {world id: group}}], by name."""
+        ch = self._student_changes(); names = {**self.roster(), **{e: n for e, n in ch['added'].items() if n or e not in self.roster()}}; groups = {}
+        for w in self.worlds():
+            for e, g in self.groups(w['id']).items(): groups.setdefault(e, {})[w['id']] = g; names.setdefault(e, '')
+        gone = set(ch['removed'])
+        return sorted(({'email': e, 'name': n, 'groups': groups.get(e, {})} for e, n in names.items() if e not in gone), key=lambda s: ((s['name'] or s['email']).lower(), s['email']))
+
+    def add_students(self, text):
+        """Add students from a typed or uploaded list. Returns how many are new."""
+        new = parse_students(text)
+        if not new: raise CourseError('There is no email address in that. Put one student per line, like: Ann Lee, ann.lee@mail.utoronto.ca')
+        if len(new) > 5000: raise CourseError('That is too many students at once (5000 at most).')
+        before = {s['email'] for s in self.students()}; ch = self._student_changes()
+        for e, n in new.items(): ch['added'][e] = n or ch['added'].get(e, '')
+        ch['removed'] = [e for e in ch['removed'] if e not in new]
+        self._save_students(ch); return len(set(new) - before)
+
+    def rename_student(self, email, name):
+        e = norm_email(email)
+        if e not in {s['email'] for s in self.students()}: raise CourseError(f'{email} is not one of the students.')
+        ch = self._student_changes(); ch['added'][e] = ' '.join(str(name or '').split())[:60]; self._save_students(ch)
+
+    def remove_student(self, email):
+        """They can't sign in any more, and leave their groups. The groups' worlds stay as they are."""
+        e = norm_email(email)
+        if e not in {s['email'] for s in self.students()}: raise CourseError(f'{email} is not one of the students.')
+        ch = self._student_changes(); ch['added'].pop(e, None); ch['removed'].append(e); self._save_students(ch)
+        for w in self.worlds():
+            m = dict(self.groups(w['id']))
+            if m.pop(e, None) is not None: self.save_groups(w['id'], m)
+
+    def _welcome_back(self, emails):
+        """Putting removed students in a group makes them students again."""
+        ch = self._student_changes(); left = [e for e in ch['removed'] if e not in emails]
+        if len(left) != len(ch['removed']): ch['removed'] = left; self._save_students(ch)
+
+    # ----- the course's name, and the time zone new worlds start with -----
+    def set_info(self, name=None, timezone=None):
+        if name is not None:
+            name = ' '.join(str(name).split())[:60]
+            if not name: raise CourseError('Give the course a name, like CSC258 Winter 2027.')
+            self.cfg['name'] = self.name = name
+        if timezone is not None: self.cfg['timezone'] = self.clean_tz(timezone)
+        write_json(self.dir / 'course.json', self.cfg)
 
     # ----- worlds -----
     def world_dir(self, wid): return self.dir / 'worlds' / wid
@@ -706,7 +780,7 @@ class Course:
         if not EMAIL_RE.fullmatch(e): raise CourseError('That does not look like an email address.')
         if not GROUP_ID_RE.match(g): raise CourseError('A group ID is letters, digits, - _ or . (up to 40), like g01.')
         m = dict(self.groups(wid)); old = m.get(e); m[e] = g
-        self.save_groups(wid, m); return old
+        self.save_groups(wid, m); self._welcome_back({e}); return old
 
     def remove_from_groups(self, wid, email):
         m = dict(self.groups(wid))
@@ -719,7 +793,7 @@ class Course:
         if not new: raise CourseError('No email-to-group entries in that file.' + (f' Not understood: {", ".join(bad[:3])}' if bad else ''))
         sections = {**({} if replace else self.sections(wid)), **parse_sections(data)}
         m = {} if replace else dict(self.groups(wid))
-        m.update(new); self.save_groups(wid, m); self.save_sections(wid, sections)
+        m.update(new); self.save_groups(wid, m); self.save_sections(wid, sections); self._welcome_back(set(new))
         return len(new), bad
 
     def copy_name(self, wid, group):
@@ -774,9 +848,10 @@ class Course:
         return current['title'], [e['title'] for e in later], carried
 
     def may_sign_in(self, email):
-        """Students on the roster file, and anyone staff have put in a world's groups."""
-        email = norm_email(email)
-        if email in self.roster(): return True
+        """The server's students: on the roster file or added by staff, or in a world's groups, and not removed."""
+        email = norm_email(email); ch = self._student_changes()
+        if email in ch['removed']: return False
+        if email in ch['added'] or email in self.roster(): return True
         if self._everyone is None or time.time() - self._everyone[0] > 30:
             everyone = set()
             for w in self.worlds():

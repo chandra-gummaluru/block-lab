@@ -301,7 +301,7 @@ class Room:
         else:
             builtin = {'who': '/who', 'time': '/time day|noon|sunset|night', 'weather': '/weather clear|rain|storm', 'mode': '/mode survival|creative'}
             if allowed is None: builtin['say'] = '/say MESSAGE'
-            ok = lambda n: allowed is None or n in allowed
+            ok = lambda n: allowed is None or (n in allowed and not (n in self.mods.commands and self.mods.commands[n][4] is True))
             shown = [v for k, v in builtin.items() if ok(k)]
             lines = ['Commands: ' + (', '.join(shown) if shown else 'none in this world')]
             lines += [f'/{n}: {c[1]}' for n, c in self.mods.commands.items() if ok(n)]

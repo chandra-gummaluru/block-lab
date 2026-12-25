@@ -53,6 +53,7 @@ class ScheduledTest(unittest.TestCase):
         old = [{**ev, 'done': 123}]
         self.assertEqual(clean_events([ev], old)[0]['done'], 123)
         self.assertNotIn('done', clean_events([{**ev, 'at': '2027-01-12T09:00'}], old)[0])
+        self.assertEqual(clean_events([{**ev, 'note': 'Rain'}], old)[0]['done'], 123)      # giving it a name isn't a change
 
     def test_open_close_lab_and_commands(self):
         c, wid = self.course, 'lab'
@@ -77,6 +78,10 @@ class ScheduledTest(unittest.TestCase):
         self.assertEqual(len(room.events_done), 1)
         got = [m['data'] for m in ann['out'] if isinstance(m, dict) and m.get('t') == 'mod' and m.get('type') == 'give']
         self.assertIn({'item': 'outpost:book_2', 'count': 1}, got)
+        # some commands stay with staff, whatever students are allowed
+        self.srv.push_rules(wid, c.set_rules(wid, {'commands': ['outpost', 'ores', 'givebook']}))
+        for text, said in (('/outpost', 'ol'), ('/outpost set house 16', 'Only course staff'), ('/ores', 'Only course staff'), ('/givebook 3', 'Only course staff')):
+            self.assertIn(said, str(self.msg(ann, t='chat', text=text)), text)
         room.set_weather('clear'); self.srv.run_events()
         self.assertEqual(room.weather, 'clear', 'a change runs once in each copy')
         # the close in two hours: pretend it's later

@@ -273,7 +273,7 @@ def setup(api):
     HELP = ('Try: /outpost · staff: /outpost set house|garden|barrel BUCKETS · /outpost force raining|frozen|muddy|clogged|day 0|1|off · '
             '/outpost force otemp N|off · /outpost temp house|green N · /outpost bait · /outpost robot glitch|fix · /outpost start YYYY-MM-DD · /outpost people N')
 
-    @api.command('outpost', 'The outpost: /outpost for its status. Staff: /outpost help',
+    @api.command('outpost', 'The outpost: its tanks, food and weather. Staff: /outpost help', staff=lambda args: bool(args),
                  shared=lambda args: bool(args) and args[0] in ('set', 'force', 'temp', 'robot', 'bait', 'start', 'people'))
     def outpost(args, ctx):
         s = S()

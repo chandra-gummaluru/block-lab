@@ -79,7 +79,7 @@ class ModHost:
         self.room = room
         self.mods = {}          # id -> ModAPI
         self.events = {}        # event name -> [(mod id, fn)]
-        self.commands = {}      # name -> (mod id, help, fn, shared)
+        self.commands = {}      # name -> (mod id, help, fn, shared, staff)
         self.handlers = {}      # (mod id, type) -> fn
         self.data = {}          # mod id -> dict, saved with the world
 
@@ -113,6 +113,8 @@ class ModHost:
         name, *args = text.lstrip('/').split()
         cmd = self.commands.get(name)
         if not cmd: return False
+        if not player.staff and (cmd[4](args) if callable(cmd[4]) else cmd[4]):
+            reply('Only course staff can do that.'); return True
         try:
             r = cmd[2](args, CommandContext(player, reply))
             if isinstance(r, str): reply(r)
@@ -314,12 +316,12 @@ class _Recipes:
 class _Commands:
     def __init__(self, api): self._api = api
 
-    def add(self, name, help, fn, shared=False):
+    def add(self, name, help, fn, shared=False, staff=False):
         a = self._api
         if not ID_RE.match(name): raise ModError('Command names use lowercase letters, digits, - and _')
         owner = a._host.commands.get(name)
         if owner and owner[0] != a.id: raise ModError(f'Command /{name} already belongs to mod {owner[0]}')
-        a._host.commands[name] = (a.id, help, fn, shared)
+        a._host.commands[name] = (a.id, help, fn, shared, staff)
 
 
 class _Net:
@@ -359,11 +361,13 @@ class ModAPI:
         self._host.events.setdefault(event, []).append((self.id, fn))
         return fn
 
-    def command(self, name, help='', shared=False):
+    def command(self, name, help='', shared=False, staff=False):
         """Decorator for a chat command: @api.command('hello', 'Say hello') def hello(args, ctx): return 'Hi'
         shared: in a course, running it in the template runs it in every group's copy too. True, or a function of the
-        command's args that says so (for commands where only some uses change the world)."""
-        return lambda f: (self.commands.add(name, help, f, shared), f)[1]
+        command's args that says so (for commands where only some uses change the world).
+        staff: only course staff can use it, whatever students are allowed. True, or a function of the args in the same way.
+        In the help, anything after 'Staff:' is left out where students' commands are chosen."""
+        return lambda f: (self.commands.add(name, help, f, shared, staff), f)[1]
 
     def players(self):
         return self._host.room.player_refs()

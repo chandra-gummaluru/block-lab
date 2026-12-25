@@ -75,7 +75,7 @@ async function handle(data) {
       if (!G.online) { loadRegistry(msg.registry); applyTextures(); renderTitle(); }
       break;
     case 'welcome': await onWelcome(msg); break;
-    case 'session': case 'codeSent': case 'invite': case 'groups': case 'notice': courseEvent(msg); break;
+    case 'session': case 'codeSent': case 'invite': case 'groups': case 'students': case 'notice': courseEvent(msg); break;
     case 'error': if (G.state === 'title' && formError(msg.message)) break; toast(msg.message); if (G.state === 'title') $('titleMsg').textContent = msg.message; break;
     case 'toast': toast(msg.message); break;
     case 'station': hooks.stationJob?.(msg); break;

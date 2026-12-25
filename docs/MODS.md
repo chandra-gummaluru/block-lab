@@ -132,7 +132,8 @@ def score(args, ctx):
 
 # in a course, a command that changes the world: running it in the template runs it in every group's copy too.
 # shared can also be a function of args, for commands where only some uses change the world
-@api.command('flood', 'Staff: fill the valley', shared=True)
+# staff=True: only course staff can use it (or a function of its args, for commands where only some uses are for staff)
+@api.command('flood', 'Staff: fill the valley', shared=True, staff=True)
 def flood(args, ctx): ...
 
 api.players()                   # [player]: player.id, player.name, player.pos (x, y, z)
