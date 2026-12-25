@@ -369,7 +369,9 @@ function signInForm() {
   }
   const who = (staff, label) => { const b = button(label, 'gtab', () => { C.staff = staff; renderTitle(); }); b.setAttribute('aria-pressed', String(C.staff === staff)); return b; };
   const email = el('input', { type: 'email', autocomplete: 'username', placeholder: 'you@school.edu', value: C.email, oninput: () => { C.email = email.value.trim(); } });
-  f.append(el('div', { className: 'guide-tabs' }, who(false, 'Student'), who(true, 'Staff')), field('Email', email));
+  f.append(el('div', { className: 'guide-tabs' }, who(false, 'Student'), who(true, 'Staff')),
+    el('p', { className: 'small', textContent: C.staff ? 'Enter your staff email and the password you chose when you set up your account.' : 'Enter your institutional email, the one on the class register. We\'ll send a sign-in code to it.' }),
+    field('Email', email));
   if (C.staff) {
     const pw = el('input', { type: 'password', autocomplete: 'current-password' }), go = () => send({ t: 'staffSignIn', email: C.email, password: pw.value });
     enter(email, () => pw.focus()); f.append(field('Password', enter(pw, go)), button('Sign in', 'primary', go));
