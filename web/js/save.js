@@ -110,7 +110,7 @@ export function enabledMods() {   // the mods new worlds get (chosen on the Mods
 const setEnabledMods = ids => { try { localStorage.setItem(MODS_KEY, JSON.stringify(ids)); } catch (e) { /* storage blocked */ } };
 export const button = (label, cls, fn) => { const b = document.createElement('button'); b.textContent = label; if (cls) b.className = cls; b.onclick = fn; return b; };
 // Pixel-art pictures for the menu buttons, one character per pixel ('.' is empty)
-const pix = (rows, pal) => {
+export const pix = (rows, pal) => {
   const w = Math.max(...rows.map(r => r.length)), h = rows.length; let rects = '';
   rows.forEach((r, y) => { for (let x = 0; x < r.length; x++) if (pal[r[x]]) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${pal[r[x]]}"/>`; });
   return `<svg class="mi" viewBox="0 0 ${w} ${h}" width="${w * 3}" height="${h * 3}" aria-hidden="true" shape-rendering="crispEdges">${rects}</svg>`;

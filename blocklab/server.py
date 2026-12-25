@@ -244,13 +244,13 @@ class Server:
                 worlds.append({'id': w['id'], 'title': w.get('title', w['id']), 'hidden': bool(w.get('hidden')),
                                'groups': len(gl), 'started': sum(g['started'] for g in gl), 'online': sum(online.get(w['id'], {}).values()),
                                'rules': c.rules(w['id']), 'schedule': c.schedule_text(w['id']), 'when': c.access(w['id'])['text'],
-                               'timezone': c.tz_name(w['id']), 'mods': c.world_mods(w['id']), 'land': c.world_land(w['id']), 'canUndo': c.can_undo_template(w['id']), 'sections': sorted({g['section'] for g in gl if g['section']}),
+                               'timezone': c.tz_name(w['id']), 'mods': c.world_mods(w['id']), 'land': c.world_land(w['id']), 'canUndo': c.can_undo_template(w['id']), 'update': c.template_update(w), 'sections': sorted({g['section'] for g in gl if g['section']}),
                                'noSection': sum(not g['section'] for g in gl), 'events': w.get('events') or []})
         m['course']['worlds'] = worlds
         if s['role'] != 'student':
             m['course']['sections'] = c.course_sections()
             m['course']['commands'] = [{'name': k, 'help': v} for k, v in BUILTIN_COMMANDS.items()] + self.mod_commands()
-        if s['role'] == 'owner': m['course']['sites'] = c.sites(); m['course']['deleted'] = c.deleted_worlds(); m['course']['staff'] = c.staff_list(); m['course']['email'] = c.email_settings(); m['course']['timezone'] = c.tz_name()
+        if s['role'] == 'owner': m['course']['deleted'] = c.deleted_worlds(); m['course']['staff'] = c.staff_list(); m['course']['email'] = c.email_settings(); m['course']['timezone'] = c.tz_name()
         return m
 
     def mod_commands(self):
@@ -565,7 +565,7 @@ class Server:
             for k, r in open_: r.close(); self.rooms.pop(k)
             c.replace_template(wid, site)
             self.log(f'[course] {s["email"]} {"put back the earlier template of" if site is None else "put " + site + " in as the template of"} {wid}')
-            send({'t': 'notice', 'message': ('The earlier template is back.' if site is None else f'{c.sites()[site]} is the template now. The old one is kept.') + ' Groups that have already started are unchanged.'}); send(self.course_lobby(conn)); return
+            send({'t': 'notice', 'message': ('The earlier template is back.' if site is None else 'The template is updated. The old one is kept.') + ' Groups that have already started are unchanged.'}); send(self.course_lobby(conn)); return
         if t == 'courseSet':
             c.set_info(msg.get('name'), msg.get('timezone'), msg.get('sections'))
             self.log(f'[course] {s["email"]} changed the course settings')

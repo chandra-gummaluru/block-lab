@@ -117,7 +117,7 @@ On the title screen, pick **Staff** and sign in with your email and password. Do
 As the owner, press **+ New world** on the left: give it a name (e.g. `Lab 1: Logic gates`) and pick normal,
 flat or empty, or **From a world file** to start from a world you built playing alone (pause menu, World file).
 
-New worlds start **hidden** from students. Use **Edit template** to go into the template and build the lab (place the
+New worlds start **hidden** from students. Use **Edit template** on the **World** tab to go into the template and build the lab (place the
 circuits, signs and so on). Then put students in groups on the world's **Groups** tab:
 
 - **Not in a group** lists the server's students who aren't in one yet. Type a group (like `g01`; a new one is made if
@@ -173,8 +173,10 @@ script console, and which chat commands they can use: the general ones (`/who`, 
 ones each of the world's mods adds. Commands that are only for staff (`/givebook`, `/ores`, and `/outpost` with anything
 after it) aren't in the list, and students can't use them.
 
-**World**: its name and **Students can see this world** (new worlds start hidden). Owners also have the starting world,
-the land and the mods here.
+**World**: its name and **Students can see this world** (new worlds start hidden). **Template** has **Edit template**, and for
+owners its land. A world that comes with BlockLab (one named *Wired to Survive*) also gets **Update template** when BlockLab
+has a newer version of it: that replaces the template and anything built in it, keeps the old one (**Undo update** puts it
+back), and leaves groups that have started alone. Owners also have the mods here.
 
 **Deleting a world** (owners only): at the bottom of the **World** tab, type the world's name and press **Delete world**. It
 can't be done while someone is playing in it. The world, with its template and its groups, is moved to the course's
@@ -226,7 +228,7 @@ server again afterwards.
 
 ## Adding mountains and caves to a world
 
-On the **World** tab, under **Land**, press **Add mountains and caves** (owner only, when nobody is playing). It
+On the **World** tab, under **Template**, **Land**, press **Add mountains and caves** (owner only, when nobody is playing). It
 rings the middle of the world with mountains and puts a large cave system underneath, with every kind of ore, including
 everything the Fabricator uses. It changes the template only, so groups that start afterwards get it. **Add to groups that
 have started** then does the same for the copies that already exist. Neither can be undone from there.

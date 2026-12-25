@@ -2,7 +2,7 @@
 import { $, showScreen, toast } from './ui.js';
 import { G } from './state.js';
 import { net, send } from './net.js';
-import { button, el, enabledMods, field, newWorldSettings, signOut } from './save.js';
+import { button, el, enabledMods, field, newWorldSettings, pix, signOut } from './save.js';
 
 const V = { page: null, id: null, tab: 'groups', drafts: {}, server: null, groups: {}, students: null, q: '', open: null, adding: false, invite: null, making: null, saving: null, sent: false };
 const course = () => net.lobby.course, me = () => course().user, owner = () => me().role === 'owner';
@@ -78,18 +78,30 @@ function go(p, id = null, tab = V.tab) {
 }
 const show = (...a) => { go(...a); side(); draw(); };
 
+// the pictures in the side menu: outlines ten pixels square, in the colour of the words beside them (made the first time they're needed)
+let SIDE;
+const pictures = () => Object.fromEntries(Object.entries({
+  world: '....oo.... ..oo..oo.. oo......oo o.oo..oo.o o...oo...o o...oo...o o...oo...o oo..oo..oo ..oooooo.. ....oo....',
+  add: '.......... ....oo.... ....oo.... ....oo.... .oooooooo. .oooooooo. ....oo.... ....oo.... ....oo.... ..........',
+  staff: '.......... o...oo...o oo..oo..oo o.oo..oo.o o........o o........o o........o oooooooooo .......... oooooooooo',
+  students: '...oooo... ..o....o.. ..o....o.. ..o....o.. ...oooo... .oooooooo. o........o o........o o........o oooooooooo',
+  settings: '...oooo... .ooo..ooo. .o......o. oo..oo..oo o..o..o..o o..o..o..o oo..oo..oo .o......o. .ooo..ooo. ...oooo...',
+  out: 'ooooooo... o.....o... o......o.. o......oo. o...oooooo o...oooooo o......oo. o......o.. o.....o... ooooooo...',
+}).map(([k, rows]) => [k, pix(rows.split(' '), { o: 'currentColor' })]));
 function side() {
+  SIDE ||= pictures();
   const L = course(), s = $('courseSide'), sub = $('courseSub').cloneNode(true); sub.removeAttribute('id'); sub.classList.remove('hidden');
-  const item = (label, small, on, act, cls = '') => { const b = button('', `sideItem ${cls}`, act); b.append(label); if (small) b.append(el('small', { textContent: small })); if (on) b.setAttribute('aria-current', 'page'); return b; };
-  const act = (label, on, go) => { const b = button(label, 'sideBtn', go); if (on) b.setAttribute('aria-current', 'page'); return b; };      // something to do, not somewhere to be: a button like any other
+  const withIcon = (b, icon, ...text) => { b.innerHTML = SIDE[icon]; b.append(el('span', {}, ...text)); return b; };
+  const item = (icon, label, small, on, act) => { const b = withIcon(button('', 'sideItem', act), icon, label, small ? el('small', { textContent: small }) : null); if (on) b.setAttribute('aria-current', 'page'); return b; };
+  const act = (icon, label, go, cls = '') => withIcon(button('', `sideBtn ${cls}`, go), icon, label);      // something to do, not somewhere to be: a button like any other
   const at = p => V.page === p;
-  s.replaceChildren(document.querySelector('#title .pixlogo').cloneNode(true), sub, el('div', { className: 'sideHead', textContent: 'Worlds' }),
-    ...(L.worlds || []).map(w => item(w.title, [w.hidden ? 'hidden' : '', w.online ? `${w.online} playing` : ''].filter(Boolean).join(' · '), at('world') && V.id === w.id, () => show('world', w.id, 'groups'))),
-    ...(owner() ? [act('+ New world', at('new'), () => show('new'))] : []),
+  s.replaceChildren(document.querySelector('#title .pixlogo').cloneNode(true), sub, el('div', { className: 'sideWho', textContent: me().email }), el('div', { className: 'sideHead', textContent: 'Worlds' }),
+    ...(L.worlds || []).map(w => item('world', w.title, w.online ? `${w.online} playing` : '', at('world') && V.id === w.id, () => show('world', w.id, 'groups'))),
+    ...(owner() ? [act('add', 'New world', () => show('new'), 'primary')] : []),
     el('div', { className: 'sideHead', textContent: 'Server' }),
-    ...(owner() ? [item('Staff', '', at('staff'), () => show('staff'))] : []), item('Students', '', at('students'), () => show('students')),
-    ...(owner() ? [item('Settings', '', at('settings'), () => show('settings'))] : []),
-    el('div', { className: 'sideGap' }), el('div', { className: 'sideWho', textContent: me().email }), act('Sign out', false, signOut));
+    ...(owner() ? [item('staff', 'Staff', '', at('staff'), () => show('staff'))] : []), item('students', 'Students', '', at('students'), () => show('students')),
+    ...(owner() ? [item('settings', 'Settings', '', at('settings'), () => show('settings'))] : []),
+    el('div', { className: 'sideGap' }), act('out', 'Sign out', signOut));
 }
 /** Draw the page again. A box that's being typed in keeps its text, the cursor and its place, whatever arrives from the server meanwhile. */
 function draw() {
@@ -123,9 +135,7 @@ document.getElementById('saveNow').onclick = () => {
 function worldPage() {
   const w = world(), tabs = pick([['groups', 'Groups'], ['schedule', 'Schedule'], ['permissions', 'Permissions'], ['world', 'World']], V.tab, t => { V.tab = t; V.open = null; V.q = ''; V.adding = false; page().scrollTop = 0; draw(); });
   tabs.classList.add('tabs');
-  const edit = button('Edit template', '', () => send({ t: 'join', world: w.id, group: '__template__' }));
-  edit.title = 'Go into the world every group starts from. What you build there only reaches groups that haven\'t started; commands like /weather run in every group\'s copy.';
-  return [head(w.title, edit), tabs, ...{ groups: groupsTab, schedule: scheduleTab, permissions: permissionsTab, world: worldTab }[V.tab](w, draft(w))];
+  return [head(w.title), tabs, ...{ groups: groupsTab, schedule: scheduleTab, permissions: permissionsTab, world: worldTab }[V.tab](w, draft(w))];
 }
 
 function groupsTab(w) {
@@ -228,11 +238,16 @@ function worldTab(w, d) {
   if (V.deletingAt !== w.id) { V.deletingAt = w.id; V.deleting = ''; }
   const name = el('input', { value: d.title, maxLength: 60, oninput: () => { d.title = name.value; bar(); } });
   const about = box('', field('Name', name), onOff('Students can see this world', 'Turn it off while you\'re still building', !d.hidden, on => { d.hidden = !on; bar(); }));
-  if (!owner()) return [about];
-  const swap = (label, site) => sure(label, () => send({ t: 'templateReplace', world: w.id, site }), 'Sure? The old one is kept');
+  // the world every group starts from: go into it, swap it for another, add land to it
+  const edit = button('Edit template', 'primary', () => send({ t: 'join', world: w.id, group: '__template__' }));
+  const template = (swaps = [], ...land) => box('Template', note('The world every group starts from. What you build in it reaches the groups that haven\'t started yet; commands like /weather run in every group\'s world.'),
+    el('div', { className: 'btns' }, edit, ...swaps), w.update?.new ? note('There\'s a newer version of this world. Updating replaces the template, with anything you built in it. The old one is kept.') : null, ...land);
+  if (!owner()) return [about, template()];
+  // a world made from one that comes with BlockLab can be brought up to date with it
+  const swap = (label, site, ask) => sure(label, () => send({ t: 'templateReplace', world: w.id, site }), ask);
   const land = (label, copies) => sure(label, () => send({ t: 'worldLand', world: w.id, land: 'valley', copies }), 'Sure? It can\'t be undone');
   const wanted = new Set(), on = button('Turn on', 'primary', () => send({ t: 'worldMods', world: w.id, mods: [...wanted] })); on.disabled = true;
-  const sites = Object.entries(course().sites || {}), more = net.lobby.mods.some(m => !w.mods.includes(m.id));
+  const more = net.lobby.mods.some(m => !w.mods.includes(m.id));
   // deleting asks for the world's name, because it takes away every group's work
   const sure2 = el('input', { placeholder: w.title, value: V.deleting || '', autocomplete: 'off', oninput: () => { V.deleting = sure2.value; gone.disabled = !match(); } }), match = () => sure2.value.trim().toLowerCase() === w.title.trim().toLowerCase();
   sure2.dataset.key = 'delete name';
@@ -240,10 +255,9 @@ function worldTab(w, d) {
   const del = box('Delete this world', note(`It goes away for everyone, with ${w.started ? `the work of the ${plural(w.started, 'group')} that ${w.started === 1 ? 'has' : 'have'} started` : 'its template and groups'}. Students stay on the server, and you can put the world back under Settings.`),
     el('div', { className: 'addLine' }, field(`Type its name to delete it`, onEnter(sure2, remove)), gone));
   return [el('div', { className: 'cols' }, el('div', {}, about,
-    sites.length || w.canUndo ? box('Starting world', note('What a new group begins with. Swapping it keeps the old one, and doesn\'t touch groups that have started.'),
-      el('div', { className: 'btns' }, ...sites.map(([k, t]) => swap(`Use "${t}"`, k)), w.canUndo ? swap('Put back the earlier one', null) : null)) : null,
-    box('Land', note(!w.land ? 'Ordinary.' : w.land === 'wilds' ? 'Mountains, caves and thick forest.' : 'Mountains and caves.'),
-      !w.land ? note('Mountains can stand around the middle of the template, with big caves and every kind of ore underneath. What\'s built stays.') : null,
+    template([...(w.update?.new ? [swap('Update template', w.update.site, 'Replace what\'s in it?')] : []), ...(w.canUndo ? [swap('Undo update', null, 'Put the old one back?')] : [])],
+      el('div', { className: 'group', textContent: 'Land' }),
+      note(w.land ? (w.land === 'wilds' ? 'Mountains, caves and thick forest.' : 'Mountains and caves.') : 'Ordinary. Mountains can stand around the middle, with big caves and every kind of ore underneath. What\'s built stays.'),
       !w.land || (w.land === 'valley' && w.started) ? el('div', { className: 'btns' }, !w.land ? land('Add mountains and caves', false) : land('Add to groups that have started', true)) : null)),
   el('div', {}, box('Mods', note('Extra blocks, tools and machines. Once a mod is on it stays on, because things may be built with it.'),
     ...net.lobby.mods.map(m => onOff(m.name, m.description, w.mods.includes(m.id), v => { v ? wanted.add(m.id) : wanted.delete(m.id); on.disabled = !wanted.size; }, w.mods.includes(m.id))),

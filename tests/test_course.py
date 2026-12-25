@@ -55,8 +55,12 @@ class CourseTest(unittest.TestCase):
         self.assertIsInstance(self.msg(boss, t='templateReplace', world=wid, site='wired-to-survive-hut'), list)
         new = read(); o = new['modData']['outpost']
         self.assertEqual((o['epoch'], o['people'], new['eventsDone'], new['settings']['land']), (123.0, 7, ['e1'], 'wilds')); self.assertNotEqual(o.get('robot'), 'old')
+        # it knows which one it came from, and offers it again only when that one has changed
+        self.assertEqual(c.template_update(c.world(wid)), {'site': 'wired-to-survive-hut', 'new': False})
+        with mock.patch.object(c, 'site_stamp', return_value='newer'): self.assertTrue(c.template_update(c.world(wid))['new'])
+        self.assertTrue(c.template_update({'title': 'Wired to Survive'})['new']); self.assertIsNone(c.template_update({'title': 'Test World'}))
         self.assertTrue(c.can_undo_template(wid)); self.assertEqual(len(list((d / 'old-templates').iterdir())), 1)
-        self.msg(boss, t='templateReplace', world=wid, site=None); self.assertEqual(read(), old)
+        self.msg(boss, t='templateReplace', world=wid, site=None); self.assertEqual(read(), old); self.assertIsNone(c.template_update(c.world(wid)))
 
     def test_roster_and_codes(self):
         c = self.course

@@ -403,6 +403,7 @@ class Course:
         self.codes = {}            # email -> {hash, expires, tries, sent}
         self._roster = (None, {})
         self._mods = {}            # world id -> (when its template changed, its mods)
+        self._stamps = {}
         self._groups = {}          # world id -> (mtime, {email: group})
         self._everyone = None      # (when, every email in any world's groups)
         self.sessions = {k: v for k, v in read_json(self.dir / 'sessions.json', {}).items() if v.get('expires', 0) > time.time()}
@@ -651,13 +652,28 @@ class Course:
             if isinstance(d, dict) and d.get('format') == 'blocklab-world': out[f.stem] = str(d.get('title') or f.stem)
         return out
 
+    def site_stamp(self, site):
+        """Which version of a ready-made world this is: a short hash of its file."""
+        f = SITES / f'{site}.json'; t = f.stat().st_mtime_ns
+        if self._stamps.get(site, (0,))[0] != t: self._stamps[site] = (t, hashlib.sha256(f.read_bytes()).hexdigest()[:12])
+        return self._stamps[site][1]
+
+    def template_update(self, w):
+        """The ready-made world this world's template can be updated from: {'site', 'new'}, or None if it isn't made from one. A world that was
+        given its template before this was written down is known by its name ("Wired to Survive" comes from "Wired to Survive: the hut")."""
+        sites, was = self.sites(), w.get('site') or {}; site = was.get('name')
+        if site not in sites:
+            title = str(w.get('title', '')).strip().lower()
+            site = next((k for k, t in sites.items() if title and title == t.split(':')[0].strip().lower()), None)
+        return {'site': site, 'new': was.get('stamp') != self.site_stamp(site)} if site else None
+
     def can_undo_template(self, wid): return (self.world_dir(wid) / 'template-before.json').exists()
 
     def replace_template(self, wid, site=None):
         """Put a ready-made world in place of a world's template, or with site=None put back the one it replaced. The template may not be open.
         The old one is kept: template-before.json, and a dated copy in old-templates/. Groups that have started keep their copies. The date the
         story starts, how many people there are and which books are out carry over, because staff set those in the template."""
-        self.world(wid); d = self.world_dir(wid); now, before = d / 'template.json', d / 'template-before.json'
+        w = self.world(wid); d = self.world_dir(wid); now, before = d / 'template.json', d / 'template-before.json'
         src = before if site is None else SITES / f'{site}.json'
         if site is not None and site not in self.sites(): raise CourseError('There is no such starting world.')
         new = read_json(src, None)
@@ -676,6 +692,8 @@ class Course:
         tmp = d / 'template.tmp'; tmp.write_text(json.dumps(new, separators=(',', ':')), encoding='utf-8')
         if now.exists(): os.replace(d / 'template-before.tmp', before)
         os.replace(tmp, now)
+        made = w.get('siteBefore') if site is None else {'name': site, 'stamp': self.site_stamp(site)}
+        w['siteBefore'], w['site'] = w.get('site'), made; self.save_world(wid, w)
         self._mods.pop(wid, None)
 
     def save_world(self, wid, w):
