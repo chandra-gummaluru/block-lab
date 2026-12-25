@@ -23,8 +23,8 @@ export function raycast(o, d, max, hitWater = false) {
   const hit = (x, y, z, id, normal, t) => ({ x, y, z, id, normal, t, point: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t } });
   while (t <= max) {
     const id = getBlock(x, y, z);
-    const form = id && !SHAPE[id] ? BLOCKS[id].form : null;
-    if (id && (SHAPE[id] || form)) {   // a shaped block: the ray has to hit one of its boxes, not just enter the cell
+    const ghost = id && !hitWater && BLOCKS[id].ghost, form = id && !SHAPE[id] ? BLOCKS[id].form : null;      // running water: aim through it
+    if (id && (SHAPE[id] || form) && !ghost) {   // a shaped block: the ray has to hit one of its boxes, not just enter the cell
       let best = null;
       for (const b of form ? [formBox(BLOCKS[id], getMeta(x, y, z))] : shapeBoxes(id, getMeta(x, y, z), x, y, z)) {
         let t0 = -Infinity, t1 = Infinity, n0 = null;
@@ -38,7 +38,7 @@ export function raycast(o, d, max, hitWater = false) {
         if (t0 <= t1 && t0 >= 0 && t0 <= max && (!best || t0 < best.t)) best = { t: t0, normal: n0 || normal };
       }
       if (best) return hit(x, y, z, id, best.normal, best.t);
-    } else if (id && (id !== B.water || hitWater)) return hit(x, y, z, id, normal, t);
+    } else if (id && !ghost && (id !== B.water || hitWater)) return hit(x, y, z, id, normal, t);
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; normal = [-sx, 0, 0]; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; normal = [0, -sy, 0]; }
     else { z += sz; t = tz; tz += tdz; normal = [0, 0, -sz]; }
@@ -154,7 +154,7 @@ export function useItem() {
   let x = G.target.x + G.target.normal[0], y = G.target.y + G.target.normal[1], z = G.target.z + G.target.normal[2];
   if (CROSS[G.target.id]) { x = G.target.x; y = G.target.y; z = G.target.z; }   // replace plants
   const cur = getBlock(x, y, z);
-  if (cur !== 0 && cur !== B.water && !CROSS[cur]) return;
+  if (cur !== 0 && cur !== B.water && !CROSS[cur] && !BLOCKS[cur].ghost) return;
   if (SOLID[it.block] && (intersectsEntity(player, x, y, z) || animals.some(a => intersectsEntity(a, x, y, z)))) return;
   if (CROSS[it.block] && !SOLID[getBlock(x, y - 1, z)] && !(it.block === B.lily_pad && getBlock(x, y - 1, z) === B.water) && it.block !== B.vine) return;
   if (emit('blockPlace', { x, y, z, block: s.item })) return;

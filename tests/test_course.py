@@ -239,6 +239,26 @@ class CourseTest(unittest.TestCase):
         self.assertIn('owner', self.msg(ta, t='invite', email='x@y.ca'))
 
 
+    def test_deleting_a_world_and_putting_it_back(self):
+        c = self.course; owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse'); d = self.tmp / 'course'
+        self.msg(owner, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'}); wid = 'lab-1'; ann = 'ann.lee@mail.utoronto.ca'
+        self.msg(owner, t='groupsUpload', world=wid, data={'g01': [ann, 'only.here@mail.utoronto.ca']}); self.msg(owner, t='worldSet', world=wid, hidden=False)
+        (c.world_dir(wid) / 'copies').mkdir(exist_ok=True); (c.world_dir(wid) / 'copies' / 'g01.json').write_text('{"their": "work"}')
+        c.add_staff('ta@utoronto.ca', 'TA', 'a password!'); ta = self.conn(); self.msg(ta, t='staffSignIn', email='ta@utoronto.ca', password='a password!')
+        self.assertIsInstance(self.msg(ta, t='worldDelete', world=wid, name='Lab 1'), str)                  # owners only,
+        self.assertIsInstance(self.msg(self.sign_in_student(ann), t='worldDelete', world=wid, name='Lab 1'), str)
+        self.assertIn('Type the world', self.msg(owner, t='worldDelete', world=wid, name='Lab 2'))          # by name,
+        self.srv.rooms[(wid, 'g01')] = mock.Mock(players={1: {}}); self.assertIn('right now', self.msg(owner, t='worldDelete', world=wid, name='Lab 1'))      # and not while someone's in it
+        room = self.srv.rooms[(wid, 'g01')] = mock.Mock(players={}); self.assertEqual(len(c.worlds()), 1)
+        out = self.msg(owner, t='worldDelete', world=wid, name=' lab 1 '); self.assertIsInstance(out, list); room.close.assert_called_once(); self.assertEqual(self.srv.rooms, {})
+        self.assertEqual((c.worlds(), out[-1]['course']['worlds']), ([], [])); self.assertIn('only.here@mail.utoronto.ca', {s['email'] for s in c.students()})
+        self.assertIsInstance(self.msg(owner, t='groups', world=wid), str)
+        # a new one can have its name; put back, the old one has everything it had
+        self.msg(owner, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'}); gone, = out[-1]['course']['deleted']; self.assertEqual((gone['title'], gone['groups']), ('Lab 1', 1))
+        self.assertIsInstance(self.msg(owner, t='worldRestore', key='../worlds/lab-1'), str)
+        self.msg(owner, t='worldRestore', key=gone['key']); self.assertEqual(len(c.worlds()), 2); back = next(w['id'] for w in c.worlds() if w['id'] != wid)
+        self.assertEqual((c.groups(back)[ann], (c.world_dir(back) / 'copies' / 'g01.json').read_text(), c.world(back)['hidden'], c.deleted_worlds()), ('g01', '{"their": "work"}', True, []))
+
     def test_the_course_sections_and_each_students(self):
         c = self.course; owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
         self.msg(owner, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'}); wid = 'lab-1'; ann, bob, cat = 'ann.lee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca', 'cat.wu@mail.utoronto.ca'

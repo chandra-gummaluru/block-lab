@@ -199,6 +199,13 @@ export function buildMesh(ch) {
       glassPipe(def, x, y, z, sk);
       return;
     }
+    if (def.form === 'spill') {   // out of the pipe, over the edge and down, and a puddle where it lands. meta: which way it goes, as DIRS6
+      const d = DIRS6[getM(x, y, z) % 6], k = d[0] ? 0 : d[1] ? 1 : 2, up = d[k] > 0, t = def.waterTiles[0], a = 6 / 16, b = 10 / 16, c = 1 / 16;
+      if (k !== 1) for (let s = 0; s < 4; s++) tubeWall(x, y, z, k, up ? 0 : a, up ? b : 1, a, b, s, t, up ? 1 : -1, true, sk);
+      for (let s = 0; s < 4; s++) tubeWall(x, y, z, 1, 0, k === 1 ? 1 : a, a, b, s, t, -1, true, sk);
+      box(x, y, z, 2 * c, 0, 3 * c, 14 * c, c / 2, 13 * c, def.waterTiles, 0, sk); box(x, y, z, 4 * c, 0, c, 11 * c, c / 2, 15 * c, def.waterTiles, 0, sk);
+      return;
+    }
     if (def.form === 'trough') {   // a floor, a wall on each side that isn't joined, and the water in it, running down to a lower one
       const t = def.tiles, w = 2 / 16, h = 9 / 16, wt = def.waterTiles, top = 6.5 / 16;
       box(x, y, z, 0, 0, 0, 1, w, 1, t, 0, sk);

@@ -250,7 +250,7 @@ class Server:
         if s['role'] != 'student':
             m['course']['sections'] = c.course_sections()
             m['course']['commands'] = [{'name': k, 'help': v} for k, v in BUILTIN_COMMANDS.items()] + self.mod_commands()
-        if s['role'] == 'owner': m['course']['sites'] = c.sites(); m['course']['staff'] = c.staff_list(); m['course']['email'] = c.email_settings(); m['course']['timezone'] = c.tz_name()
+        if s['role'] == 'owner': m['course']['sites'] = c.sites(); m['course']['deleted'] = c.deleted_worlds(); m['course']['staff'] = c.staff_list(); m['course']['email'] = c.email_settings(); m['course']['timezone'] = c.tz_name()
         return m
 
     def mod_commands(self):
@@ -600,6 +600,17 @@ class Server:
                 r.close()
             c.save_world(wid, {'title': title, 'hidden': True, 'created': time.time(), 'timezone': zone, 'rules': {'mode': msg.get('mode', 'survival') if msg.get('mode') in ('creative', 'survival') else None}})
             send({'t': 'notice', 'message': f'Made "{title}". It is hidden from students until you show it.'}); send(self.course_lobby(conn)); return
+        if t == 'worldDelete':
+            wid = str(msg.get('world', '')); title = c.world(wid).get('title', wid)
+            if ' '.join(str(msg.get('name', '')).split()).lower() != ' '.join(title.split()).lower(): raise CourseError(f'Type the world\'s name, {title}, to delete it.')
+            open_ = [(k, r) for k, r in self.rooms.items() if k[0] == wid]
+            if any(r.players for _, r in open_): raise CourseError('Someone is playing in that world right now.')
+            for k, r in open_: r.close(); self.rooms.pop(k)
+            c.delete_world(wid); self.log(f'[course] {s["email"]} deleted the world {wid}')
+            send({'t': 'notice', 'message': f'Deleted "{title}". You can put it back under Settings.'}); send(self.course_lobby(conn)); return
+        if t == 'worldRestore':
+            title = c.restore_world(str(msg.get('key', ''))); self.log(f'[course] {s["email"]} put back the world {title}')
+            send({'t': 'notice', 'message': f'"{title}" is back. It is hidden from students until you show it.'}); send(self.course_lobby(conn)); return
         if t == 'invite':
             c.invite(msg.get('email'), s['name'], msg.get('role', 'staff'))
             send({'t': 'notice', 'message': f'Invite sent to {str(msg.get("email", "")).strip()}.'}); send(self.course_lobby(conn)); return

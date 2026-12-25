@@ -85,8 +85,10 @@ def setup(api):
             if x0 <= p[0] <= x1 and y0 <= p[1] <= y1 and z0 <= p[2] <= z1: return name
         return None
 
-    def reading(p):
+    pumping = {}                      # pump -> what it's doing, or why it isn't
+    def reading(p, words=False):
         """What a tank's pin says: how many whole buckets are in it, with as many bits as its size needs (a full one reads all 1s)."""
+        if words: return pumping.get(tuple(p), '')
         if p is None: return clogged(), 1
         t = tanks.at(p)
         if not t: return 0, 3
@@ -180,17 +182,23 @@ def setup(api):
     def pump_water(s):
         """Move water for every pump that's on, along its pipes. Returns what's happening, for the status board, and the pipes that have water running
         through them: cell -> (the side it comes in, the side it leaves), as numbers into DIRS6."""
-        msg, running = [], {}
+        msg, running, spills = [], {}, {}
+        pumping.clear()
+        def free(q):
+            b = api._host.room.registry.block(api._host.room.world.get_block(*q)); return b.id == 0 or b.cross or b.name == 'outpost:spill'
+        def follow(steps, pulled):
+            for p, came, out in steps: running[p] = (side(out), side(back(came))) if pulled else (side(back(came)), side(out))
         b = board.built
         side = pl.DIRS6.index; back = lambda d: (-d[0], -d[1], -d[2])
         def show(pos, way, goal, pulled):
-            for p, came, out in pipes.path(pos, way, goal): running[p] = (side(out), side(back(came))) if pulled else (side(back(came)), side(out))
+            follow(pipes.path(pos, way, goal), pulled)
         def apart(found, kinds):       # the tanks among what the pipes reach, each once
             cells = {p for (k, _), ps in found.items() if k in kinds for p in ps}
             return [t for t in tanks.all() if cells & set(t['cells'])]
         for c in (b['comps'] if b else []):
-            if c['family'] != 'pump' or api.world.get_block(*c['pos']) != 'outpost:pump_on': continue
-            pos, f = c['pos'], api.world.get_meta(*c['pos']) & 3
+            if c['family'] != 'pump': continue
+            if api.world.get_block(*c['pos']) != 'outpost:pump_on': pumping[c['pos']] = 'It runs when its pin gets a 1'; continue
+            said = len(msg); pos, f = c['pos'], api.world.get_meta(*c['pos']) & 3
             fx, fz = pl.FACING[f]
             pull, push = (-fx, 0, -fz), (fx, 0, fz)
             ins, outs = pipes.reach(pos, pull), pipes.reach(pos, push)
@@ -205,7 +213,16 @@ def setup(api):
             elif len(dsts) > 1:
                 msg.append(f'The pump\'s outlet reaches {" and ".join(called(t) for t in dsts)}: the water goes nowhere useful.')
             elif not dsts:
-                msg.append('The pump runs, but its outlet (front) side does not reach a tank. Is a valve shut?')
+                out = pipes.spill(pos, push, free)
+                if not out: msg.append('The pump runs, but its outlet (front) side does not reach a tank. Is a valve shut?')
+                elif not srcs and frozen(): msg.append('The lake intake is frozen: nothing comes through.')
+                elif not srcs and not raw and clogged(): msg.append('The filter is clogged: nothing comes through. Clean it by hand.')
+                elif srcs and not max(tanks.level(t) for t in srcs): msg.append(f'The pump runs, but {called(srcs[0])} is empty.')
+                else:             # an open end: it all runs out onto the ground
+                    steps, cell, way = out; src = max(srcs, key=tanks.level) if srcs else None
+                    if src: tanks.fill(src, tanks.level(src) - PUMP_CUPS_PER_SECOND)
+                    show(pos, pull, src['kind'] if src else 'intake', True); follow(steps, False); spills[cell] = side(way)
+                    msg.append(f'Water from {called(src) if src else "the lake"} is running out of the open end of the pipe: the outlet (front) side does not reach a tank.')
             else:
                 to = dsts[0]; room_left = tanks.cap(to) - tanks.level(to)
                 if srcs:
@@ -227,9 +244,10 @@ def setup(api):
                         s['lakeCups'] -= whole; tanks.fill(to, tanks.level(to) + whole)
                     if room_left: show(pos, pull, 'intake', True); show(pos, push, 'tank', False)
                     msg.append(f'Filtering lake water into {called(to)} (slowly).')
-        return msg, running
+            pumping[pos] = ' '.join(msg[said:])
+        return msg, running, spills
 
-    def show_water(running):
+    def show_water(running, spills):
         """Water in the glass pipes it's running through, and none in the rest."""
         old = S().get('running', [])
         for p in old:
@@ -238,6 +256,11 @@ def setup(api):
             if api.world.get_block(*p) in ('outpost:pipe', 'outpost:pipe_wet') and (api.world.get_block(*p), api.world.get_meta(*p)) != ('outpost:pipe_wet', a * 6 + b):
                 api.world.set_block(*p, 'outpost:pipe_wet', a * 6 + b)
         S()['running'] = [list(p) for p in running]
+        for p in S().get('spills', []):
+            if tuple(p) not in spills and api.world.get_block(*p) == 'outpost:spill': api.world.set_block(*p, 'air')
+        for p, d in spills.items():
+            if (api.world.get_block(*p), api.world.get_meta(*p)) != ('outpost:spill', d): api.world.set_block(*p, 'outpost:spill', d)
+        S()['spills'] = [list(p) for p in spills]
 
     def show_levels(s):
         """Swap each tank block for the one showing its water."""
@@ -304,8 +327,8 @@ def setup(api):
             s['mudUntil'] = max(s['mudUntil'], sol_now() + 0.25)
         if t % 20: return
         for g in tanks.all(): tanks.fill(g, tanks.level(g))       # it settles: a tank joined on shares the water
-        msg, running = pump_water(s)
-        show_levels(s); show_water(running)
+        msg, running, spills = pump_water(s)
+        show_levels(s); show_water(running, spills)
         flows['text'] = ' '.join(msg)
 
     board.devices.append(outpost_tick)

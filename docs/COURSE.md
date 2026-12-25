@@ -176,6 +176,10 @@ after it) aren't in the list, and students can't use them.
 **World**: its name and **Students can see this world** (new worlds start hidden). Owners also have the starting world,
 the land and the mods here.
 
+**Deleting a world** (owners only): at the bottom of the **World** tab, type the world's name and press **Delete world**. It
+can't be done while someone is playing in it. The world, with its template and its groups, is moved to the course's
+`deleted-worlds` folder; **Settings**, **Deleted worlds** has a button to put it back.
+
 Changes apply straight away, also to students who are playing. Staff are never limited. The server enforces the
 schedule, chat, commands and building; the game mode and the script console are applied in each player's browser.
 
@@ -195,7 +199,7 @@ Blocks you place in the template still only reach groups that haven't started ye
 Students sign in, see the worlds that are open with their group ID, and press **Join**. They land in their group's
 copy; groupmates see each other there.
 
-A world's **Groups** tab shows every group, its members, whether its copy has been started and how many are playing now
+A world's **Groups** tab shows every group, its members and how many are playing now
 (it keeps itself up to date). Search by group, section, name or email, then **Enter** to join that copy (staff can change time, weather and
 game mode there). **Reset** throws a group's copy away so they start again from the template next time; the old copy
 is kept in the copies folder as a `.bak` file. Changes to the template only affect groups that haven't started yet.

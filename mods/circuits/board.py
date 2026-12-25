@@ -430,6 +430,7 @@ class Board:
                     lines.append('Input: ' + self.value_text(max(vals, key=lambda v: v[0]) if vals else EMPTY))
                 else:
                     lines.append(f'Input {nm}: ' + self.value_text(s.read(s.ins[part][ii]))); ii += 1
+        if 'says' in spec: lines += [l for l in [spec['says'](c)] if l]
         for k, (nm, d) in enumerate([n for n in names if n[1] == 'out']):
             lines.append((f'Output {nm}: ' if nm else 'Output: ') + self.value_text(s.last[part][k]))
         return lines

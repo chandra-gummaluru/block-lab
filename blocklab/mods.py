@@ -205,7 +205,7 @@ class _Blocks:
 
     def define(self, name, display=None, texture='#b07ce0', hardness=1, tool=None, drops=None, transparent=False, cross=False,
                solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None, facing=False,
-               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None):
+               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False):
         """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or {'top':..,'side':..,'bottom':..}.
         facing=True: the block turns to face the way the player looks when placing it (meta & 3: 0 north, 1 east, 2 south,
         3 west; the rest of meta is free), and texture can also name 'front', 'back', 'left' and 'right'. The top is
@@ -231,6 +231,8 @@ class _Blocks:
         it's drawn with water in it (a 'water' texture).
         All of these except slabs are see-through and can be walked through (solid=True: a full block you can't walk through).
         For electrical things, take texture and parts from blocklab/kit.py, so they match the rest.
+        shape='spill': water running out of the open end of a pipe, away from the side its meta points from, down onto the ground.
+        ghost: it isn't really a thing (running water): you aim through it, and can put a block where it is.
         upright: the block to put down instead when it's placed on a floor or a ceiling (a shaft that stands up).
         mount=True: it can also be put on a wall or a ceiling (models and wires). meta >> 2 & 7 says on what: 0 the floor, 1 to 4 the wall to its
         north, east, south or west, 5 the ceiling. On a wall its front points up; a quarter turn is still meta & 3.
@@ -244,9 +246,9 @@ class _Blocks:
         if not NAME_RE.match(name): raise ModError('Block names use lowercase letters, digits and _')
         full = a._full(name)
         if shape == 'model' and parts and isinstance(texture, dict) and 'rows' not in texture: texture, parts = _fit(texture, parts)
-        faces = _faces(texture, full, facing, extra=(shape in ('model', 'trough', 'pipe')))
+        faces = _faces(texture, full, facing, extra=(shape in ('model', 'trough', 'pipe', 'spill')))
         reg = a._host.room.registry
-        if shape not in (None, 'plate', 'wire', 'model', 'pipe', 'slab', 'trough'): raise ModError(f'{full}: shape is "plate", "wire", "model", "pipe", "slab" or "trough"')
+        if shape not in (None, 'plate', 'wire', 'model', 'pipe', 'slab', 'trough', 'spill'): raise ModError(f'{full}: shape is "plate", "wire", "model", "pipe", "slab", "trough" or "spill"')
         if shape == 'model':
             if not parts: raise ModError(f'{full}: a model needs parts')
             clean = []
@@ -270,7 +272,7 @@ class _Blocks:
                              **({'form': 'parts' if shape == 'model' else shape, 'height': max(1, min(16, int(height))), 'group': group} if shape and not builtin else {'shape': shape} if builtin else {}),
                              **({'parts': parts} if shape == 'model' else {}),
                              **({'connects': list(connects) if isinstance(connects, (list, tuple)) else True} if connects else {}),
-                             **({'wet': True} if wet else {}), **({'mount': True} if mount else {}), **({'upright': upright} if upright else {}),
+                             **({'wet': True} if wet else {}), **({'mount': True} if mount else {}), **({'upright': upright} if upright else {}), **({'ghost': True} if ghost else {}),
                              **({'fills': a._full(fills) if ':' in fills or fills not in reg.B else fills} if fills else {}),
                              **({'plumb': list(plumb) if isinstance(plumb, (list, tuple)) else True} if plumb else {}))
         base = a._full(drops) if isinstance(drops, str) else None

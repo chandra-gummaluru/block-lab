@@ -70,7 +70,7 @@ def textures(tx):
 
 
 def define(api, tx, cat, board, levels, use_filter):
-    """Blocks for the plumbing. levels(pos): what the pin of the tank there says, as (value, bits); of the filter, for None."""
+    """Blocks for the plumbing. levels(pos): what the pin of the tank there says, as (value, bits); of the filter, for None. levels(pos, True): what the pump there is doing, in words."""
     m, T = textures(tx)
     B = api.blocks
 
@@ -88,6 +88,9 @@ def define(api, tx, cat, board, levels, use_filter):
     for wet in (False, True):
         B.define('pipe_wet' if wet else 'pipe', display='Pipe', hardness=0.4, shape='pipe', group='pipe', drops='pipe' if wet else None,
                  texture={'side': glass, 'top': icon, 'bottom': m['steel'], **({'water': flow} if wet else {})})
+
+    # water running out of the open end of a pipe. It waters the soil round it, and isn't there to pick up or bump into.
+    B.define('spill', display='Water running out', hardness=0, shape='spill', plumb=True, wet=True, ghost=True, drops=[], listed=False, texture={'side': flow, 'water': flow})
 
     # Tanks: one block per quarter of water; the mod swaps them as the level changes. Tanks beside or on top of each other are one bigger
     # tank (see Tanks). Each has flanges for the pipes, and one copper pin on its right that says how many buckets are in it. The house and
@@ -120,7 +123,7 @@ def define(api, tx, cat, board, levels, use_filter):
         B.define('pump_on' if on else 'pump', display='Pump (on)' if on else 'Pump (water in the back, out the front)', hardness=0.8,
                  drops='pump', light=4 if on else 0, connects=SIDE_PIN, facing=True, shape='model', plumb=['front', 'back'],
                  texture={**m, **tex, 'top': kit.portrait(parts, tex)}, parts=[*parts, *kit.contacts({'right': 'in'}, reach=3)])
-    cat.add('pump', {'kind': 'sink', 'display': 'Pump', 'ports': [(('right', 'down'), 'in', 'a')], 'in_chips': False}, ['outpost:pump', 'outpost:pump_on'])
+    cat.add('pump', {'kind': 'sink', 'display': 'Pump', 'says': lambda c: levels(c['pos'], True), 'ports': [(('right', 'down'), 'in', 'a')], 'in_chips': False}, ['outpost:pump', 'outpost:pump_on'])
 
     # valves: the handwheel is up when it's open, and lights at the foot show open (green) or shut (red). A 1 on its pin opens it, and you can
     # turn its wheel by hand: it stays how you left it until what its wire says changes.
@@ -189,6 +192,28 @@ class Plumbing:
             elif kind != 'valve':
                 out.setdefault((kind, filt), []).append(p)
         return out
+
+    def spill(self, start, d0, free):
+        """Where the water comes out if the pipe from start, out of its side d0, just ends: the way there, as path gives it, the cell it runs into,
+        and the direction. free(cell): can water run into it? None if every end is shut or up against something."""
+        first = tuple(a + b for a, b in zip(start, d0)); todo, back = [(first, d0)], {(first, d0): None}
+        if not self.at(first)[0] and free(first): return [], first, d0
+        for p, came in todo:
+            k, meta = self.at(p); rev = (-came[0], -came[1], -came[2])
+            if not k or k[0] not in WATER_WAYS or not self.opens(k, meta, rev) or len(todo) > self.limit: continue
+            ways = [d for d in (came, (0, -1, 0), *DIRS6) if d != rev and self.opens(k, meta, d)]; on = []
+            for d in ways:
+                q = tuple(a + b for a, b in zip(p, d)); kq, mq = self.at(q)
+                if kq and self.opens(kq, mq, (-d[0], -d[1], -d[2])) and (q, d) not in on: on.append((q, d))
+            if not on:
+                out = next((d for d in ways if free(tuple(a + b for a, b in zip(p, d)))), None)
+                if out:
+                    steps, at, o = [], (p, came), out
+                    while at: steps.append((at[0], at[1], o)); o = at[1]; at = back[at]
+                    return steps[::-1], tuple(a + b for a, b in zip(p, out)), out
+            for n in on:
+                if n not in back: back[n] = (p, came); todo.append(n)
+        return None
 
     def path(self, start, d0, goal):
         """The shortest way the water can go from start, out of its side d0, to a block of the kind goal: the cells between them in order,

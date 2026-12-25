@@ -573,6 +573,35 @@ class Course:
         if w is None: raise CourseError('No such world')
         w['id'] = wid
         return w
+    def delete_world(self, wid):
+        """Take a world off the server: its template, its groups and every group's copy go into deleted-worlds, whole, so it can be put back."""
+        w = self.world(wid)
+        ch, names = self._student_changes(), self.roster()        # students we only know from its groups stay students
+        for e in self.groups(wid):
+            if e not in names: ch['added'].setdefault(e, '')
+        self._save_students(ch)
+        w['deleted'] = time.time(); self.save_world(wid, w)
+        to = self.dir / 'deleted-worlds' / f'{wid}-{time.strftime("%Y%m%d-%H%M%S")}'; n = 1
+        while to.exists(): n += 1; to = to.with_name(f'{to.name}-{n}')
+        to.parent.mkdir(exist_ok=True); shutil.move(str(self.world_dir(wid)), str(to))
+        self._groups.pop(wid, None); self._everyone = None
+        return w.get('title', wid)
+
+    def deleted_worlds(self):
+        """[{key, title, at, groups}] for the worlds that can be put back, the latest first."""
+        out = []
+        for f in (self.dir / 'deleted-worlds').glob('*/world.json'):
+            w = read_json(f, {}); out.append({'key': f.parent.name, 'title': w.get('title', f.parent.name), 'at': w.get('deleted', 0), 'groups': len(list((f.parent / 'copies').glob('*.json')))})
+        return sorted(out, key=lambda x: -x['at'])
+
+    def restore_world(self, key):
+        """Put a deleted world back, hidden from students. Returns its title."""
+        got = next((x for x in self.deleted_worlds() if x['key'] == key), None)
+        if not got: raise CourseError('That world isn\'t among the deleted ones any more.')
+        wid = self.new_world_id(got['title']); shutil.move(str(self.dir / 'deleted-worlds' / got['key']), str(self.world_dir(wid)))
+        w = self.world(wid); w.pop('deleted', None); w['hidden'] = True; self.save_world(wid, w); self._groups.pop(wid, None); self._everyone = None
+        return got['title']
+
     def world_mods(self, wid):
         """The ids of the mods turned on in a world."""
         return self._template_facts(wid)[1]

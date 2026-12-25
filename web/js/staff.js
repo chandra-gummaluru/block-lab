@@ -81,14 +81,15 @@ const show = (...a) => { go(...a); side(); draw(); };
 function side() {
   const L = course(), s = $('courseSide'), sub = $('courseSub').cloneNode(true); sub.removeAttribute('id'); sub.classList.remove('hidden');
   const item = (label, small, on, act, cls = '') => { const b = button('', `sideItem ${cls}`, act); b.append(label); if (small) b.append(el('small', { textContent: small })); if (on) b.setAttribute('aria-current', 'page'); return b; };
+  const act = (label, on, go) => { const b = button(label, 'sideBtn', go); if (on) b.setAttribute('aria-current', 'page'); return b; };      // something to do, not somewhere to be: a button like any other
   const at = p => V.page === p;
   s.replaceChildren(document.querySelector('#title .pixlogo').cloneNode(true), sub, el('div', { className: 'sideHead', textContent: 'Worlds' }),
     ...(L.worlds || []).map(w => item(w.title, [w.hidden ? 'hidden' : '', w.online ? `${w.online} playing` : ''].filter(Boolean).join(' · '), at('world') && V.id === w.id, () => show('world', w.id, 'groups'))),
-    ...(owner() ? [item('+ New world', '', at('new'), () => show('new'), 'add')] : []),
+    ...(owner() ? [act('+ New world', at('new'), () => show('new'))] : []),
     el('div', { className: 'sideHead', textContent: 'Server' }),
     ...(owner() ? [item('Staff', '', at('staff'), () => show('staff'))] : []), item('Students', '', at('students'), () => show('students')),
     ...(owner() ? [item('Settings', '', at('settings'), () => show('settings'))] : []),
-    el('div', { className: 'sideGap' }), item('Sign out', me().email, false, signOut));
+    el('div', { className: 'sideGap' }), el('div', { className: 'sideWho', textContent: me().email }), act('Sign out', false, signOut));
 }
 /** Draw the page again. A box that's being typed in keeps its text, the cursor and its place, whatever arrives from the server meanwhile. */
 function draw() {
@@ -124,7 +125,7 @@ function worldPage() {
   tabs.classList.add('tabs');
   const edit = button('Edit template', '', () => send({ t: 'join', world: w.id, group: '__template__' }));
   edit.title = 'Go into the world every group starts from. What you build there only reaches groups that haven\'t started; commands like /weather run in every group\'s copy.';
-  return [head(w.title + (w.hidden ? ' (hidden)' : ''), edit), tabs, ...{ groups: groupsTab, schedule: scheduleTab, permissions: permissionsTab, world: worldTab }[V.tab](w, draft(w))];
+  return [head(w.title, edit), tabs, ...{ groups: groupsTab, schedule: scheduleTab, permissions: permissionsTab, world: worldTab }[V.tab](w, draft(w))];
 }
 
 function groupsTab(w) {
@@ -141,9 +142,9 @@ function groupsTab(w) {
       if (sec) sec.title = g.section && !g.own ? 'All its students are in this section' : '';
       const reset = g.started && !g.online ? sure('Reset', () => { send({ t: 'copyReset', world: w.id, group: g.id }); send({ t: 'groups', world: w.id }); }, 'Erase its world?') : null;
       if (reset) reset.title = 'Throw this group\'s world away. Next time they start again from the template.';
-      rows.append(el('div', { className: 'worldRow groupRow' }, el('b', { textContent: g.id }), sec,
-        el('span', { className: 'members' }, ...g.members.map(m => el('span', { className: 'member', title: m }, nameOf(m) || m, Object.assign(button('×', '', () => send({ t: 'groupRemove', world: w.id, email: m })), { title: `Take ${m} out of ${g.id}` })))),
-        el('span', { className: 'dim' + (g.online ? ' live' : ''), textContent: g.online ? `${g.online} playing` : g.started ? 'started' : 'not started' }), reset, button('Enter', 'primary', () => send({ t: 'join', world: w.id, group: g.id }))));
+      rows.append(el('div', { className: 'worldRow groupRow' }, el('div', { className: 'who' }, el('b', { textContent: g.id }),
+        ...g.members.map(m => el('span', { className: 'member', title: m }, nameOf(m) || m, Object.assign(button('×', '', () => send({ t: 'groupRemove', world: w.id, email: m })), { title: `Take ${m} out of ${g.id}` })))),
+        g.online ? el('span', { className: 'dim live', textContent: `${g.online} playing` }) : null, sec, reset, button('Enter', 'primary', () => send({ t: 'join', world: w.id, group: g.id }))));
     }
     const out = loose.filter(s => has(s.name, s.email));
     if (out.length) rows.append(title(`Not in a group (${loose.length})`));
@@ -218,13 +219,13 @@ function permissionsTab(w, d) {
   const modeNote = note(''), say = () => { modeNote.textContent = r.mode === 'creative' ? 'They have every block, and can fly.' : 'They gather and make what they need.'; }; say();
   return [el('div', { className: 'cols' }, el('div', {},
     box('Students play in', pick([['survival', 'Survival'], ['creative', 'Creative']], r.mode, v => { set('mode', v); say(); }), modeNote),
-    box('Students can', onOff('Build and break blocks', 'Off: they can only look around', r.build, v => set('build', v)), onOff('Chat', 'With the others in their world', r.chat, v => set('chat', v)), onOff('Use the script console', 'Opened with the ` key', r.console, v => set('console', v))),
-    note('Staff can always do everything.')),
+    box('Students can', onOff('Build and break blocks', 'Off: they can only look around', r.build, v => set('build', v)), onOff('Chat', 'With the others in their world', r.chat, v => set('chat', v)), onOff('Use the script console', 'Opened with the ` key', r.console, v => set('console', v)))),
   el('div', {}, box('Commands students can use', el('div', { className: 'group', textContent: 'General' }), ...all.filter(c => !c.mod).map(cmd),
-    ...mods.flatMap(m => [el('div', { className: 'group', textContent: m.name }), ...all.filter(c => c.mod === m.id).map(cmd)]))))];
+    ...mods.flatMap(m => [el('div', { className: 'group', textContent: m.name }), ...all.filter(c => c.mod === m.id).map(cmd)])), note('Staff can always do everything.')))];
 }
 
 function worldTab(w, d) {
+  if (V.deletingAt !== w.id) { V.deletingAt = w.id; V.deleting = ''; }
   const name = el('input', { value: d.title, maxLength: 60, oninput: () => { d.title = name.value; bar(); } });
   const about = box('', field('Name', name), onOff('Students can see this world', 'Turn it off while you\'re still building', !d.hidden, on => { d.hidden = !on; bar(); }));
   if (!owner()) return [about];
@@ -232,6 +233,12 @@ function worldTab(w, d) {
   const land = (label, copies) => sure(label, () => send({ t: 'worldLand', world: w.id, land: 'valley', copies }), 'Sure? It can\'t be undone');
   const wanted = new Set(), on = button('Turn on', 'primary', () => send({ t: 'worldMods', world: w.id, mods: [...wanted] })); on.disabled = true;
   const sites = Object.entries(course().sites || {}), more = net.lobby.mods.some(m => !w.mods.includes(m.id));
+  // deleting asks for the world's name, because it takes away every group's work
+  const sure2 = el('input', { placeholder: w.title, value: V.deleting || '', autocomplete: 'off', oninput: () => { V.deleting = sure2.value; gone.disabled = !match(); } }), match = () => sure2.value.trim().toLowerCase() === w.title.trim().toLowerCase();
+  sure2.dataset.key = 'delete name';
+  const remove = () => { if (match()) { send({ t: 'worldDelete', world: w.id, name: sure2.value }); } }, gone = button('Delete world', '', remove); gone.disabled = !match();
+  const del = box('Delete this world', note(`It goes away for everyone, with ${w.started ? `the work of the ${plural(w.started, 'group')} that ${w.started === 1 ? 'has' : 'have'} started` : 'its template and groups'}. Students stay on the server, and you can put the world back under Settings.`),
+    el('div', { className: 'addLine' }, field(`Type its name to delete it`, onEnter(sure2, remove)), gone));
   return [el('div', { className: 'cols' }, el('div', {}, about,
     sites.length || w.canUndo ? box('Starting world', note('What a new group begins with. Swapping it keeps the old one, and doesn\'t touch groups that have started.'),
       el('div', { className: 'btns' }, ...sites.map(([k, t]) => swap(`Use "${t}"`, k)), w.canUndo ? swap('Put back the earlier one', null) : null)) : null,
@@ -240,7 +247,7 @@ function worldTab(w, d) {
       !w.land || (w.land === 'valley' && w.started) ? el('div', { className: 'btns' }, !w.land ? land('Add mountains and caves', false) : land('Add to groups that have started', true)) : null)),
   el('div', {}, box('Mods', note('Extra blocks, tools and machines. Once a mod is on it stays on, because things may be built with it.'),
     ...net.lobby.mods.map(m => onOff(m.name, m.description, w.mods.includes(m.id), v => { v ? wanted.add(m.id) : wanted.delete(m.id); on.disabled = !wanted.size; }, w.mods.includes(m.id))),
-    more ? el('div', { className: 'btns' }, on) : null, more ? note('It goes into the template and every group\'s world straight away, when nobody is playing.') : null)))];
+    more ? el('div', { className: 'btns' }, on) : null, more ? note('It goes into the template and every group\'s world straight away, when nobody is playing.') : null), del))];
 }
 
 function newWorldPage() {
@@ -317,6 +324,8 @@ function settingsPage() {
     box('Sections', d.sections.length ? el('div', { className: 'secList' }, ...d.sections.map((v, i) => el('span', { className: 'secTag' }, v, Object.assign(button('×', '', () => { d.sections.splice(i, 1); draw(); }), { title: `Remove ${v}` })))) : null,
       el('div', { className: 'addLine' }, field('Add a section', onEnter(sec, addSection)), button('Add', '', addSection)),
       note('Then choose each student\'s section under Students. A group is in the section its students are in, and lab sessions can be for one section only. Removing a section takes its students out of it.')),
+    ...(L.deleted?.length ? [box('Deleted worlds', note('Putting one back brings back its groups and their work. It stays hidden from students until you show it.'), ...L.deleted.map(x => el('div', { className: 'worldRow' },
+      el('span', { className: 'wname' }, x.title, el('small', { className: 'when', textContent: `Deleted ${new Date(x.at * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · ${plural(x.groups, 'group')} had started` })), button('Put back', '', () => send({ t: 'worldRestore', key: x.key })))))] : []),
     box('Email', note('How students get their sign-in codes and new staff get their invites.'), field('Send by', choose('method', [['console', "Don't email (codes show in the server console)"], ['smtp', 'SMTP mail server'], ['sendmail', "This machine's sendmail"]], draw)),
       e.method === 'console' ? null : field('From', text(e, 'from', { placeholder: 'CSC258 BlockLab <you@school.edu>' })), ...smtp,
       el('div', { className: 'btns' }, button('Send me a test email', '', () => { if (emailChanged()) toast('Save your changes first, then send a test.'); else send({ t: 'emailTest' }); })))];

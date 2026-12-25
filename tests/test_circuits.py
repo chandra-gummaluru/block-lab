@@ -329,14 +329,22 @@ class OutpostTest(CircuitsTest):
         self.use(0, 62); self.tick(3); self.assertEqual(self.name(1, 60), 'outpost:valve_on')
         self.use(0, 62); self.tick(3); self.assertEqual(self.name(1, 60), 'outpost:valve', 'when the wire changes, the circuit has it back')
 
-    def test_water_needs_pipe(self):
+    def test_water_runs_out_of_an_open_end(self):
         o, level, fill = self.plumb_barrel_to_house(); fill(6, 8); fill(0, 40)
-        self.r.handle(self.p, {'t': 'set', 'list': [[4, Y, 60, 'air', 0]]})     # a gap in the pipe
-        self.say('/outpost force raining 1'); self.use(0, 62); self.tick(60)
-        self.assertEqual(level(6), 8)
+        self.r.handle(self.p, {'t': 'set', 'list': [[4, Y, 60, 'air', 0], [0, Y + 1, 60, 'stone', 0]]})     # no rain in the barrel, and a gap in the pipe, straight after the pump
+        self.tick(25); self.assertIn('It runs when its pin gets a 1', self.board.describe((3, Y, 60)))
+        self.say('/outpost force raining 1'); self.use(0, 62); self.say('/outpost set barrel 5'); self.tick(60)
+        self.assertEqual(level(6), 8); self.assertLess(level(0), 40)
+        self.assertEqual((self.name(4, 60), self.r.world.get_meta(4, Y, 60), self.name(2, 60)), ('outpost:spill', 1, 'outpost:pipe_wet'))
+        self.assertTrue(any('open end' in l for l in self.board.describe((3, Y, 60))))
+        # a pipe there, and it reaches the tank
+        self.put((4, 60, 'outpost:pipe', 0)); self.tick(60); self.assertGreater(level(6), 8); self.assertEqual(self.name(4, 60), 'outpost:pipe_wet')
+        # nothing after the valve: out of the end of the pipe, round a corner, through the grass; and it stops when the pump does
+        self.r.handle(self.p, {'t': 'set', 'list': [[6, Y, 60, 'outpost:pipe', 0], [6, Y, 59, 'outpost:pipe', 0], [6, Y, 58, 'tall_grass', 0]]}); self.tick(25)
+        self.assertEqual((self.name(6, 58), self.name(6, 59), self.r.world.get_meta(6, Y, 60)), ('outpost:spill', 'outpost:pipe_wet', 3 * 6 + 0))
+        self.r.handle(self.p, {'t': 'set', 'list': [[6, Y, 58, 'stone', 0], [6, Y + 1, 59, 'stone', 0], [5, Y, 59, 'stone', 0], [7, Y, 59, 'stone', 0]]}); self.tick(25)
+        self.assertEqual((self.name(6, 58), self.name(6, 59)), ('stone', 'outpost:pipe'))
         self.assertIn('outlet', o.outpost['flows']())
-        self.put((4, 60, 'outpost:pipe', 0)); self.tick(60)
-        self.assertGreater(level(6), 8)
 
     def test_lake_water_goes_through_the_filter(self):
         o, level, fill = self.plumb_barrel_to_house(); fill(6, 8)
