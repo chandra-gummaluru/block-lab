@@ -4,13 +4,13 @@ Water is the first thing you need. Each of you drinks a cup every sol (a bucket 
 
 There's a lake nearby, but its water has to be filtered before it's safe to drink. Your only filter is a small one, and it's slow: it gives only 2 cups per sol, which is enough to drink but nothing else. It needs looking after as well. As it fills up with grit, it slows down, to 1 cup per sol and eventually to nothing, until someone cleans it by hand (right-click it). Muddy water clogs it much faster.
 
-There are two water tanks. The house tank in the cellar holds 16 buckets, and the garden tank in the greenhouse holds 8. There's also a rain barrel that holds 8 buckets. Rain doesn't come often (about once every 5 sols), but when it rains, it pours and fills the barrel quickly. Once the barrel is full, whatever isn't pumped into the tanks is lost.
+A tank holds 8 buckets, and tanks put together make one bigger tank. In the cellar there are two, one on top of the other: that's the house tank, and it holds 16. The garden tank in the greenhouse is a single one, so it holds 8. Outside there's a rain barrel, which holds 8 as well. Rain doesn't come often (about once every 5 sols), but when it rains, it pours and fills the barrel quickly. Once the barrel is full, whatever isn't pumped into the tanks is lost.
 
-Pipes run from the lake and the rain barrel to both tanks, with a pump to move the water and four valves to choose where it comes from and where it goes. The filter sits on the lake line. Sensors report how much water is in each tank and the barrel, whether it's raining, whether the filter is clogged, and whether the lake is muddy or frozen. You'll put up a warning light to tell you when the house is running low and nothing can refill it. You'll need to make the warning light with the Fabricator.
+Pipes run from the lake and the rain barrel to both tanks, with a pump to move the water and four valves to choose where it comes from and where it goes. The filter sits on the lake line. The pipes are glass, so you can see the water run through them. Sensors report how much water is in each tank and the barrel, whether it's raining, whether the filter is clogged, and whether the lake is muddy or frozen. You'll put up a warning light to tell you when the house is running low and nothing can refill it. The warning light is a lamp from the Fabricator. Right-click a lamp to change its colour.
 
 ![The water system around the house, the greenhouse and the lake.](water-system.png)
 
-Everything is already cabled to the spot in the cellar where the water controller will go. Look at a cable end to see what it's connected to:
+Everything is already cabled to the spot in the cellar where the water controller will go. Look at a cable end and press N or the middle mouse button to see what it's connected to. Every tank, sensor and machine has just one pin: copper if a value comes out of it, silver if one goes in. If the value has several bits, they all go through that one pin and along one wire.
 
 ![The sensors and outputs cabled to the water controller.](water-cabling.png)
 
@@ -18,10 +18,10 @@ Everything is already cabled to the spot in the cellar where the water controlle
 
 | Sensor | Signal | Bits | What each value means |
 |---|---|---|---|
-| House tank level gauge | `htlvl` | 4 | how many buckets are in the tank, from 0000 (0) to 1111 (15). It holds 16, so 1111 means 15 or 16. |
-| Garden tank level gauge | `gtlvl` | 3 | how many buckets are in the tank, from 000 (0) to 111 (7). It holds 8, so 111 means 7 or 8. |
-| Rain barrel level gauge | `rblvl` | 3 | how many buckets are in the barrel, from 000 (0) to 111 (7). It holds 8, so 111 means 7 or 8. |
-| Filter gauge | `clogged` | 1 | 0: the filter is clean enough to use. 1: it's clogged and needs cleaning. |
+| House tank | `htlvl` | 4 | how many buckets are in the tank, from 0000 (0) to 1111 (15). It holds 16, so 1111 means 15 or 16. |
+| Garden tank | `gtlvl` | 3 | how many buckets are in the tank, from 000 (0) to 111 (7). It holds 8, so 111 means 7 or 8. |
+| Rain barrel | `rblvl` | 3 | how many buckets are in the barrel, from 000 (0) to 111 (7). It holds 8, so 111 means 7 or 8. |
+| Filter | `clogged` | 1 | 0: the filter is clean enough to use. 1: it's clogged and needs cleaning. |
 | Turbidity sensor | `muddy` | 1 | 0: the lake is clear. 1: it's muddy. |
 | Ice sensor | `frozen` | 1 | 0: the intake is flowing. 1: it has iced over. |
 | Rain sensor | `raining` | 1 | 0: it's dry. 1: it's raining. |
@@ -48,7 +48,7 @@ Design one circuit that reads every sensor and drives the pump, the warning ligh
 - Once the house tank is full, top the garden tank up until it's full too.
 - If neither tank needs water, or there's nowhere to get it from, leave the pump off.
 - While the pump runs, open one source valve (the barrel's or the lake's, whichever the water is coming from) and one tank valve (the house's or the garden's, whichever it's going to). Never open both source valves, or the barrel will drain into the lake, and never open both tank valves.
-- While the pump is off, keep every valve shut.
+- While the pump is off, keep every valve shut. (You can also turn a valve by hand by right-clicking it, to try the pipes out. It stays that way until the value on its wire changes.)
 - Turn on the warning light whenever the house tank is low or empty and neither the barrel nor the lake can supply it, so you know to start rationing water.
 
 ![The water controller you'll build.](water-controller.png)

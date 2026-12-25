@@ -121,6 +121,20 @@ MATERIALS = {'slate': metal(SLATE, SLATE_HI, SLATE_LO), 'dark': metal(SLATE_LO, 
 TERMINALS = {k: MATERIALS[k] for k in ('in', 'out', 'in_top', 'out_top')}
 
 
+def pin(kind, parts=()):
+    """The one terminal of a device: at the front for an output, at the back for an input, so a value always runs the way you look when you
+    place the parts. However many bits the value has, it's one pin and one wire. parts: the device, so that the terminal reaches it."""
+    side = 'front' if kind == 'out' else 'back'
+    low = [p['box'] for p in parts if p['box'][1] < 3 and p['box'][0] < 10 and p['box'][3] > 6]
+    gap = (min(b[2] for b in low) if side == 'front' else 16 - max(b[5] for b in low)) if low else 2
+    return contacts({side: kind}, reach=max(2, min(7, gap)))
+
+
+# For a device with one pin: what blocks.define's connects= and the catalogue's 'ports' should be. A cable can also come up to the pin through the floor.
+JOINS = {'out': ['front', 'down'], 'in': ['back', 'down']}
+PORT = {'out': [(('front', 'down'), 'out', 'y')], 'in': [(('back', 'down'), 'in', 'a')]}
+
+
 def contacts(ports, reach=2, far=16):
     """The contacts where wires join. ports: {side: 'in' or 'out'}, or 'all in' / 'all out'. reach: how far in from the block's edge they go."""
     if isinstance(ports, str): ports = {s: ports.split()[1] for s in SIDES}
@@ -229,7 +243,7 @@ def light(colour, on):
     for x, c in ((2, 'n'), (5, 'v'), (8, 'r'), (12, 'q')): r.rect(x, 0, x + 1, 15, c)
     res = r.tex({'b': '#d9c190', 'n': '#7a4a22', 'v': '#6a3fa0', 'r': '#c0392b', 'q': GOLD})
     glass = [{'box': [4, 3, 4, 12, 4, 12], 'tex': 'lens', 'fit': True}, {'box': [6, 4, 5, 10, 10, 11], 'tex': 'lens', 'fit': True}, {'box': [5, 4, 6, 11, 10, 10], 'tex': 'lens', 'fit': True}, {'box': [6, 10, 6, 10, 11, 10], 'tex': 'lens', 'fit': True}]
-    return base('all in', [{'box': [6, 1, 7, 7, 3, 8], 'tex': 'silver'}, {'box': [9, 1, 7, 10, 3, 8], 'tex': 'silver'}, {'box': [3, 1, 13, 5, 2, 14], 'tex': 'silver'},
+    return base({'back': 'in'}, [{'box': [6, 1, 7, 7, 3, 8], 'tex': 'silver'}, {'box': [9, 1, 7, 10, 3, 8], 'tex': 'silver'}, {'box': [3, 1, 13, 5, 2, 14], 'tex': 'silver'},
                            {'box': [2, 1, 2, 5, 3, 4], 'tex': 'resistor', 'fit': True}, *glass], face, lens=lens(colour, on), resistor=res)
 
 
@@ -245,7 +259,7 @@ def beacon(on):
     t.rect(7, 2, 8, 13, 'm'); t.rect(2, 7, 13, 8, 'm'); t.rect(5, 5, 6, 5, 'w')
     return dict(texture={**MATERIALS, 'side': MATERIALS['slate'], 'bottom': MATERIALS['steel'], 'top': t.tex(PAL), 'lens': lens(RED, on)},
                 parts=[{'box': [1, 0, 1, 15, 2, 15], 'tex': 'steel'}, {'box': [2, 2, 2, 14, 4, 14], 'tex': 'slate'}, {'box': [3, 4, 3, 13, 13, 13], 'tex': 'lens', 'fit': True}, *posts,
-                       {'box': [1, 14, 1, 15, 16, 15], 'tex': 'steel'}, {'box': [2, 13, 2, 14, 14, 14], 'tex': 'slate'}, *contacts('all in', reach=1)])
+                       {'box': [1, 14, 1, 15, 16, 15], 'tex': 'steel'}, {'box': [2, 13, 2, 14, 14, 14], 'tex': 'slate'}, *contacts({'back': 'in'}, reach=1)])
 
 
 def ribbon():
@@ -267,7 +281,7 @@ def switch(on):
     lean = (lambda z0, z1: (z0, z1)) if on else (lambda z0, z1: (16 - z1, 16 - z0))
     lever = [{'box': [7, y0, lean(z0, z1)[0], 9, y1, lean(z0, z1)[1]], 'tex': 'silver'} for y0, y1, z0, z1 in ((8, 9, 6, 9), (9, 11, 5, 8), (11, 13, 4, 6))]
     ball = {'box': [6, 12, lean(2, 5)[0], 10, 15, lean(2, 5)[1]], 'tex': 'silver'}
-    return base('all out', [{'box': [4, 1, 3, 12, 5, 13], 'tex': 'body'}, {'box': [4, 5, 3, 12, 6, 13], 'tex': {'side': 'silver', 'top': 'plate'}}, {'box': [6, 6, 6, 10, 8, 10], 'tex': 'steel'}, *lever, ball,
+    return base({'front': 'out'}, [{'box': [4, 1, 3, 12, 5, 13], 'tex': 'body'}, {'box': [4, 5, 3, 12, 6, 13], 'tex': {'side': 'silver', 'top': 'plate'}}, {'box': [6, 6, 6, 10, 8, 10], 'tex': 'steel'}, *lever, ball,
                             {'box': [12, 1, 12, 14, 3, 14], 'tex': 'lens', 'fit': True}], icon.tex(PAL), plate=t.tex({'m': '#c3c9d1', 'k': '#2a2f37'}), body=metal('#2b4f8a', '#3a64a8', '#20406f'), lens=lens(GREEN if on else RED, on))
 
 
@@ -283,7 +297,7 @@ def dial(colour, pos, n):
     for k in sorted(range(n), key=lambda k: k <= pos): t.px(*at(k, 5.6), 'L' if k <= pos else 'x')
     for r in (1.2, 2.2, 3.2, 4.0): t.px(*at(pos, r), 'w')
     t.rect(7, 7, 8, 8, 'L')
-    return knob(t.tex({**PAL, 'L': colour, 'x': mix(colour, '#12161c', .7)}), 'all out')
+    return knob(t.tex({**PAL, 'L': colour, 'x': mix(colour, '#12161c', .7)}), {'front': 'out'})
 
 
 def chip():
@@ -317,7 +331,7 @@ def photocell():
         t.rect(4, y, 11, y, 'k'); t.rect(11 if i % 2 else 4, y, 11 if i % 2 else 4, min(y + 2, 11), 'k')
     face = t.tex({'c': '#e0a35a', 'k': '#7a2f22'})
     cell = [{'box': b, 'tex': {'side': 'silver', 'top': 'top'}} for b in ([2, 4, 5, 14, 6, 11], [5, 4, 2, 11, 6, 14], [3, 4, 3, 13, 6, 13])]
-    return base('all out', [{'box': [5, 1, 7, 6, 4, 8], 'tex': 'silver'}, {'box': [10, 1, 7, 11, 4, 8], 'tex': 'silver'}, *cell], face)
+    return base({'front': 'out'}, [{'box': [5, 1, 7, 6, 4, 8], 'tex': 'silver'}, {'box': [10, 1, 7, 11, 4, 8], 'tex': 'silver'}, *cell], face)
 
 
 def cabinet_face(rows, colour, on, second=None, screen=False):

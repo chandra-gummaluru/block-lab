@@ -2,7 +2,7 @@
 
 Now that you can see how cold it is, you need a way to keep the house warm and the greenhouse at the right temperature. The house is the easy part: it just has to stay warm enough to live in. The greenhouse is harder. Once the plane's food runs out, everything you eat will grow in there, and it can freeze on a clear night and overheat on a sunny afternoon. You can't watch it around the clock, so the heating has to look after itself.
 
-There is a furnace to warm the house, a heater to warm the greenhouse, and vents in the greenhouse roof to let outside air in. To set how warm each place should be, you'll put up three dials: one for the house, one for the greenhouse, and a drift dial for how far the greenhouse may stray from its setting before anything happens. Finally, you'll put up a frost light to warn you whenever it's freezing in the greenhouse. You'll need to make the dials and the frost light with the Fabricator.
+There is a furnace to warm the house, a heater to warm the greenhouse, and vents in the greenhouse roof to let outside air in. To set how warm each place should be, you'll put up three dials: one for the house, one for the greenhouse, and a drift dial for how far the greenhouse may stray from its setting before anything happens. Finally, you'll put up a lamp as a frost light, to warn you whenever it's freezing in the greenhouse. You'll need to make the dials and the lamp with the Fabricator.
 
 Everything is already cabled to the spot in the cellar where the heating controller will go:
 
@@ -19,7 +19,7 @@ Everything is already cabled to the spot in the cellar where the heating control
 | Greenhouse dial | `gtarget` | 4 | the temperature the greenhouse should be kept at. It has 16 positions, from 0 to 15 notches. |
 | Drift dial | `gtol` | 2 | how many notches the greenhouse may drift either side of its target before anything happens. It has 4 positions, from 0 to 3 notches. |
 
-Right-click a dial to turn it to its next position.
+Right-click a dial to turn it to its next position. A new dial goes from 0 to 15. Press R on the drift dial and set it to go up to 3, so that its value has 2 bits.
 
 ## How Heat Moves
 

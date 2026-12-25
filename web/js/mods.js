@@ -18,6 +18,7 @@ import { mouse } from './interaction.js';
 import { logError } from './scripting.js';
 import { net, netModHooks } from './net.js';
 import { clearBodies, machineAPI } from './bodies.js';
+import { nameHooks } from './interaction.js';
 import { makeBook } from './book.js';
 
 const modules = new Map();        // url -> imported module (a page imports each mod file once)
@@ -129,7 +130,8 @@ function bigWindow(mod, title, cls = '') {
 function clientAPI(mod) {
   return {
     id: mod,
-    toast: t => toast(String(t)),
+    toast: (t, ms) => toast(String(t), ms),
+    onName: fn => { nameHooks.push(fn); },   // someone asks what they're looking at (middle click or N): fn({ x, y, z })
     /** Ask the player something in a small form (see ask() above). */
     ask: spec => ask(mod, spec),
     /** A panel on the right of the screen to put your own HTML in. */
@@ -181,7 +183,7 @@ function clientAPI(mod) {
 async function startClientMods(list) {
   if (dialogOpen) dialogOpen.close(null);
   clearBodies();
-  keyBindings.clear(); handlers.clear(); running.length = 0; G.itemUse = new Map();
+  keyBindings.clear(); handlers.clear(); running.length = 0; nameHooks.length = 0; G.itemUse = new Map();
   $('modPanels').innerHTML = '';
   for (const m of list) {
     running.push({ id: m.id, name: m.name, version: m.version });

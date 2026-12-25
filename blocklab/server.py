@@ -495,11 +495,10 @@ class Server:
             send({'t': 'groups', 'world': wid, 'groups': gl})
             if msg.get('edited') is True: send({'t': 'students', 'students': c.students()})      # the student list shows their groups
             return
-        if t in ('students', 'studentsAdd', 'studentRename', 'studentRemove'):      # the server's students; any staff
+        if t in ('students', 'studentsAdd', 'studentRemove'):      # the server's students; any staff
             note = None
             if t == 'studentsAdd':
-                n = c.add_students(msg.get('text', '')); note = f'Added {n} {"student" if n == 1 else "students"}.' if n else 'They were all students already.'
-            elif t == 'studentRename': c.rename_student(msg.get('email'), msg.get('name'))
+                n = c.add_students(msg.get('text', '')); note = f'Added {n} {"student" if n == 1 else "students"}.' if n else 'They were all students already. Their names are up to date.'
             elif t == 'studentRemove':
                 email = str(msg.get('email', '')).strip(); c.remove_student(email); note = f'Removed {email}.'
                 for r in list(self.rooms.values()):

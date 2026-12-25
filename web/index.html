@@ -105,7 +105,8 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
 </div>
 <div id="courseScreen" class="screen hidden">
   <nav id="courseSide"></nav>
-  <div class="mainCol"><div id="coursePage" class="pageBody"></div>
+  <div class="mainCol"><div id="pageFixed"></div><div id="coursePage" class="pageBody"></div>
+    <div id="staffMsg" role="status"></div>
     <div id="saveBar" class="hidden"><span>You have changes that aren't saved</span><button id="saveUndo">Undo</button><button id="saveNow" class="primary">Save</button></div></div>
 </div>
 <div id="worldsScreen" class="screen hidden">
@@ -141,7 +142,8 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
       <section class="ctrl-sec"><h3>Building</h3>
         <div class="ctrl"><span class="ks"><kbd>Left click</kbd></span><span>Hold to break a block</span></div>
         <div class="ctrl"><span class="ks"><kbd>Right click</kbd></span><span>Place, eat or use</span></div>
-        <div class="ctrl"><span class="ks"><kbd>Middle click</kbd></span><span>Copy the block you're looking at</span></div>
+        <div class="ctrl"><span class="ks"><kbd>Middle click</kbd></span><span>Say what you're looking at, and pick that block</span></div>
+        <div class="ctrl"><span class="ks"><kbd>N</kbd></span><span>Say what you're looking at</span></div>
       </section>
       <section class="ctrl-sec"><h3>Items</h3>
         <div class="ctrl"><span class="ks"><kbd>1</kbd>&ndash;<kbd>9</kbd></span><span>Hotbar slot (or scroll)</span></div>
@@ -298,7 +300,7 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
         <p id="packEmpty" class="small">No backpack. Craft a fibre pouch (9 slots) or a backpack (27 slots) at a crafting table and wear it on your back.</p>
       </div>
     </div>
-    <div id="paletteWrap" class="panel"><div class="inv-h palHead">All items <input id="palSearch" type="search" placeholder="Search items" aria-label="Search items" autocomplete="off"></div><div class="grid" id="palette"></div></div>
+    <div id="paletteWrap" class="panel"><div class="inv-h palHead">All items <input id="palSearch" type="search" placeholder="Search items" aria-label="Search items" autocomplete="off"></div><div id="palTabs" role="tablist"></div><div class="grid" id="palette"></div></div>
     <div class="panel hot"><div class="inv-h">Hotbar <span class="small">· the selected slot is in your right hand</span></div><div class="grid" id="hotInv"></div></div>
     <div id="recipes" hidden></div>
     <div id="invRecipes">
@@ -640,7 +642,7 @@ body{image-rendering:pixelated}
 /* what staff see: the worlds and the server down the left, the one that's picked on the right */
 #courseScreen{padding:0;display:flex;align-items:stretch;overflow:hidden;background:#36363e var(--ds) 0 0/48px 48px}#courseScreen.hidden{display:none}
 .mainCol{flex:1;min-width:0;display:flex;flex-direction:column}
-.pageBody{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:20px max(26px,calc((100% - 1080px)/2)) 40px;text-align:left;scrollbar-gutter:stable}
+.pageBody{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:4px max(26px,calc((100% - 1080px)/2)) 40px;text-align:left;scrollbar-gutter:stable}
 #title .signedIn{text-align:center;margin:4px 0 0}
 @media (max-width:640px){#coursePage .worldRow{flex-wrap:wrap}#coursePage .worldRow .wname{flex:1 0 100%}.pageHead h2{font-size:24px}}
 #createScreen,#worldsScreen,#modsScreen,#controlsScreen,#worldFile,#texScreen{background:rgba(10,8,14,.62)}
@@ -744,7 +746,6 @@ button.sideItem[aria-current]{background:#55556a var(--dsl) 0 0/48px 48px;box-sh
 .pageBody .worldRow{padding:7px 8px 7px 16px;margin:0 0 8px;gap:12px;min-height:42px}.pageBody .worldRow button{min-height:38px;height:38px;margin:3px;flex:none;width:auto}.pageBody .worldRow .wname{flex:1;min-width:0;font-size:17px;overflow-wrap:anywhere}.pageBody .worldRow .dim{flex:none;font-size:14px}.pageBody .dim.live{color:#9fe08a;opacity:1}
 .pageBody .worldRow>input{box-sizing:border-box;height:38px;min-height:38px;margin:3px;flex:none}.worldRow input.gsec{width:120px}.worldRow input.gid{width:160px}
 .groupRow>b{flex:none;min-width:46px;font-size:18px;color:var(--text)}.pageBody .groupRow .members{flex:1;min-width:0;display:flex;flex-wrap:wrap;gap:2px 12px;color:var(--text);font-size:15px}.pageBody .member{margin:0}.pageBody .worldRow .member button{height:auto;min-height:0;margin:0;padding:2px 5px}
-.editRow input{flex:1!important;min-width:120px}
 .side3{display:flex;flex-wrap:wrap;gap:0 14px}.side3>.cfield{flex:1 1 200px;min-width:0}
 .box .session{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0}.box .days{display:flex;gap:4px}.box .times{display:flex;align-items:center;gap:6px}.box .session input{width:auto}.box .session input.section{flex:1;min-width:130px;height:42px}.cform button.x{width:42px;padding:0;flex:none}
 .box button.day{width:40px;padding:0;font-size:14px}.box .toggle[aria-pressed=true]{background:#e3b448;color:#1d1c22;text-shadow:none;box-shadow:inset -3px -3px 0 #a77d1f,inset 3px 3px 0 #ffde82,0 0 0 3px #0c0b10}
@@ -755,6 +756,16 @@ button.sideItem[aria-current]{background:#55556a var(--dsl) 0 0/48px 48px;box-sh
 @media (max-width:860px){.cols{grid-template-columns:1fr}.groupRow{flex-wrap:wrap}.pageBody .groupRow .members{order:5;flex:1 0 100%}}
 @media (max-width:700px){#courseScreen{flex-direction:column}#courseSide{width:auto;margin:0 0 5px;flex-direction:row;flex-wrap:wrap;align-items:center;padding:8px;max-height:40vh;box-shadow:0 3px 0 #0c0b10,0 5px 0 #e3b448}#courseSide .pixlogo,#courseSide .courseSub,.sideHead,.sideGap{display:none}button.sideItem{padding:6px 10px;min-height:36px;font-size:15px}button.sideItem small{display:none}.pageBody{padding:14px 14px 30px}.pick.tabs .gtab{font-size:14px;padding:0 4px}.pageBody .worldRow{flex-wrap:wrap}.evTime{width:auto}}
 .myRole{width:150px;box-sizing:border-box;margin:3px;padding:0 10px;color:var(--muted);flex:none}
+#pageFixed{flex:none;text-align:left;padding:20px calc(max(26px,calc((100% - 1080px)/2)) + 14px) 0 max(26px,calc((100% - 1080px)/2))}#pageFixed .pageTop{margin-bottom:12px}#pageFixed .pick.tabs{margin-bottom:12px}#saveBar{padding-right:calc(max(26px,calc((100% - 1080px)/2)) + 14px)}@media (max-width:700px){#pageFixed{padding:12px 28px 0 14px}}
+/* down the left, everything starts at the same edge */
+#courseSide .pixlogo{width:172px;margin:0 0 12px 12px}#courseSide .courseSub{text-align:left;margin-left:15px}.sideHead{margin-left:15px}
+/* what the server says, on the staff pages */
+.mainCol{position:relative}#staffMsg{position:absolute;z-index:3;left:50%;bottom:84px;transform:translateX(-50%);width:max-content;max-width:min(560px,86%);box-sizing:border-box;padding:11px 18px;background:#17161c;color:#fffaee;font-size:16px;text-shadow:none;box-shadow:0 0 0 3px #0c0b10,0 0 0 5px #e3b448;opacity:0;visibility:hidden;transition:opacity .2s}#staffMsg.on{opacity:1;visibility:visible}
+.addLine{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 12px}.addLine>.cfield:first-child{flex:1 1 260px}.addLine>.cfield{flex:0 0 220px}.addLine>.cfield.field{margin-bottom:0}.cform .addLine>button{flex:none;width:auto;margin:3px}
+#palTabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 10px}
+#palTabs button{display:flex;align-items:center;gap:6px;height:34px;padding:0 10px 0 6px;font-size:14px;margin:0;min-width:0;width:auto}
+#palTabs img{width:22px;height:22px;image-rendering:pixelated}
+#palTabs button[aria-selected=true]{background:var(--yellow);color:#1b1b22;text-shadow:none}
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 <script type="module" src="js/main.js"></script>

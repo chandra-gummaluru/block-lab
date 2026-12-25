@@ -26,7 +26,7 @@ COSTS = {
     'pin_in': {'copper': 1, 'iron': 1}, 'pin_out': {'copper': 1},
     'lamp': {'copper': 1, 'glass': 1, 'quartz': 1},
     'clock': {'copper': 2, 'gold': 1, 'quartz': 1}, 'dff': {'copper': 4, 'clay': 2, 'gold': 1},
-    'pipe': {'iron': 1 / 8}, 'valve': {'iron': 1, 'copper': 2}, 'intake': {'iron': 2},
+    'pipe': {'iron': 1 / 8}, 'valve': {'iron': 1, 'copper': 2}, 'intake': {'iron': 2}, 'tank': {'iron': 2, 'glass': 1},
     'display': {'copper': 2, 'glass': 1, 'quartz': 1}, 'dial': {'copper': 1, 'iron': 1}, 'light': {'copper': 1, 'glass': 1, 'quartz': 1},
     'radio': {'copper': 4, 'gold': 1, 'quartz': 2},
 }
@@ -41,19 +41,14 @@ MENU = [('circuits:wire', 8, 'wire', 'Copper wire (8)'), ('circuits:cross', 4, '
         ('circuits:clock', 1, 'clock', 'Clock'), ('circuits:dff', 1, 'dff', 'D flip-flop'),
         ('circuits:chip', 1, None, 'Chip (pay when you place it)'), ('circuits:tester', 1, None, 'Chip tester'),
         ('outpost:pipe', 8, 'pipe', 'Pipe (8)'), ('outpost:intake', 1, 'intake', 'Lake intake'),
-        ('outpost:valve_house', 1, 'valve', 'House tank valve'), ('outpost:valve_garden', 1, 'valve', 'Garden tank valve'),
-        ('outpost:valve_barrel', 1, 'valve', 'Rain barrel valve'), ('outpost:valve_lake', 1, 'valve', 'Lake valve'),
-        ('outpost:warning', 1, 'light', 'Warning light'), ('outpost:frost', 1, 'light', 'Frost light'),
-        ('outpost:display', 1, 'display', '7-segment display'), ('outpost:display_sign', 1, 'display', 'Sign display'),
-        ('outpost:display_tens', 1, 'display', 'Tens display'),
-        ('outpost:dial_sel', 1, 'dial', 'Weather dial'), ('outpost:dial_house', 1, 'dial', 'House dial'),
-        ('outpost:dial_green', 1, 'dial', 'Greenhouse dial'), ('outpost:dial_drift', 1, 'dial', 'Drift dial'),
+        ('outpost:valve', 1, 'valve', 'Valve'), ('outpost:tank', 1, 'tank', 'Tank'), ('outpost:display', 1, 'display', '7-segment display'), ('outpost:dial', 1, 'dial', 'Dial'),
         ('outpost:radio', 1, 'radio', 'Radio')]
 STARTING = {'copper': 32, 'clay': 16, 'iron': 8, 'quartz': 4, 'glass': 2, 'gold': 0}   # one person's share, from the plane
 
 
 FAMILY_COST = {'display_sign': 'display', 'display_tens': 'display', 'dial_sel': 'dial', 'dial_house': 'dial', 'dial_green': 'dial',
-               'dial_drift': 'dial', 'warning': 'light', 'frost': 'light'}
+               'dial_drift': 'dial', 'warning': 'light', 'frost': 'light', 'lamp_red': 'lamp', 'lamp_green': 'lamp', 'lamp_blue': 'lamp',
+               'valve_house': 'valve', 'valve_garden': 'valve', 'valve_barrel': 'valve', 'valve_lake': 'valve', 'house_tank': 'tank', 'garden_tank': 'tank'}
 
 
 def family_cost(fam):
@@ -120,7 +115,7 @@ def setup_fabricator(api, board, S, tx, room):
     # Parts given back as materials, never as themselves (in survival); see the block_change rule below
     def no_drops():
         made = {item for item, _, key, _ in MENU if key}
-        fams = {board.cat.of(i) for i in made} - {None}
+        fams = {board.cat.of(i) for i in made} - {None} | set(FAMILY_COST)
         for b in reg.blocks:
             fam = board.cat.of(b.name)
             if fam is not None and (b.name.startswith('circuits:') or fam in fams): b.drops = []

@@ -12,11 +12,11 @@ SITE = ROOT / 'sites' / 'wired-to-survive-hut.json'
 N, E, S, DOCK = -29, 7, -19, 55
 # cable: (the part it comes from or goes to, its bare ends)
 CABLES = {
-    'htlvl': ('gauge_house', [(-6, 52, N)]), 'gtlvl': ('gauge_garden', [(-4, 52, N)]), 'rblvl': ('gauge_barrel', [(-2, 52, N)]), 'clogged': ('sensor_filter', [(-6, 50, N)]),
+    'htlvl': ('tank', [(-6, 52, N)]), 'gtlvl': ('tank', [(-4, 52, N)]), 'rblvl': ('rain_barrel', [(-2, 52, N)]), 'clogged': ('filter', [(-6, 50, N)]),
     'muddy': ('sensor_mud', [(-4, 50, N)]), 'frozen': ('sensor_ice', [(-2, 50, N), (0, DOCK, 1)]), 'raining': ('sensor_rain', [(0, 50, N)]),
-    'pump': ('pump', [(2, 52, N)]), 'housevalve': ('valve_house', [(4, 52, N)]), 'gardenvalve': ('valve_garden', [(6, 52, N)]), 'barrelvalve': ('valve_barrel', [(2, 50, N)]),
-    'lakevalve': ('valve_lake', [(4, 50, N)]), 'warning': (None, [(6, 50, N), (-4, 59, -24)]),
-    'itemp': ('thermo_house', [(E, 52, -28), (-6, 50, S)]), 'gtemp': ('thermo_green', [(E, 52, -26), (-4, 52, S)]), 'otemp': ('thermo_out', [(E, 50, -26), (-6, 52, S)]),
+    'pump': ('pump', [(2, 52, N)]), 'housevalve': ('valve', [(4, 52, N)]), 'gardenvalve': ('valve', [(6, 52, N)]), 'barrelvalve': ('valve', [(2, 50, N)]),
+    'lakevalve': ('valve', [(4, 50, N)]), 'warning': (None, [(6, 50, N), (-4, 59, -24)]),
+    'itemp': ('thermometer', [(E, 52, -28), (-6, 50, S)]), 'gtemp': ('thermometer', [(E, 52, -26), (-4, 52, S)]), 'otemp': ('thermometer', [(E, 50, -26), (-6, 52, S)]),
     'htarget': (None, [(E, 50, -28), (4, 59, -23)]), 'gtarget': (None, [(E, 52, -24), (4, 59, -21)]), 'gtol': (None, [(E, 50, -24), (4, 58, -22)]),
     'furnace': ('furnace', [(E, 52, -22)]), 'gheater': ('heater', [(E, 50, -22)]), 'vents': ('vents', [(E, 52, -20)]), 'frost': (None, [(E, 50, -20), (-4, 59, -22)]),
     'sel': (None, [(-4, 50, S), (-1, 58, -26)]), 'shown': (None, [(-2, 52, S), (-1, 60, -26)]), 'sign': (None, [(0, 52, S)]), 'tens': (None, [(0, 50, S)]), 'ones': (None, [(-2, 50, S)]),
@@ -69,21 +69,30 @@ class HutTest(unittest.TestCase):
         for cable, x in (('sign', 1), ('tens', 2), ('ones', 3)): self.assertEqual(b['cross_net'][((x, 59, -26), 'ns')], net[CABLES[cable][1][0]], cable)
 
     def test_a_bare_end_says_what_it_is_for(self):
-        self.assertIn('From: House tank level gauge (htlvl, 4 bits)', self.board.describe((-6, 52, N)))
+        self.assertIn('From: House tank (htlvl, 4 bits)', self.board.describe((-6, 52, N)))
         self.assertTrue(any(l.startswith('To: Pump') for l in self.board.describe((2, 52, N))))
 
     def test_water(self):
-        out = self.r.mods.mods['outpost'].outpost; s = out['state'](); drive = lambda cable, v: self.put(next((x, y, z + 1) for x, y, z in CABLES[cable][1]), 'circuits:switch_on' if v else 'air')
-        s.update(house=0, garden=0, barrel=24, grit=0); s['forced'].update(frozen=0, muddy=0, clogged=0, raining=0)
+        out = self.r.mods.mods['outpost'].outpost; s = out['state'](); t = out['tanks']; house, garden, barrel = (lambda p=p: t.at(p) for p in ((-9, 50, -26), (16, 59, -22), (3, 58, -18)))
+        self.assertEqual((t.cap(house()), t.cap(garden()), t.cap(barrel()), t.level(house()), t.level(garden())), (128, 64, 64, 40, 16))
+        drive = lambda cable, v: self.put(next((x, y, z + 1) for x, y, z in CABLES[cable][1]), 'circuits:switch_on' if v else 'air', 4)      # a switch on the wall, over the cable's end
+        t.fill(house(), 0); t.fill(garden(), 0); t.fill(barrel(), 24); s['grit'] = 0; s['forced'].update(frozen=0, muddy=0, clogged=0, raining=0)
         try:
             for c in ('pump', 'barrelvalve', 'housevalve'): drive(c, 1)
-            self.tick(200); self.assertGreater(s['house'], 0, out['flows']()); self.assertEqual(s['garden'], 0)
-            drive('housevalve', 0); drive('gardenvalve', 1); self.tick(200); self.assertGreater(s['garden'], 0, out['flows']())
-            drive('barrelvalve', 0); drive('lakevalve', 1); self.tick(80)
+            self.tick(60); self.assertEqual(self.name(-10, 50, -24), 'outpost:pipe_wet'); self.assertEqual(self.name(4, 58, -18), 'outpost:pipe_wet')
+            self.load(); self.tick(100); self.assertGreater(t.level(house()), 0, out['flows']()); self.assertEqual(t.level(garden()), 0)
+            t.fill(barrel(), 24); drive('housevalve', 0); drive('gardenvalve', 1); self.load(); self.tick(100); self.assertGreater(t.level(garden()), 0, out['flows']())
+            drive('barrelvalve', 0); drive("lakevalve", 1); self.load(); self.tick(80)
             self.assertIn('Filtering lake water into the garden tank', out['flows']())
         finally:
             for c in ('pump', 'barrelvalve', 'housevalve', 'gardenvalve', 'lakevalve'): drive(c, 0)
             self.tick(10)
+
+    def test_beds_and_places(self):
+        for x in (1, 2, 3): self.assertEqual((self.name(x, 58, -25), self.r.world.get_meta(x, 58, -25), self.r.world.get_meta(x, 58, -24)), (self.name(x, 58, -24), 8, 0))
+        s = self.r.mods.mods['outpost'].outpost['state'](); s['forced']['otemp'] = -7; self.tick(5); sim = self.board.sim; net = self.board.built['wire_net']
+        read = lambda c: sim.read(net[CABLES[c][1][0]])[0]
+        self.assertEqual(read('otemp'), -7 & 31); self.assertNotEqual(read('itemp'), -7 & 31); s['forced'].pop('otemp')
 
     def test_you_can_walk_from_the_door_to_the_dock_and_down_to_the_robot(self):
         self.load(); w = self.r.world; reg = w.reg

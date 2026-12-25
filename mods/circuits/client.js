@@ -11,6 +11,9 @@ export default function setup(api) {
     const text = (d && d.lines && d.lines.length) ? d.lines.join('\n') : 'Look at a wire or part.';
     if (text !== last) { last = text; out.textContent = text; out.style.whiteSpace = 'pre-wrap'; }
   });
+  api.onName(t => api.net.send('name', { x: t.x, y: t.y, z: t.z }));
+  api.net.on('name', d => api.toast(d.text, 5000));
+
   api.key('KeyI', () => {
     panel.toggle(); clearInterval(timer);
     if (panel.visible) { ask(); timer = setInterval(ask, 200); }

@@ -63,16 +63,16 @@ AXLE = dict(texture={'top': HUB, 'side': STEEL, 'iron': IRON, 'hub': HUB, 'wood'
 def motor(on):
     return dict(texture={'top': HUB, 'side': STEEL, 'iron': IRON, 'hub': HUB, 'coil': COIL, 'lamp': bulb(on), **PORTS},
                 parts=[{'box': [6, 6, 0, 10, 10, 4], 'tex': 'side'}, {'box': [2, 2, 4, 14, 14, 14], 'tex': {'side': 'coil', 'z': 'hub', 'top': 'coil'}, 'fit': True},
-                       {'box': [3, 0, 5, 13, 2, 13], 'tex': 'iron'}, {'box': [6, 14, 8, 10, 15, 12], 'tex': 'lamp'}, *kit.contacts({'left': 'in', 'right': 'in', 'back': 'in'}, reach=3)])
+                       {'box': [3, 0, 5, 13, 2, 13], 'tex': 'iron'}, {'box': [6, 14, 8, 10, 15, 12], 'tex': 'lamp'}, *kit.contacts({'back': 'in'}, reach=3)])
 SPEED = dict(texture={'top': GAUGE, 'side': IRON, 'gauge': GAUGE, **PORTS},
-             parts=[*kit.contacts('all out'), {'box': [2, 0, 2, 14, 1, 14], 'tex': 'side'}, {'box': [3, 0, 3, 13, 2, 13], 'tex': 'side'}, {'box': [4, 2, 6, 12, 12, 10], 'tex': {'side': 'side', 'z': 'gauge', 'top': 'side'}, 'fit': True}])
+             parts=[*kit.pin('out'), {'box': [2, 0, 2, 14, 1, 14], 'tex': 'side'}, {'box': [3, 0, 3, 13, 2, 13], 'tex': 'side'}, {'box': [4, 2, 6, 12, 12, 10], 'tex': {'side': 'side', 'z': 'gauge', 'top': 'side'}, 'fit': True}])
 LIFT = dict(texture={'top': PLATE_TOP, 'side': IRON, 'steel': STEEL, 'stripe': PLATE_SIDE, **PORTS},
-            parts=[{'box': [0, 0, 0, 16, 4, 16], 'tex': {'side': 'stripe', 'top': 'top'}}, {'box': [4, 4, 4, 12, 10, 12], 'tex': 'side'}, {'box': [6, 10, 6, 10, 16, 10], 'tex': 'steel'}])
+            parts=[{'box': [0, 0, 0, 16, 4, 16], 'tex': {'side': 'stripe', 'top': 'top'}}, {'box': [4, 4, 4, 12, 10, 12], 'tex': 'side'}, {'box': [6, 10, 6, 10, 16, 10], 'tex': 'steel'}, *kit.contacts({'back': 'in'}, reach=2)])
 def call(on):
     return dict(texture={'top': arrows(on), 'side': STEEL, 'face': arrows(on), 'iron': IRON, **PORTS},
-                parts=[{'box': [2, 0, 2, 14, 1, 14], 'tex': 'iron'}, *kit.contacts('all out'), {'box': [6, 0, 6, 10, 9, 10], 'tex': 'iron'}, {'box': [3, 8, 5, 13, 16, 11], 'tex': {'side': 'side', 'z': 'face', 'top': 'side'}, 'fit': True}])
+                parts=[{'box': [2, 0, 2, 14, 1, 14], 'tex': 'iron'}, *kit.pin('out'), {'box': [6, 0, 6, 10, 9, 10], 'tex': 'iron'}, {'box': [3, 8, 5, 13, 16, 11], 'tex': {'side': 'side', 'z': 'face', 'top': 'side'}, 'fit': True}])
 FLOOR = dict(texture={'top': lamp(False), 'side': STEEL, 'eye': lamp(True), 'iron': IRON, **PORTS},
-             parts=[{'box': [2, 0, 2, 14, 1, 14], 'tex': 'iron'}, *kit.contacts('all out'), {'box': [5, 0, 5, 11, 6, 11], 'tex': 'iron'}, {'box': [4, 6, 4, 12, 12, 12], 'tex': {'side': 'eye', 'top': 'side'}, 'fit': True}])
+             parts=[{'box': [2, 0, 2, 14, 1, 14], 'tex': 'iron'}, *kit.pin('out'), {'box': [5, 0, 5, 11, 6, 11], 'tex': 'iron'}, {'box': [4, 6, 4, 12, 12, 12], 'tex': {'side': 'eye', 'top': 'side'}, 'fit': True}])
 SEAT = dict(texture={'top': LEATHER, 'side': LEATHER, 'wood': DARK, 'iron': IRON, 'brass': BRASS},
             parts=[{'box': [2, 0, 4, 14, 5, 15], 'tex': 'wood'}, {'box': [2, 5, 4, 14, 7, 15], 'tex': 'side'}, {'box': [2, 7, 13, 14, 16, 15], 'tex': 'side'},
                    {'box': [7, 0, 1, 9, 9, 3], 'tex': 'iron'}, {'box': [4, 9, 1, 12, 11, 3], 'tex': 'brass'}])
@@ -97,10 +97,10 @@ def trough(wet):
             if (x + 2 * y) % 9 < 2: w.rect(x, y, x, y, 'l')
     return dict(texture={'top': OAK if wet else OAK, 'side': OAK, 'bottom': OAK, 'icon': g.tex(o='#a9814a', l='#bb9359', d='#5f4630', w='#3b76c8'),
                          **({'water': w.tex(a='#3b76c8', l='#6fa6e6')} if wet else {})})
-PULLEY = dict(texture={'top': PULLEY_ICON, 'side': DARK, 'iron': IRON},
-              parts=[{'box': [4, 14, 0, 12, 16, 12], 'tex': 'side'}, {'box': [5, 5, 2, 6, 14, 6], 'tex': 'iron'}, {'box': [10, 5, 2, 11, 14, 6], 'tex': 'iron'}, {'box': [4, 7, 3, 12, 9, 5], 'tex': 'iron'}])
-CRANK = dict(texture={'top': CRANK_ICON, 'side': DARK, 'iron': IRON},
-             parts=[{'box': [1, 0, 3, 3, 12, 13], 'tex': 'side'}, {'box': [13, 0, 3, 15, 12, 13], 'tex': 'side'}, {'box': [3, 0, 3, 13, 2, 5], 'tex': 'side'}, {'box': [3, 0, 11, 13, 2, 13], 'tex': 'side'},
+PULLEY = dict(texture={'top': PULLEY_ICON, 'side': DARK, 'iron': IRON, **PORTS},
+              parts=[*kit.contacts({'back': 'in'}, reach=5), {'box': [4, 14, 0, 12, 16, 12], 'tex': 'side'}, {'box': [5, 5, 2, 6, 14, 6], 'tex': 'iron'}, {'box': [10, 5, 2, 11, 14, 6], 'tex': 'iron'}, {'box': [4, 7, 3, 12, 9, 5], 'tex': 'iron'}])
+CRANK = dict(texture={'top': CRANK_ICON, 'side': DARK, 'iron': IRON, **PORTS},
+             parts=[*kit.contacts({'back': 'in'}, reach=3), {'box': [1, 0, 3, 3, 12, 13], 'tex': 'side'}, {'box': [13, 0, 3, 15, 12, 13], 'tex': 'side'}, {'box': [3, 0, 3, 13, 2, 5], 'tex': 'side'}, {'box': [3, 0, 11, 13, 2, 13], 'tex': 'side'},
                     {'box': [0, 8, 7, 16, 10, 9], 'tex': 'iron'}])
 
 # Wheels and gears: the block itself is only the little core; client.js draws the round part, turning, around it.

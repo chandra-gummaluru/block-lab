@@ -1,14 +1,14 @@
 // UI: HUD, toasts, inventory and crafting screens, pause menu, keyboard and mouse handlers.
 import { G } from './state.js';
 import './survival.js';   // load order: the module before this one runs first
-import { DAY_LENGTH, ITEMS, RECIPES, SEED, STATIONS, TOOL_DUR, toolDur, cap, fits, hooks, matchRecipe, settings, tickCount } from './engine.js';
+import { BLOCKS, DAY_LENGTH, ITEMS, RECIPES, SEED, STATIONS, TOOL_DUR, toolDur, cap, fits, hooks, matchRecipe, settings, tickCount } from './engine.js';
 import { ICONS, icon } from './icons.js';
 import { buildSpiral } from './meshing.js';
 import { canvas, shaderTime } from './render.js';
 import { initAudio, setWeather, weather, uiClick } from './weather.js';
 import { FRESH_STATS, keys, player } from './player.js';
 import { addItem, canAdd, packSlots, selectSlot, stackMax, usableSlots } from './inventory.js';
-import { dropAtFeet, mouse, pickBlock, spawnDrop, throwHeld } from './interaction.js';
+import { dropAtFeet, mouse, nameTarget, pickBlock, spawnDrop, throwHeld } from './interaction.js';
 import { tempLabel } from './survival.js';
 import { quitToTitle, renderTitle, renderToggles, save } from './save.js';
 import { closeConsole, consoleOpen, openConsole } from './scripting.js';
@@ -29,7 +29,10 @@ export const slotHTML = s => s ? `<img src="${icon(s.item)}" alt="${ITEMS[s.item
 /** Put an item's picture in a slot, but only if it changed: rebuilding images is what makes a screen stutter. */
 export function setSlot(d, html) { if (d._html !== html) { d._html = html; d.innerHTML = html; } }
 export let toastTimer = 0;
-export function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.toggle('on', !!msg); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), 1800); }
+export function toast(msg, ms = 1800) {
+  const onPage = !$('courseScreen').classList.contains('hidden'), t = $(onPage ? 'staffMsg' : 'toast');   // the game's own line is out of sight behind the staff pages
+  t.textContent = msg; t.classList.toggle('on', !!msg); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), onPage ? 4500 : ms);
+}
 
 export function renderHUD() {
   if (G.invDirty) {
@@ -79,7 +82,44 @@ export function buildRecipeList() {
     return `<div class="rec">${grid}<span>→</span><span class="out"><img alt="" src="${icon(r.out[0])}">${r.out[1] > 1 ? '×' + r.out[1] : ''} ${ITEMS[r.out[0]].display}</span>${r.shapeless ? '<span class="small">any shape</span>' : ''}</div>`;
   }).join('');
 }
-function filterPalette() { const q = $('palSearch').value.trim().toLowerCase(); for (const d of $('palette').children) d.classList.toggle('hidden', !!q && !d.dataset.q.includes(q)); }
+// Creative's items, sorted onto pages by what they are. Each page: its name, the item on its tab, and what belongs on it (the first page that takes an item has it).
+const inMod = m => (it, b) => (it.mod || b?.mod) === m;
+const PAGES = [
+  ['Circuits', 'circuits:and', (it, b) => ['circuits', 'switches'].includes(it.mod || b?.mod)],
+  ['Water', 'outpost:tank', (it, b) => b && (b.plumb || b.form === 'pipe' || b.form === 'trough' || b.fills || b.empties || b.liquid) || /flask|^water|pail|bucket/.test(it.name)],
+  ['Machines', 'machines:motor', inMod('machines')],
+  ['Devices', 'outpost:computer', inMod('outpost')],
+  ['Tools', 'iron_pickaxe', it => it.tool || it.maxDur || it.wear || it.armor || /rod$|bandage|torch|compass/.test(it.name) && !/_rod$/.test(it.name) || it.name === 'fishing_rod'],
+  ['Food and farming', 'carrot', (it, b) => it.food || it.info || it.plant || it.cook || b?.farmland || /seeds|_crop|dough|flour|egg|wheat|barley|oats|rye|maize|cake|pie|bread|stew|soup|sugar/.test(it.name)],
+  ['Colours', 'red_wool', (it, b) => /_dye$|wool$|carpet$|_bed$|^bed$|concrete$|glass(_pane)?$|^terracotta(_red|_light)?$/.test(it.name)],
+  ['Furniture', 'spruce_chair', (it, b) => b && (b.model || b.container || b.station || b.light || /bedroll|campfire|^crafting_table$/.test(b.name)) && b.shape !== 'fence'],
+  ['Nature', 'grass', (it, b) => b && !b.shape && (b.cross || b.flat || b.tintName || /_ore$|log$|leaves|berry_bush|^(grass|dirt|sand|red_sand|gravel|clay|snow|ice|stone|cactus|bedrock|coarse_dirt|podzol|mud|granite|diorite|andesite|basalt|limestone|sandstone|red_sandstone|marble|slate|shale|coal_ore|farmland.*|.*_block_raw)$/.test(b.name))],
+  ['Slabs and stairs', 'oak_stairs', (it, b) => b?.shape],
+  ['Building', 'stone_bricks', (it, b) => !!b],
+  ['Materials', 'iron_ingot', () => true],
+];
+const TABS = ['Building', 'Slabs and stairs', 'Colours', 'Nature', 'Furniture', 'Tools', 'Food and farming', 'Materials', 'Circuits', 'Water', 'Machines', 'Devices'];      // the order you see them in
+let page = 'Building';
+const pageOf = n => { const it = { name: n, ...ITEMS[n] }, b = it.block !== undefined ? BLOCKS[it.block] : null; return PAGES.find(p => p[2](it, b))[0]; };
+function buildPalette() {
+  const pal = $('palette'), tabs = $('palTabs'), used = new Set();
+  for (const n of Object.keys(ITEMS)) {
+    if (ITEMS[n].state) continue;
+    const d = document.createElement('div'); d.className = 'slot'; d.dataset.c = 'pal'; d.dataset.n = n; d.dataset.q = `${n} ${ITEMS[n].display}`.toLowerCase().replace(/_/g, ' '); d.title = ITEMS[n].display;
+    d.dataset.page = pageOf(n); used.add(d.dataset.page); d.innerHTML = `<img alt="${esc(ITEMS[n].display)}" src="${icon(n)}">`; pal.appendChild(d);
+  }
+  if (!used.has(page)) page = [...used][0];
+  tabs.replaceChildren(...TABS.filter(t => used.has(t)).map(t => PAGES.find(p => p[0] === t)).map(([name, shows]) => {
+    const b = document.createElement('button'); b.type = 'button'; b.dataset.page = name; b.title = name; b.setAttribute('role', 'tab');
+    b.innerHTML = `<img alt="" src="${icon(ITEMS[shows] ? shows : [...pal.children].find(d => d.dataset.page === name).dataset.n)}"><span>${name}</span>`;
+    b.onclick = () => { page = name; $('palSearch').value = ''; filterPalette(); pal.scrollTop = 0; }; return b;
+  }));
+}
+function filterPalette() {   // the page that's open; a search looks through all of them
+  const q = $('palSearch').value.trim().toLowerCase();
+  for (const d of $('palette').children) d.classList.toggle('hidden', q ? !d.dataset.q.includes(q) : d.dataset.page !== page);
+  for (const b of $('palTabs').children) b.setAttribute('aria-selected', String(!q && b.dataset.page === page));
+}
 $('palSearch').oninput = filterPalette;
 // A chest, barrel or shelves: G.box holds its slots while it's open, and every change goes to the server.
 let boxAt = null;
@@ -105,7 +145,7 @@ export function openInventory(size, box = false) {
   const cg = $('craftGrid'); cg.style.gridTemplateColumns = `repeat(${size},var(--slot))`; makeSlots(cg, size * size, 'craft');
   layoutPack(); makeSlots($('hotInv'), 9, 'inv', 0);
   const pal = $('palette'); $('paletteWrap').classList.toggle('hidden', G.mode !== 'creative');
-  if (G.mode === 'creative' && !pal.children.length) Object.keys(ITEMS).filter(n => !ITEMS[n].state).forEach(n => { const d = document.createElement('div'); d.className = 'slot'; d.dataset.c = 'pal'; d.dataset.n = n; d.dataset.q = `${n} ${ITEMS[n].display}`.toLowerCase().replace(/_/g, ' '); d.title = ITEMS[n].display; d.innerHTML = `<img alt="${ITEMS[n].display}" src="${icon(n)}">`; pal.appendChild(d); });
+  if (G.mode === 'creative' && !pal.children.length) buildPalette();
   filterPalette();
   invTab('items'); $('invScreen').classList.remove('hidden'); renderInv();
 }
@@ -435,6 +475,7 @@ addEventListener('keydown', e => {
     if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 9) selectSlot(n - 1); }
     if (e.code === 'KeyE') openInventory(0);
     if (e.code === 'KeyQ') throwHeld(e.ctrlKey || e.metaKey);
+    if (e.code === 'KeyN') nameTarget();
     if (e.code === 'KeyF' && G.mode === 'creative') { player.flying = !player.flying; player.vel.set(0, 0, 0); toast(player.flying ? 'Flying' : 'Walking'); }
     if (e.code === 'Escape') pause();
     if (e.code === 'Backquote') { e.preventDefault(); if (G.rules && !G.rules.console) toast('The script console is turned off in this world.'); else openConsole(); }

@@ -1,9 +1,9 @@
 """Switches and Lamps: levers, wire and lamps.
 
-Shows: blocks with pixel textures, block rules (on_update), right-click (on_use), recipes, events, saved data,
+Shows: blocks made of boxes (textures.py), wire that joins up, block rules (on_update), right-click (on_use), recipes, events, saved data,
 chat commands, and messages to a panel in the browser (see client.js).
 """
-from textures import LAMP_OFF, LAMP_ON, LEVER_OFF, LEVER_ON, WIRE, WIRE_ON
+from textures import lamp, lever, wire
 
 MAX = 15   # signal strength next to an on lever; each wire block carries it one weaker
 SIDES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
@@ -11,10 +11,12 @@ SIDES = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 
 def setup(api):
     # ----- blocks -----
-    api.blocks.define('lever', display='Lever', texture={'top': LEVER_OFF, 'side': LEVER_OFF, 'bottom': '#6f7680'}, hardness=0.5,
-                      on_use=lambda x, y, z, w: w.set_block(x, y, z, 'lever_on'))
-    api.blocks.define('lever_on', display='Lever (on)', texture={'top': LEVER_ON, 'side': LEVER_ON, 'bottom': '#6f7680'}, hardness=0.5,
-                      drops='lever', on_use=lambda x, y, z, w: w.set_block(x, y, z, 'lever'))
+    # With the circuits mod in the same world, its switch, wire and lamp are the ones on the list, so there aren't two of each
+    listed = False if 'circuits' in api._host.mods else None
+    def flip(to): return lambda x, y, z, w: w.set_block(x, y, z, to, w.get_meta(x, y, z))      # its meta says which way it faces and what it's fixed to
+    for on in (False, True):
+        api.blocks.define('lever_on' if on else 'lever', display='Lever (on)' if on else 'Lever', hardness=0.5, drops='lever', on_use=flip('lever' if on else 'lever_on'),
+                          shape='model', facing=True, mount=True, connects=True, listed=False if on else listed, **lever(on))
 
     def signal_at(x, y, z, w):
         """Signal strength arriving at a block from its 6 neighbours."""
@@ -31,12 +33,14 @@ def setup(api):
         else: w.set_block(x, y, z, 'wire', 0)   # no change = nothing happens
 
     def update_lamp(x, y, z, w):
-        w.set_block(x, y, z, 'lamp_on' if signal_at(x, y, z, w) > 0 else 'lamp')
+        w.set_block(x, y, z, 'lamp_on' if signal_at(x, y, z, w) > 0 else 'lamp', w.get_meta(x, y, z))
 
-    api.blocks.define('wire', display='Wire', texture=WIRE, hardness=0.2, on_update=update_wire)
-    api.blocks.define('wire_on', display='Wire (carrying a signal)', texture=WIRE_ON, hardness=0.2, drops='wire', light=4, on_update=update_wire)
-    api.blocks.define('lamp', display='Lamp', texture=LAMP_OFF, hardness=0.3, on_update=update_lamp)
-    api.blocks.define('lamp_on', display='Lamp (lit)', texture=LAMP_ON, hardness=0.3, drops='lamp', light=15, on_update=update_lamp)
+    for on in (False, True):
+        n = '_on' if on else ''
+        api.blocks.define('wire' + n, display='Signal wire (carrying a signal)' if on else 'Signal wire', hardness=0.2, drops='wire', light=4 if on else 0, on_update=update_wire,
+                          shape='wire', group='signal', listed=False if on else listed, texture=wire(on))
+        api.blocks.define('lamp' + n, display='Light bulb (lit)' if on else 'Light bulb', hardness=0.3, drops='lamp', light=15 if on else 0, on_update=update_lamp,
+                          shape='model', mount=True, connects=True, listed=False if on else listed, **lamp(on))
 
     # ----- crafting -----
     api.recipes.add(('lever', 1), shape=['s', 'c'], key={'s': 'stick', 'c': 'cobblestone'})

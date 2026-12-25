@@ -66,7 +66,7 @@ class CircuitsTest(unittest.TestCase):
 
     # ------------------------------------------------------------------
     def test_switch_wire_lamp(self):
-        self.put((0, 0, 'switch', 0), (1, 0, 'wire', 0), (2, 0, 'wire', 0), (3, 0, 'lamp', 0))
+        self.put((0, 0, 'switch', E), (1, 0, 'wire', 0), (2, 0, 'wire', 0), (3, 0, 'lamp', E))
         self.tick()
         self.assertEqual(self.name(3, 0), 'circuits:lamp')
         self.use(0, 0); self.tick()
@@ -78,8 +78,8 @@ class CircuitsTest(unittest.TestCase):
 
     def test_crossover_keeps_two_wires_apart(self):
         # west to east through (2, 0), north to south through it too
-        self.put((0, 0, 'switch', 0), (1, 0, 'wire', 0), (2, 0, 'cross', 0), (3, 0, 'wire', 0), (4, 0, 'lamp', 0))
-        self.put((2, -2, 'switch', 0), (2, -1, 'wire', 0), (2, 1, 'wire', 0), (2, 2, 'lamp', 0))
+        self.put((0, 0, 'switch', E), (1, 0, 'wire', 0), (2, 0, 'cross', 0), (3, 0, 'wire', 0), (4, 0, 'lamp', E))
+        self.put((2, -2, 'switch', S), (2, -1, 'wire', 0), (2, 1, 'wire', 0), (2, 2, 'lamp', S))
         def lamps(): self.tick(); return self.name(4, 0) == 'circuits:lamp_on', self.name(2, 2) == 'circuits:lamp_on', self.name(2, 0)
         self.assertEqual(lamps(), (False, False, 'circuits:cross'))
         self.use(0, 0); self.assertEqual(lamps(), (True, False, 'circuits:cross_ew'))
@@ -110,13 +110,13 @@ class CircuitsTest(unittest.TestCase):
         self.assertEqual((src['a'], src['b']), (out['x'], out['y'])); self.assertNotEqual(out['x'], out['y'])
 
     def test_right_click_turns_a_machine_and_it_keeps_its_direction(self):
-        self.put((8, 20, 'outpost:furnace', 0), (9, 20, 'switch', 0)); self.tick()
+        self.put((8, 20, 'outpost:furnace', 0), (8, 19, 'switch', S)); self.tick()
         self.use(8, 20); self.assertEqual(self.r.world.get_meta(8, Y, 20) & 3, 1)
-        self.use(9, 20); self.tick()
+        self.r.handle(self.p, {'t': 'set', 'list': [[8, Y, 19, 'air', 0]]}); self.put((7, 20, 'switch', E)); self.use(7, 20); self.tick()      # it faces east now, so its pin is on its west side
         self.assertEqual((self.name(8, 20), self.r.world.get_meta(8, Y, 20) & 3), ('outpost:furnace_on', 1))
 
     def test_wire_colours_dont_touch(self):
-        self.put((0, 0, 'switch', 0), (1, 0, 'wire', 0), (1, 1, 'wire_blue', 0), (1, 2, 'lamp', 0))
+        self.put((0, 0, 'switch', E), (1, 0, 'wire', 0), (1, 1, 'wire_blue', 0), (1, 2, 'lamp', S))
         self.use(0, 0); self.tick()
         self.assertEqual(self.name(1, 0), 'circuits:wire_on')
         self.assertEqual(self.name(1, 1), 'circuits:wire_blue')   # a different colour next to it stays separate
@@ -124,7 +124,7 @@ class CircuitsTest(unittest.TestCase):
 
     def test_and_gate_facing(self):
         # an AND gate facing east at (2, 0): inputs on its left (north, z-1) and right (south, z+1), output east (x+1)
-        self.put((2, 0, 'and', E), (2, -1, 'switch', 0), (2, 1, 'switch', 0), (3, 0, 'wire', 0), (4, 0, 'lamp', 0))
+        self.put((2, 0, 'and', E), (2, -1, 'switch', S), (2, 1, 'switch', N), (3, 0, 'wire', 0), (4, 0, 'lamp', E))
         self.tick()
         for a, b, lit in ((0, 0, 0), (1, 0, 0), (1, 1, 1), (0, 1, 0)):
             if (self.name(2, -1) == 'circuits:switch_on') != bool(a): self.use(2, -1)
@@ -184,7 +184,7 @@ class CircuitsTest(unittest.TestCase):
         self.tick()
         self.assertEqual([self.name(0, z) for z in (30, 31, 32)], ['circuits:chip'] * 3)
         # its inputs go into its back (west side): a at (−1, 30), b at (−1, 31), s at (−1, 32); output y out its front (1, 30)
-        self.put((-1, 30, 'switch', 0), (-1, 31, 'switch', 0), (-1, 32, 'switch', 0), (1, 30, 'lamp', 0))
+        self.put((-1, 30, 'switch', E), (-1, 31, 'switch', E), (-1, 32, 'switch', E), (1, 30, 'lamp', E))
         self.tick()
         self.use(-1, 31); self.tick()          # b = 1, s = 0: y = a = 0
         self.assertEqual(self.name(1, 30), 'circuits:lamp')
@@ -225,78 +225,107 @@ if __name__ == '__main__':
 
 class OutpostTest(CircuitsTest):
     def plumb_barrel_to_house(self, z=60):
-        """barrel - barrel valve - pipe - pump (facing east) - pipe - house valve - house tank, along x; a rain sensor
-        wired to the pump, and a switch wired to both valves."""
-        self.put((0, z, 'outpost:rain_barrel', 0), (1, z, 'outpost:valve_barrel', 0), (2, z, 'outpost:pipe', 0), (3, z, 'outpost:pump', 1),
-                 (4, z, 'outpost:pipe', 0), (5, z, 'outpost:valve_house', 0), (6, z, 'outpost:house_tank', 0),
-                 (3, z - 2, 'outpost:sensor_rain', 0), (3, z - 1, 'wire', 0),
-                 (0, z + 2, 'switch', 0), (1, z + 1, 'wire_blue', 0), (1, z + 2, 'wire_blue', 0), (2, z + 2, 'wire_blue', 0), (3, z + 2, 'wire_blue', 0),
+        """barrel - valve - pipe - pump (facing east) - pipe - valve - tank, along x; a rain sensor wired to the pump, and a switch wired to
+        both valves. Returns the outpost, and functions to read and set the water in the tank at some x."""
+        self.put((0, z, 'outpost:rain_barrel', E), (1, z, 'outpost:valve', E), (2, z, 'outpost:pipe', 0), (3, z, 'outpost:pump', E),
+                 (4, z, 'outpost:pipe', 0), (5, z, 'outpost:valve', E), (6, z, 'outpost:tank', E),
+                 (2, z + 1, 'outpost:sensor_rain', E), (3, z + 1, 'wire', 0),
+                 (0, z + 2, 'switch', E), (1, z + 1, 'wire_blue', 0), (1, z + 2, 'wire_blue', 0), (2, z + 2, 'wire_blue', 0), (3, z + 2, 'wire_blue', 0),
                  (4, z + 2, 'wire_blue', 0), (5, z + 2, 'wire_blue', 0), (5, z + 1, 'wire_blue', 0))
+        o = self.r.mods.mods['outpost']; t = o.outpost['tanks']
+        return o, lambda x: t.level(t.at((x, Y, z))), lambda x, cups: t.fill(t.at((x, Y, z)), cups)
+
+    def say(self, text): self.r.handle(self.p, {'t': 'chat', 'text': text})
 
     def test_rain_pump_and_valves(self):
-        o = self.r.mods.mods['outpost']
-        st = o.outpost['state']()
-        st['house'], st['barrel'] = 8, 40
-        self.plumb_barrel_to_house()
-        self.tick(5)
-        self.assertEqual(self.name(3, 60), 'outpost:pump')
-        self.r.handle(self.p, {'t': 'chat', 'text': '/outpost force raining 1'})
-        self.use(0, 62)
-        self.tick(5)
-        self.assertEqual(self.name(3, 60), 'outpost:pump_on')
-        self.assertEqual(self.name(1, 60), 'outpost:valve_barrel_on')
-        before = st['house']
+        o, level, fill = self.plumb_barrel_to_house(); fill(6, 8); fill(0, 40)
+        self.tick(25)
+        self.assertEqual(self.name(3, 60), 'outpost:pump'); self.assertEqual(self.name(4, 60), 'outpost:pipe')
+        self.say('/outpost force raining 1'); self.use(0, 62); self.tick(5)
+        self.assertEqual(self.name(3, 60), 'outpost:pump_on'); self.assertEqual(self.name(1, 60), 'outpost:valve_on')
         self.tick(60)
-        self.assertGreater(st['house'], before)
-        self.assertTrue(self.name(6, 60).startswith('outpost:house_tank_'))     # the tank shows its water
-        # the gauges read buckets
-        self.put((5, 50, 'outpost:gauge_house', 0), (6, 50, 'wire', 0))
-        self.tick(3)
-        n = self.board.built['wire_net'][(6, Y, 50)]
-        self.assertEqual(self.board.sim.read(n), (st['house'] // 8, 4))
+        self.assertGreater(level(6), 8)
+        self.assertTrue(self.name(6, 60).startswith('outpost:tank_'))     # the tank shows its water
+        # you can see it run through both pipes, from the west side to the east (sides count north, east, south, west)
+        self.assertEqual([(self.name(x, 60), self.r.world.get_meta(x, Y, 60)) for x in (2, 4)], [('outpost:pipe_wet', 3 * 6 + 1)] * 2)
+        # the tank's one pin, on its right, says how many buckets are in it
+        self.put((6, 61, 'wire', 0)); self.tick(3)
+        self.assertEqual(self.board.sim.read(self.board.built['wire_net'][(6, Y, 61)]), (level(6) // 8, 3))
+        self.use(0, 62); self.tick(25)
+        self.assertEqual((self.name(2, 60), self.name(4, 60)), ('outpost:pipe', 'outpost:pipe'))
+
+    def test_two_tanks_together_are_one_bigger_tank(self):
+        o, level, fill = self.plumb_barrel_to_house(); fill(6, 64)
+        self.put((7, 60, 'outpost:tank', E), (6, 61, 'wire', 0)); self.tick(40)
+        self.assertEqual((level(6), level(7)), (64, 64)); self.assertEqual(self.name(6, 60), self.name(7, 60))      # the same water, level in both
+        self.assertEqual(self.board.sim.read(self.board.built['wire_net'][(6, Y, 61)]), (8, 4), '16 buckets need 4 bits')
+        self.r.handle(self.p, {'t': 'set', 'list': [[7, Y, 60, 'air', 0], [6, Y + 1, 60, 'outpost:tank', E]]}); self.tick(40)
+        self.assertEqual(level(6), 32, 'half the water went with the other tank')
+        self.assertEqual((self.name(6, 60), self.r.world.block_name(6, Y + 1, 60)), ('outpost:tank_2', 'outpost:tank'), 'stacked, the bottom one fills first')
+
+    def test_a_valve_turned_by_hand(self):
+        o, level, fill = self.plumb_barrel_to_house(); fill(0, 40); fill(6, 0); self.say('/outpost force raining 1'); self.tick(5)
+        self.use(1, 60); self.use(5, 60); self.tick(5)
+        self.assertEqual((self.name(1, 60), self.name(5, 60)), ('outpost:valve_on',) * 2, 'it stays open though its wire says 0')
+        self.tick(60); self.assertGreater(level(6), 0)
+        self.use(0, 62); self.tick(3); self.assertEqual(self.name(1, 60), 'outpost:valve_on')
+        self.use(0, 62); self.tick(3); self.assertEqual(self.name(1, 60), 'outpost:valve', 'when the wire changes, the circuit has it back')
 
     def test_water_needs_pipe(self):
-        o = self.r.mods.mods['outpost']
-        st = o.outpost['state']()
-        st['house'], st['barrel'] = 8, 40
-        self.plumb_barrel_to_house()
+        o, level, fill = self.plumb_barrel_to_house(); fill(6, 8); fill(0, 40)
         self.r.handle(self.p, {'t': 'set', 'list': [[4, Y, 60, 'air', 0]]})     # a gap in the pipe
-        self.r.handle(self.p, {'t': 'chat', 'text': '/outpost force raining 1'})
-        self.use(0, 62)
-        self.tick(60)
-        self.assertEqual(st['house'], 8)
+        self.say('/outpost force raining 1'); self.use(0, 62); self.tick(60)
+        self.assertEqual(level(6), 8)
         self.assertIn('outlet', o.outpost['flows']())
-        self.put((4, 60, 'outpost:pipe', 0))
-        self.tick(60)
-        self.assertGreater(st['house'], 8)
+        self.put((4, 60, 'outpost:pipe', 0)); self.tick(60)
+        self.assertGreater(level(6), 8)
 
     def test_lake_water_goes_through_the_filter(self):
-        o = self.r.mods.mods['outpost']
-        st = o.outpost['state']()
-        st['house'], st['barrel'] = 8, 0
-        self.plumb_barrel_to_house()
+        o, level, fill = self.plumb_barrel_to_house(); fill(6, 8)
         # the lake instead of the barrel: water, an intake, and no filter yet
         self.r.handle(self.p, {'t': 'set', 'list': [[-1, Y, 60, 'water', 0]]})
-        self.put((0, 60, 'outpost:intake', 0))
-        self.r.handle(self.p, {'t': 'chat', 'text': '/outpost force raining 1'})
-        self.r.handle(self.p, {'t': 'chat', 'text': '/outpost force frozen 0'})
-        self.r.handle(self.p, {'t': 'chat', 'text': '/outpost force clogged 0'})
-        self.use(0, 62)
-        self.tick(30)
+        self.put((0, 60, 'outpost:intake', E))
+        for f in ('raining 1', 'frozen 0', 'clogged 0'): self.say('/outpost force ' + f)
+        self.use(0, 62); self.tick(30)
         self.assertIn('filter', o.outpost['flows']())
-        self.put((2, 60, 'outpost:filter', 0))
-        self.tick(30)
+        self.put((2, 60, 'outpost:filter', E)); self.tick(30)
         self.assertIn('Filtering lake water', o.outpost['flows']())
+
+    def test_parts_on_a_wall(self):
+        # a wall along z = -1: a switch on it with its front up, a wire above it, and a lamp above that; and a wire on the ground up to a wire on the wall
+        wall = 1 << 2; at = lambda x, y, n, m: [x, y, 0, f'circuits:{n}', m]
+        self.r.handle(self.p, {'t': 'set', 'list': [*([x, y, -1, 'stone', 0] for x in range(4) for y in range(Y, Y + 4)), at(0, Y, 'switch', N | wall), at(0, Y + 1, 'wire', wall), at(0, Y + 2, 'lamp', N | wall),
+                                                    at(2, Y, 'wire', 0), at(2, Y + 1, 'wire', wall), at(2, Y + 2, 'lamp', N | wall), at(3, Y, 'switch', W)]})
+        self.use(0, 0); self.use(3, 0); self.tick()
+        self.assertEqual([self.r.world.block_name(x, Y + 2, 0) for x in (0, 2)], ['circuits:lamp_on'] * 2)
+        self.assertEqual(self.r.world.get_meta(0, Y + 2, 0), N | wall)
+        # a cable in the wall behind a lamp reaches its pin too
+        self.r.handle(self.p, {'t': 'set', 'list': [[5, Y + 1, -1, 'circuits:switch_on', S], [5, Y + 1, 0, 'circuits:lamp', N | wall]]}); self.tick()
+        self.assertEqual(self.r.world.block_name(5, Y + 1, 0), 'circuits:lamp_on')
+
+    def test_a_thermometer_reads_the_place_it_is_in(self):
+        o = self.r.mods.mods['outpost']; s = o.outpost['state'](); s['places'] = {'house': [0, Y, 0, 3, Y + 3, 3]}
+        self.say('/outpost force otemp -4'); self.say('/outpost temp house 9')
+        self.put((1, 1, 'outpost:thermometer', N), (1, 0, 'wire', 0), (8, 8, 'outpost:thermometer', N), (8, 7, 'wire', 0)); self.tick(3)
+        read = lambda x, z: self.board.sim.read(self.board.built['wire_net'][(x, Y, z)])
+        self.assertEqual((read(1, 0), read(8, 7)), ((9, 5), (-4 & 31, 5)))
+
+    def test_a_name_goes_with_the_part(self):
+        self.put((0, 0, 'outpost:dial', E), (1, 0, 'wire', 0)); self.board.set_params((0, Y, 0), name='House dial', max=3); self.tick()
+        for _ in range(3): self.use(0, 0)
+        self.tick(); self.assertEqual(self.board.sim.read(self.board.built['wire_net'][(1, Y, 0)]), (3, 2)); self.assertIn('From: House dial', self.board.describe((1, Y, 0)))
+        self.use(0, 0); self.assertEqual(self.name(0, 0), 'outpost:dial')
+        self.r.handle(self.p, {'t': 'set', 'list': [[0, Y, 0, 'air', 0]]}); self.assertEqual(self.board.params((0, Y, 0)), {})
 
     def test_sols_catch_up(self):
         o = self.r.mods.mods['outpost']
-        st = o.outpost['state']()
+        st = o.outpost['state'](); t = o.outpost['tanks']; self.put((0, 0, 'outpost:tank', 0), (1, 0, 'outpost:tank', 0))
         self.tick(25)
-        st['house'] = 100
+        t.fill(t.at((0, Y, 0)), 100)
         st['epoch'] -= 1300 * 1200          # it's now past the plane's water (sol 1296)
         st['lastSol'] = 1296
         self.tick(25)
-        self.assertEqual(st['house'], 100 - 3 * (int(o.outpost['sol']()) - 1296))
+        self.assertEqual(t.level(t.at((0, Y, 0))), 100 - 3 * (int(o.outpost['sol']()) - 1296))
 
 
 class FabricatorTest(unittest.TestCase):

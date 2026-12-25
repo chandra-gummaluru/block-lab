@@ -79,7 +79,8 @@ ALLOYS = {   # furnace: what goes in for one batch, and how many ingots come out
     'brass': ([('copper_ingot', 2), ('zinc_ingot', 1)], 3),
     'steel': ([('iron_ingot', 1), ('coal', 1)], 1),      # carbon from coal, as in a cementation furnace
 }
-WIRE = ('copper', 'iron', 'steel', 'silver', 'gold', 'brass')
+WIRE = ('copper', 'iron')                      # wire that something is made with
+OLD_WIRE = ('steel', 'silver', 'gold', 'brass')     # and wire that nothing is: still there for whoever has some, but not on any list
 NAILS = ('iron', 'steel', 'copper')
 TREE_SPECIES = {   # which real trees grow where the world's tree shapes are (worlds with geology)
     'oak': ['log', 'maple_log', 'ash_log', 'beech_log', 'walnut_log', 'cherry_log'],
@@ -100,7 +101,12 @@ CHAIR = {'boxes': [[2, 7, 2, 14, 9, 14], [2, 9, 2, 14, 16, 4], [2, 0, 2, 4, 7, 4
 BENCH = {'boxes': [[0, 7, 3, 16, 9, 13], [1, 0, 4, 3, 7, 12], [13, 0, 4, 15, 7, 12]]}
 SHELVES = {'boxes': [[0, 0, 0, 1, 16, 16], [15, 0, 0, 16, 16, 16], [1, 0, 0, 15, 16, 1], [1, 0, 1, 15, 1, 16], [1, 7, 1, 15, 8, 16], [1, 15, 1, 15, 16, 16]]}
 CHEST = {'boxes': [[1, 0, 1, 15, 14, 15]]}
-BED = {'boxes': [[0, 0, 0, 16, 13, 2], [0, 0, 2, 16, 5, 16], [1, 5, 2, 15, 8, 16]]}
+# bed: two blocks long, like a door is two blocks tall: boxes for the foot, head for the half with the pillow (meta 8), further on.
+# paint: which texture each box wears, by its number in boxes and in head (the rest wear the block's own).
+BED = {'boxes': [[0, 0, 14, 16, 10, 16], [0, 3, 0, 16, 5, 14], [1, 5, 0, 15, 7, 14], [0, 7, 0, 16, 9, 14], [0, 5, 0, 1, 7, 14], [15, 5, 0, 16, 7, 14]], 'paint': ['wood', 'wood', 'sheet', 'top', 'top', 'top'],
+       'head': [[0, 0, 0, 16, 14, 2], [0, 3, 2, 16, 5, 16], [1, 5, 2, 15, 8, 9], [3, 8, 3, 13, 10, 8], [0, 5, 9, 16, 9, 16], [0, 7, 8, 16, 10, 11]], 'headPaint': ['wood', 'wood', 'sheet', 'sheet', 'top', 'sheet'], 'bed': True}
+BEDROLL = {'boxes': [[1, 0, 0, 15, 2, 16], [2, 2, 0, 14, 4, 14]], 'paint': ['mat', 'top'],
+           'head': [[1, 0, 0, 15, 2, 16], [2, 2, 8, 14, 4, 16], [3, 2, 2, 13, 5, 7], [2, 2, 7, 14, 5, 10]], 'headPaint': ['mat', 'top', 'sheet', 'sheet'], 'bed': True}
 LANTERN = {'boxes': [[5, 0, 5, 11, 8, 11], [6, 8, 6, 10, 10, 10]]}
 
 # Crops: name, display, how it grows (the picture), leaf colour, crop colour, what you harvest, its display, food,
@@ -157,9 +163,9 @@ class _Gen:
         ({'pattern': ..., 'color': ...}) or 'tile:<name>' to reuse a built-in texture."""
         if name in self.reg.B: return self.reg.blocks[self.reg.B[name]]
         if tex_data:
-            faces = {'top': tex_data['top'], 'side': tex_data.get('side', tex_data['top']), 'bottom': tex_data.get('bottom', tex_data['top'])}
+            faces = {**tex_data, 'side': tex_data.get('side', tex_data['top']), 'bottom': tex_data.get('bottom', tex_data['top'])}      # and any more a model's boxes wear
             o['tex_data'] = faces
-            o['tex'] = {f: f'{name}#{f}' for f in ('top', 'side', 'bottom')}
+            o['tex'] = {f: f'{name}#{f}' for f in faces}
         return self.reg.define_block(name, display=display, **o)
 
     def item(self, name, display, icon=None, **o):
@@ -381,8 +387,9 @@ class _Gen:
             self.item(f'{name}_rod', f'{disp} Rod', icon={'pattern': 'rod', 'color': col})
             self.recipe('anvil', [(ingot, 1)], f'{name}_plate', 1)
             self.recipe('anvil', [(ingot, 1)], f'{name}_rod', 2)
+            if name in WIRE + OLD_WIRE: self.item(f'{name}_wire', f'{disp} Wire', icon={'pattern': 'wire', 'color': col})
+            if name in OLD_WIRE: self.reg.items[f'{name}_wire']['state'] = 'iron_wire'
             if name in WIRE:
-                self.item(f'{name}_wire', f'{disp} Wire', icon={'pattern': 'wire', 'color': col})
                 self.recipe('anvil', [(f'{name}_rod', 1)], f'{name}_wire', 4)
             if name in NAILS:
                 self.item(f'{name}_nails', f'{disp} Nails', icon={'pattern': 'nails', 'color': col})
@@ -446,8 +453,14 @@ class _Gen:
             wtex = self.reg.blocks[self.reg.B[wool]].tex_data
             top = wtex['top'] if wtex else 'tile:wool'
             name = 'bed' if col == 'white' else f'{col}_bed'
-            self.block(name, f'{cdisp} Bed' if col != 'white' else 'Bed', {'top': top, 'side': 'tile:planks', 'bottom': 'tile:planks'}, shape='model', model=BED, sleep=True, hardness=1, tool='axe')
+            self.block(name, f'{cdisp} Bed' if col != 'white' else 'Bed', {'top': top, 'side': top, 'bottom': 'tile:planks', 'wood': 'tile:planks', 'sheet': {'pattern': 'wool', 'color': '#f1ede2'}}, shape='model', model=BED, sleep=True, hardness=1, tool='axe')
+            self.reg.items[name]['iconSpec'] = {'pattern': 'bed', 'color': dict((n, c) for n, _, c, *_ in DYES)[col]}
             self.recipe('carpenters_bench', [('planks', 3), (wool, 3)], name, 1)
+        # the bedroll (blocks.json) unrolls to two blocks as well, and lies flat on the ground
+        b = self.reg.blocks[self.reg.B['bedroll']]; roll = {'pattern': 'wool', 'color': '#b8443a'}
+        b.tex_data = {'top': roll, 'side': roll, 'bottom': roll, 'mat': {'pattern': 'wool', 'color': '#5d6b4a'}, 'sheet': {'pattern': 'wool', 'color': '#f1ede2'}}
+        b.tex = {f: f'bedroll#{f}' for f in b.tex_data}; b.shape, b.opaque, self.reg.opaque[b.id] = 'model', False, False; b.extra.update(model=BEDROLL, sleep=True)
+        self.reg.items['bedroll']['iconSpec'] = {'pattern': 'bedroll', 'color': '#b8443a'}
         # metal fixtures from the anvil
         iron = {'top': {'pattern': 'metal_door', 'color': '#b8bcc4'}, 'side': {'pattern': 'metal_door', 'color': '#b8bcc4'}}
         self.block('iron_door', 'Iron Door', iron, shape='model', model=DOOR, toggle=True, hardness=5, tool='pickaxe', tier=1)
@@ -464,6 +477,7 @@ class _Gen:
 
     # ----- farming: hoes, tilled soil, and crops that grow on it -----
     def farming(self):
+        self.reg.items['nut_pile']['state'] = 'nuts'
         HOE = ['', '......hhhhh.', '.....hHHHHHh', '..........ss', '.........ss', '........ss', '.......ss', '......ss', '.....ss', '....ss', '...ss', '..ss', '.ss']
         rgb = lambda h, k=1.0: [max(0, min(255, int(int(h[i:i + 2], 16) * k))) for i in (1, 3, 5)]
         hoes = [('wooden', 'Wooden', '#b58d66', 1, 'planks', 'table'), ('stone', 'Stone', '#8c8c8c', 2, 'cobblestone', 'table'),
@@ -496,7 +510,7 @@ class _Gen:
                            {'top': {'pattern': 'crop', 'color': leaf, 'fruit': ripe, 'stage': st, 'form': form}},
                            cross=True, hardness=0, drops=harvest if last else [[seed, 1, 1, 1]],
                            crop=None if last else f'{name}_crop_{st + 1}')
-            for st in range(STAGES - 1): self.reg.items[f'{name}_crop_{st}']['state'] = seed   # still growing: not in the item list
+            for st in range(STAGES): self.reg.items[f'{name}_crop_{st}']['state'] = seed   # a plant in the ground, not an item: what you sow is on the list
             self.reg.items[seed]['plant'] = f'{name}_crop_0'
             for b in wild: self.reg.wild_crops.setdefault(b, []).append(f'{name}_crop_{STAGES - 1}')
         # wild grasses are where grain comes from: tall grass now and then has seeds

@@ -73,7 +73,7 @@ export function loadRegistry(reg) {
     LEAFY[id] = /leaves/.test(b.name) ? 1 : 0;
     SHAPE[id] = SHAPE_CODE[o.shape] || 0;
     if (SHAPE[id]) SKY_PASS[id] = SHAPE[id] === 5 || SHAPE[id] >= 6 ? 1 : SHAPE[id] === 4 ? 0.85 : 0.5;
-    MODEL[id] = o.model ? { ...o.model, boxes: o.model.boxes.map(b => b.map(v => v / 16)), open: o.model.open?.map(b => b.map(v => v / 16)) } : null;   // slabs and stairs shade what's under them a little
+    MODEL[id] = o.model ? { ...o.model, boxes: o.model.boxes.map(b => b.map(v => v / 16)), head: o.model.head?.map(b => b.map(v => v / 16)), open: o.model.open?.map(b => b.map(v => v / 16)) } : null;   // slabs and stairs shade what's under them a little
   }
   for (const k of Object.keys(ITEMS)) delete ITEMS[k];
   for (const it of reg.items) {
@@ -123,7 +123,7 @@ export function shapeBoxes(id, meta, x, y, z, at = getBlock) {
     case 5: return [[0, 0, 0, 1, sx16(1), 1]];
     case 6: {   // meta: (meta & 3) which way it faces, 4 open, 8 the top half of a door or a trapdoor hung from the top
       const m = MODEL[id]; if (!m) return [[0, 0, 0, 1, 1, 1]];
-      return turned((meta & 4) && m.open ? m.open : m.boxes, meta & 3, (meta & 8) && m.flip);
+      return turned((meta & 4) && m.open ? m.open : (meta & 8) && m.head ? m.head : m.boxes, meta & 3, (meta & 8) && m.flip);
     }
     case 7: {   // a fence: a post, and two rails to each neighbour it joins
       const out = [[sx16(6), 0, sx16(6), sx16(10), 1, sx16(10)]], a = sx16(7), b = sx16(9);
@@ -134,6 +134,30 @@ export function shapeBoxes(id, meta, x, y, z, at = getBlock) {
     }
     default: return [[0, 0, 0, 1, 1, 1]];
   }
+}
+/** What a mod's part is fixed to: 0 the floor, 1-4 the wall to its north, east, south or west, 5 the ceiling. */
+export const mountOf = (def, meta) => def.mount ? (meta >> 2) & 7 : 0;
+/** A direction of a part standing on the floor, turned to where it points when it's fixed to m; and back again. */
+export const mountTurn = (m, [x, y, z]) => m === 0 ? [x, y, z] : m === 1 ? [x, -z, y] : m === 2 ? [-y, -z, x] : m === 3 ? [-x, -z, -y] : m === 4 ? [y, -z, -x] : [x, -y, -z];
+export const mountBack = (m, v) => [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(e => { const r = mountTurn(m, e); return r[0] * v[0] + r[1] * v[1] + r[2] * v[2] + 0; });
+/** Turn the points pushed onto pos since index from, about the middle of the block at (x, y, z), to how they sit when fixed to m. */
+export function mountPoints(m, pos, from, x, y, z) {
+  if (m) for (let i = from; i < pos.length; i += 3) { const p = mountTurn(m, [pos[i] - x - 0.5, pos[i + 1] - y - 0.5, pos[i + 2] - z - 0.5]); pos[i] = p[0] + x + 0.5; pos[i + 1] = p[1] + y + 0.5; pos[i + 2] = p[2] + z + 0.5; }
+}
+/** The box round a mod's part or wire, for aiming at it: [x0, y0, z0, x1, y1, z1] in block units. */
+export function formBox(def, meta) {
+  let b = [0, 0, 0, 1, 1, 1];
+  if (def.form === 'wire') b = [1 / 16, 0, 1 / 16, 15 / 16, 2 / 16, 15 / 16];
+  else if (def.form === 'plate') b[4] = (def.height || 3) / 16;
+  else if (def.form === 'pipe') b = [4 / 16, 4 / 16, 4 / 16, 12 / 16, 12 / 16, 12 / 16];
+  else if (def.form === 'parts') {
+    b = [16, 16, 16, 0, 0, 0]; for (const p of def.parts) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], p.box[k]); b[k + 3] = Math.max(b[k + 3], p.box[k + 3]); }
+    b = b.map(v => v / 16);
+    if (def.facing) for (let i = 0; i < (meta & 3); i++) b = [1 - b[5], b[1], b[0], 1 - b[2], b[4], b[3]];
+  }
+  const m = mountOf(def, meta); if (!m) return b;
+  const p = mountTurn(m, [b[0] - 0.5, b[1] - 0.5, b[2] - 0.5]), q = mountTurn(m, [b[3] - 0.5, b[4] - 0.5, b[5] - 0.5]);
+  return [0, 1, 2].map(k => Math.min(p[k], q[k]) + 0.5).concat([0, 1, 2].map(k => Math.max(p[k], q[k]) + 0.5));
 }
 /** The meta a shaped block gets when placed: which half of a slab, which way stairs face (away from you, so you walk up). */
 export function placeMeta(id, hit, yaw) {
@@ -168,6 +192,8 @@ const ICON_ROWS = {
     '...hcccccchd', '...hddddddhd', '...hd....hd', '...hcccccchd', '...hddddddhd', '...hd....hd'],
   lantern: ['', '.......dd', '......d..d', '.......dd', '.....hhhhhh', '.....dyyyyd', '.....dyYYyd', '.....dyYYyd', '.....dyYYyd', '.....dyyyyd',
     '.....hhhhhh', '......dddd'],
+  bed: ['', '', '', '', '', '.OO', '.OOwwww', '.OOwwwwccccccc', '.OOwwwwccccccch', '.OOcccccccccccd', '.OOdddddddddddd', '.OOOOOOOOOOOOOO', '.OO.........OO', '.oo.........oo'],
+  bedroll: ['', '', '', '', '', '', '', '', '.wwww', '.wwwwhhhhhhhhh', '.wwwccccccccccd', '.dcccccccccccdd', '.kkkkkkkkkkkkkk'],
   chest: ['', '', '', '..dddddddddddd', '..dhhhhhhhhhhd', '..dccccccccccd', '..dccccccccccd', '..kkkkkkggkkkk', '..dccccggccccd', '..dccccccccccd',
     '..dccccccccccd', '..dccccccccccd', '..dccccccccccd', '..dddddddddddd'],
   grain: ['', '....h..h..h', '...hch.hc.hc', '...cdc.cd.cd', '....cd.cdc.d', '....cd..cd.c', '.....c..c..c', '.....c..c.c', '......c.cc', '......cccc',

@@ -34,7 +34,7 @@ This makes the course folder:
 ```
 course.json        settings (below)
 staff.json         staff accounts and open invites (passwords are stored as scrypt hashes)
-students.json      students added, renamed or removed in the game
+students.json      students added or removed in the game
 sessions.json      who is signed in
 worlds/<id>/       one folder per world: world.json, template.json, copies/<group>.json
 ```
@@ -99,12 +99,13 @@ Without a `changapp.sh`, `deploy/blocklab.sh` starts BlockLab in its own tmux se
 On the title screen, pick **Staff** and sign in with your email and password. Down the left are your worlds, and under
 **Server** the people and settings that every world shares:
 
-- **Staff** (owners only): **+ Add staff** invites TAs and instructors by email. They get a link (valid for 7 days) where
+- **Staff** (owners only): type an email and press **Send invite** to invite TAs and instructors. They get a link (valid for 7 days) where
   they choose their name and password. The menu next to each person changes their role or removes them. *Staff* can enter
   every group's world, edit templates, and manage groups and students; *owners* can also make worlds, change the server's
   settings and add or remove staff.
-- **Students**: everyone who can sign in as a student. It starts from the roster file. **+ Add students** takes a list
-  (one on each line: name, email) or a class list as a CSV file. **Remove** stops someone signing in and takes them out of
+- **Students**: everyone who can sign in as a student. It starts from the roster file. Type or paste a list
+  (one on each line: name, email) and press **Add**, or upload a class list as a CSV file. Adding an email again with a
+  different name corrects the name. **Remove** stops someone signing in and takes them out of
   their groups, even if they're on the roster file. What you change here is kept in `students.json`; the roster file
   itself isn't touched.
 - **Settings** (owners only): the course's name, the time zone new worlds start with, and email.

@@ -4,7 +4,7 @@ import { G } from './state.js';
 import { net, send } from './net.js';
 import { button, el, enabledMods, field, newWorldSettings, signOut } from './save.js';
 
-const V = { page: null, id: null, tab: 'groups', drafts: {}, groups: {}, students: null, q: '', open: null, adding: false, invite: null, making: null, saving: null, sent: false };
+const V = { page: null, id: null, tab: 'groups', drafts: {}, server: null, groups: {}, students: null, q: '', open: null, adding: false, invite: null, making: null, saving: null, sent: false };
 const course = () => net.lobby.course, me = () => course().user, owner = () => me().role === 'owner';
 const page = () => $('coursePage'), note = text => el('p', { className: 'small', textContent: text }), title = text => el('div', { className: 'inv-h', textContent: text });
 const box = (name, ...kids) => el('div', { className: 'cform inset box' }, name ? title(name) : null, ...kids);
@@ -56,16 +56,17 @@ const sayTime = at => { const d = new Date(`${at}:00Z`); return isNaN(d) ? 'No d
 /** Draw it all again, and show it if the menu is up. */
 export function renderStaff() {
   const L = course(), worlds = L.worlds || [];
+  if (V.server) V.server = { name: L.name, timezone: L.timezone, email: emailNow(), ...V.server };      // what isn't being changed follows the server
   if (V.making && worlds.length > V.making.had) { const w = worlds.find(x => !V.making.ids.includes(x.id)); V.making = null; if (w) go('world', w.id); }
-  if (V.invite && L.staff?.invites.some(i => i.email === V.invite.email.trim().toLowerCase())) V.invite = null;      // it's been sent
+  if (V.inviting && L.staff?.invites.some(i => i.email === V.inviting)) V.inviting = V.invite = null;      // it's been sent
   const allowed = V.page === 'world' ? worlds.some(w => w.id === V.id) : V.page === 'students' || (owner() && V.page);
   if (!allowed) { if (worlds.length) go('world', worlds[0].id, 'groups'); else V.page = owner() ? 'new' : 'none'; }
   side(); draw();
   if (G.state === 'title') showScreen('courseScreen');
 }
-export function forget() { Object.assign(V, { page: null, id: null, tab: 'groups', drafts: {}, groups: {}, students: null, q: '', open: null, adding: false, invite: null, making: null }); }
+export function forget() { Object.assign(V, { names: '', page: null, id: null, tab: 'groups', drafts: {}, server: null, groups: {}, students: null, q: '', open: null, adding: false, invite: null, making: null }); }
 function go(p, id = null, tab = V.tab) {
-  Object.assign(V, { page: p, id, tab, q: '', open: null, adding: false, sent: false, invite: null }); page().scrollTop = 0;
+  Object.assign(V, { page: p, id, tab, q: '', open: null, adding: false, sent: false }); page().scrollTop = 0;
   if (p === 'world') send({ t: 'groups', world: id });
   if (p === 'students' || p === 'world') send({ t: 'students' });
 }
@@ -87,9 +88,10 @@ function side() {
 function draw() {
   const a = document.activeElement, key = page().contains(a) && a.dataset.key, was = key && { value: a.value, from: a.selectionStart, to: a.selectionEnd }; V.drawing = true;
   const top = page().scrollTop, list = { world: worldPage, new: newWorldPage, staff: staffPage, students: studentsPage, settings: settingsPage, none: () => [head('Worlds'), note('No worlds yet. The server owner makes them.')] }[V.page]();
-  page().replaceChildren(...list); page().scrollTop = top; bar(); V.drawing = false;
+  const fixed = list.filter(x => x.matches('.pageTop, .tabs'));      // the title and a world's tabs stay put; the rest scrolls
+  $('pageFixed').replaceChildren(...fixed); page().replaceChildren(...list.filter(x => !fixed.includes(x))); page().scrollTop = top; bar(); V.drawing = false;
   const now = key && [...page().querySelectorAll('[data-key]')].find(x => x.dataset.key === key);
-  if (now) { now.value = was.value; now.focus({ preventScroll: true }); try { now.setSelectionRange(was.from, was.to); } catch (e) { /* not a text box */ } }
+  if (now) { if (key !== 'names' && key !== 'invite') now.value = was.value; now.focus({ preventScroll: true }); try { now.setSelectionRange(was.from, was.to); } catch (e) { /* not a text box */ } }
 }
 const head = (name, ...buttons) => el('div', { className: 'pageTop' }, el('h2', { textContent: name }), ...buttons);
 
@@ -99,9 +101,17 @@ const fresh = w => JSON.parse(JSON.stringify({ title: w.title, hidden: w.hidden,
 const draft = w => V.drafts[w.id] ||= fresh(w);
 const changed = w => !!V.drafts[w.id] && JSON.stringify(V.drafts[w.id]) !== JSON.stringify(fresh(w));
 /** The bar along the bottom: only there while something has changed. */
-function bar() { const w = V.page === 'world' && world(); $('saveBar').classList.toggle('hidden', !(w && changed(w))); }
-document.getElementById('saveUndo').onclick = () => { delete V.drafts[V.id]; V.open = null; draw(); };
-document.getElementById('saveNow').onclick = () => { const w = world(), d = draft(w); V.saving = w.id; send({ t: 'worldSet', world: w.id, title: d.title, hidden: d.hidden, timezone: d.timezone, rules: d.rules, events: d.events }); };
+function bar() { const w = V.page === 'world' && world(); $('saveBar').classList.toggle('hidden', !(w ? changed(w) : V.page === 'settings' && (courseChanged() || emailChanged()))); }
+document.getElementById('saveUndo').onclick = () => { if (V.page === 'settings') V.server = null; else delete V.drafts[V.id]; V.open = null; draw(); };
+document.getElementById('saveNow').onclick = () => {
+  if (V.page === 'settings') {
+    const { name, timezone, email } = V.server;
+    if (courseChanged()) send({ t: 'courseSet', name, timezone });
+    if (emailChanged()) { const { password, ...rest } = email; send({ t: 'emailSet', settings: password ? email : rest }); }
+    return;
+  }
+  const w = world(), d = draft(w); V.saving = w.id; send({ t: 'worldSet', world: w.id, title: d.title, hidden: d.hidden, timezone: d.timezone, rules: d.rules, events: d.events });
+};
 
 function worldPage() {
   const w = world(), tabs = pick([['groups', 'Groups'], ['schedule', 'Schedule'], ['permissions', 'Permissions'], ['world', 'World']], V.tab, t => { V.tab = t; V.open = null; V.q = ''; V.adding = false; page().scrollTop = 0; draw(); });
@@ -252,14 +262,11 @@ function roleMenu(a, removeLabel) {
   menu(); return span;
 }
 function staffPage() {
-  const s = course().staff, d = V.invite, row = (name, about, end, cls = '') => el('div', { className: `worldRow ${cls}` }, el('span', { className: 'wname' }, name, el('small', { className: 'when', textContent: about })), end), out = [head('Staff', d ? null : button('+ Add staff', 'primary', () => { V.invite = { email: '', role: 'staff' }; draw(); page().querySelector('input')?.focus(); }))];
-  if (d) {
-    const email = el('input', { type: 'email', placeholder: 'ta@school.edu', value: d.email, oninput: () => { d.email = email.value; } }), invite = () => { if (d.email.trim()) send({ t: 'invite', email: d.email.trim(), role: d.role }); };
-    out.push(box('Add staff', field('Email', onEnter(email, invite)), el('div', { className: 'field cfield' }, el('span', { textContent: 'Role' }), pick(Object.entries(ROLE).reverse(), d.role, v => { d.role = v; })),
-      el('div', { className: 'btns' }, button('Send invite', 'primary', invite), button('Cancel', '', () => { V.invite = null; draw(); })),
-      note('They get an email with a link to choose their name and password. Staff can enter every group\'s world, edit templates, and manage groups and students. Owners can also make worlds, change the settings here, and add or remove staff.')));
-  }
-  return [...out, row(`${me().name || me().email} (you)`, me().email, el('span', { className: 'myRole', textContent: ROLE[me().role] })), ...(s?.accounts || []).filter(a => a.email !== me().email).map(a => row(a.name || a.email, a.email, roleMenu(a, 'Remove'))),
+  const s = course().staff, d = V.invite ||= { email: '', role: 'staff' }, row = (name, about, end, cls = '') => el('div', { className: `worldRow ${cls}` }, el('span', { className: 'wname' }, name, el('small', { className: 'when', textContent: about })), end), invite = () => { if (d.email.trim()) { V.inviting = d.email.trim().toLowerCase(); send({ t: 'invite', email: d.email.trim(), role: d.role }); } };
+  const email = onEnter(el('input', { type: 'email', placeholder: 'ta@school.edu', value: d.email, oninput: () => { d.email = email.value; } }), invite); email.dataset.key = 'invite';
+  const form = box('Add someone', el('div', { className: 'addLine' }, field('Email', email), el('div', { className: 'field cfield' }, el('span', { textContent: 'Role' }), pick(Object.entries(ROLE).reverse(), d.role, v => { d.role = v; })), button('Send invite', 'primary', invite)),
+    note('They get an email with a link to choose their name and password. Staff can enter every group\'s world, edit templates, and manage groups and students. Owners can also make worlds, change the settings here, and add or remove staff.'));
+  return [head('Staff'), form, row(`${me().name || me().email} (you)`, me().email, el('span', { className: 'myRole', textContent: ROLE[me().role] })), ...(s?.accounts || []).filter(a => a.email !== me().email).map(a => row(a.name || a.email, a.email, roleMenu(a, 'Remove'))),
     ...(s?.invites || []).map(i => row(i.email, `Invited · the link works until ${new Date(i.expires * 1000).toLocaleDateString()}`, roleMenu(i, 'Cancel invite'), 'pending'))];
 }
 
@@ -268,52 +275,52 @@ function studentsPage() {
   const list = () => {
     const q = V.q.trim().toLowerCase(), all = V.students, some = (all || []).filter(s => !q || s.name.toLowerCase().includes(q) || s.email.includes(q) || Object.values(s.groups).some(g => g.toLowerCase() === q));
     rows.replaceChildren(); if (!all) return void rows.append(note('Loading…'));
-    rows.append(note(!all.length ? 'No students yet. Add them with the button at the top.' : some.length === all.length ? plural(all.length, 'student') : `${some.length} of ${plural(all.length, 'student')}`));
+    rows.append(note(!all.length ? 'No students yet. Add them above.' : some.length === all.length ? plural(all.length, 'student') : `${some.length} of ${plural(all.length, 'student')}`));
     for (const s of some.slice(0, 300)) {
-      if (V.open === s.email) {
-        const name = el('input', { value: s.name, maxLength: 60, placeholder: 'Name' }), save = () => { V.open = null; send({ t: 'studentRename', email: s.email, name: name.value }); };
-        name.setAttribute('aria-label', `Name of ${s.email}`); rows.append(el('div', { className: 'worldRow cform editRow' }, onEnter(name, save), el('span', { className: 'dim', textContent: s.email }), button('Save', 'primary', save), button('Cancel', '', () => { V.open = null; list(); }))); setTimeout(() => name.focus(), 0); continue;
-      }
       const remove = sure('Remove', () => send({ t: 'studentRemove', email: s.email })); remove.title = 'They can\'t sign in any more, and leave their groups. The groups\' worlds stay as they are.';
       rows.append(el('div', { className: 'worldRow' }, el('span', { className: 'wname' }, s.name || s.email, s.name ? el('small', { className: 'when', textContent: s.email }) : null),
-        el('span', { className: 'dim', textContent: Object.entries(s.groups).map(([w, g]) => Object.keys(titles).length > 1 ? `${titles[w] || w}: ${g}` : g).join(' · ') || 'no group' }), button('Rename', '', () => { V.open = s.email; list(); }), remove));
+        el('span', { className: 'dim', textContent: Object.entries(s.groups).map(([w, g]) => Object.keys(titles).length > 1 ? `${titles[w] || w}: ${g}` : g).join(' · ') || 'no group' }), remove));
     }
     if (some.length > 300) rows.append(note(`And ${some.length - 300} more. Search to find them.`));
   };
   V.list = list; list();
-  let form = null;
-  if (V.adding) {
-    const text = el('textarea', { rows: 5, placeholder: 'Ann Lee, ann.lee@mail.utoronto.ca\nBob Ng, bob.ng@mail.utoronto.ca' }), add = t => { if (t.trim()) { V.sent = true; send({ t: 'studentsAdd', text: t }); } };
-    form = box('Add students', field('One on each line: name, email', text), el('div', { className: 'btns' }, button('Add', 'primary', () => add(text.value)), upload('Upload a class list', '.csv,.txt,text/csv,text/plain', add), button('Cancel', '', () => { V.adding = false; draw(); })),
-      note('A class list is a CSV file with an email column. Students sign in with their email and a code sent to it. Put them in groups inside each world.'));
-  }
-  return [head('Students', V.adding ? null : button('+ Add students', 'primary', () => { V.adding = true; draw(); page().querySelector('textarea')?.focus(); })), form, el('div', { className: 'tools cform' }, search('Search by name, email or group', list)), rows].filter(Boolean);
+  const text = el('textarea', { rows: 3, value: V.names || '', placeholder: 'Ann Lee, ann.lee@mail.utoronto.ca\nBob Ng, bob.ng@mail.utoronto.ca', oninput: () => { V.names = text.value; } }), add = t => { if (t.trim()) { V.sent = true; send({ t: 'studentsAdd', text: t }); } }; text.dataset.key = 'names';
+  return [head('Students'), box('Add students', field('One on each line: name, email', text), el('div', { className: 'btns' }, button('Add', 'primary', () => add(text.value)), upload('Upload a class list', '.csv,.txt,text/csv,text/plain', add)),
+    note('A class list is a CSV file with an email column. Students sign in with their email and a code sent to it. Put them in groups inside each world. To correct a name, add the same email again.')),
+  el('div', { className: 'tools cform' }, search('Search by name, email or group', list)), rows];
 }
 
 const MAIL_PRESETS = { 'Microsoft 365 / Outlook': { host: 'smtp.office365.com', port: 587, security: 'starttls' }, 'Gmail': { host: 'smtp.gmail.com', port: 587, security: 'starttls' } };
+const emailNow = () => { const e = course().email || {}; return { method: e.method || 'console', from: e.from || '', host: e.host || '', port: String(e.port || 587), security: e.security || 'starttls', user: e.user || '', password: '' }; };
+const serverDraft = () => V.server ||= { name: course().name, timezone: course().timezone, email: emailNow() };
+const courseChanged = () => !!V.server && (V.server.name !== course().name || V.server.timezone !== course().timezone);
+const emailChanged = () => !!V.server && JSON.stringify(V.server.email) !== JSON.stringify(emailNow());
 function settingsPage() {
-  const L = course(), e = L.email || { method: 'console', port: 587, security: 'starttls' }; let zone = L.timezone;
-  const name = el('input', { value: L.name, maxLength: 60, placeholder: 'CSC258 Winter 2027' });
-  const about = box('Course', el('div', { className: 'side3' }, field('Name', name), field('Time zone for new worlds', zoneSelect(zone, v => { zone = v; }))), el('div', { className: 'btns' }, button('Save', 'primary', () => send({ t: 'courseSet', name: name.value, timezone: zone }))));
-  const sel = (opts, v) => { const s = el('select'); for (const [val, label] of opts) s.append(el('option', { value: val, textContent: label, selected: val === v })); return s; };
-  const method = sel([['console', "Don't email (codes show in the server console)"], ['smtp', 'SMTP mail server'], ['sendmail', "This machine's sendmail"]], e.method);
-  const from = el('input', { value: e.from || '', placeholder: 'CSC258 BlockLab <you@school.edu>' }), host = el('input', { value: e.host || '', placeholder: 'smtp.office365.com' }), port = el('input', { value: e.port || 587, inputMode: 'numeric' });
-  const security = sel([['starttls', 'STARTTLS (usually port 587)'], ['ssl', 'SSL/TLS (usually port 465)'], ['none', 'None']], e.security), user = el('input', { value: e.user || '', placeholder: 'you@school.edu', autocomplete: 'off' });
-  const pw = el('input', { type: 'password', autocomplete: 'new-password', placeholder: e.passwordFromEnv ? `Set on the server ($${e.passwordFromEnv})` : e.passwordSaved ? 'Saved. Leave blank to keep it' : 'Password or app password' });
+  const L = course(), d = serverDraft(), e = d.email;
+  const text = (o, k, props) => { const i = el('input', { value: o[k], ...props, oninput: () => { o[k] = i.value; bar(); } }); i.dataset.key = `setting ${k}`; return i; };
+  const choose = (k, opts, then) => { const x = el('select', { onchange: () => { e[k] = x.value; bar(); then?.(); } }, ...opts.map(([v, label]) => el('option', { value: v, textContent: label, selected: v === e[k] }))); return x; };
   const link = (label, act) => el('a', { href: '#', textContent: label, onclick: ev => { ev.preventDefault(); act(); } });
-  const smtp = el('div', {}, el('div', { className: 'small' }, 'Fill in: ', ...Object.entries(MAIL_PRESETS).flatMap(([n, p], i) => [i ? ' · ' : '', link(n, () => { host.value = p.host; port.value = p.port; security.value = p.security; })])),
-    el('div', { className: 'side3' }, field('Mail server', host), field('Port', port), field('Security', security)), el('div', { className: 'side3' }, field('Username', user), field('Password', pw)),
-    e.passwordSaved && !e.passwordFromEnv ? el('div', { className: 'small' }, link('Forget the saved password', () => send({ t: 'emailSet', settings: { method: e.method, clearPassword: true } }))) : null);
-  const fromBox = field('From', from), fit = () => { smtp.style.display = method.value === 'smtp' ? '' : 'none'; fromBox.style.display = method.value === 'console' ? 'none' : ''; }; method.onchange = fit; fit();
-  return [head('Settings'), about, box('Email', note('How students get their sign-in codes and new staff get their invites. Save, then send yourself a test.'), field('Send by', method), fromBox, smtp,
-    el('div', { className: 'btns' }, button('Save', 'primary', () => { send({ t: 'emailSet', settings: { method: method.value, from: from.value, host: host.value, port: port.value, security: security.value, user: user.value, ...(pw.value ? { password: pw.value } : {}) } }); pw.value = ''; }), button('Send me a test email', '', () => send({ t: 'emailTest' }))))];
+  const smtp = e.method !== 'smtp' ? [] : [el('div', { className: 'small' }, 'Fill in: ', ...Object.entries(MAIL_PRESETS).flatMap(([n, p], i) => [i ? ' · ' : '', link(n, () => { Object.assign(e, p, { port: String(p.port) }); draw(); })])),
+    el('div', { className: 'side3' }, field('Mail server', text(e, 'host', { placeholder: 'smtp.office365.com' })), field('Port', text(e, 'port', { inputMode: 'numeric' })), field('Security', choose('security', [['starttls', 'STARTTLS (usually port 587)'], ['ssl', 'SSL/TLS (usually port 465)'], ['none', 'None']]))),
+    el('div', { className: 'side3' }, field('Username', text(e, 'user', { placeholder: 'you@school.edu', autocomplete: 'off' })), field('Password', text(e, 'password', { type: 'password', autocomplete: 'new-password',
+      placeholder: L.email?.passwordFromEnv ? `Set on the server ($${L.email.passwordFromEnv})` : L.email?.passwordSaved ? 'Saved. Leave blank to keep it' : 'Password or app password' }))),
+    ...(L.email?.passwordSaved && !L.email.passwordFromEnv ? [el('div', { className: 'small' }, link('Forget the saved password', () => send({ t: 'emailSet', settings: { method: L.email.method, clearPassword: true } })))] : [])];
+  return [head('Settings'),
+    box('Course', el('div', { className: 'side3' }, field('Name', text(d, 'name', { maxLength: 60, placeholder: 'CSC258 Winter 2027' })), field('Time zone for new worlds', zoneSelect(d.timezone, v => { d.timezone = v; bar(); })))),
+    box('Email', note('How students get their sign-in codes and new staff get their invites.'), field('Send by', choose('method', [['console', "Don't email (codes show in the server console)"], ['smtp', 'SMTP mail server'], ['sendmail', "This machine's sendmail"]], draw)),
+      e.method === 'console' ? null : field('From', text(e, 'from', { placeholder: 'CSC258 BlockLab <you@school.edu>' })), ...smtp,
+      el('div', { className: 'btns' }, button('Send me a test email', '', () => { if (emailChanged()) toast('Save your changes first, then send a test.'); else send({ t: 'emailTest' }); })))];
 }
 
 // ----- what the server sends back -----
 export function staffEvent(msg) {
   if (msg.t === 'groups') { V.groups[msg.world] = msg.groups; const w = course().worlds?.find(x => x.id === msg.world); if (w) { w.online = msg.groups.reduce((n, g) => n + g.online, 0); w.groups = msg.groups.length; w.started = msg.groups.filter(g => g.started).length; w.noSection = msg.groups.filter(g => !g.section).length; w.sections = [...new Set(msg.groups.map(g => g.section).filter(Boolean))].sort(); side(); } }
-  else if (msg.t === 'students') { V.students = msg.students; if (V.sent) V.sent = V.adding = false; }
-  else if (msg.t === 'notice') { if (msg.message === 'Saved.' && V.saving) { delete V.drafts[V.saving]; V.saving = V.open = null; } return; }
+  else if (msg.t === 'students') { V.students = msg.students; if (V.sent) { V.sent = false; V.names = ''; } }
+  else if (msg.t === 'notice') { if (msg.message === 'Saved.' && V.saving) { delete V.drafts[V.saving]; V.saving = V.open = null; }
+    if (V.server && msg.message === 'Email settings saved.') delete V.server.email;       // the saved ones come next, with the lobby
+    if (V.server && msg.message === 'Course settings saved.') { delete V.server.name; delete V.server.timezone; }
+    return;
+  }
   const here = V.page === 'students' ? msg.t === 'students' : V.page === 'world' && V.tab === 'groups' && (msg.t === 'students' || msg.world === V.id);
   if (here) draw();
 }

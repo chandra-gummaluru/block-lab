@@ -2,13 +2,14 @@
 import { G } from './state.js';
 import './inventory.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, BLOCKS, CROSS, ITEMS, MODEL, REACH, SHAPE, SOLID, TOOL_DUR, toolDur, biomeAtPos, blockAtPos, dropsOf, getBlock, getMeta, hooks, placeMeta, rand, setBlock, setCause, settings, shapeBoxes } from './engine.js';
-import { CRACKS, camera, crack, crackMat, dayU, highlight, scene, shaderTime } from './render.js';
+import { B, BLOCKS, CROSS, ITEMS, MODEL, REACH, SHAPE, SOLID, TOOL_DUR, toolDur, biomeAtPos, blockAtPos, dropsOf, formBox, getBlock, getMeta, hooks, mountOf, mountTurn, placeMeta, rand, setBlock, setCause, settings, shapeBoxes } from './engine.js';
+import { CRACKS, camera, crack, crackMat, dayU, highlight, scene, shaderTime, solidMat } from './render.js';
 import { splash } from './weather.js';
 import { EYE, player } from './player.js';
 import { animals, attackAnimal, feedAnimal, rayBox } from './animals.js';
 import { addItem, canAdd, consumeSelected, selectSlot, stackMax } from './inventory.js';
 import { icon } from './icons.js';
+import { bodyGeometry } from './bodies.js';
 import { openInventory, toast } from './ui.js';
 import { emit, logError } from './scripting.js';
 export function raycast(o, d, max, hitWater = false) {
@@ -22,9 +23,10 @@ export function raycast(o, d, max, hitWater = false) {
   const hit = (x, y, z, id, normal, t) => ({ x, y, z, id, normal, t, point: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t } });
   while (t <= max) {
     const id = getBlock(x, y, z);
-    if (id && SHAPE[id]) {   // a shaped block: the ray has to hit one of its boxes, not just enter the cell
+    const form = id && !SHAPE[id] ? BLOCKS[id].form : null;
+    if (id && (SHAPE[id] || form)) {   // a shaped block: the ray has to hit one of its boxes, not just enter the cell
       let best = null;
-      for (const b of shapeBoxes(id, getMeta(x, y, z), x, y, z)) {
+      for (const b of form ? [formBox(BLOCKS[id], getMeta(x, y, z))] : shapeBoxes(id, getMeta(x, y, z), x, y, z)) {
         let t0 = -Infinity, t1 = Infinity, n0 = null;
         for (let k = 0; k < 3; k++) {
           const oc = [o.x, o.y, o.z][k], dc = [d.x, d.y, d.z][k], lo = [x, y, z][k] + b[k], hi = [x, y, z][k] + b[k + 3];
@@ -58,6 +60,14 @@ export function breakTime(id) {
   if (!canHarvest(b)) return b.hardness * 5;
   return Math.max(0.05, b.hardness * 1.5 / (right ? tool.speed : 1));
 }
+const AHEAD = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+/** Where the other half of a door (above) or a bed (its head, further on) is; null for anything else. The second half has 8 in its meta. */
+function otherHalf(id, x, y, z, meta) {
+  const m = MODEL[id], d = meta & 8 ? -1 : 1;
+  if (m?.door) return [x, y + d, z];
+  if (m?.bed) { const [dx, dz] = AHEAD[meta & 3]; return [x + dx * d, y, z + dz * d]; }
+  return null;
+}
 let buildToastAt = 0;
 function buildingOff() {   // a course world where staff turned building off for students
   if (!G.rules || G.rules.build !== false) return false;
@@ -73,7 +83,8 @@ export function breakBlock(x, y, z) {   // the player breaks a block (water flow
   const ok = setBlock(x, y, z, id === B.ice ? B.water : 0);
   setCause('script');
   if (!ok) return;
-  if (MODEL[id]?.door) { const oy = breakMeta & 8 ? y - 1 : y + 1; if (getBlock(x, oy, z) === id) { setCause('player'); setBlock(x, oy, z, 0); setCause('script'); } }   // both halves of a door
+  const other = otherHalf(id, x, y, z, breakMeta);
+  if (other && getBlock(...other) === id && (getMeta(...other) & 8) !== (breakMeta & 8)) { setCause('player'); setBlock(...other, 0); setCause('script'); }   // both halves of a door or a bed
   const twice = SHAPE[id] === 1 && breakMeta === 2;   // a double slab is two slabs
   if (G.mode === 'survival' && canHarvest(b)) for (const [name, n] of b.empties && breakMeta ? [[b.empties, 1]] : dropsOf(b)) spawnDrop(name, twice ? n * 2 : n, x + 0.5, y + 0.4, z + 0.5);
   if (b.hardness > 0) wearTool();
@@ -115,7 +126,8 @@ export function useItem() {
     }
   }
   const s = held; if (!s) return;
-  const it = ITEMS[s.item];
+  let it = ITEMS[s.item];
+  if (it.block !== undefined && G.target?.normal[1] && BLOCKS[it.block].upright) it = ITEMS[BLOCKS[it.block].upright];   // on a floor or a ceiling it stands the other way
   if (s.item === 'bandage') {
     if (G.mode === 'survival' && (player.bleed > 0 || player.health < 20)) { player.bleed = 0; player.health = Math.min(20, player.health + 3); consumeSelected(); toast('Bandaged'); }
     return;
@@ -147,18 +159,44 @@ export function useItem() {
   if (CROSS[it.block] && !SOLID[getBlock(x, y - 1, z)] && !(it.block === B.lily_pad && getBlock(x, y - 1, z) === B.water) && it.block !== B.vine) return;
   if (emit('blockPlace', { x, y, z, block: s.item })) return;
   if (buildingOff()) return;
-  const door = MODEL[it.block]?.door;
-  if (door) { const up = getBlock(x, y + 1, z); if ((up !== 0 && !CROSS[up]) || y + 1 >= 128) return; }   // a door needs two blocks of room
-  setCause('player');
   let meta = placeMeta(it.block, G.target, player.yaw);
+  const second = otherHalf(it.block, x, y, z, meta);
+  if (second) {   // a door or a bed needs two blocks of room
+    const there = getBlock(...second); if ((there !== 0 && !CROSS[there]) || second[1] >= 128) return;
+    if (MODEL[it.block].bed && (intersectsEntity(player, ...second) || animals.some(a => intersectsEntity(a, ...second)))) return;
+  }
+  setCause('player');
   if (BLOCKS[it.block].facing && !SHAPE[it.block]) {   // mod parts turn to face the way the player is looking: 0 north, 1 east, 2 south, 3 west
     const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw);
     meta = Math.abs(fx) > Math.abs(fz) ? (fx > 0 ? 1 : 3) : (fz > 0 ? 2 : 0);
   }
+  if (BLOCKS[it.block].mount) meta = mountMeta(BLOCKS[it.block], G.target, meta);
+  meta = lineUp(BLOCKS[it.block], x, y, z, meta);
   const placed = setBlock(x, y, z, it.block, meta);
-  if (placed && door) setBlock(x, y + 1, z, it.block, meta | 8);
+  if (placed && second) setBlock(...second, it.block, meta | 8);
   setCause('script');
   if (placed && G.mode === 'survival') consumeSelected();
+}
+/** What a part is fixed to: the wall or ceiling you click, or the same as the part you click beside. On a wall it points the way you click from the middle: up, right, down or left. */
+function mountMeta(def, hit, meta) {
+  const on = BLOCKS[hit.id], [nx, ny, nz] = hit.normal; let m = 0;
+  if (on.mount) m = mountOf(on, getMeta(hit.x, hit.y, hit.z));
+  else if (SOLID[hit.id]) m = ny > 0 ? 0 : ny < 0 ? 5 : nz > 0 ? 1 : nx < 0 ? 2 : nz < 0 ? 3 : 4;
+  if (!m || !def.facing) return (def.facing ? meta & 3 : 0) | m << 2;
+  if (m === 5) return meta & 3 ^ (meta & 1 ? 0 : 2) | m << 2;
+  const [rx, , rz] = mountTurn(m, [1, 0, 0]), u = hit.point.y - hit.y - 0.5, r = (hit.point.x - hit.x - 0.5) * rx + (hit.point.z - hit.z - 0.5) * rz;
+  return (Math.abs(u) >= Math.abs(r) || Math.max(Math.abs(u), Math.abs(r)) < 0.2 ? (u < -0.2 ? 2 : 0) : r > 0 ? 1 : 3) | m << 2;
+}
+/** A part with one pin, or with pipe flanges, turns to meet the wire or pipe that's already beside it. With nothing to meet it stays as it is. */
+function lineUp(def, x, y, z, meta) {
+  const pins = Array.isArray(def.connects) ? def.connects.filter(s => s !== 'down' && s !== 'up') : [], taps = Array.isArray(def.plumb) ? def.plumb : [];
+  if (!def.facing || (pins.length !== 1 && !taps.length)) return meta;
+  const OUT = { front: [0, 0, -1], right: [1, 0, 0], back: [0, 0, 1], left: [-1, 0, 0] }, m = mountOf(def, meta);
+  const at = (side, f) => { let [a, b, c] = OUT[side]; for (let i = 0; i < f; i++) [a, c] = [-c, a]; const d = mountTurn(m, [a, b, c]); return BLOCKS[getBlock(x + d[0], y + d[1], z + d[2])]; };
+  const fits = f => (pins.length === 1 && at(pins[0], f).form === 'wire' ? 1 : 0) + taps.reduce((n, s) => n + (at(s, f).form === 'pipe' || at(s, f).plumb ? 1 : 0), 0);
+  let best = meta & 3, most = fits(best);
+  for (const f of [0, 1, 2, 3]) if (fits(f) > most) { best = f; most = fits(f); }
+  return meta & ~3 | best;
 }
 /** A hoe turns grass or dirt into tilled soil (clearing grass or flowers on top). */
 function till() {
@@ -303,8 +341,17 @@ export function pickBlock() {
   if (!G.target) return;
   const block = BLOCKS[G.target.id].name, name = ITEMS[block]?.state || block;   // a lamp that's on is still a lamp
   const at = G.inv.findIndex((s, i) => i < 9 && s && s.item === name);
-  if (at >= 0) { selectSlot(at); return; }
-  if (G.mode === 'creative') { G.inv[G.selected] = { item: name, count: stackMax(name) }; selectSlot(G.selected); }
+  if (at >= 0) selectSlot(at);
+  else if (G.mode === 'creative') { G.inv[G.selected] = { item: name, count: stackMax(name) }; selectSlot(G.selected); }
+  nameTarget();
+}
+/** Say what you're looking at: its name, and for a mod's part whatever the mod has to add (nameHooks). */
+export const nameHooks = [];
+export function nameTarget() {
+  const a = G.targetAnimal; if (a) { toast(a.sp?.name || ''); return; }
+  if (!G.target) { toast('Nothing close enough'); return; }
+  toast(BLOCKS[G.target.id].display, 3500);
+  for (const f of nameHooks) { try { f(G.target); } catch (e) { logError(e.message); } }
 }
 
 export const mouse = { wasUse: false, left: false, right: false, placeCd: 0, breakCd: 0, attackCd: 0, clicked: false, rightEdge: false };
@@ -331,7 +378,10 @@ export function updateInteraction(dt) {
   }
   if (G.targetAnimal) G.target = null;
   highlight.visible = !!G.target;
-  if (G.target) highlight.position.set(G.target.x + 0.5, G.target.y + 0.5, G.target.z + 0.5);
+  if (G.target) {   // round the whole block, or just round a mod's part
+    const def = BLOCKS[G.target.id], b = def.form && !SHAPE[G.target.id] ? formBox(def, getMeta(G.target.x, G.target.y, G.target.z)) : [0, 0, 0, 1, 1, 1];
+    highlight.position.set(G.target.x + (b[0] + b[3]) / 2, G.target.y + (b[1] + b[4]) / 2, G.target.z + (b[2] + b[5]) / 2); highlight.scale.set(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
+  }
   mouse.placeCd -= dt; mouse.breakCd -= dt; mouse.attackCd -= dt;
   if (G.targetAnimal) {
     G.mining = null;
@@ -362,28 +412,54 @@ export function updateInteraction(dt) {
 export const USE = {
   berry_bush: (x, y, z) => { if (G.mode === 'creative') return false; setBlock(x, y, z, B.berry_bush_empty); addItem('berries', 1 + (rand() * 3 | 0)); toast('Picked berries'); return true; },
   campfire: () => cookHeld(),
-  bedroll: (x, y, z) => { trySleep(x, y, z); return true; },
 };
 
 
 // ----- items on the ground: what breaking a block (or an animal) leaves behind, picked up by walking over it -----
-const DROPS = [], dropTex = {};
+const DROPS = [], dropShape = {};
 const PICKUP_DIST = 1.4, PULL_DIST = 2.6, DESPAWN = 300;   // blocks, blocks, seconds
-function dropTexture(item) {
-  if (dropTex[item]) return dropTex[item];
+/** What an item looks like on the ground: a block is itself, small; anything else is its picture cut out of a thin sheet. Made once for each item. */
+function dropLook(item) {
+  if (dropShape[item]) return dropShape[item];
+  const it = ITEMS[item], def = it.block !== undefined && !it.icon ? BLOCKS[it.block] : null, look = dropShape[item] = { geo: null, mat: solidMat, size: 0.28 };
+  if (def && !def.cross && !def.flat && (!def.form || def.form === 'parts')) {
+    look.geo = bodyGeometry([[0, 0, 0, def.name, 0]]).translate(-0.5, -0.5, -0.5); return look;
+  }
+  look.size = 0.42; look.geo = new THREE.BufferGeometry();
   const tex = new THREE.Texture(); tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.colorSpace = THREE.SRGBColorSpace;
-  const img = new Image(); img.onload = () => { tex.image = img; tex.needsUpdate = true; }; img.src = icon(item);
-  return dropTex[item] = tex;
+  look.mat = new THREE.MeshBasicMaterial({ map: tex, alphaTest: 0.5, vertexColors: true }); look.flat = true;
+  const img = new Image(); img.onload = () => {
+    tex.image = img; tex.needsUpdate = true;
+    const N = 32, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, N, N);
+    const d = g.getImageData(0, 0, N, N).data, on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 127;
+    const pos = [], uv = [], col = [], idx = [], T = 1 / 32;
+    const quad = (pts, uvs, b) => { const k = pos.length / 3; pts.forEach((p, i) => { pos.push(...p); uv.push(...uvs[i]); col.push(b, b, b); }); idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+    quad([[-.5, -.5, T], [.5, -.5, T], [.5, .5, T], [-.5, .5, T]], [[0, 0], [1, 0], [1, 1], [0, 1]], 1);
+    quad([[.5, -.5, -T], [-.5, -.5, -T], [-.5, .5, -T], [.5, .5, -T]], [[1, 0], [0, 0], [0, 1], [1, 1]], .9);
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {        // the cut edge, all round it
+      if (!on(x, y)) continue;
+      const x0 = x / N - .5, x1 = x0 + 1 / N, y1 = .5 - y / N, y0 = y1 - 1 / N, m = Array(4).fill([(x + .5) / N, 1 - (y + .5) / N]);
+      if (!on(x - 1, y)) quad([[x0, y0, -T], [x0, y0, T], [x0, y1, T], [x0, y1, -T]], m, .75);
+      if (!on(x + 1, y)) quad([[x1, y0, T], [x1, y0, -T], [x1, y1, -T], [x1, y1, T]], m, .75);
+      if (!on(x, y - 1)) quad([[x0, y1, T], [x1, y1, T], [x1, y1, -T], [x0, y1, -T]], m, .95);
+      if (!on(x, y + 1)) quad([[x0, y0, -T], [x1, y0, -T], [x1, y0, T], [x0, y0, T]], m, .6);
+    }
+    look.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); look.geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    look.geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); look.geo.setIndex(idx); look.geo.computeBoundingSphere();
+  };
+  img.src = icon(item);
+  return look;
 }
 /** Put an item on the ground at (x, y, z). It pops up a little, falls, and can be picked up after `delay` seconds. */
 export function spawnDrop(item, count, x, y, z, vel = null, delay = 0.4) {
   if (!count || !ITEMS[item]) return;
-  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: dropTexture(item), alphaTest: 0.5 }));
-  sprite.scale.set(0.42, 0.42, 0.42); sprite.position.set(x, y, z); scene.add(sprite);
-  DROPS.push({ item, count, sprite, vel: vel || new THREE.Vector3((rand() - 0.5) * 2.2, 3.2, (rand() - 0.5) * 2.2), age: -delay, ground: false });
+  const look = dropLook(item), sprite = new THREE.Group(), n = count > 32 ? 4 : count > 16 ? 3 : count > 1 ? 2 : 1;      // a stack shows as a few of them
+  for (let i = 0; i < n; i++) { const m = new THREE.Mesh(look.geo, look.mat); m.scale.setScalar(look.size); if (i) m.position.set(look.flat ? 0 : [0, .09, -.08, .05][i], look.flat ? 0 : [0, .06, .1, .15][i], look.flat ? i * .035 : [0, -.07, .06, .1][i]); sprite.add(m); }
+  sprite.position.set(x, y, z); sprite.rotation.y = rand() * 6.28; scene.add(sprite);
+  DROPS.push({ item, count, sprite, look, spin: sprite.rotation.y, vel: vel || new THREE.Vector3((rand() - 0.5) * 2.2, 3.2, (rand() - 0.5) * 2.2), age: -delay, ground: false });
   if (DROPS.length > 400) removeDrop(DROPS[0]);
 }
-function removeDrop(d) { scene.remove(d.sprite); d.sprite.material.dispose(); DROPS.splice(DROPS.indexOf(d), 1); }
+function removeDrop(d) { scene.remove(d.sprite); DROPS.splice(DROPS.indexOf(d), 1); }
 const solidAt = (x, y, z) => SOLID[getBlock(Math.floor(x), Math.floor(y), Math.floor(z))];
 export function updateDrops(dt) {
   if (G.state === 'title') { while (DROPS.length) removeDrop(DROPS[0]); return; }
@@ -409,7 +485,9 @@ export function updateDrops(dt) {
       else p.y = ny;
       if (p.y < -10) { removeDrop(d); continue; }
     } else if (!solidAt(p.x, p.y - 0.25, p.z)) d.ground = false;   // the block under it went
-    d.sprite.material.color.setScalar(light);
+    d.sprite.rotation.y = d.spin + d.age * 1.6;
+    for (const m of d.sprite.children) m.position.y = (m.home ??= m.position.y) + Math.sin(d.age * 2.4 + d.spin) * 0.045;
+    if (d.look.flat) d.look.mat.color.setScalar(light);
   }
 }
 /** Throw the selected item (one, or the whole stack) the way you're looking. */

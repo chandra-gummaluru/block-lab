@@ -3,7 +3,7 @@
 // every tick. This file draws them, lets players stand on them and be carried, and handles seats.
 import * as THREE from 'three';
 import { G } from './state.js';
-import { B, BLOCKS, CROSS, OPAQUE, SHAPE, getBlock, hooks, shapeBoxes } from './engine.js';
+import { B, BLOCKS, CROSS, OPAQUE, SHAPE, getBlock, hooks, mountOf, mountPoints, shapeBoxes } from './engine.js';
 import { tileUV } from './textures.js';
 import { CROSS_QUADS, CU, CV, FACES } from './meshing.js';
 import { scene, solidMat } from './render.js';
@@ -20,7 +20,7 @@ const TURN_FACES = [[0, 1, 2, 3, 4, 5], [5, 4, 2, 3, 0, 1], [1, 0, 2, 3, 5, 4], 
 const turnBox = (bx, f) => { let [x0, y0, z0, x1, y1, z1] = bx; for (let i = 0; i < f; i++) [x0, z0, x1, z1] = [16 - z1, x0, 16 - z0, x1]; return [x0, y0, z0, x1, y1, z1]; };
 
 /** blocks: [[x, y, z, name, meta]], in the body's own block coordinates. One mesh, with the world's textures and light. */
-function bodyGeometry(blocks) {
+export function bodyGeometry(blocks) {
   const at = new Map(); for (const b of blocks) at.set(`${b[0]},${b[1]},${b[2]}`, b);
   const get = (x, y, z) => { const b = at.get(`${x},${y},${z}`); return b ? B[b[3]] ?? 0 : 0; };
   const o = { pos: [], uv: [], col: [], idx: [] };
@@ -42,7 +42,7 @@ function bodyGeometry(blocks) {
   };
   for (const [x, y, z, name, meta] of blocks) {
     const id = B[name]; if (!id) continue;
-    const def = BLOCKS[id];
+    const def = BLOCKS[id], from = o.pos.length;
     if (CROSS[id]) {
       const [u0, v0, u1, v1] = tileUV(def.tiles[0]);
       for (const [a, b] of CROSS_QUADS) {
@@ -57,13 +57,14 @@ function bodyGeometry(blocks) {
       const h = def.form === 'plate' ? (def.height || 3) / 16 : 1 / 16, m = meta & 3, t = def.rtiles ? def.rtiles[m] : def.tiles;
       for (let k = 0; k < 6; k++) face(x, y, z, [0, 0, 0, 1, h, 1], k, t[k], false, def.rtiles && k === 2 ? m : 0);
     } else {
-      const boxes = SHAPE[id] ? shapeBoxes(id, meta, x, y, z, get) : [[0, 0, 0, 1, 1, 1]], t = def.rtiles ? def.rtiles[meta & 3] : def.tiles;
-      for (const bx of boxes) for (let f = 0; f < 6; f++) {
+      const boxes = SHAPE[id] ? shapeBoxes(id, meta, x, y, z, get) : [[0, 0, 0, 1, 1, 1]], t = def.rtiles ? def.rtiles[meta & 3] : def.tiles, paint = def.paint?.[meta & 8 ? 1 : 0];
+      for (const [nth, bx] of boxes.entries()) for (let f = 0; f < 6; f++) {
         const n = FACES[f].n, ax = n[0] ? 0 : n[1] ? 1 : 2, edge = n[ax] > 0 ? bx[ax + 3] === 1 : bx[ax] === 0;
         if (edge && OPAQUE[get(x + n[0], y + n[1], z + n[2])]) continue;
-        face(x, y, z, bx, f, t[f], false, def.rtiles && f === 2 ? meta & 3 : 0);
+        face(x, y, z, bx, f, paint ? paint[nth] : t[f], false, def.rtiles && f === 2 ? meta & 3 : 0);
       }
     }
+    if (def.mount) mountPoints(mountOf(def, meta), o.pos, from, x, y, z);
   }
   const g = new THREE.BufferGeometry(), n = o.pos.length / 3;
   g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3));

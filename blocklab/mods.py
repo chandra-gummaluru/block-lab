@@ -205,7 +205,7 @@ class _Blocks:
 
     def define(self, name, display=None, texture='#b07ce0', hardness=1, tool=None, drops=None, transparent=False, cross=False,
                solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None, facing=False,
-               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False):
+               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None):
         """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or {'top':..,'side':..,'bottom':..}.
         facing=True: the block turns to face the way the player looks when placing it (meta & 3: 0 north, 1 east, 2 south,
         3 west; the rest of meta is free), and texture can also name 'front', 'back', 'left' and 'right'. The top is
@@ -219,15 +219,21 @@ class _Blocks:
         (any extra keys there are materials), or {'top': name, 'side': name, 'x': name, 'z': name, 'bottom': name} per
         face. A face normally shows the part of its texture where it sits in the block; fit=True redraws the whole
         texture at the size of each face, for dials and labels: pixels stay the same size as everything else's, so small faces
-        keep only the main shapes. The 'top' texture is the block's inventory icon.
+        keep only the main shapes. 'only': 'top' or 'bottom' draws a part just on the highest or lowest block of a stack of
+        them (a tank's lid and foot). The 'top' texture is the block's inventory icon.
         shape='pipe': a pipe through the middle of the block, reaching toward pipes of its `group` and toward blocks
         with plumb=True (or a list of their own sides: 'front', 'back', 'left', 'right', 'up', 'down'), in all six
         directions. A model with plumb draws pipe stubs out to those neighbours too, and a facing model turns with
         its block.
+        Its side texture is the pipe's wall (leave gaps in it for glass), its bottom the collars. With a 'water' texture it's drawn with water
+        running through: meta is 6 * from + to, two sides counted north, east, south, west, up, down.
         shape='trough': an open channel, joined to troughs of its `group` beside it, or beside it and one lower. With wet=True
         it's drawn with water in it (a 'water' texture).
         All of these except slabs are see-through and can be walked through (solid=True: a full block you can't walk through).
         For electrical things, take texture and parts from blocklab/kit.py, so they match the rest.
+        upright: the block to put down instead when it's placed on a floor or a ceiling (a shaft that stands up).
+        mount=True: it can also be put on a wall or a ceiling (models and wires). meta >> 2 & 7 says on what: 0 the floor, 1 to 4 the wall to its
+        north, east, south or west, 5 the ceiling. On a wall its front points up; a quarter turn is still meta & 3.
         wet: there's water in it: soil near it is watered, and players can drink and fill flasks and pails from it.
         listed: whether creative's item list shows it. By default a block that drops another block of this mod isn't shown: it's
         that block in another state (a lamp that's on, a dial's needle), not a thing of its own.
@@ -238,7 +244,7 @@ class _Blocks:
         if not NAME_RE.match(name): raise ModError('Block names use lowercase letters, digits and _')
         full = a._full(name)
         if shape == 'model' and parts and isinstance(texture, dict) and 'rows' not in texture: texture, parts = _fit(texture, parts)
-        faces = _faces(texture, full, facing, extra=(shape in ('model', 'trough')))
+        faces = _faces(texture, full, facing, extra=(shape in ('model', 'trough', 'pipe')))
         reg = a._host.room.registry
         if shape not in (None, 'plate', 'wire', 'model', 'pipe', 'slab', 'trough'): raise ModError(f'{full}: shape is "plate", "wire", "model", "pipe", "slab" or "trough"')
         if shape == 'model':
@@ -251,7 +257,7 @@ class _Blocks:
                 tex = p.get('tex', 'side')
                 for n in ([tex] if isinstance(tex, str) else tex.values()):
                     if n not in faces: raise ModError(f'{full}: part texture "{n}" is not in texture')
-                clean.append({'box': bx, 'tex': tex, **({'fit': True} if p.get('fit') else {})})
+                clean.append({'box': bx, 'tex': tex, **({'fit': True} if p.get('fit') else {}), **({'only': p['only']} if p.get('only') in ('top', 'bottom') else {})})
             parts = clean
         builtin = shape == 'slab'          # drawn and collided with like the built-in shape of that name
         if shape and not builtin: transparent, solid = True, bool(solid)
@@ -264,7 +270,7 @@ class _Blocks:
                              **({'form': 'parts' if shape == 'model' else shape, 'height': max(1, min(16, int(height))), 'group': group} if shape and not builtin else {'shape': shape} if builtin else {}),
                              **({'parts': parts} if shape == 'model' else {}),
                              **({'connects': list(connects) if isinstance(connects, (list, tuple)) else True} if connects else {}),
-                             **({'wet': True} if wet else {}),
+                             **({'wet': True} if wet else {}), **({'mount': True} if mount else {}), **({'upright': upright} if upright else {}),
                              **({'fills': a._full(fills) if ':' in fills or fills not in reg.B else fills} if fills else {}),
                              **({'plumb': list(plumb) if isinstance(plumb, (list, tuple)) else True} if plumb else {}))
         base = a._full(drops) if isinstance(drops, str) else None

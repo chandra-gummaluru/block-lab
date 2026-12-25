@@ -38,15 +38,15 @@ def setup(api):
     # blocklab/kit.py. Wires lie flat on the ground, reaching toward wires with the same band and parts with a contact on that side.
     def plate(name, display, symbol, ports, **kw):
         """ports: {side: 'in'|'out'} for a facing part. The wire-joining sides come from it."""
-        api.blocks.define(name, display=display, facing=True, shape='model', hardness=0.3, connects=[s for s in ports], **kit.part(symbol, ports), **kw)
+        api.blocks.define(name, display=display, facing=True, shape='model', hardness=0.3, mount=True, connects=[s for s in ports], **kit.part(symbol, ports), **kw)
 
     # Plain copper wire is the one everybody uses. The banded ones are only here for circuits built before the crossover: they aren't on any list.
     for colour in WIRES:
         n = 'wire' if colour == 'copper' else f'wire_{colour}'
         disp = 'Copper wire' if colour == 'copper' else f'Copper wire ({colour} band)'
-        api.blocks.define(n, display=disp, texture={'top': tx.cable(colour, False), 'side': tx.cable(colour, False), 'bottom': tx.cable(colour, False, True)}, hardness=0.1, shape='wire', group=colour,
+        api.blocks.define(n, display=disp, texture={'top': tx.cable(colour, False), 'side': tx.cable(colour, False), 'bottom': tx.cable(colour, False, True)}, hardness=0.1, mount=True, shape='wire', group=colour,
                           listed=None if colour == 'copper' else False)
-        api.blocks.define(f'{n}_on', display=f'{disp}, carrying a 1', texture={'top': tx.cable(colour, True), 'side': tx.cable(colour, True), 'bottom': tx.cable(colour, True, True)}, hardness=0.1, drops=n, light=4,
+        api.blocks.define(f'{n}_on', display=f'{disp}, carrying a 1', texture={'top': tx.cable(colour, True), 'side': tx.cable(colour, True), 'bottom': tx.cable(colour, True, True)}, hardness=0.1, mount=True, drops=n, light=4,
                           shape='wire', group=colour)
         cat.add(f'wire:{colour}', {'kind': 'wire', 'display': disp, 'ports': []}, [f'circuits:{n}', f'circuits:{n}_on'])
 
@@ -56,7 +56,7 @@ def setup(api):
         for ew in (False, True):
             n = {(False, False): 'cross', (True, False): 'cross_ns', (False, True): 'cross_ew', (True, True): 'cross_on'}[ns, ew]
             looks[ns, ew] = f'circuits:{n}'
-            api.blocks.define(n, display='Crossover (two wires that don\'t touch)', hardness=0.1, drops='cross', light=4 if ns or ew else 0, shape='model',
+            api.blocks.define(n, display='Crossover (two wires that don\'t touch)', hardness=0.1, mount=True, drops='cross', light=4 if ns or ew else 0, shape='model',
                               connects=['front', 'back', 'left', 'right'], texture=tx.crossing(ns, ew), parts=[
                                   {'box': [0, 0, 6, 16, 1, 10], 'tex': 'ew'},
                                   {'box': [6, 0, 0, 10, 1, 3], 'tex': 'ns'}, {'box': [6, 0, 13, 10, 1, 16], 'tex': 'ns'},
@@ -75,13 +75,20 @@ def setup(api):
         w.set_block(x, y, z, 'switch' if name == 'circuits:switch_on' else 'switch_on', w.get_meta(x, y, z))
         return True
     for n, on in (('switch', False), ('switch_on', True)):
-        api.blocks.define(n, display='Switch (on)' if on else 'Switch', hardness=0.3, on_use=flip_switch, shape='model', connects=True,
+        api.blocks.define(n, display='Switch (on)' if on else 'Switch', hardness=0.3, mount=True, on_use=flip_switch, shape='model', facing=True, connects=kit.JOINS['out'],
                           drops='switch', **kit.switch(on))
-    cat.add('switch', {'kind': 'src', 'display': 'Switch', 'ports': [('all', 'out', 'y')], 'in_chips': False}, ['circuits:switch', 'circuits:switch_on'])
+    cat.add('switch', {'kind': 'src', 'display': 'Switch', 'ports': kit.PORT['out'], 'in_chips': False}, ['circuits:switch', 'circuits:switch_on'])
 
-    api.blocks.define('lamp', display='Lamp (LED)', hardness=0.3, shape='model', connects=True, **kit.light(kit.AMBER, False))
-    api.blocks.define('lamp_on', display='Lamp (LED, lit)', hardness=0.3, drops='lamp', light=12, shape='model', connects=True, **kit.light(kit.AMBER, True))
-    cat.add('lamp', {'kind': 'sink', 'display': 'Lamp', 'ports': [('all', 'in', 'a')], 'in_chips': False}, ['circuits:lamp', 'circuits:lamp_on'])
+    # The lamp comes in four colours: right-click it for the next. Each is a pair of blocks, but only the first is on any list.
+    COLOURS = ('', '_red', '_green', '_blue')
+    def next_colour(x, y, z, w):
+        n = w.get_block(x, y, z)[len('circuits:lamp'):]; on = n.endswith('_on'); c = n[:-3] if on else n
+        w.set_block(x, y, z, f"lamp{COLOURS[(COLOURS.index(c) + 1) % 4]}{'_on' if on else ''}", w.get_meta(x, y, z)); return True
+    for c, colour in zip(COLOURS, (kit.AMBER, kit.RED, kit.GREEN, kit.ICE)):
+        for on in (False, True):
+            api.blocks.define(f"lamp{c}{'_on' if on else ''}", display=f"Lamp ({c[1:]})" if c else 'Lamp (LED, lit)' if on else 'Lamp (LED; right-click for its colour)', hardness=0.3, mount=True, on_use=next_colour,
+                              drops='lamp' if on or c else None, light=12 if on else 0, shape='model', facing=True, connects=kit.JOINS['in'], **kit.light(colour, on))
+        cat.add(f'lamp{c}', {'kind': 'sink', 'display': 'Lamp', 'ports': kit.PORT['in'], 'in_chips': False}, [f'circuits:lamp{c}', f'circuits:lamp{c}_on'])
 
     def use_pin(x, y, z, w):
         p = board.params((x, y, z))
@@ -100,8 +107,8 @@ def setup(api):
     cat.add('tap', {'kind': 'tap', 'display': 'Splitter', 'ports': [('back', 'in', 'a'), ('front', 'out', 'y')]}, ['circuits:tap'])
     plate('join', 'Combiner (puts two values together)', 'join', {'left': 'in', 'right': 'in', 'front': 'out'})
     cat.add('join', {'kind': 'join', 'display': 'Combiner', 'ports': [('left', 'in', 'hi'), ('right', 'in', 'lo'), ('front', 'out', 'y')]}, ['circuits:join'])
-    api.blocks.define('clock', display='Clock', hardness=0.3, shape='model', connects=True, **kit.part('clock', 'all out'))
-    cat.add('clock', {'kind': 'src', 'display': 'Clock', 'ports': [('all', 'out', 'clk')]}, ['circuits:clock'])
+    api.blocks.define('clock', display='Clock', hardness=0.3, mount=True, shape='model', facing=True, connects=kit.JOINS['out'], **kit.part('clock', {'front': 'out'}))
+    cat.add('clock', {'kind': 'src', 'display': 'Clock', 'ports': [(('front', 'down'), 'out', 'clk')]}, ['circuits:clock'])
     plate('dff', 'D flip-flop', 'dff', {'back': 'in', 'left': 'in', 'front': 'out'})
     cat.add('dff', {'kind': 'dff', 'display': 'D flip-flop', 'ports': [('back', 'in', 'd'), ('left', 'in', 'clk'), ('front', 'out', 'q')]}, ['circuits:dff'])
 
@@ -116,6 +123,12 @@ def setup(api):
                           **kit.tester(state))
 
     # ===================== recipes (survival) =====================
+    # There's one copper wire: what the anvil draws from a rod is this one
+    reg = api._host.room.registry
+    if 'copper_wire' in reg.items:
+        reg.items['copper_wire']['state'] = 'circuits:wire'
+        for rec in reg.recipes:
+            if rec.get('out', [None])[0] == 'copper_wire': rec['out'][0] = 'circuits:wire'
     api.recipes.add(('wire', 8), shapeless=['iron_ingot', 'stick'])
     api.recipes.add(('cross', 1), shapeless=['wire', 'wire'])
     api.recipes.add(('switch', 1), shape=['s', 'c'], key={'s': 'stick', 'c': 'cobblestone'})
@@ -129,7 +142,7 @@ def setup(api):
         pos = (e['x'], e['y'], e['z'])
         parts = board.parts()
         if fb: parts[key(*pos)] = 1
-        elif key(*pos) in parts: del parts[key(*pos)]
+        elif key(*pos) in parts: del parts[key(*pos)]; api.data.get('params', {}).pop(key(*pos), None)      # its name and settings go with it
         if fa != fb: board.dirty = True
         if fb == 'chip' and fa != 'chip' and e['cause'] == 'player' and (e['meta'] >> 2) == 0:
             place_chip(e.get('player'), pos, e['meta'] & 3)
@@ -238,6 +251,14 @@ def setup(api):
             ask(player, {'title': 'Clock', 'text': 'How many ticks one whole cycle takes (20 ticks = 1 second). It is 1 for the first half of each cycle.',
                          'fields': [{'name': 'period', 'label': 'Period (ticks)', 'value': p.get('period', 20), 'type': 'number'}], 'buttons': ['Save', 'Cancel']},
                 lambda v, b: board.set_params(pos, period=num(v.get('period'), 2, 72000, 20)))
+        elif fam is not None and cat.specs[fam]['kind'] in ('src', 'sink'):     # a device: what to call it, and any settings of its own
+            spec = cat.specs[fam]
+            def save(v, b):
+                if b != 'Save': return
+                nm = str(v.get('name', '')).strip()[:60]; board.set_params(pos, **({'name': nm} if nm or p.get('name') else {}), **(spec['save'](v) if 'save' in spec else {}))
+            ask(player, {'title': spec.get('display', fam), 'text': spec.get('about', 'Name it, so that its wire says what it\'s for.'),
+                         'fields': [{'name': 'name', 'label': 'Name', 'value': p.get('name', ''), 'placeholder': 'e.g. House tank'}, *(spec['fields'](p) if 'fields' in spec else [])],
+                         'buttons': ['Save', 'Cancel']}, save)
         elif fam is not None:
             api.chat(f'{cat.specs[fam].get("display", fam)} has no settings.', to=player)
 
@@ -254,6 +275,13 @@ def setup(api):
         lines = board.describe(pos) if pos else None
         if board.problems: lines = (lines or []) + ['', 'Problems in this world\'s circuits:'] + board.problems[:4]
         api.net.send('probe', {'lines': lines}, to=player)
+
+    @api.net.on('name')
+    def on_name(data, player):         # middle click or N: what this is, and what it says now, in one line
+        try: pos = tuple(int(data[k]) for k in 'xyz')
+        except (TypeError, KeyError, ValueError): return
+        lines = [l for l in board.describe(pos) or [] if not l.startswith(('Inputs,', 'Outputs,'))]
+        if lines: api.net.send('name', {'text': ' · '.join(lines[:3])}, to=player)
 
     # ----- chips -----
     def chip_summary(name):

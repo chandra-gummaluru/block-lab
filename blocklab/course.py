@@ -487,11 +487,6 @@ class Course:
         ch['removed'] = [e for e in ch['removed'] if e not in new]
         self._save_students(ch); return len(set(new) - before)
 
-    def rename_student(self, email, name):
-        e = norm_email(email)
-        if e not in {s['email'] for s in self.students()}: raise CourseError(f'{email} is not one of the students.')
-        ch = self._student_changes(); ch['added'][e] = ' '.join(str(name or '').split())[:60]; self._save_students(ch)
-
     def remove_student(self, email):
         """They can't sign in any more, and leave their groups. The groups' worlds stay as they are."""
         e = norm_email(email)

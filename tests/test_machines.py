@@ -111,11 +111,11 @@ class MachinesTest(unittest.TestCase):
 
     def test_motor_and_speed_gauge_with_wires(self):
         x, y, z = self.wheel(at=(0, Y + 4, 0)); self.put(x, y, z, 'machines:motor', 3)
-        self.put(x, y - 1, z, 'circuits:wire'); self.put(x, y - 2, z, 'circuits:switch')
-        self.put(x, y, z + 1, 'machines:speed'); self.put(x, y, z + 2, 'circuits:wire'); self.put(x, y, z + 3, 'circuits:lamp')
+        self.put(x, y - 1, z, 'circuits:wire'); self.put(x + 1, y - 1, z, 'circuits:switch', 3)
+        self.put(x, y, z + 1, 'machines:speed', 2); self.put(x, y, z + 2, 'circuits:wire'); self.put(x, y, z + 3, 'circuits:lamp', 2)
         self.tick(3); self.use(x, y, z); self.tick(40)
         self.assertEqual(self.one()['speed'], 0, 'its wire says 0')
-        self.use(x, y - 2, z); self.tick(120)
+        self.use(x + 1, y - 1, z); self.tick(120)
         self.assertGreater(self.one()['speed'], 1); self.assertEqual(self.name(x, y, z), 'machines:motor_on')
         self.assertEqual(self.name(x, y, z + 3), 'circuits:lamp_on', 'the gauge reads more than 0')
 
@@ -165,7 +165,7 @@ class MachinesTest(unittest.TestCase):
         self.put(3, Y, 0, 'machines:trough_wet'); self.r.world.reg.block('farmland').on_update(self.r.world, 0, Y - 1, 0); self.assertEqual(self.name(0, Y - 1, 0), 'farmland_wet')
 
     def test_circuits_run_on_the_windmill_when_the_world_says_so(self):
-        self.put(5, Y, 5, 'circuits:switch_on'); self.put(6, Y, 5, 'circuits:wire'); self.put(7, Y, 5, 'circuits:lamp')
+        self.put(5, Y, 5, 'circuits:switch_on', 1); self.put(6, Y, 5, 'circuits:wire'); self.put(7, Y, 5, 'circuits:lamp', 1)
         lit = lambda: self.name(7, Y, 5) == 'circuits:lamp_on'
         self.tick(5); self.assertTrue(lit(), 'no generator needed until staff say so')
         self.r.handle(self.p, {'t': 'chat', 'text': '/machines power on'}); self.tick(15); self.assertFalse(lit())
@@ -224,8 +224,8 @@ class MachinesTest(unittest.TestCase):
 
     def test_lift_run_by_a_circuit(self):
         self.lift()
-        self.put(0, Y, 1, 'circuits:wire'); self.put(0, Y, 2, 'circuits:switch')
-        self.put(2, Y + 5, 0, 'machines:floor'); self.put(2, Y + 5, 1, 'circuits:wire'); self.put(2, Y + 5, 2, 'circuits:lamp')      # for floor 3
+        self.put(0, Y, 1, 'circuits:wire'); self.put(0, Y, 2, 'circuits:switch', 0)
+        self.put(2, Y + 5, 0, 'machines:floor', 2); self.put(2, Y + 5, 1, 'circuits:wire'); self.put(2, Y + 5, 2, 'circuits:lamp', 2)      # for floor 3
         self.tick(3); self.use(3, Y + 7, 0); self.tick(60)
         self.assertEqual(self.name(3, Y + 7, 0), 'machines:call_on'); self.assertEqual(self.r.mods.data['machines']['machines'] and [m['off'] for m in self.all.values()], [0])
         self.use(0, Y, 2); seen = 0

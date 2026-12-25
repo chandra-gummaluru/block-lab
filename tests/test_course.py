@@ -104,7 +104,7 @@ class CourseTest(unittest.TestCase):
         self.assertEqual(rows()['ann.lee@mail.utoronto.ca']['name'], 'Ann')      # her name from the file is kept
         self.assertIn('no email', self.msg(owner, t='studentsAdd', text='Dee Fox'))
         dee = self.sign_in_student('dee@mail.utoronto.ca')                       # added here, so she can sign in
-        self.msg(owner, t='studentRename', email='dee@mail.utoronto.ca', name='  Dee   F. '); self.assertEqual(rows()['dee@mail.utoronto.ca']['name'], 'Dee F.')
+        self.msg(owner, t='studentsAdd', text='Dee F., dee@mail.utoronto.ca'); self.assertEqual(rows()['dee@mail.utoronto.ca']['name'], 'Dee F.')
         self.msg(owner, t='groupSet', world='lab-1', email='dee@mail.utoronto.ca', group='g01'); self.assertEqual(rows()['dee@mail.utoronto.ca']['groups'], {'lab-1': 'g01'})
         for e in ('dee@mail.utoronto.ca', 'bob.ng@mail.utoronto.ca'): self.msg(owner, t='studentRemove', email=e)      # one added here, one from the file
         self.assertEqual(set(rows()), {'ann.lee@mail.utoronto.ca', 'cat.wu@mail.utoronto.ca'}); self.assertEqual(c.groups('lab-1'), {})

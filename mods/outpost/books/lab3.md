@@ -2,7 +2,7 @@
 
 Winter is coming, and before you can keep the house warm and the greenhouse alive, you need to know how cold it is, inside and out. Temperature is measured in *notches*. Water freezes at 0 notches: above that, rain falls and the lake flows; below it, it snows and the lake ices over.
 
-There are three thermometers: one outside, one inside the house and one in the greenhouse. On the back wall of the house is an empty display board. On it you'll put up a dial to choose which temperature to show, a 7-segment display above the dial that says which one you're looking at, and three displays side by side for the reading itself: a sign display for the minus, a tens display, and a 7-segment display for the ones. You'll need to make the dial and the displays with the Fabricator.
+There are three thermometers: one outside, one inside the house and one in the greenhouse. On the back wall of the house is an empty display board. On it you'll put up a dial to choose which temperature to show, a 7-segment display above the dial that says which one you're looking at, and three displays side by side for the reading itself: one for the minus sign, one for the tens and one for the ones. You'll need to make the dial and the displays with the Fabricator.
 
 Everything is already cabled to the spot in the cellar, under the display board, where the weather station will go:
 
@@ -15,7 +15,7 @@ Everything is already cabled to the spot in the cellar, under the display board,
 | Outdoor thermometer | `otemp` | 5 | the temperature in notches, in two's complement: 00000 is 0, 01111 is 15, 11111 is −1 and 10001 is −15. It always reads between −15 and 15. |
 | Indoor thermometer | `itemp` | 5 | the same, for inside the house |
 | Greenhouse thermometer | `gtemp` | 5 | the same, for inside the greenhouse |
-| Dial | `sel` | 2 | the dial's position: 00 for outside, 01 for inside, 10 for the greenhouse. It has only three positions, so it never reads 11. Right-click it to turn it. |
+| Dial | `sel` | 2 | the dial's position: 00 for outside, 01 for inside, 10 for the greenhouse. Press R on the dial and set it to go up to 2, so it has only three positions and never reads 11. Right-click it to turn it. |
 
 ## The Displays
 
@@ -23,7 +23,7 @@ A 7-segment display has seven segments, numbered 0 to 6. It faces you when you p
 
 ![The seven segments of a display, numbered 0 to 6.](seven-segment.png)
 
-The sign display and the tens display each take a single bit. A 1 lights the sign display's minus (its segment 6), or the tens display's 1 (its segments 1 and 2).
+The sign display and the tens display are the same part, but each takes a single bit. Right-click a display once to make it a sign display: a 1 lights its minus (segment 6). Right-click it again for a tens display: a 1 lights its 1 (segments 1 and 2).
 
 Show the digits and the labels with these segments:
 

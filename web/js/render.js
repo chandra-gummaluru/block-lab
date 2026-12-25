@@ -3,7 +3,7 @@ import { G } from './state.js';
 import './meshing.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
 import { BLOCKS, CHUNK, HEIGHT, mulberry32, smooth } from './engine.js';
-import { atlas } from './textures.js';
+import { atlas, atlasCanvas } from './textures.js';
 
 import { weather } from './weather.js';
 import { player } from './player.js';
@@ -24,6 +24,7 @@ export const shaderTime = { value: 0 }, windAmp = { value: 0.04 }, waveAmp = { v
 // Light: daylight scales everything; up to MAX_LIGHTS nearby torches and fires add warm light on top
 export const SKY_MIN = 0.28;   // daylight left in places that see no sky (deep shade, caves)
 export const MAX_LIGHTS = 16, lightU = { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4()) }, lightCountU = { value: 0 }, dayU = { value: 1 };
+const FLOW = (0.5 * 16 / atlasCanvas.width).toFixed(8);      // half a tile, as part of the whole atlas
 export function addSway(mat, body) {
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = shaderTime; sh.uniforms.uAmp = body === 'wave' ? waveAmp : windAmp;
@@ -37,6 +38,7 @@ export function addSway(mat, body) {
       #include <opaque_fragment>`);
     sh.vertexShader = 'varying vec3 vWorld;\nattribute float sky;\nvarying float vSky;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n      vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vSky = sky;');
     sh.vertexShader = 'attribute float sway;\nuniform float uTime;\nuniform float uAmp;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      if (sway < 0.0) vMapUv.x -= fract(uTime * 1.1) * ${FLOW};   // water running through a pipe: its picture repeats every half tile, and moves along
       if (sway > 0.0) {
         vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;
         ${body === 'wave'

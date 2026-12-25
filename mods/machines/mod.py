@@ -18,6 +18,7 @@ With the circuits mod, motors and lifts read wires, and the speed gauge, call bu
 import math
 import re
 import looks
+from blocklab import kit
 import builds
 
 SIX = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
@@ -784,28 +785,29 @@ def setup(api):
     B.define('axle', display='Axle (right-click to let its wheel turn)', hardness=1, facing=True, shape='model', on_use=use_axle, connects=False, **looks.AXLE)
     for on in (False, True):
         B.define('motor_on' if on else 'motor', display='Motor (on)' if on else 'Motor (turns a wheel; wire 1 or 2 for each way)', hardness=1, facing=True, shape='model',
-                 on_use=use_axle, connects=True, drops='motor', light=3 if on else 0, **looks.motor(on))
+                 on_use=use_axle, connects=kit.JOINS['in'], drops='motor', light=3 if on else 0, **looks.motor(on))
         B.define('call_on' if on else 'call', display='Lift call button (lit)' if on else 'Lift call button (stand it on each floor)', hardness=.5, facing=True, shape='model',
-                 on_use=use_call, connects=True, drops='call', light=5 if on else 0, **looks.call(on))
-    B.define('speed', display='Speed gauge (next to an axle: turns a minute, 4 bits)', hardness=.5, shape='model', connects=True, **looks.SPEED)
-    B.define('lift', display='Lift base (bottom of the shaft; wire 1 up, 2 down)', hardness=1.5, shape='model', connects=True, **looks.LIFT)
+                 on_use=use_call, connects=kit.JOINS['out'], drops='call', light=5 if on else 0, **looks.call(on))
+    B.define('speed', display='Speed gauge (next to an axle: turns a minute, 4 bits)', hardness=.5, shape='model', facing=True, connects=kit.JOINS['out'], **looks.SPEED)
+    B.define('lift', display='Lift base (bottom of the shaft; wire 1 up, 2 down)', hardness=1.5, shape='model', facing=True, connects=kit.JOINS['in'], **looks.LIFT)
     B.define('platform', display='Lift platform (right-click to ride)', hardness=1, shape='slab', on_use=use_platform,
              texture={'top': looks.PLATE_TOP, 'side': looks.PLATE_SIDE, 'bottom': looks.IRON})
-    B.define('floor', display='Lift floor sensor (1 when the platform is level with it)', hardness=.5, shape='model', connects=True, **looks.FLOOR)
+    B.define('floor', display='Lift floor sensor (1 when the platform is level with it)', hardness=.5, shape='model', facing=True, connects=kit.JOINS['out'], **looks.FLOOR)
     B.define('seat', display='Driver\'s seat (right-click to drive)', hardness=.8, facing=True, shape='model', on_use=use_seat, **looks.SEAT)
     B.define('wheel', display='Cart wheel', hardness=.8, facing=True, shape='model', **looks.WHEEL)
 
     for wet in (False, True):
         B.define('trough_wet' if wet else 'trough', display='Trough (water running)' if wet else 'Trough (a turning water wheel fills it)', hardness=.6, tool='axe', shape='trough', group='trough',
                  drops='trough' if wet else None, wet=wet, **looks.trough(wet))
-    B.define('pulley', display='Pulley (raises and lowers what hangs under it; wire 1 up, 2 down)', hardness=.8, facing=True, shape='model', connects=True, on_use=use_pulley, **looks.PULLEY)
-    B.define('crank', display='Crank (right-click to work the nearest pulley)', hardness=.8, facing=True, shape='model', connects=True, on_use=use_crank, **looks.CRANK)
+    B.define('pulley', display='Pulley (raises and lowers what hangs under it; wire 1 up, 2 down)', hardness=.8, facing=True, shape='model', connects=['back', 'up'], on_use=use_pulley, **looks.PULLEY)
+    B.define('crank', display='Crank (right-click to work the nearest pulley)', hardness=.8, facing=True, shape='model', connects=kit.JOINS['in'], on_use=use_crank, **looks.CRANK)
 
     for kind, disp in (('water_wheel', 'Water wheel (7 blocks across; right-click for its brake)'), ('water_wheel_big', 'Large water wheel (10 blocks across)'),
                        ('sails', 'Windmill sails (15 blocks across; right-click for the brake)')):
         B.define(kind, display=disp, hardness=1, facing=True, shape='model', on_use=use_model, **looks.wheelish('sails' if kind == 'sails' else 'wheel'))
-    for kind, disp in (('shaft', 'Shaft (carries a wheel\'s turning along)'), ('shaft_up', 'Upright shaft'), ('cog', 'Gear (upright, two blocks across)'), ('cog_flat', 'Gear (lying flat)')):
-        B.define(kind, display=disp, hardness=.8, facing=GEARS[kind] is None, shape='model', **looks.wheelish(kind.split('_')[0], up=GEARS[kind] == 'y'))
+    for kind, disp in (('shaft', 'Shaft (carries a wheel\'s turning along)'), ('shaft_up', 'Shaft (upright)'), ('cog', 'Gear (two blocks across)'), ('cog_flat', 'Gear (lying flat)')):
+        up = {'shaft': 'shaft_up', 'cog': 'cog_flat'}.get(kind)          # put on a floor or a ceiling, it stands or lies the other way: the same item
+        B.define(kind, display=disp, hardness=.8, drops=None if up else {'shaft_up': 'shaft', 'cog_flat': 'cog'}[kind], upright=up and names(up), facing=GEARS[kind] is None, shape='model', **looks.wheelish(kind.split('_')[0], up=GEARS[kind] == 'y'))
     for on in (False, True):
         B.define('generator_on' if on else 'generator', display='Generator (running)' if on else 'Generator (a windmill or water wheel turns it, through shafts)', hardness=1.5, facing=True, shape='model',
                  drops='generator', light=6 if on else 0, **looks.generator(on))
@@ -817,10 +819,8 @@ def setup(api):
     R(('water_wheel_big', 1), ['lpl', 'pwp', 'lpl'], {'l': 'log', 'p': 'planks', 'w': 'water_wheel'})
     R(('sails', 1), ['w w', ' a ', 'w w'], {'w': 'wool', 'a': 'axle'})
     R(('shaft', 4), ['l', 'l'], {'l': 'log'})
-    R(('shaft_up', 1), shapeless=['shaft'])
     R(('cog', 1), [' p ', 'psp', ' p '], {'p': 'planks', 's': 'shaft'})
-    R(('cog_flat', 1), shapeless=['cog'])
-    R(('millstone', 1), ['s', 'u'], {'s': 'stone', 'u': 'shaft_up'})
+    R(('millstone', 1), ['s', 'u'], {'s': 'stone', 'u': 'shaft'})
     R(('axle', 1), ['i', 'l', 'i'], {'i': 'iron_plate', 'l': 'log'})
     R(('motor', 1), ['pwp', 'waw', 'pwp'], {'p': 'iron_plate', 'w': 'iron_wire', 'a': 'axle'})
     R(('speed', 1), ['g', 'p'], {'g': 'glass_pane', 'p': 'iron_plate'})
@@ -828,7 +828,7 @@ def setup(api):
     R(('platform', 6), ['ppp', 'nnn'], {'p': 'iron_plate', 'n': 'planks'})
     R(('call', 1), ['w', 'r'], {'w': 'iron_wire', 'r': 'iron_rod'})
     R(('floor', 1), ['g', 'w', 'r'], {'g': 'glass_pane', 'w': 'iron_wire', 'r': 'iron_rod'})
-    R(('generator', 1), ['pwp', 'wsw', 'pwp'], {'p': 'iron_plate', 'w': 'copper_wire', 's': 'shaft'})
+    R(('generator', 1), ['pwp', 'wsw', 'pwp'], {'p': 'iron_plate', 'w': 'circuits:wire' if board else 'copper_wire', 's': 'shaft'})
     R(('trough', 3), ['p p', 'ppp'], {'p': 'planks'})
     R(('pulley', 1), ['ppp', ' a ', ' f '], {'p': 'planks', 'a': 'axle', 'f': 'plant_fiber'})
     R(('crank', 1), ['s  ', 'fas', 'p p'], {'s': 'stick', 'a': 'axle', 'f': 'plant_fiber', 'p': 'planks'})
@@ -838,10 +838,10 @@ def setup(api):
     if board:
         board.power = lambda: not api.data.get('needs_power') or api.data.get('power', False)
         cat = board.cat
-        cat.add('machines:motor', {'kind': 'sink', 'display': 'Motor (0 stop, 1 forward, 2 back)', 'ports': [('all', 'in', 'a')], 'in_chips': False}, [names('motor'), names('motor_on')])
-        for b, disp in ((PULLEY, 'Pulley'), (CRANK, 'Crank')): cat.add(b, {'kind': 'sink', 'display': f'{disp} (0 stop, 1 up, 2 down)', 'ports': [('all', 'in', 'a')], 'in_chips': False}, [b])
-        cat.add('machines:lift', {'kind': 'sink', 'display': 'Lift base (0 stop, 1 up, 2 down)', 'ports': [('all', 'in', 'a')], 'in_chips': False}, [names('lift')])
-        src = lambda fam, display, read, blocks: cat.add(f'machines:{fam}', {'kind': 'src', 'display': display, 'ports': [('all', 'out', 'y')], 'in_chips': False,
+        cat.add('machines:motor', {'kind': 'sink', 'display': 'Motor (0 stop, 1 forward, 2 back)', 'ports': kit.PORT['in'], 'in_chips': False}, [names('motor'), names('motor_on')])
+        for b, disp, port in ((PULLEY, 'Pulley', [(('back', 'up'), 'in', 'a')]), (CRANK, 'Crank', kit.PORT['in'])): cat.add(b, {'kind': 'sink', 'display': f'{disp} (0 stop, 1 up, 2 down)', 'ports': port, 'in_chips': False}, [b])
+        cat.add('machines:lift', {'kind': 'sink', 'display': 'Lift base (0 stop, 1 up, 2 down)', 'ports': kit.PORT['in'], 'in_chips': False}, [names('lift')])
+        src = lambda fam, display, read, blocks: cat.add(f'machines:{fam}', {'kind': 'src', 'display': display, 'ports': kit.PORT['out'], 'in_chips': False,
                                                                              'read': lambda b, c: read(c['pos'])}, blocks)
         src('speed', 'Speed gauge (turns a minute)', lambda p: (min(15, round(rpm(p))), 4), [names('speed')])
         src('call', 'Call button (1 until the lift comes)', lambda p: (int(name(p) == names('call_on')), 1), [names('call'), names('call_on')])

@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './icons.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SKY_PASS, chunks, getChunk, key, shapeBoxes } from './engine.js';
+import { B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SKY_PASS, chunks, getChunk, key, mountBack, mountOf, mountPoints, mountTurn, shapeBoxes } from './engine.js';
 import { R, S, px, tileUV } from './textures.js';
 import { lights, scene, solidMat, waterMat } from './render.js';
 import { player } from './player.js';
@@ -108,6 +108,7 @@ export function buildMesh(ch) {
   const D4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
   // which of its own sides a block at (x, y, z) shows toward the direction (dx, dy, dz)
   const sideOf = (b, x, y, z, dx, dy, dz) => {
+    const m = b.mount ? mountOf(b, getM(x, y, z)) : 0; if (m) [dx, dy, dz] = mountBack(m, [dx, dy, dz]);
     if (dy) return dy > 0 ? 'up' : 'down';
     const f = b.facing ? getM(x, y, z) & 3 : 0, [fx, fz] = D4[f], [rx, rz] = D4[(f + 1) & 3];
     return (dx === fx && dz === fz) ? 'front' : (-dx === fx && -dz === fz) ? 'back' : (dx === rx && dz === rz) ? 'right' : 'left';
@@ -135,6 +136,45 @@ export function buildMesh(ch) {
       box(x, y, z, flo[0], flo[1], flo[2], fhi[0], fhi[1], fhi[2], t, 0, sk);
     }
   };
+  // One wall of a tube that runs along axis k from a to b: side s of the four round it, r0..r1 across. dir: which way the picture
+  // runs (and moves, if flow); the picture's rows are the ones across the tube.
+  const tubeWall = (x, y, z, k, a, b, r0, r1, s, tile, dir, flow, sk) => {
+    const [i, j] = k === 0 ? [1, 2] : k === 1 ? [2, 0] : [0, 1];       // the other two axes, so that k, i, j turn the right way
+    const at = (l, p, q) => { const v = [x, y, z]; v[k] += l; v[i] += p; v[j] += q; return v; };
+    const [p0, q0, p1, q1] = [[r1, r0, r1, r1], [r1, r1, r0, r1], [r0, r1, r0, r0], [r0, r0, r1, r0]][s];
+    const [u0, v0, u1, v1] = tileUV(tile), U = l => u0 + (u1 - u0) * (dir > 0 ? l : 1 - l), V = c => v0 + (v1 - v0) * c;
+    const br = [k === 1 ? .86 : 1, k === 0 ? .8 : .86, k === 1 ? .8 : .6, k === 0 ? .78 : .84][s], base = S.pos.length / 3;
+    for (const [l, p, q, c] of [[a, p0, q0, r0], [b, p0, q0, r0], [b, p1, q1, r1], [a, p1, q1, r1]]) push(S, ...at(l, p, q), U(l), V(c), br, 1, 1, 1, flow ? -1 : 0, sk);
+    S.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+  // A pipe is glass between steel collars, so you can see the water in it. When water runs through it, its meta says from which side to which.
+  const glassPipe = (def, x, y, z, sk) => {
+    const glass = def.tiles[0], steel = Array(6).fill(def.tiles[3]), r0 = 5 / 16, r1 = 11 / 16, f = 1 / 16;
+    const open = DIRS6.map(([dx, dy, dz]) => joins(def, x, y, z, dx, dy, dz, 'plumb'));
+    if (!open.some(Boolean)) open[1] = open[3] = true;                   // on its own: a short straight piece
+    DIRS6.forEach((d, n) => {
+      const k = d[0] ? 0 : d[1] ? 1 : 2, up = d[k] > 0;
+      if (!open[n]) {                                                   // a wall of the middle piece
+        const lo = [r0, r0, r0], hi = [r1, r1, r1], along = [0, 1, 2].find(a => a !== k && (open[DIRS6.findIndex(e => e[a] > 0)] || open[DIRS6.findIndex(e => e[a] < 0)])) ?? (k + 1) % 3;
+        const [i, j] = along === 0 ? [1, 2] : along === 1 ? [2, 0] : [0, 1], s = k === i ? (up ? 0 : 2) : (up ? 1 : 3);
+        tubeWall(x, y, z, along, lo[along], hi[along], r0, r1, s, glass, 1, false, sk); return;
+      }
+      for (let s = 0; s < 4; s++) tubeWall(x, y, z, k, up ? r1 : 0, up ? 1 : r0, r0, r1, s, glass, 1, false, sk);
+      const lo = [r0 - f, r0 - f, r0 - f], hi = [r1 + f, r1 + f, r1 + f];
+      if (up) { lo[k] = 1 - f; hi[k] = 1; } else { lo[k] = 0; hi[k] = f; }
+      for (const [a, b] of [[r0 - f, r0], [r1, r1 + f]]) for (const m of [0, 1, 2]) {      // the collar: a square ring, open in the middle
+        if (m === k) continue;
+        const l2 = [...lo], h2 = [...hi], o = 3 - k - m; l2[m] = a; h2[m] = b; if (m > o) { l2[o] = r0; h2[o] = r1; }
+        box(x, y, z, ...l2, ...h2, steel, 0, sk);
+      }
+    });
+    if (!def.waterTiles) return;
+    const m = getM(x, y, z), from = Math.floor(m / 6) % 6, to = m % 6, w0 = 6 / 16, w1 = 10 / 16;
+    [[from, false], [to, true]].forEach(([n, out]) => {
+      const d = DIRS6[n], k = d[0] ? 0 : d[1] ? 1 : 2, up = d[k] > 0, dir = up === out ? 1 : -1;
+      for (let s = 0; s < 4; s++) tubeWall(x, y, z, k, up ? w0 : 0, up ? 1 : w1, w0, w1, s, def.waterTiles[0], dir, true, sk);
+    });
+  };
   // per quarter turn, which of the model's faces (+x, -x, +y, -y, +z, -z) ends up on each face
   const TURN_FACES = [[0, 1, 2, 3, 4, 5], [5, 4, 2, 3, 0, 1], [1, 0, 2, 3, 5, 4], [4, 5, 2, 3, 1, 0]];
   // a model's box turned with its block: f quarter turns clockwise seen from above (north -> east)
@@ -148,6 +188,7 @@ export function buildMesh(ch) {
     if (def.form === 'parts') {
       const f = def.facing ? getM(x, y, z) & 3 : 0;
       def.parts.forEach((p, i) => {
+        if (p.only && get(x, y + (p.only === 'top' ? 1 : -1), z) === def.id) return;   // a lid or a foot, in the middle of a stack
         const [a0, b0, c0, a1, b1, c1] = turnBox(p.box, f).map(v => v / 16), t = def.ptiles[i];
         box(x, y, z, a0, b0, c0, a1, b1, c1, TURN_FACES[f].map(k => t[k]), f, sk, !!p.fit);
       });
@@ -155,9 +196,7 @@ export function buildMesh(ch) {
       return;
     }
     if (def.form === 'pipe') {
-      const t = def.tiles, r0 = 5.5 / 16, r1 = 10.5 / 16;
-      box(x, y, z, r0, r0, r0, r1, r1, r1, t, 0, sk);
-      pipeArms(def, x, y, z, t, sk, r0, r1, false);
+      glassPipe(def, x, y, z, sk);
       return;
     }
     if (def.form === 'trough') {   // a floor, a wall on each side that isn't joined, and the water in it, running down to a lower one
@@ -191,8 +230,14 @@ export function buildMesh(ch) {
       return;
     }
     const t = def.tiles, a = 6 / 16, b = 10 / 16, h = 1 / 16;
-    const n = joins(def, x, y, z, 0, 0, -1), e = joins(def, x, y, z, 1, 0, 0), s = joins(def, x, y, z, 0, 0, 1), w = joins(def, x, y, z, -1, 0, 0);
-    const up = joins(def, x, y, z, 0, 1, 0), down = joins(def, x, y, z, 0, -1, 0);
+    // drawn as if it lay on the floor, then turned to the wall it's on: J asks about the neighbour on one of its own sides
+    const mt = mountOf(def, getM(x, y, z)), J = (...d) => joins(def, x, y, z, ...mountTurn(mt, d));
+    let n = J(0, 0, -1), e = J(1, 0, 0), s = J(0, 0, 1), w = J(-1, 0, 0), up = J(0, 1, 0); const down = J(0, -1, 0);
+    let climb = null;                    // the wire above lies on a wall beside this one: go over to that wall and up it
+    if (up) {
+      const [ux, uy, uz] = mountTurn(mt, [0, 1, 0]), nd = BLOCKS[get(x + ux, y + uy, z + uz)];
+      if (nd.form === 'wire' && nd.mount) { const t2 = mountBack(mt, mountTurn(mountOf(nd, getM(x + ux, y + uy, z + uz)), [0, -1, 0])); if (!t2[1]) { climb = t2; up = false; if (t2[2] < 0) n = true; else if (t2[2] > 0) s = true; else if (t2[0] > 0) e = true; else w = true; } }
+    }
     // the texture's top is a stripe running east-west, turned a quarter for arms that run north-south; where
     // the wire turns or branches, the middle shows the bottom tile instead (a plus)
     const ew = e || w, ns = n || s, mid = ew && ns ? [t[0], t[1], t[3], t[3], t[4], t[5]] : t;
@@ -205,6 +250,7 @@ export function buildMesh(ch) {
       box(x, y, z, a, 0, 2 / 16, b, h, a, t, 1, sk); box(x, y, z, a, 0, b, b, h, 14 / 16, t, 1, sk);
     }
     if (up) box(x, y, z, 7 / 16, h, 7 / 16, 9 / 16, 1, 9 / 16, t, 0, sk);
+    if (climb) { const [cx, , cz] = climb; box(x, y, z, cx ? (cx > 0 ? 1 - h : 0) : a, h, cz ? (cz > 0 ? 1 - h : 0) : a, cx ? (cx > 0 ? 1 : h) : b, 1, cz ? (cz > 0 ? 1 : h) : b, t, 0, sk); }
   };
   for (let y = 0; y <= maxY; y++) for (let z = 0; z < CHUNK; z++) for (let x = 0; x < CHUNK; x++) {
     const id = data[x + z * CHUNK + y * LAYER]; if (!id) continue;
@@ -217,7 +263,7 @@ export function buildMesh(ch) {
       out.idx.push(base, base + 2, base + 1, base, base + 3, base + 2, base, base + 1, base + 2, base, base + 2, base + 3);
       continue;
     }
-    if (def.form) { meshShape(def, x, y, z); continue; }
+    if (def.form) { const from = S.pos.length; meshShape(def, x, y, z); if (def.mount) mountPoints(mountOf(def, getM(x, y, z)), S.pos, from, x, y, z); continue; }
     if (def.cross) {
       const [u0, v0, u1, v1] = tileUV(def.tiles[0]);
       const to = def.tint[0] ? col9 + TINT_OFS[def.tint[0]] : -1;
@@ -234,8 +280,10 @@ export function buildMesh(ch) {
       continue;
     }
     if (SHAPE[id]) {   // slabs, stairs, walls, panes, carpets: each box's faces, with the texture cut to fit
-      const boxes = shapeBoxes(id, getM(x, y, z), x, y, z, get), lo = [0, 0, 0], hi = [0, 0, 0];
+      const boxes = shapeBoxes(id, getM(x, y, z), x, y, z, get), lo = [0, 0, 0], hi = [0, 0, 0], paint = def.paint?.[getM(x, y, z) & 8 ? 1 : 0];
+      let nth = -1;
       for (const bx of boxes) {
+        nth++;
         lo[0] = bx[0]; lo[1] = bx[1]; lo[2] = bx[2]; hi[0] = bx[3]; hi[1] = bx[4]; hi[2] = bx[5];
         for (let f = 0; f < 6; f++) {
           const F = FACES[f], n = F.n, ax = n[0] ? 0 : n[1] ? 1 : 2, pos = n[ax] > 0;
@@ -246,7 +294,7 @@ export function buildMesh(ch) {
             if (OPAQUE[nid] || (nid === id && SHAPE[id] === 1 && getM(x + n[0], y + n[1], z + n[2]) === 2)) continue;
             fs = skyAt(x + n[0], y + n[1], z + n[2]);
           } else fs = skyAt(x, y, z);
-          const [u0, v0, u1, v1] = tileUV(def.tiles[f]), fc = F.c;
+          const [u0, v0, u1, v1] = tileUV(paint ? paint[nth] : def.tiles[f]), fc = F.c;
           const ua = F.u[0] ? 0 : F.u[1] ? 1 : 2, us = F.u[ua], va = F.v[0] ? 0 : F.v[1] ? 1 : 2, vs = F.v[va];
           const base = out.pos.length / 3;
           for (let i = 0; i < 4; i++) {

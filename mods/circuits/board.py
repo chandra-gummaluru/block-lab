@@ -28,9 +28,17 @@ def key(x, y, z): return f'{x},{y},{z}'
 def unkey(k): return tuple(int(v) for v in k.split(','))
 
 
-def side_vec(side, f):
-    fx, fz = DIRS4[f & 3]; rx, rz = DIRS4[(f + 1) & 3]
-    return {'front': (fx, 0, fz), 'back': (-fx, 0, -fz), 'right': (rx, 0, rz), 'left': (-rx, 0, -rz), 'up': (0, 1, 0), 'down': (0, -1, 0)}[side]
+def mounted(m, v):
+    """A direction of a part on the floor, turned to where it points when it's fixed to m: 0 the floor, 1-4 the wall to its north, east, south
+    or west, 5 the ceiling (as mountTurn in web/js/engine.js)."""
+    x, y, z = v
+    return (v, (x, -z, y), (-y, -z, x), (-x, -z, -y), (y, -z, -x), (x, -y, -z))[m if m < 6 else 0]
+
+
+def side_vec(side, meta):
+    """Which way one of a part's own sides points. meta: its quarter turn, and what it's fixed to."""
+    f = meta & 3; fx, fz = DIRS4[f]; rx, rz = DIRS4[(f + 1) & 3]
+    return mounted(meta >> 2 & 7, {'front': (fx, 0, fz), 'back': (-fx, 0, -fz), 'right': (rx, 0, rz), 'left': (-rx, 0, -rz), 'up': (0, 1, 0), 'down': (0, -1, 0)}[side])
 
 
 class Catalog:
@@ -89,7 +97,7 @@ def build(blocks, cat, params, chips, chip_at, mode='world'):
         if spec['kind'] == 'cross':
             for axis, (dx, dz) in AXES.items():
                 node = cross_node[(pos, axis)] = uf.new()
-                end_at[(pos, (dx, 0, dz))] = end_at[(pos, (-dx, 0, -dz))] = node
+                m = meta >> 2 & 7; end_at[(pos, mounted(m, (dx, 0, dz)))] = end_at[(pos, mounted(m, (-dx, 0, -dz)))] = node
             continue
         if spec['kind'] == 'chipbody':
             got = chip_at(pos)
@@ -117,11 +125,10 @@ def build(blocks, cat, params, chips, chip_at, mode='world'):
             problems.append(f'{spec.get("display", fam)} can\'t go inside a chip (at {key(*pos)})'); continue
         p = dict(params(pos) or {})
         c = {'pos': pos, 'family': fam, 'kind': spec['kind'], 'p': p, 'ins': [], 'outs': [], 'key': key(*pos), 'names': []}
-        f = meta & 3
         for side, d, pname in spec['ports']:
-            dirs = SIX if side == 'all' else (side_vec(side, f),)
-            if d == 'out':
-                node = uf.new(); c['outs'].append(node); is_out[node] = True
+            dirs = SIX if side == 'all' else [side_vec(s, meta) for s in ([side] if isinstance(side, str) else side)]
+            if d == 'out' or side != 'all':          # one pin, wherever it can be reached from
+                node = uf.new(); c['outs' if d == 'out' else 'ins'].append(node); is_out[node] = d == 'out'
                 for dv in dirs: port_at[(pos, dv)] = node
             else:
                 for dv in dirs:
@@ -334,7 +341,7 @@ class Board:
         came, went = [], []
         for c in self.built['comps']:
             if c['part'] is None or c['part'] < 0: continue
-            says = self.cat.specs[c['family']].get('display', c['family']) if c['kind'] != 'chip' else c['p'].get('name') or 'a chip'
+            says = c['p'].get('name') or (self.cat.specs[c['family']].get('display', c['family']) if c['kind'] != 'chip' else 'a chip')
             if n in self.sim.outs[c['part']] and says not in came: came.append(says)
             if n in self.sim.ins[c['part']] and says not in went: went.append(says)
         short = lambda names: ', '.join(names[:3]) + (f' and {len(names) - 3} more' if len(names) > 3 else '')
@@ -347,6 +354,7 @@ class Board:
         if fam is None: return None
         spec = self.cat.specs[fam]
         lines = [spec.get('display', fam)]
+        if spec['kind'] in ('src', 'sink') and fam not in ('pin_in', 'pin_out') and self.params(pos).get('name'): lines[0] = self.params(pos)['name']
         if self.sim and self.sim.off: return lines + ['No power: the generator isn\'t turning.']
         if self.dirty or not self.sim: return lines + ['(working out the circuit...)']
         s = self.sim
@@ -395,12 +403,12 @@ class Board:
                 else:
                     lines.append(f'Input {nm}: ' + self.value_text(s.read(s.ins[part][ii]))); ii += 1
         for k, (nm, d) in enumerate([n for n in names if n[1] == 'out']):
-            lines.append(f'Output {nm}: ' + self.value_text(s.last[part][k]))
+            lines.append((f'Output {nm}: ' if nm else 'Output: ') + self.value_text(s.last[part][k]))
         return lines
 
 
 def cat_port_names(spec):
     out = []
     for side, d, name in spec['ports']:
-        out.append(('*' if side == 'all' and d == 'in' else name, d))
+        out.append(('*' if (side == 'all' or not isinstance(side, str)) and d == 'in' else '' if not isinstance(side, str) else name, d))
     return out

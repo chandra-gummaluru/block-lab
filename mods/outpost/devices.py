@@ -56,7 +56,7 @@ def seg_parts(bits):
 
 
 def setup_devices(api, board, cat, tx, ctx):
-    S, sol_now, outdoor_temp, frozen, note = ctx['S'], ctx['sol'], ctx['temp'], ctx['frozen'], ctx['note']
+    S, sol_now, outdoor_temp, frozen, note, place_of = ctx['S'], ctx['sol'], ctx['temp'], ctx['frozen'], ctx['note'], ctx['place']
     room = api._host.room
     rng = random.Random()
 
@@ -71,14 +71,16 @@ def setup_devices(api, board, cat, tx, ctx):
         b = board.built
         return [c for c in (b['comps'] if b else []) if c['family'] == fam]
 
-    def device_on(fam):
+    def device_on(fam, place=None, usual=None):
+        """Is one of these getting a 1? place: only count the ones in that place. usual: where they all are in a world with no places marked out."""
         s = board.sim
         if not s: return False
-        return any(any(s.read(n)[0] for n in s.ins[c['part']]) for c in comps(fam))
+        here = lambda c: place is None or (place_of(c['pos']) if S()['places'] else usual) == place
+        return any(any(s.read(n)[0] for n in s.ins[c['part']]) for c in comps(fam) if here(c))
 
     def src(name, display, width, read, look, **kw):
-        api.blocks.define(name, display=display, hardness=0.6, connects=True, shape='model', **look, **kw)
-        cat.add(name, {'kind': 'src', 'display': display, 'ports': [('all', 'out', 'y')], 'in_chips': False,
+        api.blocks.define(name, display=display, hardness=0.6, connects=kit.JOINS['out'], facing=True, mount=True, shape='model', **look, **kw)
+        cat.add(name, {'kind': 'src', 'display': display, 'ports': kit.PORT['out'], 'in_chips': False,
                        'read': lambda b, c: (read(c) & ((1 << width) - 1), width)}, [f'outpost:{name}'])
 
     def turn(x, y, z, w):       # right-click: a quarter turn, so its front can face the room
@@ -87,15 +89,15 @@ def setup_devices(api, board, cat, tx, ctx):
 
     def machine(name, display, model, light=8):
         for on in (False, True):
-            api.blocks.define(f'{name}_on' if on else name, display=f'{display} (on)' if on else display, hardness=0.6, drops=name if on else None, light=light if on else 0, connects=True,
+            api.blocks.define(f'{name}_on' if on else name, display=f'{display} (on)' if on else display, hardness=0.6, drops=name if on else None, light=light if on else 0, connects=kit.JOINS['in'],
                               shape='model', solid=True, facing=True, on_use=turn, **model(on))
-        cat.add(name, {'kind': 'sink', 'display': display, 'ports': [('all', 'in', 'a')], 'in_chips': False}, [f'outpost:{name}', f'outpost:{name}_on'])
+        cat.add(name, {'kind': 'sink', 'display': display, 'ports': kit.PORT['in'], 'in_chips': False}, [f'outpost:{name}', f'outpost:{name}_on'])
 
     def light(name, display, colour):
         for on in (False, True):
-            api.blocks.define(f'{name}_on' if on else name, display=f'{display} (on)' if on else display, hardness=0.6, drops=name if on else None, light=12 if on else 0, connects=True,
-                              shape='model', **kit.light(colour, on))
-        cat.add(name, {'kind': 'sink', 'display': display, 'ports': [('all', 'in', 'a')], 'in_chips': False}, [f'outpost:{name}', f'outpost:{name}_on'])
+            api.blocks.define(f'{name}_on' if on else name, listed=False, display=display, hardness=0.6, drops=name if on else None, light=12 if on else 0, connects=kit.JOINS['in'],
+                              shape='model', facing=True, mount=True, **kit.light(colour, on))
+        cat.add(name, {'kind': 'sink', 'display': display, 'ports': kit.PORT['in'], 'in_chips': False}, [f'outpost:{name}', f'outpost:{name}_on'])
 
     # ===================== Lab 3: thermometers, the dial, displays =====================
     def thermo_tex(colour):
@@ -107,62 +109,74 @@ def setup_devices(api, board, cat, tx, ctx):
     def thermo_parts(face):
         return [kit.FOOT, {'box': [3, 1, 8, 13, 16, 10], 'tex': 'slate'},
                 {'box': [4, 2, 7, 12, 15, 8], 'tex': {'z': face, 'side': 'steel', 'top': 'steel'}}, {'box': [4, 2, 10, 12, 15, 11], 'tex': {'z': face, 'side': 'steel', 'top': 'steel'}},
-                *kit.contacts('all out')]
+                *kit.pin('out', [kit.FOOT])]
 
     def temp_bits(t):
         return int(round(t)) & 31
 
-    for name, disp, colour, which in (('thermo_out', 'Outdoor thermometer (otemp, 5 bits)', '#3f76e4', 'out'),
+    # one thermometer: it reads the place it's in (outside, unless it's in the house or the greenhouse). The other three each read one place, wherever they are; they're from before.
+    for name, disp, colour, which in (('thermometer', 'Thermometer (the place it\'s in, 5 bits)', '#c8372d', None), ('thermo_out', 'Outdoor thermometer (otemp, 5 bits)', '#3f76e4', 'out'),
                                       ('thermo_house', 'Indoor thermometer (itemp, 5 bits)', '#c07a45', 'house'),
                                       ('thermo_green', 'Greenhouse thermometer (gtemp, 5 bits)', '#4fbf6a', 'green')):
         face = thermo_tex(colour)
-        src(name, disp, 5, (lambda w: lambda c: temp_bits(temps()[w]))(which),
-            dict(texture={**kit.MATERIALS, 'top': kit.portrait(thermo_parts('face')[:4], {**kit.MATERIALS, 'face': face}), 'side': kit.MATERIALS['slate'], 'face': face}, parts=thermo_parts('face')))
+        src(name, disp, 5, (lambda w: lambda c: temp_bits(temps()[w or place_of(c['pos']) or 'out']))(which),
+            dict(texture={**kit.MATERIALS, 'top': kit.portrait(thermo_parts('face')[:4], {**kit.MATERIALS, 'face': face}), 'side': kit.MATERIALS['slate'], 'face': face}, parts=thermo_parts('face')), listed=None if which is None else False)
 
     # dials: each position is its own block, so the pointer shows where it's set
     DIALS = {}   # block name -> (dial name, position)
 
-    def dial(name, display, width, n, colour, says):
+    def dial(name, display, width, n, colour, says, listed=False):
         names = []
         for k in range(n):
             bn = name if k == 0 else f'{name}_{k}'
             names.append(f'outpost:{bn}')
             DIALS[f'outpost:{bn}'] = (name, k)
             def turn(x, y, z, w, k=k):
-                nk = (k + 1) % n
+                nk = (k + 1) % (n if name != 'dial' else min(n, int(board.params((x, y, z)).get('max', n - 1)) + 1))
                 api.world.set_block(x, y, z, names[nk], api.world.get_meta(x, y, z))
                 p = api.actor()
-                if p is not None: api.chat(f'{display.split(" (")[0]}: {says(nk)}', to=p)
+                if p is not None: api.chat(f'{board.params((x, y, z)).get("name") or display.split(" (")[0]}: {says(nk)}', to=p)
                 return True
-            api.blocks.define(bn, display=display, hardness=0.4, drops=name, connects=True, shape='model', on_use=turn, **kit.dial(colour, k, n))
-        cat.add(name, {'kind': 'src', 'display': display, 'ports': [('all', 'out', 'y')], 'in_chips': False,
-                       'read': lambda b, c: (DIALS.get(b.block(c['pos'])[0], (name, 0))[1], width)}, names)
+            api.blocks.define(bn, display=display, hardness=0.4, drops=name, listed=listed if k == 0 else None, connects=kit.JOINS['out'], facing=True, mount=True, shape='model', on_use=turn, **kit.dial(colour, k, n))
+        cat.add(name, {'kind': 'src', 'display': display, 'ports': kit.PORT['out'], 'in_chips': False,
+                       'read': lambda b, c: (DIALS.get(b.block(c['pos'])[0], (name, 0))[1], width if name != 'dial' else int(b.params(c['pos']).get('max', n - 1)).bit_length())}, names)
         cat.variants.pop(name, None)   # a two-position dial is not an off/on pair
 
+    # one dial, from 0 up to as many as you set it to (press R). The four below, for one job each, are from before.
+    dial('dial', 'Dial (right-click to turn it, R to set how far it goes)', 4, 16, kit.AMBER, str, listed=None)
+    cat.specs['dial'].update(display='Dial', fields=lambda p: [{'name': 'max', 'label': 'Goes up to', 'value': p.get('max', 15), 'type': 'number'}],
+                             save=lambda v: {'max': max(1, min(15, int(float(v.get('max') or 15))))}, about='A dial counts from 0 up to the number you choose (15 at most), and its pin has as many bits as that needs.')
     sel_names = ['outside (00)', 'inside (01)', 'the greenhouse (10)']
     dial('dial_sel', 'Weather dial (sel, 2 bits)', 2, 3, kit.ICE, lambda k: f'showing {sel_names[k]}')
     dial('dial_house', 'House dial (htarget, 4 bits)', 4, 16, '#ff9a4d', lambda k: f'keep the house at {k} notches')
     dial('dial_green', 'Greenhouse dial (gtarget, 4 bits)', 4, 16, kit.GREEN, lambda k: f'keep the greenhouse at {k} notches')
     dial('dial_drift', 'Drift dial (gtol, 2 bits)', 2, 4, kit.AMBER, lambda k: f'the greenhouse may drift {k} notch{"" if k == 1 else "es"} either way')
 
-    # 7-segment displays: one block per pattern
+    # 7-segment displays: one block per pattern. Right-clicking one makes it light just its minus, or just its 1, for a single bit: those are
+    # blocks of their own (display_sign and display_tens), but not on any list.
+    def next_display(x, y, z, w):
+        name = w.get_block(x, y, z).replace('_on', '')
+        w.set_block(x, y, z, {'outpost:display_sign': 'outpost:display_tens', 'outpost:display_tens': 'outpost:display'}.get(name, 'outpost:display_sign'), w.get_meta(x, y, z))
+        p = api.actor()
+        if p is not None: api.chat({'outpost:display_sign': 'This display shows a 1 when its bit is 1.', 'outpost:display_tens': 'This display shows all seven segments, one for each bit.'}.get(name, 'This display shows a minus when its bit is 1.'), to=p)
+        return True
     DISPLAY = {}   # block name -> pattern
     disp_names = []
     for v in range(128):
         bn = 'display' if v == 0 else f'display_{v}'
         DISPLAY[f'outpost:{bn}'] = v; disp_names.append(f'outpost:{bn}')
-        api.blocks.define(bn, display='7-segment display (7 bits)', hardness=0.4, drops='display', facing=True, shape='model', connects=['front'],
+        api.blocks.define(bn, display='7-segment display (7 bits; right-click for a plain minus or 1)' if v == 0 else '7-segment display', hardness=0.4, drops='display', facing=True, on_use=next_display, shape='model', connects=['front', 'down'],
                           light=6 if v else 0, texture={**kit.MATERIALS, 'top': seg_texture(tx, 0x7F), 'side': kit.MATERIALS['slate'], 'panel': PANEL, 'on': SEG_ON, 'off': SEG_OFF},
                           parts=seg_parts(v))
-    cat.add('display', {'kind': 'sink', 'display': '7-segment display', 'ports': [('front', 'in', 'seg')], 'in_chips': False}, disp_names)
+    cat.add('display', {'kind': 'sink', 'display': '7-segment display', 'ports': [(('front', 'down'), 'in', 'seg')], 'in_chips': False}, disp_names)
 
-    for name, display, bits in (('display_sign', 'Sign display (minus, 1 bit)', 0x40), ('display_tens', 'Tens display (ten, 1 bit)', 0x06)):
+    for name, display, bits in (('display_sign', 'Display (a minus, 1 bit)', 0x40), ('display_tens', 'Display (a 1, 1 bit)', 0x06)):
         for on in (False, True):
             bn = f'{name}_on' if on else name
-            api.blocks.define(bn, display=display, hardness=0.4, drops=name, facing=True, shape='model', connects=['front'], light=6 if on else 0,
+            api.blocks.define(bn, display=display, hardness=0.4, drops='display', listed=False, on_use=next_display, facing=True, shape='model', connects=['front', 'down'], light=6 if on else 0,
                               texture={**kit.MATERIALS, 'top': seg_texture(tx, bits), 'side': kit.MATERIALS['slate'], 'panel': PANEL, 'on': SEG_ON, 'off': SEG_OFF},
                               parts=seg_parts(bits if on else 0))
-        cat.add(name, {'kind': 'sink', 'display': display, 'ports': [('front', 'in', 'a')], 'in_chips': False}, [f'outpost:{name}', f'outpost:{name}_on'])
+        cat.add(name, {'kind': 'sink', 'display': display, 'ports': [(('front', 'down'), 'in', 'a')], 'in_chips': False}, [f'outpost:{name}', f'outpost:{name}_on'])
 
     def show_displays():
         s = board.sim
@@ -175,10 +189,10 @@ def setup_devices(api, board, cat, tx, ctx):
             if name != want and name in DISPLAY: board.world.set_block(*c['pos'], reg[want], meta)
 
     # ===================== Lab 4: heating =====================
-    machine('furnace', 'House furnace', appliances.furnace)
-    machine('heater', 'Greenhouse heater', appliances.heater)
-    machine('vents', 'Greenhouse vents', appliances.vents, light=0)
-    light('frost', 'Frost light', kit.ICE)
+    machine('furnace', 'Heating stove', appliances.furnace)
+    machine('heater', 'Heater', appliances.heater)
+    machine('vents', 'Vents', appliances.vents, light=0)
+    light('frost', 'Lamp (blue)', kit.ICE)
 
     def temps():
         """The temperatures now, in notches (floats): outside, in the house, in the greenhouse."""
@@ -195,12 +209,12 @@ def setup_devices(api, board, cat, tx, ctx):
         day = (sol_now() % 1)
         sun = max(0.0, math.sin(2 * math.pi * day)) if room.weather not in ('rain', 'storm', 'snow') else 0.0   # morning to evening
         h, g = s['houseTemp'], s['greenTemp']
-        h += (out - h) * (1 - math.exp(-dt / HOUSE_TAU))
-        if device_on('furnace'): h += FURNACE_RATE * dt
-        vent = VENT_FACTOR if device_on('vents') else 1.0
+        h += (out - h) * (1 - math.exp(-dt * (VENT_FACTOR if device_on('vents', 'house', 'green') else 1.0) / HOUSE_TAU))
+        if device_on('furnace', 'house', 'house') or device_on('heater', 'house', 'green'): h += FURNACE_RATE * dt
+        vent = VENT_FACTOR if device_on('vents', 'green', 'green') else 1.0
         g += (out - g) * (1 - math.exp(-dt * vent / GREEN_TAU))
         g += SUN_RATE * sun * dt
-        if device_on('heater'): g += HEATER_RATE * dt
+        if device_on('heater', 'green', 'green') or device_on('furnace', 'green', 'house'): g += HEATER_RATE * dt
         s['houseTemp'] = max(-15.0, min(15.0, h)); s['greenTemp'] = max(-15.0, min(15.0, g))
 
     # ===================== Lab 5: daylight =====================
@@ -210,19 +224,23 @@ def setup_devices(api, board, cat, tx, ctx):
     # ===================== Lab 6: fishing =====================
     def line(): return st()['line']
     src('bait_box', 'Bait box (bait, 1 bit)', 1, lambda c: int(st()['bait'] > 0),
-        appliances.bait_box(), facing=True,
+        appliances.bait_box(),
         on_use=lambda x, y, z, w: refill_bait())
     src('fish_store', 'Fish store (full, 1 bit)', 1, lambda c: int(st()['fish'] >= STORE_MAX),
-        appliances.fish_store(), facing=True,
+        appliances.fish_store(),
         on_use=lambda x, y, z, w: take_fish())
-    src('line_out', 'Line sensor (out, 1 bit)', 1, lambda c: int(line()['pos'] >= LINE_LEN),
-        appliances.line_sensor(True), facing=True)
-    src('line_in', 'Line sensor (linein, 1 bit)', 1, lambda c: int(line()['pos'] <= 0),
-        appliances.line_sensor(False), facing=True)
+    def swap_line(x, y, z, w):
+        out = w.get_block(x, y, z) == 'outpost:line_out'; p = api.actor(); w.set_block(x, y, z, 'outpost:line_in' if out else 'outpost:line_out', w.get_meta(x, y, z))
+        if p: api.chat('This sensor says 1 when the line is all the way in.' if out else 'This sensor says 1 when the line is all the way out.', to=p)
+        return True
+    src('line_out', 'Line sensor (1 when it\'s out; right-click for when it\'s in)', 1, lambda c: int(line()['pos'] >= LINE_LEN),
+        appliances.line_sensor(True), on_use=swap_line)
+    src('line_in', 'Line sensor (1 when it\'s in)', 1, lambda c: int(line()['pos'] <= 0),
+        appliances.line_sensor(False), on_use=swap_line, drops='line_out', listed=False)
     src('float_sensor', 'Float sensor (bite, 1 bit)', 1, lambda c: int(line()['pos'] >= LINE_LEN and (line()['bite'] > 0 or line()['nibble'] > 0)),
         appliances.float_sensor())
     src('hook_sensor', 'Hook sensor (fish, 1 bit)', 1, lambda c: int(line()['hooked']),
-        appliances.hook_sensor(), facing=True)
+        appliances.hook_sensor())
     machine('arm', 'Casting arm', appliances.arm)
     machine('reel', 'Reel', appliances.reel)
     machine('chute', 'Store chute', appliances.chute)

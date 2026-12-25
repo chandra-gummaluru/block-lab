@@ -52,7 +52,7 @@ class BlockDef:
         for k in ('model', 'container', 'climb', 'sleep', 'toggle', 'farmland', 'crop', 'fills', 'empties', 'holds', 'wet'):   # furniture and fixtures (content.py)
             if self.extra.get(k): o[k] = self.extra[k]
         if self.facing: o['facing'] = True
-        for k in ('form', 'height', 'group', 'connects', 'parts', 'plumb'):   # mod blocks that aren't cubes (see mods.py)
+        for k in ('form', 'height', 'group', 'connects', 'parts', 'plumb', 'mount', 'upright'):   # mod blocks that aren't cubes (see mods.py)
             if self.extra.get(k) not in (None, False): o[k] = self.extra[k]
         return o
 

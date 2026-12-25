@@ -58,9 +58,16 @@ Silver terminals are inputs and copper ones are outputs. Use it for yours too, s
 
 ```python
 from blocklab import kit
-api.blocks.define('buzzer', shape='model', connects=True, **kit.module(kit.sprite(ROWS), 'all in'))      # a chip with legs; ROWS is a 12x12 picture
-api.blocks.define('oven', shape='model', solid=True, connects=True, **kit.cabinet(kit.FLAME, kit.AMBER, on=False))   # a full-size machine
+api.blocks.define('buzzer', shape='model', facing=True, mount=True, connects=kit.JOINS['in'], **kit.module(kit.sprite(ROWS), {'back': 'in'}))      # a chip with legs; ROWS is a 12x12 picture
+api.blocks.define('oven', shape='model', solid=True, facing=True, connects=kit.JOINS['in'], **kit.cabinet(kit.FLAME, kit.AMBER, on=False, ports={'back': 'in'}))   # a full-size machine
 ```
+
+A device has **one pin**, however many bits its value has: an output at the front, an input at the back, and a cable can also reach it through the
+floor. `kit.JOINS['in']` and `kit.JOINS['out']` are what `connects` should be, `kit.PORT[...]` what the circuit catalogue's `ports` should be, and
+`kit.pin('in', parts)` draws the terminal. `mount=True` lets a part go on walls and ceilings too.
+
+Make one general thing, not one for each place. There's a single tank, valve, thermometer and dial: two tanks together are a bigger tank, a
+thermometer reads the place it's in, and pressing R names a part or changes its settings.
 
 For anything more particular, build it from boxes: `mods/outpost/appliances.py` has a stove, a heater, louvres, a pump, a 3D printer and more to copy from.
 `kit.portrait(parts, texture)` draws the inventory picture from the model. Keep one pixel to a sixteenth of a block, so everything has the same amount of detail.

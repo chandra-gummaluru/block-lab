@@ -25,7 +25,7 @@ import appliances
 SOL_SECONDS = 1200
 CUP = 1
 BUCKET = 8                      # cups
-HOUSE_MAX, GARDEN_MAX, BARREL_MAX = 16 * BUCKET, 8 * BUCKET, 8 * BUCKET
+TANK = 8 * BUCKET               # what one block of a tank holds
 RATION_WATER_SOLS = 1296        # the plane's water lasts until Lab 2 is due
 RATION_FOOD_SOLS = 3816         # and its food until Lab 4 is due
 FILTER_CUPS_PER_SOL = 2
@@ -46,7 +46,8 @@ def setup(api):
         s = api.data
         s.setdefault('epoch', time.time())
         s.setdefault('people', 3)
-        s.setdefault('house', 5 * BUCKET); s.setdefault('garden', 2 * BUCKET); s.setdefault('barrel', 0)
+        s.setdefault('water', {})           # cell of a tank -> cups in it
+        s.setdefault('places', {})          # 'house' and 'green' -> [x0, y0, z0, x1, y1, z1]: whatever's in there works on that place
         s.setdefault('grit', 0); s.setdefault('mudUntil', 0.0); s.setdefault('lakeCups', 0.0)
         s.setdefault('forced', {})          # staff overrides: name -> value, for demos
         s.setdefault('lastSol', None); s.setdefault('log', [])
@@ -76,24 +77,41 @@ def setup(api):
     def muddy(): return int(forced('muddy', room.weather == 'storm' or sol_now() < S()['mudUntil']))
     def clogged(): return int(forced('clogged', S()['grit'] >= CLOG_AT))
 
-    def buckets(cups, cap):
-        return min(cap - 1, cups // BUCKET)
+    def place_of(p):
+        """Which place a block is in, 'house' or 'green' (the greenhouse), or None out in the open. What a thermometer reads and what a heater
+        warms go by where they are."""
+        for name, (x0, y0, z0, x1, y1, z1) in S()['places'].items():
+            if x0 <= p[0] <= x1 and y0 <= p[1] <= y1 and z0 <= p[2] <= z1: return name
+        return None
+
+    def reading(p):
+        """What a tank's pin says: how many whole buckets are in it, with as many bits as its size needs (a full one reads all 1s)."""
+        if p is None: return clogged(), 1
+        t = tanks.at(p)
+        if not t: return 0, 3
+        width = (tanks.cap(t) // BUCKET - 1).bit_length()
+        return min((1 << width) - 1, tanks.level(t) // BUCKET), width
+
+    def tank_in(place):
+        """The tank people mean by a place's: the one in there. The house's is what you drink from: with no house marked out, the biggest there is."""
+        ts = [t for t in tanks.all() if t['kind'] == 'tank']; here = [t for t in ts if any(place_of(c) == place for c in t['cells'])]
+        return max(here or (ts if place == 'house' and not S()['places'] else []), key=lambda t: len(t['cells']), default=None)
 
     # ===================== blocks =====================
     MODELS = sensor_models(tx)
 
-    def sensor(name, display, width, read, pic='level'):
+    def sensor(name, display, width, read, pic='level', listed=None):
         texture, parts = MODELS['level'](appliances.PLACES[name[6:]]) if pic == 'level' else MODELS[pic]
         texture['top'] = kit.portrait(parts, texture)
-        api.blocks.define(name, display=display, hardness=0.6, connects=True, shape='model', texture={**kit.MATERIALS, **texture}, parts=[kit.FOOT, *parts, *kit.contacts('all out')])
-        cat.add(name, {'kind': 'src', 'display': display, 'ports': [('all', 'out', 'y')], 'in_chips': False,
+        api.blocks.define(name, display=display, listed=listed, hardness=0.6, connects=kit.JOINS['out'], facing=True, mount=True, shape='model', texture={**kit.MATERIALS, **texture}, parts=[kit.FOOT, *parts, *kit.pin('out', [kit.FOOT])])
+        cat.add(name, {'kind': 'src', 'display': display, 'ports': kit.PORT['out'], 'in_chips': False,
                        'read': lambda b, c: (read(), width)}, [f'outpost:{name}'])
 
     # Lab 1: the plane's beacon
     for on in (False, True):
-        api.blocks.define('beacon_on' if on else 'beacon', display='Beacon light (on)' if on else 'Beacon light', hardness=0.6, connects=True, drops='beacon' if on else None, light=15 if on else 0,
+        api.blocks.define('beacon_on' if on else 'beacon', display='Beacon light (on)' if on else 'Beacon light', hardness=0.6, connects=kit.JOINS['in'], facing=True, mount=True, drops='beacon' if on else None, light=15 if on else 0,
                           shape='model', solid=True, **kit.beacon(on))
-    cat.add('beacon', {'kind': 'sink', 'display': 'Beacon light', 'ports': [('all', 'in', 'a')], 'in_chips': False}, ['outpost:beacon', 'outpost:beacon_on'])
+    cat.add('beacon', {'kind': 'sink', 'display': 'Beacon light', 'ports': kit.PORT['in'], 'in_chips': False}, ['outpost:beacon', 'outpost:beacon_on'])
 
     # Lab 2: the water system
     def clean_filter(x, y, z, w):
@@ -101,20 +119,25 @@ def setup(api):
         p = api.actor()
         if p: api.chat('You cleaned the filter by hand. It runs at full speed again.', to=p)
         return True
-    pl.define(api, tx, cat, S, None, clean_filter)
-
-    sensor('gauge_house', 'House tank level gauge (htlvl, 4 bits)', 4, lambda: buckets(S()['house'], 16))
-    sensor('gauge_garden', 'Garden tank level gauge (gtlvl, 3 bits)', 3, lambda: buckets(S()['garden'], 8))
-    sensor('gauge_barrel', 'Rain barrel level gauge (rblvl, 3 bits)', 3, lambda: buckets(S()['barrel'], 8))
-    sensor('sensor_filter', 'Filter gauge (clogged)', 1, clogged, 'pressure')
+    pl.define(api, tx, cat, board, reading, clean_filter)
+    # Gauges that stood on their own. Tanks, barrels and the filter have their own pins now; these are for circuits built before that.
+    def gauge(kind, place=None):
+        def read():
+            t = tank_in(place) if place else next((t for t in tanks.all() if t['kind'] == kind), None)
+            return reading(t['cells'][0])[0] if t else 0
+        return read
+    sensor('gauge_house', 'House tank level gauge (htlvl, 4 bits)', 4, gauge('tank', 'house'), listed=False)
+    sensor('gauge_garden', 'Garden tank level gauge (gtlvl, 3 bits)', 3, gauge('tank', 'green'), listed=False)
+    sensor('gauge_barrel', 'Rain barrel level gauge (rblvl, 3 bits)', 3, gauge('barrel'), listed=False)
+    sensor('sensor_filter', 'Filter gauge (clogged)', 1, clogged, 'pressure', listed=False)
     sensor('sensor_mud', 'Turbidity sensor (muddy)', 1, muddy, 'turbidity')
     sensor('sensor_ice', 'Ice sensor (frozen)', 1, frozen, 'ice')
     sensor('sensor_rain', 'Rain sensor (raining)', 1, raining, 'rain')
 
     for on in (False, True):
-        api.blocks.define('warning_on' if on else 'warning', display='Warning light (on)' if on else 'Warning light', hardness=0.6, connects=True, drops='warning' if on else None, light=12 if on else 0,
+        api.blocks.define('warning_on' if on else 'warning', display='Lamp (red)', listed=False, hardness=0.6, connects=kit.JOINS['in'], facing=True, mount=True, drops='warning' if on else None, light=12 if on else 0,
                           shape='model', **kit.light(kit.RED, on))
-    cat.add('warning', {'kind': 'sink', 'display': 'Warning light', 'ports': [('all', 'in', 'a')], 'in_chips': False}, ['outpost:warning', 'outpost:warning_on'])
+    cat.add('warning', {'kind': 'sink', 'display': 'Lamp (red)', 'ports': kit.PORT['in'], 'in_chips': False}, ['outpost:warning', 'outpost:warning_on'])
 
     # ===================== running the outpost =====================
     def device_on(fam):
@@ -126,16 +149,21 @@ def setup(api):
     flows = {'text': ''}
 
     # ----- plumbing -----
-    TANKS = {'house': ('house_tank', HOUSE_MAX), 'garden': ('garden_tank', GARDEN_MAX), 'barrel': ('rain_barrel', BARREL_MAX)}
-    KINDS = {'outpost:pipe': ('pipe', pl.ALL, False), 'outpost:filter': ('filter', pl.ALL, False), 'outpost:intake': ('intake', pl.ALL, False),
+    KINDS = {'outpost:pipe': ('pipe', pl.ALL, False), 'outpost:pipe_wet': ('pipe', pl.ALL, False), 'outpost:filter': ('filter', ('front', 'back'), True), 'outpost:intake': ('intake', ('front',), True),
              'outpost:pump': ('pump', ('front', 'back'), True), 'outpost:pump_on': ('pump', ('front', 'back'), True)}
-    for v in ('house', 'garden', 'barrel', 'lake'):
-        KINDS[f'outpost:valve_{v}'] = ('valve', pl.ALL, False); KINDS[f'outpost:valve_{v}_on'] = ('valve_open', pl.ALL, False)
-    TANK_OF = {}
-    for key, (name, cap) in TANKS.items():
+    for v in ('valve', 'valve_house', 'valve_garden', 'valve_barrel', 'valve_lake'):
+        KINDS[f'outpost:{v}'] = ('valve', ('front', 'back'), True); KINDS[f'outpost:{v}_on'] = ('valve_open', ('front', 'back'), True)
+    TANK_OF, BASE = {}, {}            # block -> 'tank' or 'barrel'; block -> the same one, empty
+    for name, kind in (('tank', 'tank'), ('house_tank', 'tank'), ('garden_tank', 'tank'), ('rain_barrel', 'barrel')):
         for q in range(pl.LEVELS + 1):
             n = f'outpost:{name}' if q == 0 else f'outpost:{name}_{q}'
-            KINDS[n] = (key, pl.ALL, False); TANK_OF[n] = key
+            KINDS[n] = (kind, ('front',) if kind == 'barrel' else ('front', 'back'), True); TANK_OF[n] = kind; BASE[n] = f'outpost:{name}'
+    def tank_cells():
+        """Every tank's block: 'x,y,z' -> 'tank' or 'barrel'. Kept here, and not read from the world, because land nobody's near isn't loaded."""
+        t = S().setdefault('tanks', {})
+        if isinstance(t, list): t = S()['tanks'] = {'%d,%d,%d' % tuple(p): TANK_OF.get(api.world.get_block(*p), 'tank') for p in t}
+        return t
+    tanks = pl.Tanks(tank_cells, lambda: S()['water'], TANK)
     pipes = pl.Plumbing(api.world, KINDS)
 
     def wet(p):
@@ -143,34 +171,47 @@ def setup(api):
         near = list(pl.DIRS6) + [(1, -1, 0), (-1, -1, 0), (0, -1, 1), (0, -1, -1)]   # beside it, or beside and below (on the shore)
         return any(reg.blocks[w.get_block(p[0] + d[0], p[1] + d[1], p[2] + d[2])].liquid for d in near)
 
+    def called(t):
+        """What to call a tank."""
+        c = next((board.params(c)['name'] for c in t['cells'] if board.params(c).get('name')), None)
+        return 'the ' + (c.split(' (')[0].lower() if c else 'barrel' if t['kind'] == 'barrel' else {'house': 'house tank', 'green': 'greenhouse tank'}.get(place_of(t['cells'][0]), 'tank'))
+
     def pump_water(s):
-        """Move water for every pump that's on, along its pipes. Returns what's happening, for the status board."""
-        msg = []
+        """Move water for every pump that's on, along its pipes. Returns what's happening, for the status board, and the pipes that have water running
+        through them: cell -> (the side it comes in, the side it leaves), as numbers into DIRS6."""
+        msg, running = [], {}
         b = board.built
+        side = pl.DIRS6.index; back = lambda d: (-d[0], -d[1], -d[2])
+        def show(pos, way, goal, pulled):
+            for p, came, out in pipes.path(pos, way, goal): running[p] = (side(out), side(back(came))) if pulled else (side(back(came)), side(out))
+        def apart(found, kinds):       # the tanks among what the pipes reach, each once
+            cells = {p for (k, _), ps in found.items() if k in kinds for p in ps}
+            return [t for t in tanks.all() if cells & set(t['cells'])]
         for c in (b['comps'] if b else []):
             if c['family'] != 'pump' or api.world.get_block(*c['pos']) != 'outpost:pump_on': continue
             pos, f = c['pos'], api.world.get_meta(*c['pos']) & 3
             fx, fz = pl.FACING[f]
-            ins, outs = pipes.reach(pos, (-fx, 0, -fz)), pipes.reach(pos, (fx, 0, fz))
+            pull, push = (-fx, 0, -fz), (fx, 0, fz)
+            ins, outs = pipes.reach(pos, pull), pipes.reach(pos, push)
             raw = [p for p in ins.get(('intake', False), []) if wet(p)]
             filtered = [p for p in ins.get(('intake', True), []) if wet(p)]
-            barrel = ins.get(('barrel', False), []) + ins.get(('barrel', True), [])
-            dsts = sorted({k for (k, _) in outs if k in TANKS})
-            if barrel and (raw or filtered):
-                s['barrel'] = max(0, s['barrel'] - PUMP_CUPS_PER_SECOND)
-                msg.append('The barrel and the lake are both open to the pump: the barrel is draining into the lake!')
-            elif not (barrel or raw or filtered):
-                msg.append('The pump runs dry: its intake (back) side does not reach the barrel or a lake intake. Is a valve shut?')
+            dsts = apart(outs, ('tank',)); srcs = [t for t in apart(ins, ('tank', 'barrel')) if t not in dsts]
+            if srcs and (raw or filtered):
+                for t in srcs: tanks.fill(t, tanks.level(t) - PUMP_CUPS_PER_SECOND)
+                msg.append(f'{called(srcs[0]).capitalize()} and the lake are both open to the pump: {called(srcs[0])} is draining into the lake!')
+            elif not (srcs or raw or filtered):
+                msg.append('The pump runs dry: its intake (back) side does not reach a barrel, a tank or a lake intake. Is a valve shut?')
             elif len(dsts) > 1:
-                msg.append(f'The pump\'s outlet reaches the {" and the ".join(dsts)} tanks: the water goes nowhere useful.')
+                msg.append(f'The pump\'s outlet reaches {" and ".join(called(t) for t in dsts)}: the water goes nowhere useful.')
             elif not dsts:
                 msg.append('The pump runs, but its outlet (front) side does not reach a tank. Is a valve shut?')
             else:
-                tank, cap = dsts[0], TANKS[dsts[0]][1]
-                if barrel:
-                    n = min(PUMP_CUPS_PER_SECOND, s['barrel'], cap - s[tank])
-                    s['barrel'] -= n; s[tank] += n
-                    msg.append(f'Pumping from the barrel to the {tank} tank.' if n else 'The pump runs, but nothing is moving.')
+                to = dsts[0]; room_left = tanks.cap(to) - tanks.level(to)
+                if srcs:
+                    src = max(srcs, key=tanks.level); n = min(PUMP_CUPS_PER_SECOND, tanks.level(src), room_left)
+                    tanks.fill(src, tanks.level(src) - n); tanks.fill(to, tanks.level(to) + n)
+                    if n: show(pos, pull, src['kind'], True); show(pos, push, 'tank', False)
+                    msg.append(f'Pumping from {called(src)} to {called(to)}.' if n else 'The pump runs, but nothing is moving.')
                 elif raw:
                     msg.append('Lake water would reach the pump without going through the filter. Nobody should drink that: put the filter in the line.')
                 elif frozen():
@@ -182,29 +223,39 @@ def setup(api):
                     s['grit'] += 0.05 * (5 if muddy() else 1)
                     whole = int(s['lakeCups'])
                     if whole:
-                        s['lakeCups'] -= whole; s[tank] = min(cap, s[tank] + whole)
-                    msg.append(f'Filtering lake water into the {tank} tank (slowly).')
-        return msg
+                        s['lakeCups'] -= whole; tanks.fill(to, tanks.level(to) + whole)
+                    if room_left: show(pos, pull, 'intake', True); show(pos, push, 'tank', False)
+                    msg.append(f'Filtering lake water into {called(to)} (slowly).')
+        return msg, running
+
+    def show_water(running):
+        """Water in the glass pipes it's running through, and none in the rest."""
+        old = S().get('running', [])
+        for p in old:
+            if tuple(p) not in running and api.world.get_block(*p) == 'outpost:pipe_wet': api.world.set_block(*p, 'outpost:pipe')
+        for p, (a, b) in running.items():
+            if api.world.get_block(*p) in ('outpost:pipe', 'outpost:pipe_wet') and (api.world.get_block(*p), api.world.get_meta(*p)) != ('outpost:pipe_wet', a * 6 + b):
+                api.world.set_block(*p, 'outpost:pipe_wet', a * 6 + b)
+        S()['running'] = [list(p) for p in running]
 
     def show_levels(s):
         """Swap each tank block for the one showing its water."""
-        keep = []
-        for p in S().setdefault('tanks', []):
-            name = api.world.get_block(*p)
-            key = TANK_OF.get(name)
-            if not key: continue
-            keep.append(p)
-            base, cap = TANKS[key]
-            q = min(pl.LEVELS, -(-s[key] * pl.LEVELS // cap)) if s[key] > 0 else 0
-            want = f'outpost:{base}' if q == 0 else f'outpost:{base}_{q}'
-            if name != want: api.world.set_block(*p, want)
-        S()['tanks'] = keep
+        for k in tank_cells():
+            p = tuple(int(v) for v in k.split(',')); name = api.world.get_block(*p)
+            if name not in TANK_OF: continue
+            cups = s['water'].get(k, 0); q = min(pl.LEVELS, -(-cups * pl.LEVELS // TANK))
+            want = BASE[name] + (f'_{q}' if q else '')
+            if name != want: api.world.set_block(*p, want, api.world.get_meta(*p))
+
+    def open_sky(p):
+        w = api._host.room.world; reg = room.registry
+        return not any(reg.opaque[w.get_block(p[0], y, p[2])] for y in range(p[1] + 1, 128))
 
     @api.on('block_change')
     def track_tanks(e):
-        if e['to'] in TANK_OF and TANK_OF.get(e['from']) != TANK_OF[e['to']]:
-            t = S().setdefault('tanks', [])
-            if [e['x'], e['y'], e['z']] not in t: t.append([e['x'], e['y'], e['z']])
+        k = f"{e['x']},{e['y']},{e['z']}"
+        if e['to'] in TANK_OF: tank_cells()[k] = TANK_OF[e['to']]
+        elif e['from'] in TANK_OF: tank_cells().pop(k, None); S()['water'].pop(k, None)
 
     def catch_up():
         s = S()
@@ -212,8 +263,9 @@ def setup(api):
         if s['lastSol'] is None: s['lastSol'] = now; return
         for sol in range(s['lastSol'] + 1, now + 1):
             if sol > RATION_WATER_SOLS:
-                need = s['people'] * CUP
-                took = min(need, s['house']); s['house'] -= took
+                need = s['people'] * CUP; t = tank_in('house')
+                took = min(need, tanks.level(t)) if t else 0
+                if took: tanks.fill(t, tanks.level(t) - took)
                 if took < need: note(f'Sol {sol}: the house tank ran dry. You went thirsty.')
         s['lastSol'] = now
 
@@ -232,17 +284,19 @@ def setup(api):
         if t % 10: return
         # rain fills the barrel quickly; once it stops the lake stays muddy for a while
         if raining():
-            s['barrel'] = min(BARREL_MAX, s['barrel'] + 1)
+            for b in tanks.all():
+                if b['kind'] == 'barrel': tanks.fill(b, tanks.level(b) + sum(open_sky(c) for c in b['cells'] if (c[0], c[1] + 1, c[2]) not in b['cells']))
             s['mudUntil'] = max(s['mudUntil'], sol_now() + 0.25)
         if t % 20: return
-        msg = pump_water(s)
-        show_levels(s)
+        for g in tanks.all(): tanks.fill(g, tanks.level(g))       # it settles: a tank joined on shares the water
+        msg, running = pump_water(s)
+        show_levels(s); show_water(running)
         flows['text'] = ' '.join(msg)
 
     board.devices.append(outpost_tick)
     fab = setup_fabricator(api, board, S, tx, room)
     setup_books(api, tx)
-    dev = setup_devices(api, board, cat, tx, {'S': S, 'sol': sol_now, 'temp': outdoor_temp, 'frozen': frozen, 'note': lambda t: note(t)})
+    dev = setup_devices(api, board, cat, tx, {'S': S, 'sol': sol_now, 'temp': outdoor_temp, 'frozen': frozen, 'place': place_of, 'note': lambda t: note(t)})
     pc = setup_computer(api, board, tx, {'note': lambda t: note(t), 'ask': fab['ask']})
     fab['no_drops']()   # now that every device exists
 
@@ -258,7 +312,7 @@ def setup(api):
         lines = [f'Sol {int(sol)}, {"day" if (sol % 1) < 0.5 else "night"} · outside {outdoor_temp()} notches · {room.weather}',
                  f'Plane\'s water: {water_left} sols left' if water_left else 'Plane\'s water: gone. You drink from the house tank.',
                  f'Plane\'s food: {food_left} sols left' if food_left else 'Plane\'s food: gone.',
-                 f'House tank {s["house"] / BUCKET:.1f}/16 buckets · garden {s["garden"] / BUCKET:.1f}/8 · barrel {s["barrel"] / BUCKET:.1f}/8',
+                 ' · '.join(f'{called(t)[4:].capitalize()} {tanks.level(t) / BUCKET:.1f}/{tanks.cap(t) // BUCKET} buckets' for t in tanks.all()) or 'No tanks yet',
                  f'Lake: {", ".join(lake) or "clear"} · filter: {"clogged" if clogged() else "needs cleaning soon" if s["grit"] > CLOG_AT / 2 else "clean"}']
         lines += dev['status']() + pc['status']()
         lines.append('Fabricator: ' + fab['materials_line']())
@@ -281,10 +335,10 @@ def setup(api):
         cmd = args[0]
         if cmd == 'help': return HELP
         if cmd == 'set' and len(args) == 3 and args[1] in ('house', 'garden', 'barrel', 'grit'):
-            cap = {'house': HOUSE_MAX, 'garden': GARDEN_MAX, 'barrel': BARREL_MAX, 'grit': 1000}[args[1]]
-            v = float(args[2]) * (1 if args[1] == 'grit' else BUCKET)
-            s[args[1]] = max(0, min(cap, int(v)))
-            return f'{args[1]} set.'
+            if args[1] == 'grit': s['grit'] = max(0, min(1000, float(args[2]))); return 'grit set.'
+            ts = [t for t in tanks.all() if t['kind'] == 'barrel'] if args[1] == 'barrel' else [t for t in [tank_in('green' if args[1] == 'garden' else 'house')] if t]
+            for t in ts: tanks.fill(t, float(args[2]) * BUCKET)
+            show_levels(s); return f'{args[1]} set.' if ts else f'There is no {args[1]} tank.' if args[1] != 'barrel' else 'There is no barrel.'
         if cmd == 'force' and len(args) == 3 and args[1] in ('raining', 'frozen', 'muddy', 'clogged', 'day', 'otemp'):
             if args[2] == 'off': s['forced'].pop(args[1], None); return f'{args[1]} follows the weather again.'
             v = int(args[2])
@@ -305,4 +359,4 @@ def setup(api):
             s['people'] = max(1, int(args[1])); return f'{s["people"]} people at the outpost.'
         return HELP
 
-    api.outpost = {'sol': sol_now, 'temp': outdoor_temp, 'state': S, 'flows': lambda: flows['text']}
+    api.outpost = {'sol': sol_now, 'temp': outdoor_temp, 'state': S, 'flows': lambda: flows['text'], 'tanks': tanks}

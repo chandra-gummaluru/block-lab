@@ -20,7 +20,7 @@ Everything is already cabled to the spot on the dock where the controller will g
 | Fish store | `full` | 1 | 1 when the store is full |
 | Ice sensor | `frozen` | 1 | 1 when the lake has iced over, as in Lab 2 |
 | Line sensor | `out` | 1 | 1 when the line has been cast and has landed in the water |
-| Line sensor | `linein` | 1 | 1 when the line is fully reeled in |
+| Line sensor | `linein` | 1 | 1 when the line is fully reeled in (the same kind of sensor: right-click one to choose which it looks for) |
 | Float sensor | `bite` | 1 | 1 while the float is pulled under |
 | Hook sensor | `fish` | 1 | 1 when there's a fish on the hook |
 | Clock | `clk` | 1 | ticks steadily. Everything in the controller changes on a tick. Leave it at its usual speed, one tick a second (a period of 20), or the machine will be too quick for the fish. |
