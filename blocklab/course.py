@@ -834,15 +834,16 @@ class Course:
         s['accounts'] = [a for a in s['accounts'] if a['email'] != email] + [{'email': email, 'name': str(name or '').strip()[:40] or email.split('@')[0], 'role': role, 'pw': hash_password(str(password))}]
         self.save_staff(s)
 
-    def invite(self, email, by):
+    def invite(self, email, by, role='staff'):
         """Make an invite (good for 7 days) and email its link. Returns the link."""
+        if role not in ('staff', 'owner'): raise CourseError('There is no such role.')
         email = norm_email(email)
         if not EMAIL_RE.fullmatch(email): raise CourseError('That does not look like an email address.')
         if self.staff_account(email): raise CourseError(f'{email} already has a staff account.')
         token = secrets.token_urlsafe(24)
         s = self.staff
         s['invites'] = [i for i in s.get('invites', []) if i['email'] != email and i['expires'] > time.time()]
-        s['invites'].append({'email': email, 'hash': _hash(token), 'expires': time.time() + INVITE_LIFE, 'by': by})
+        s['invites'].append({'email': email, 'hash': _hash(token), 'expires': time.time() + INVITE_LIFE, 'by': by, 'role': role})
         self.save_staff(s)
         link = f'{self.base_url() or "http://<this server>"}/?invite={token}'
         self.mailer.send(email, *emails.invite_email(self.name, by, link, INVITE_LIFE // 86400))
@@ -855,7 +856,7 @@ class Course:
 
     def accept_invite(self, token, name, password):
         inv = self.invite_info(token)
-        self.add_staff(inv['email'], name, password)
+        self.add_staff(inv['email'], name, password, inv.get('role', 'staff'))
         s = self.staff; s['invites'] = [i for i in s['invites'] if i['hash'] != inv['hash']]; self.save_staff(s)
         self.log(f'[course] staff account made for {inv["email"]}')
         return self.staff_sign_in(inv['email'], password)
@@ -863,11 +864,20 @@ class Course:
     def staff_list(self):
         s = self.staff
         return {'accounts': [{'email': a['email'], 'name': a.get('name', ''), 'role': a.get('role', 'staff')} for a in s['accounts']],
-                'invites': [{'email': i['email'], 'expires': i['expires']} for i in s.get('invites', []) if i['expires'] > time.time()]}
+                'invites': [{'email': i['email'], 'expires': i['expires'], 'role': i.get('role', 'staff')} for i in s.get('invites', []) if i['expires'] > time.time()]}
 
-    def remove_staff(self, email):
+    def set_role(self, email, role, by):
+        """Make someone an owner or ordinary staff. Nobody can change their own role, so there is always an owner left."""
         email = norm_email(email); s = self.staff
-        if any(a['email'] == email and a.get('role') == 'owner' for a in s['accounts']): raise CourseError('The server owner cannot be removed.')
+        if role not in ('staff', 'owner'): raise CourseError('There is no such role.')
+        if email == norm_email(by): raise CourseError('You cannot change your own role. Ask another owner.')
+        a = next((a for a in (*s['accounts'], *s.get('invites', [])) if a['email'] == email), None)      # or the role an invite is for
+        if not a: raise CourseError(f'{email} has no staff account.')
+        a['role'] = role; self.save_staff(s)
+
+    def remove_staff(self, email, by=''):
+        email = norm_email(email); s = self.staff
+        if email == norm_email(by): raise CourseError('You cannot remove your own account. Ask another owner.')
         s['accounts'] = [a for a in s['accounts'] if a['email'] != email]
         s['invites'] = [i for i in s.get('invites', []) if i['email'] != email]
         self.save_staff(s)
@@ -885,7 +895,10 @@ class Course:
         s = self.sessions.get(_hash(str(token or '')))
         if not s or s['expires'] < time.time(): return None
         if s['role'] == 'student' and not self.may_sign_in(s['email']): return None       # dropped from the roster
-        if s['role'] != 'student' and not self.staff_account(s['email']): return None      # staff account removed
+        if s['role'] != 'student':
+            a = self.staff_account(s['email'])
+            if not a: return None                                                         # staff account removed
+            s['role'] = 'owner' if a.get('role') == 'owner' else 'staff'                  # it may have changed since they signed in
         return s
 
     def sign_out(self, token):

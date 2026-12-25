@@ -568,10 +568,15 @@ class Server:
             c.save_world(wid, {'title': title, 'hidden': True, 'created': time.time(), 'timezone': zone, 'rules': {'mode': msg.get('mode', 'survival') if msg.get('mode') in ('creative', 'survival') else None}})
             send({'t': 'notice', 'message': f'Made "{title}". It is hidden from students until you show it.'}); send(self.course_lobby(conn)); return
         if t == 'invite':
-            c.invite(msg.get('email'), s['name'])
+            c.invite(msg.get('email'), s['name'], msg.get('role', 'staff'))
             send({'t': 'notice', 'message': f'Invite sent to {str(msg.get("email", "")).strip()}.'}); send(self.course_lobby(conn)); return
+        if t == 'staffRole':
+            c.set_role(msg.get('email'), msg.get('role'), s['email'])
+            self.log(f'[course] {s["email"]} made {msg.get("email")} {msg.get("role")}')
+            send(self.course_lobby(conn)); return
         if t == 'removeStaff':
-            c.remove_staff(msg.get('email')); send(self.course_lobby(conn)); return
+            c.remove_staff(msg.get('email'), s['email'])
+            self.log(f'[course] {s["email"]} removed {msg.get("email")}'); send(self.course_lobby(conn)); return
         raise CourseError('Unknown request.')
 
     # ----- the clock -----

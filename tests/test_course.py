@@ -92,6 +92,25 @@ class CourseTest(unittest.TestCase):
         self.assertIn('scrypt$', (self.tmp / 'course' / 'staff.json').read_text())
         self.assertNotIn('ta password', (self.tmp / 'course' / 'staff.json').read_text())
 
+    def test_roles(self):
+        c = self.course; accept = lambda link, name: c.accept_invite(link.split('invite=')[1], name, 'a password!')
+        owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        accept(c.invite('ta@utoronto.ca', 'Prof'), 'Tess')
+        ta = self.conn(); self.msg(ta, t='staffSignIn', email='ta@utoronto.ca', password='a password!')
+        self.assertIn('owner', self.msg(ta, t='staffRole', email='ta@utoronto.ca', role='owner'))       # staff can't promote themselves
+        self.assertIn('own role', self.msg(owner, t='staffRole', email='Prof@utoronto.ca', role='staff'))   # there's always an owner left
+        self.assertIn('no such role', self.msg(owner, t='staffRole', email='ta@utoronto.ca', role='king'))
+        self.assertIsInstance(self.msg(owner, t='staffRole', email='ta@utoronto.ca', role='owner'), list)
+        self.assertIsInstance(self.msg(ta, t='worldCreate', title='Mine', settings={'worldType': 'flat'}), list)   # without signing in again
+        self.assertIn('your own account', self.msg(owner, t='removeStaff', email='prof@utoronto.ca'))
+        self.msg(owner, t='staffRole', email='ta@utoronto.ca', role='staff')
+        self.assertIsInstance(self.msg(ta, t='worldCreate', title='Again', settings={'worldType': 'flat'}), str)
+        # an invite can carry a role, and can be called off
+        self.assertEqual(accept(c.invite('co@utoronto.ca', 'Prof', 'owner'), 'Cole')[1]['role'], 'owner')
+        self.msg(owner, t='invite', email='late@utoronto.ca'); self.assertEqual([i['email'] for i in c.staff_list()['invites']], ['late@utoronto.ca'])
+        self.msg(owner, t='staffRole', email='late@utoronto.ca', role='owner'); self.assertEqual(c.staff_list()['invites'][0]['role'], 'owner')
+        self.msg(owner, t='removeStaff', email='late@utoronto.ca'); self.assertEqual(c.staff_list()['invites'], [])
+
     def test_staff_edit_groups(self):
         c, wid = self.course, 'lab-1-circuits'
         owner = self.conn(); self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')

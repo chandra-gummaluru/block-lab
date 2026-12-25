@@ -292,7 +292,7 @@ function courseSubtitle(name) {
 }
 
 function renderCourse() {
-  const L = net.lobby, box = $('course'), user = L.course.user; box.innerHTML = '';
+  const L = net.lobby, box = $('course'), user = L.course.user, was = box.querySelector('.panes'), scrolled = was && { tab: was.dataset.pane, top: was.scrollTop }; box.innerHTML = '';
   $('title').classList.toggle('staffView', !!user && user.role !== 'student');
   courseSubtitle(L.course.name);
   if (!user) return void box.append(C.invite ? inviteForm() : C.staff ? staffForm() : studentForm());
@@ -313,18 +313,23 @@ function renderCourse() {
   const tab = (id, label) => { const b = button(label, 'gtab', () => { C.tab = id; $('titleMsg').textContent = ''; renderTitle(); }); b.setAttribute('aria-pressed', String((C.tab || 'worlds') === id)); return b; };
   const tabs = el('div', { className: 'guide-tabs courseTabs' }, tab('worlds', 'Worlds'), tab('account', 'Account'));
   box.append(tabs);
-  if (C.tab === 'account') {
-    box.append(el('div', { className: 'worldRow' }, el('span', { className: 'wname' }, user.name || user.email,
-      el('small', { className: 'when', textContent: `${user.name ? user.email + ' · ' : ''}${user.role === 'owner' ? 'server owner' : 'staff'}` })), button('Sign out', '', signOut)));
-    if (user.role === 'owner') box.append(staffPanel(L.course.staff), emailPanel(L.course.email));
-    return;
-  }
+  // both tabs are laid out in the same place and only one shows, so the box keeps its height; the other one is laid out with nothing opened up
+  const onAccount = C.tab === 'account', account = el('div', { className: 'pane' }), list = el('div', { className: 'pane' });
+  Object.assign(onAccount ? list : account, { inert: true, className: 'pane off' });
+  const panes = el('div', { className: 'panes' }, list, account); panes.dataset.pane = onAccount ? 'account' : 'worlds';
+  box.append(panes);
+  if (C.inviting && L.course.staff?.invites.some(i => i.email === (C.inviting.email || '').trim().toLowerCase() && i.expires > C.inviting.since)) C.inviting = null;   // it's been sent
+  if (user.role === 'owner' && C.inviting && onAccount) account.append(newAccountForm());
+  account.append(...staffRows(user, L.course.staff, signOut));
+  if (user.role === 'owner') account.append(emailPanel(L.course.email, onAccount));
   if (C.making && worlds.length > C.making.had) C.making = null;   // it's been made
   if (user.role === 'owner') {
-    if (C.making) box.append(newWorldForm());
-    else tabs.append(button('+ New world', 'primary newWorldBtn', () => { C.making = { had: worlds.length }; renderTitle(); }));
+    if (C.making && !onAccount) list.append(newWorldForm());
+    tabs.append(onAccount
+      ? button('+ New account', `primary newWorldBtn${C.inviting ? ' off' : ''}`, () => { C.inviting = { role: 'staff', since: 0 }; renderTitle(); })
+      : button('+ New world', `primary newWorldBtn${C.making ? ' off' : ''}`, () => { C.making = { had: worlds.length }; renderTitle(); }));
   }
-  if (!worlds.length && !C.making) box.append(el('p', { className: 'small', textContent: user.role === 'owner' ? 'No worlds yet.' : 'No worlds yet. The server owner makes them.' }));
+  if (!worlds.length && !C.making) list.append(el('p', { className: 'small', textContent: user.role === 'owner' ? 'No worlds yet.' : 'No worlds yet. The server owner makes them.' }));
   for (const w of worlds) {
     const row = el('div', { className: 'worldRow' },
       el('span', { className: 'wname' }, w.title + (w.hidden ? ' (hidden)' : ''),
@@ -335,9 +340,10 @@ function renderCourse() {
     tpl.title = 'Edit the world every group starts from. What you build here only reaches groups that haven\'t started; commands like /weather and /givebook run in every group\'s copy.';
     row.append(tpl);
     row.append(button(C.editing === w.id ? 'Close' : 'Settings', '', () => { C.editing = C.editing === w.id ? null : w.id; delete C.drafts[w.id]; renderTitle(); }));
-    box.append(row);
-    if (C.editing === w.id) box.append(worldSettingsForm(w, L.course));
+    list.append(row);
+    if (C.editing === w.id && !onAccount) list.append(worldSettingsForm(w, L.course));
   }
+  if (scrolled && scrolled.tab === panes.dataset.pane) panes.scrollTop = scrolled.top;   // redrawn, but still where you had scrolled to
 }
 
 function studentForm() {
@@ -536,13 +542,37 @@ function newWorldForm() {
         el('label', { className: 'filebtn' }, 'From a world file', file), button('Cancel', '', () => { C.making = null; renderTitle(); })),
       el('p', { className: 'small', textContent: 'New worlds start hidden from students. Build the template, put students in groups (Groups), then show it.' })));
 }
-function staffPanel(staff) {
-  const email = el('input', { type: 'email', placeholder: 'ta@school.edu' });
-  const rows = (staff?.accounts || []).map(a => el('div', { className: 'worldRow' }, el('span', { className: 'wname', textContent: a.name }), el('span', { className: 'dim', textContent: `${a.email}${a.role === 'owner' ? ' · owner' : ''}` }),
-    a.role === 'owner' ? null : button('Remove', '', () => send({ t: 'removeStaff', email: a.email }))));
-  const pending = (staff?.invites || []).map(i => el('div', { className: 'small', textContent: `Invited: ${i.email} (until ${new Date(i.expires * 1000).toLocaleDateString()})` }));
-  return el('div', { className: 'cpanel' }, el('div', { className: 'inv-h', textContent: 'Staff' }),
-    el('div', { className: 'cform' }, ...rows, ...pending, field('Invite by email', email), button('Send invite', '', () => { send({ t: 'invite', email: email.value.trim() }); email.value = ''; })));
+const ROLE = { owner: 'Owner', staff: 'Staff' };
+/** Someone's role as a menu, which can also remove them. A choice waits for a yes before anything changes. */
+function roleMenu(a, removeLabel) {
+  const box = el('span', { className: 'roleMenu' }), who = a.name || a.email;
+  const menu = () => {
+    const s = el('select', { onchange: () => ask(s.value) }, ...Object.entries(ROLE).map(([v, t]) => el('option', { value: v, textContent: t, selected: v === a.role })), el('hr'), el('option', { value: 'remove', textContent: removeLabel }));
+    s.setAttribute('aria-label', `Role of ${who}`); box.replaceChildren(s);
+  };
+  const ask = v => {
+    const yes = button(v === 'remove' ? removeLabel : `Make ${v}`, 'primary', () => send(v === 'remove' ? { t: 'removeStaff', email: a.email } : { t: 'staffRole', email: a.email, role: v }));
+    box.replaceChildren(yes, button('Keep as is', '', menu)); yes.focus();
+  };
+  menu(); return box;
+}
+/** Everyone with an account, one row each like the worlds: your own first, then the others, then invites nobody has used yet. */
+function staffRows(user, staff, signOut) {
+  const row = (name, about, end, pending) => el('div', { className: `worldRow${pending ? ' pending' : ''}` },
+    el('span', { className: 'wname' }, name, el('small', { className: 'when', textContent: about })), end);
+  return [row(`${user.name || user.email} (you)`, `${user.email} · ${ROLE[user.role]}`, button('Sign out', '', signOut)),
+    ...(staff?.accounts || []).filter(a => a.email !== user.email).map(a => row(a.name || a.email, a.email, roleMenu(a, 'Remove'))),
+    ...(staff?.invites || []).map(i => row(i.email, `Invited · the link works until ${new Date(i.expires * 1000).toLocaleDateString()}`, roleMenu(i, 'Cancel invite'), true))];
+}
+function newAccountForm() {
+  const d = C.inviting;
+  const email = el('input', { type: 'email', placeholder: 'ta@school.edu', value: d.email || '', oninput: () => { d.email = email.value; } });
+  const go = () => { if (email.value.trim()) send({ t: 'invite', email: email.value.trim(), role: d.role }); };
+  email.onkeydown = e => { if (e.key === 'Enter') go(); };
+  return el('div', { className: 'cform inset newWorld' }, el('div', { className: 'inv-h', textContent: 'New account' }),
+    field('Email', email), field('Role', toggles([['staff', 'Staff'], ['owner', 'Owner']], d.role, v => { d.role = v; })),
+    el('div', { className: 'btns' }, button('Send invite', 'primary', go), button('Cancel', '', () => { C.inviting = null; renderTitle(); })),
+    el('p', { className: 'small', textContent: 'They get an email with a link to choose their name and password. Staff can enter every group\'s world, edit templates and manage groups. Owners can also make worlds, change the email settings and manage accounts.' }));
 }
 
 // owner: how sign-in codes and staff invites are emailed
@@ -550,7 +580,7 @@ const MAIL_PRESETS = {
   'Microsoft 365 / Outlook': { host: 'smtp.office365.com', port: 587, security: 'starttls' },
   'Gmail': { host: 'smtp.gmail.com', port: 587, security: 'starttls' },
 };
-function emailPanel(e) {
+function emailPanel(e, shown) {
   e = e || { method: 'console', port: 587, security: 'starttls' };
   const sel = (opts, v) => { const s = el('select'); for (const [val, label] of opts) s.append(el('option', { value: val, textContent: label, selected: val === v })); return s; };
   const method = sel([['console', "Don't email (codes show in the server console)"], ['smtp', 'SMTP mail server'], ['sendmail', "This machine's sendmail"]], e.method);
@@ -570,14 +600,16 @@ function emailPanel(e) {
   const show = () => { smtpBox.style.display = method.value === 'smtp' ? '' : 'none'; fromBox.style.display = method.value === 'console' ? 'none' : ''; };
   method.onchange = show; show();
   const settings = () => ({ method: method.value, from: from.value, host: host.value, port: port.value, security: security.value, user: user.value, ...(pw.value ? { password: pw.value } : {}) });
-  const summary = e.method === 'smtp' ? `Email: ${e.host}` : e.method === 'sendmail' ? 'Email: sendmail' : 'Email: off';
-  const d = el('details', { className: 'cpanel', open: !!C.emailOpen, ontoggle: () => { C.emailOpen = d.open; } }, el('summary', { textContent: summary }),
-    el('div', { className: 'cform' },
-      el('p', { className: 'small', textContent: 'Sign-in codes and staff invites are sent this way. Save, then send yourself a test.' }),
-      field('Send by', method), fromBox, smtpBox,
-      el('div', { className: 'btns' }, button('Save', 'primary', () => { send({ t: 'emailSet', settings: settings() }); pw.value = ''; }),
-        button('Send me a test email', '', () => send({ t: 'emailTest' })))));
-  return d;
+  const about = e.method === 'smtp' ? `Sent through ${e.host}` : e.method === 'sendmail' ? "Sent by this machine's sendmail" : 'Off: codes show in the server console';
+  const open = shown && C.emailOpen;
+  return el('div', { className: 'emailBox' }, el('div', { className: 'worldRow' },
+    el('span', { className: 'wname' }, 'Sign-in emails', el('small', { className: 'when', textContent: about })),
+    button(open ? 'Close' : 'Settings', '', () => { C.emailOpen = !C.emailOpen; renderTitle(); })),
+  open ? el('div', { className: 'cform inset' },
+    el('p', { className: 'small', textContent: 'Sign-in codes and staff invites are sent this way. Save, then send yourself a test.' }),
+    field('Send by', method), fromBox, smtpBox,
+    el('div', { className: 'btns' }, button('Save', 'primary', () => { send({ t: 'emailSet', settings: settings() }); pw.value = ''; }),
+      button('Send me a test email', '', () => send({ t: 'emailTest' })))) : null);
 }
 
 // staff: one world's groups, with a search box
