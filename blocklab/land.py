@@ -167,8 +167,8 @@ class Valley:
         return out
 
 
-# the camp's clearing in the wilds, as rough ovals: centre (x, z) and half sizes. The hut, the lake, and the scar the plane cut
-CLEARING = (((3, -21), (20, 12)), ((1, 7), (30, 20)), ((-22, -13), (15, 8)), ((-46, -13), (24, 4.5)), ((28, -29), (13, 4)), ((40, -34), (6, 6)))
+# the camp's clearing in the wilds, as rough ovals: centre (x, z) and half sizes. The hut, the lake, and the way to the caves
+CLEARING = (((3, -21), (20, 12)), ((1, 7), (30, 20)), ((28, -29), (13, 4)), ((40, -34), (6, 6)))
 
 
 def clearing(x, z, seed=0):

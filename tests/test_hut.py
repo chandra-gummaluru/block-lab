@@ -12,15 +12,15 @@ SITE = ROOT / 'sites' / 'wired-to-survive-hut.json'
 N, E, S, DOCK = -29, 7, -19, 55
 # cable: (the part it comes from or goes to, its bare ends)
 CABLES = {
-    'htlvl': ('gauge_house', [(-6, 54, N)]), 'gtlvl': ('gauge_garden', [(-4, 54, N)]), 'rblvl': ('gauge_barrel', [(-2, 54, N)]), 'clogged': ('sensor_filter', [(-6, 52, N)]),
-    'muddy': ('sensor_mud', [(-4, 52, N)]), 'frozen': ('sensor_ice', [(-2, 52, N), (0, DOCK, 1)]), 'raining': ('sensor_rain', [(0, 52, N)]),
-    'pump': ('pump', [(2, 54, N)]), 'housevalve': ('valve_house', [(4, 54, N)]), 'gardenvalve': ('valve_garden', [(6, 54, N)]), 'barrelvalve': ('valve_barrel', [(2, 52, N)]),
-    'lakevalve': ('valve_lake', [(4, 52, N)]), 'warning': (None, [(6, 52, N), (-4, 60, -25)]),
-    'itemp': ('thermo_house', [(E, 54, -28), (-6, 52, S)]), 'gtemp': ('thermo_green', [(E, 54, -26), (-4, 54, S)]), 'otemp': ('thermo_out', [(E, 52, -26), (-6, 54, S)]),
-    'htarget': (None, [(E, 52, -28), (4, 60, -23)]), 'gtarget': (None, [(E, 54, -24), (4, 60, -21)]), 'gtol': (None, [(E, 52, -24), (4, 58, -23)]),
-    'furnace': ('furnace', [(E, 54, -22)]), 'gheater': ('heater', [(E, 52, -22)]), 'vents': ('vents', [(E, 54, -20)]), 'frost': (None, [(E, 52, -20), (-4, 60, -21)]),
-    'sel': (None, [(-4, 52, S), (-1, 58, -26)]), 'shown': (None, [(-2, 54, S), (-1, 60, -26)]), 'sign': (None, [(0, 54, S)]), 'tens': (None, [(0, 52, S)]), 'ones': (None, [(-2, 52, S)]),
-    'day': ('daylight', [(3, 54, S)]), 'on': (None, [(3, 52, S), (-3, 58, -26)]), 'light': (None, [(5, 54, S), (-3, 60, -26)]),
+    'htlvl': ('gauge_house', [(-6, 52, N)]), 'gtlvl': ('gauge_garden', [(-4, 52, N)]), 'rblvl': ('gauge_barrel', [(-2, 52, N)]), 'clogged': ('sensor_filter', [(-6, 50, N)]),
+    'muddy': ('sensor_mud', [(-4, 50, N)]), 'frozen': ('sensor_ice', [(-2, 50, N), (0, DOCK, 1)]), 'raining': ('sensor_rain', [(0, 50, N)]),
+    'pump': ('pump', [(2, 52, N)]), 'housevalve': ('valve_house', [(4, 52, N)]), 'gardenvalve': ('valve_garden', [(6, 52, N)]), 'barrelvalve': ('valve_barrel', [(2, 50, N)]),
+    'lakevalve': ('valve_lake', [(4, 50, N)]), 'warning': (None, [(6, 50, N), (-4, 59, -24)]),
+    'itemp': ('thermo_house', [(E, 52, -28), (-6, 50, S)]), 'gtemp': ('thermo_green', [(E, 52, -26), (-4, 52, S)]), 'otemp': ('thermo_out', [(E, 50, -26), (-6, 52, S)]),
+    'htarget': (None, [(E, 50, -28), (4, 59, -23)]), 'gtarget': (None, [(E, 52, -24), (4, 59, -21)]), 'gtol': (None, [(E, 50, -24), (4, 58, -22)]),
+    'furnace': ('furnace', [(E, 52, -22)]), 'gheater': ('heater', [(E, 50, -22)]), 'vents': ('vents', [(E, 52, -20)]), 'frost': (None, [(E, 50, -20), (-4, 59, -22)]),
+    'sel': (None, [(-4, 50, S), (-1, 58, -26)]), 'shown': (None, [(-2, 52, S), (-1, 60, -26)]), 'sign': (None, [(0, 52, S)]), 'tens': (None, [(0, 50, S)]), 'ones': (None, [(-2, 50, S)]),
+    'day': ('daylight', [(3, 52, S)]), 'on': (None, [(3, 50, S), (-3, 58, -26)]), 'light': (None, [(5, 52, S), (-3, 60, -26)]),
     'bait': ('bait_box', [(0, DOCK, -3)]), 'full': ('fish_store', [(0, DOCK, -1)]), 'out': ('line_out', [(0, DOCK, 3)]), 'linein': ('line_in', [(2, DOCK, -2)]),
     'bite': ('float_sensor', [(2, DOCK, 0)]), 'fish': ('hook_sensor', [(2, DOCK, 2)]), 'arm': ('arm', [(8, DOCK, -3)]), 'reel': ('reel', [(8, DOCK, -1)]),
     'chute': ('chute', [(8, DOCK, 1)]), 'cutter': ('cutter', [(8, DOCK, 3)])}
@@ -69,8 +69,8 @@ class HutTest(unittest.TestCase):
         for cable, x in (('sign', 1), ('tens', 2), ('ones', 3)): self.assertEqual(b['cross_net'][((x, 59, -26), 'ns')], net[CABLES[cable][1][0]], cable)
 
     def test_a_bare_end_says_what_it_is_for(self):
-        self.assertIn('From: House tank level gauge (htlvl, 4 bits)', self.board.describe((-6, 54, N)))
-        self.assertTrue(any(l.startswith('To: Pump') for l in self.board.describe((2, 54, N))))
+        self.assertIn('From: House tank level gauge (htlvl, 4 bits)', self.board.describe((-6, 52, N)))
+        self.assertTrue(any(l.startswith('To: Pump') for l in self.board.describe((2, 52, N))))
 
     def test_water(self):
         out = self.r.mods.mods['outpost'].outpost; s = out['state'](); drive = lambda cable, v: self.put(next((x, y, z + 1) for x, y, z in CABLES[cable][1]), 'circuits:switch_on' if v else 'air')
@@ -101,7 +101,7 @@ class HutTest(unittest.TestCase):
                     if not (open_(*q) and open_(q[0], q[1] + 1, q[2]) and solid(q[0], q[1] - 1, q[2])): continue
                     if dy == 1 and not open_(x, y + 2, z) or dy < 0 and not all(open_(q[0], h, q[2]) for h in range(q[1], y + 2)): continue
                     seen.add(q); todo.append(q)
-        self.assertIn((4, DOCK + 1, 0), seen, 'the dock'); self.assertIn((-13, 57, -17), seen, 'the workshop')
+        self.assertIn((4, DOCK + 1, 0), seen, 'the dock'); self.assertIn((-4, 58, -18), seen, 'the furnace'); self.assertEqual(self.name(-4, 58, -19), 'furnace')
         r = self.r.mods.data['outpost']['robot']['pos']; self.assertTrue(any((r[0] + a, r[1], r[2] + b) in seen for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))), 'the robot')
 
     def test_what_the_labs_need_is_there(self):
@@ -112,7 +112,7 @@ class HutTest(unittest.TestCase):
                     b = ch.data[i + y * 256]
                     if b: found[w.reg.blocks[b].name] = found.get(w.reg.blocks[b].name, 0) + 1
         for n in ('fabricator', 'book_stand', 'computer', 'screen', 'keyboard', 'robot', 'intake', 'filter', 'pump'): self.assertEqual(found.get(f'outpost:{n}'), 1, n)
-        self.assertEqual({w.reg.blocks[w.get_block(*p)].name for p in ((-3, y, -21) for y in range(52, 58))}, {'ladder'})
+        self.assertEqual({w.reg.blocks[w.get_block(*p)].name for p in ((-3, y, -21) for y in range(50, 58))}, {'ladder'})
         self.assertGreater(sum(v for k, v in found.items() if k.endswith('leaves')), 15000)
         self.assertEqual(w.boxes['-2,58,-25'][0]['item'], 'outpost:beacon')
         x, y, z = (int(v // 1) for v in w.spawn_point()); self.assertEqual((self.name(x, y, z) in ('air', 'tall_grass', 'fern', 'shrub'), self.name(x, y + 1, z), self.name(x, y - 1, z) != 'air'), (True, 'air', True), (x, y, z))

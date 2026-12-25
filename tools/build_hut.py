@@ -1,5 +1,5 @@
-"""Builds sites/wired-to-survive-hut.json, the world CSC258's groups start from: a hut in a forest clearing by a lake, the wreck of the plane that
-brought you, and everything the labs need, already cabled.
+"""Builds sites/wired-to-survive-hut.json, the world CSC258's groups start from: a hut in a forest clearing by a lake,
+and everything the labs need, already cabled.
 
     python tools/build_hut.py
 
@@ -29,6 +29,7 @@ class Site:
         for cx in range(-7, 7):
             for cz in range(-5, 5): self.w.chunk(cx, cz)
         self.top = {}                       # (x, z) -> the ground's height, where it has been changed
+        self.hidden = set()                 # built cells above the ground that cables may go through: inside the thick walls
         self.solid = set()                  # built cells that cables mustn't go through
         self.owner = {'wire': {}, 'pipe': {}}      # cell -> net, for cells that belong to a net (its wires, and the parts it joins)
         self.zone = {'wire': {}, 'pipe': {}}       # cell -> the nets it would touch
@@ -78,7 +79,7 @@ class Site:
 
     def allowed(self, kind, net, p):
         x, y, z = p
-        if p in self.solid or y < 44 or y >= self.H(x, z): return False
+        if p in self.solid or y < 44 or (y >= self.H(x, z) and p not in self.hidden): return False
         for other in self.zone[kind].get(p, ()):
             if other != net: return False
         for k in ('wire', 'pipe'):
@@ -105,13 +106,14 @@ class Site:
         for turn in range(120):
             price = .5 * 1.35 ** min(turn, 14); redo = order if turn == 0 else [n for n in order if any(clash(n, c) for c in paths[n])]
             if turn and not redo: break
+            if turn > 14: redo = redo + self.rnd.sample([n for n in order if n not in redo], 8)       # stuck: move some of the others too
             if turn > 6: self.rnd.shuffle(redo)
             for net in redo:
                 lay(net, -1); paths[net] = self.join(nets[net], lambda p: ok(net, p), lambda p: 1 + (price + worn.get(p, 0)) * clash(net, p)); lay(net, 1)
                 if paths[net] is None: raise RuntimeError(f'{net} is shut in')
             for net in order:
                 for c in paths[net]:
-                    if clash(net, c): worn[c] = worn.get(c, 0) + 1
+                    if clash(net, c): worn[c] = worn.get(c, 0) + (1 if turn < 12 else 4)
         else: raise RuntimeError(f'no way through for {redo}')
         for net in order:
             for c in paths[net]: self.set(*c, block); self.claim(kind, net, c)
@@ -183,22 +185,18 @@ def build(site):
         for z in range(-36, 12):
             for y in range(44, s.H(x, z) - 1):
                 if s.get(x, y, z) == 'air' and not wet(x, z): s.set(x, y, z, 'stone')
-    for x in range(-16, 10):
-        for z in range(-32, -16):
-            if x > 8 and z > -20: continue
-            want = max(s.H(x, z), Y if z < -17 else 56)
-            if -7 <= x <= 7 and -31 <= z <= -27: want = 61       # the hill it's dug into, and the banks against its sides
-            elif (5 <= abs(x) <= 7) and -27 < z <= -20: want = 61 if abs(x) < 7 else 60
-            elif x in (-8, 8) and -32 < z < -20 or z == -32 and -7 <= x <= 7: want = max(want, 59 if z > -28 else 60)
-            bank = 5 <= abs(x) <= 8 and -27 <= z <= -20
-            if z == -20 and bank: want = min(want, 59 if abs(x) < 7 else 58)
-            if want != s.H(x, z): s.ground(x, z, want, under='cobblestone' if bank else 'dirt')
+    for x in range(-24, 20):                                    # level ground, easing into the hill behind
+        for z in range(-44, -16):
+            far = max(-8 - x, x - 9, -32 - z, 0)
+            want = max(s.H(x, z), Y if z < -17 else 56) if -16 <= x < 10 and z >= -34 and not (x > 8 and z > -20) else s.H(x, z)
+            want = min(want, Y + max(0, far - 1) // 2)
+            if want != s.H(x, z): s.ground(x, z, want)
     for x in range(-2, 5):
         for z in range(-19, -8):
             if not wet(x, z) and s.H(x, z) > 57: s.ground(x, z, 57)
 
     # ===================== the cellar, and the pump room beside it: all fieldstone =====================
-    F, C = 51, 55                                              # the floor and the ceiling
+    F, C = 49, 53                                              # the floor and the ceiling
     rooms = [(-6, -28, 6, -20), (-14, -27, -8, -21)]
     inside = lambda x, z: any(a <= x <= c and b <= z <= d for a, b, c, d in rooms)
     for a, b, c, d in rooms:
@@ -211,90 +209,103 @@ def build(site):
                     else: s.set(x, y, z, wall())
                 s.solid.update((x, y, z) for y in range(F, C + 1))
     for z in (-25, -24, -23):                                   # the way through to the pump room
-        for y in (52, 53): s.set(-7, y, z, 'air')
-        s.set(-7, 54, z, 'spruce_log')
+        for y in (50, 51): s.set(-7, y, z, 'air')
+        s.set(-7, 52, z, 'spruce_log')
     for x in range(-6, 7):                                      # beams, on posts
         for z in (-26, -22): s.set(x, C, z, 'spruce_log')
     for x, z in ((-4, -26), (4, -26), (4, -22)):
-        for y in (52, 53, 54): s.set(x, y, z, 'spruce_log')
-    for x, z in ((-3, -26), (5, -22), (0, -22), (-13, -22), (-13, -26)): s.set(x, 52, z, 'lantern')
+        for y in (50, 51, 52): s.set(x, y, z, 'spruce_log')
+    for x, z in ((-3, -26), (5, -22), (0, -22), (-13, -22), (-13, -26)): s.set(x, 50, z, 'lantern')
 
     def stub(net, x, y, z):                                     # a cable's bare end, in a wall
         d = (0, 0, -1) if z == -29 else (0, 0, 1) if z == -19 else (1, 0, 0) if x == 7 else (-1, 0, 0)
-        cells = [(x, y, z)] + [(x + d[0] * i, y, z + d[2] * i) for i in range(1, 4 if y > 53 else 2)]      # the top row goes further out before
-        cells += [(cells[-1][0], h, cells[-1][2]) for h in range(y - 1, 48, -1)]                          # it turns down, clear of the bottom row
+        cells = [(x, y, z)] + [(x + d[0] * i, y, z + d[2] * i) for i in range(1, 4 if y > 51 else 2)]      # the top row goes further out before
+        cells += [(cells[-1][0], h, cells[-1][2]) for h in range(y - 1, 46, -1)]                          # it turns down, clear of the bottom row
         s.end('wire', net, *cells)
 
     # --- Lab 2, on the north wall: what the water controller reads, then what it drives
-    for net, x, y in (('htlvl', -6, 54), ('gtlvl', -4, 54), ('rblvl', -2, 54), ('clogged', -6, 52), ('muddy', -4, 52), ('frozen', -2, 52), ('raining', 0, 52),
-                      ('pump', 2, 54), ('housevalve', 4, 54), ('gardenvalve', 6, 54), ('barrelvalve', 2, 52), ('lakevalve', 4, 52), ('warning', 6, 52)): stub(net, x, y, -29)
+    for net, x, y in (('htlvl', -6, 52), ('gtlvl', -4, 52), ('rblvl', -2, 52), ('clogged', -6, 50), ('muddy', -4, 50), ('frozen', -2, 50), ('raining', 0, 50),
+                      ('pump', 2, 52), ('housevalve', 4, 52), ('gardenvalve', 6, 52), ('barrelvalve', 2, 50), ('lakevalve', 4, 50), ('warning', 6, 50)): stub(net, x, y, -29)
     # --- Lab 4, on the east wall
-    for net, z, y in (('itemp', -28, 54), ('gtemp', -26, 54), ('gtarget', -24, 54), ('htarget', -28, 52), ('otemp', -26, 52), ('gtol', -24, 52),
-                      ('furnace', -22, 54), ('gheater', -22, 52), ('vents', -20, 54), ('frost', -20, 52)): stub(net, 7, y, z)
+    for net, z, y in (('itemp', -28, 52), ('gtemp', -26, 52), ('gtarget', -24, 52), ('htarget', -28, 50), ('otemp', -26, 50), ('gtol', -24, 50),
+                      ('furnace', -22, 52), ('gheater', -22, 50), ('vents', -20, 52), ('frost', -20, 50)): stub(net, 7, y, z)
     # --- Lab 3 and Lab 5, on the south wall
-    for net, x, y in (('otemp', -6, 54), ('itemp', -6, 52), ('gtemp', -4, 54), ('sel', -4, 52), ('shown', -2, 54), ('ones', -2, 52), ('sign', 0, 54), ('tens', 0, 52),
-                      ('day', 3, 54), ('on', 3, 52), ('light', 5, 54)): stub(net, x, y, -19)
+    for net, x, y in (('otemp', -6, 52), ('itemp', -6, 50), ('gtemp', -4, 52), ('sel', -4, 50), ('shown', -2, 52), ('ones', -2, 50), ('sign', 0, 52), ('tens', 0, 50),
+                      ('day', 3, 52), ('on', 3, 50), ('light', 5, 52)): stub(net, x, y, -19)
 
     # --- the pump room: the lake and the barrel come in on the west, and go out to one tank or the other
     pipe = lambda *c: s.set(*c, 'outpost:pipe')
-    s.set(-11, 52, -24, 'outpost:pump', E); s.end('wire', 'pump', (-11, 52, -23), (-11, 51, -23), part=(-11, 52, -24))
-    s.owner['pipe'][-11, 52, -24] = 'pump'
-    s.cable('lakevalve', (-13, 52, -24), 'outpost:valve_lake'); s.cable('housevalve', (-9, 52, -25), 'outpost:valve_house'); s.cable('gardenvalve', (-9, 52, -23), 'outpost:valve_garden')
-    s.cable('barrelvalve', (-12, 53, -24), 'outpost:valve_barrel', 0, (-12, 53, -25), (-12, 52, -25), (-12, 51, -25))
-    for c in ((-12, 52, -24), (-10, 52, -24), (-9, 52, -24)): pipe(*c)
+    s.set(-11, 50, -24, 'outpost:pump', E); s.end('wire', 'pump', (-11, 50, -23), (-11, 49, -23), part=(-11, 50, -24))
+    s.owner['pipe'][-11, 50, -24] = 'pump'
+    s.cable('lakevalve', (-13, 50, -24), 'outpost:valve_lake'); s.cable('housevalve', (-9, 50, -25), 'outpost:valve_house'); s.cable('gardenvalve', (-9, 50, -23), 'outpost:valve_garden')
+    s.cable('barrelvalve', (-12, 51, -24), 'outpost:valve_barrel', 0, (-12, 51, -25), (-12, 50, -25), (-12, 49, -25))
+    for c in ((-12, 50, -24), (-10, 50, -24), (-9, 50, -24)): pipe(*c)
     for x in (-9, -8):
         for z in (-27, -26):
-            for y in (52, 53): s.set(x, y, z, 'outpost:house_tank')
-    s.cable('htlvl', (-11, 52, -27), 'outpost:gauge_house')
-    s.end('pipe', 'lake', (-14, 52, -24), (-15, 52, -24)); s.end('pipe', 'garden', (-9, 52, -22), (-9, 52, -21), (-9, 52, -20))
-    s.end('pipe', 'barrel', (-12, 54, -24), (-12, 55, -24), (-12, 56, -24))
+            for y in (50, 51): s.set(x, y, z, 'outpost:house_tank')
+    s.cable('htlvl', (-11, 50, -27), 'outpost:gauge_house')
+    s.end('pipe', 'lake', (-14, 50, -24), (-15, 50, -24)); s.end('pipe', 'garden', (-9, 50, -22), (-9, 50, -21), (-9, 50, -20))
+    s.end('pipe', 'barrel', (-12, 52, -24), (-12, 53, -24), (-12, 54, -24), (-12, 55, -24))
 
-    # ===================== the hut: one room, 7 by 5 =====================
-    x0, x1, z0, z1 = -4, 4, -26, -20
-    for x in range(x0, x1 + 1):
-        for z in range(z0, z1 + 1):
-            edge = x in (x0, x1) or z in (z0, z1)
-            s.set(x, 56, z, 'cobblestone' if edge else 'dirt')
-            s.set(x, Y, z, pick('cobblestone', 'stone') if edge else pick('spruce_planks', 'spruce_planks', 'spruce_planks', 'larch_planks'))
-            for y in range(Y + 1, Y + 9):
-                s.set(x, y, z, log() if edge and y <= Y + 3 else 'air')
-            s.top[x, z] = Y
-            s.solid.update((x, y, z) for y in range(Y, Y + 10))
-    for x in range(x0 - 1, x1 + 2):                             # the roof: split boards, a strip of the plane's skin, and a corner of parachute
-        for z, y, m in ((-26, 61, 2), (-25, 62, 2), (-24, 63, 2), (-19, 60, 0), (-20, 61, 0), (-21, 62, 0), (-22, 63, 0), (-23, 64, None)):
-            skin, cloth = x in (2, 3) and z >= -23, x <= -4 and z >= -21
-            if m is None: s.set(x, y, z, 'white_concrete_slab' if skin else pick('spruce_slab', 'spruce_slab', 'pine_slab')); continue
-            if cloth: s.set(x, y, z, 'orange_wool'); continue
-            s.set(x, y, z, 'white_concrete_stairs' if skin else pick('spruce_stairs', 'spruce_stairs', 'spruce_stairs', 'larch_stairs', 'pine_stairs'), m)
-        for z in range(-25, -20):
-            for y in range(61, 64):
-                roof_y = {-25: 62, -24: 63, -23: 64, -22: 63, -21: 62}[z]
-                if y < roof_y and x in (x0, x1): s.set(x, y, z, pick('spruce_planks', 'spruce_planks', 'larch_planks'))
-    for y in range(Y, 67): s.set(-5, y, -23, 'cobblestone' if y < 65 else 'cobblestone_wall')       # the stove's chimney
+    # ===================== the hut: a frame of split logs under a roof of turf that comes down to the ground =====================
+    x0, x1, z0, z1 = -4, 4, -26, -20                             # the room's walls; the turf goes on behind them, and the cables run in it
+    top = lambda x: 65 - abs(x)                                 # the roof's height
+    board = lambda: pick('spruce_planks', 'spruce_planks', 'spruce_planks', 'spruce_planks', 'larch_planks')
+    for x in range(-7, 8):
+        for z in range(-30, -18):
+            t = top(x); eave, room = z in (-30, -19), x0 < x < x1 and z0 < z < z1
+            if not eave:
+                s.set(x, 56, z, 'cobblestone' if abs(x) < 5 else 'dirt')
+                s.set(x, Y, z, pick('spruce_planks', 'spruce_planks', 'spruce_planks', 'larch_planks') if room else pick('cobblestone', 'stone') if abs(x) < 5 else 'dirt'); s.top[x, z] = Y
+            for y in range(Y + 1, 68):
+                if y > t: b = 'air'
+                elif eave: b = ('air' if rnd.random() < .06 and x else board() if x == 0 or rnd.random() < .15 else pick('spruce_stairs', 'spruce_stairs', 'spruce_stairs', 'larch_stairs')) if y == t else board() if y == t - 1 and rnd.random() < .3 else 'air'      # the ragged ends of the roof boards
+                elif y == t: b = 'grass' if x and rnd.random() < .93 else board()        # turf, slipped off here and there
+                elif z in (-29, z1): b = log()                                          # the two ends
+                elif y == t - 1: b = board()
+                elif room: b = 'air'
+                elif z == z0 and abs(x) < 4: b = 'spruce_planks'
+                elif abs(x) == 4 and z > z0: b = log()
+                else: b = 'dirt'
+                s.set(x, y, z, b, (1 if x < 0 else 3) if b.endswith('stairs') else 0)
+            for y in range(Y, 68): (s.hidden if -29 < z < z1 and not eave and y < min(t, 61) and (abs(x) > 4 or z < z0) else s.solid).add((x, y, z))
+            if y > t and not eave and x and s.get(x, t, z) == 'grass':
+                q = rnd.random()
+                if q < .8: s.set(x, t + 1, z, 'tall_grass' if q < .62 else 'fern' if q < .72 else pick('dandelion', 'poppy', 'shrub') if s.B.get('dandelion') and s.B.get('poppy') else 'shrub')
+    for x, zs in ((-6, (-24, -22)), (6, (-25, -23, -21))):       # boards behind the cable ends, where they show through the wall
+        for z in zs: s.set(x, 59, z, 'spruce_planks')
+    for x, y in ((3, 60), (3, 61), (4, 60)): s.set(x, y, z1, 'white_concrete')                # a scrap of the plane, where the logs ran short
+    for z, h in ((-19, 66), (-20, 66), (-22, 66), (-23, 66), (-25, 66), (-26, 66), (-28, 66), (-29, 66)):
+        s.set(0, h, z, pick('spruce_slab', 'spruce_slab', 'pine_slab'))
+    for x, y in ((1, 0), (-1, 0)):                              # two posts by the door, one shorter than the other
+        for h in range(58, 61 if x > 0 else 62): s.set(3 if x > 0 else -2, h, -19, 'spruce_fence')
+    for y in (59, 60, 61, 62, 63): s.set(-3, y, -23, 'cobblestone_wall')                        # the stove's pipe, up through the roof
+    s.set(-3, 64, -23, 'cobblestone_wall')
     s.set(0, 58, z1, 'spruce_door', 2); s.set(0, 59, z1, 'spruce_door', 10)
-    s.set(-2, 59, z1, 'glass_pane'); s.set(1, 59, z1, 'glass_pane'); s.set(2, 59, z1, 'glass_pane')
+    s.set(2, 59, z1, 'glass_pane')
     # a hatch down to the cellar
-    for y in range(52, 58): s.set(-3, y, -21, 'ladder', W)
-    for y in range(52, 57): s.set(-4, y, -21, 'spruce_log')
-    s.solid.update((-3, y, -21) for y in range(52, 58)); s.solid.update((-4, y, -21) for y in range(52, 58))
+    for y in range(50, 58): s.set(-3, y, -21, 'ladder', W)
+    for y in range(50, 57): s.set(-4, y, -21, 'spruce_log')
+    s.solid.update((-3, y, -21) for y in range(50, 58)); s.solid.update((-4, y, -21) for y in range(50, 58))
     s.set(-3, 58, -21, 'air')
 
     # the display board on the back wall (Lab 3): what's shown over the dial, and the three digits side by side
-    s.end('wire', 'shown', (-1, 60, -26), (-1, 60, -27)); s.end('wire', 'sel', (-1, 58, -26), (-1, 58, -27))
-    for x in range(-2, 5):
+    s.end('wire', 'shown', (-1, 60, -26), (-1, 60, -27), (-1, 60, -28)); s.end('wire', 'sel', (-1, 58, -26), (-1, 57, -26), (-1, 56, -26))
+    for x in range(-2, 4):
         for y in (58, 59, 60): s.set(x, y, -26, 'spruce_planks')
     for net, x in (('sign', 1), ('tens', 2), ('ones', 3)):
         s.set(x, 59, -26, 'circuits:cross'); s.claim('wire', net, (x, 59, -26))
-        if net == 'tens': s.end('wire', net, (2, 59, -27), (2, 58, -27))
+        if net == 'tens': s.end('wire', net, (2, 59, -27), (2, 58, -27), (2, 57, -27))
         else:
             s.set(x, 59, -27, 'circuits:cross'); s.claim('wire', net, (x, 59, -27)); s.solid.add((x, 59, -27))
             s.end('wire', net, (x, 59, -28), (x, 58, -28))
     # the switch and the beacon from Lab 1, for Lab 5
-    s.end('wire', 'on', (-3, 58, -26), (-3, 58, -27)); s.end('wire', 'light', (-3, 60, -26), (-3, 60, -27))
+    s.end('wire', 'on', (-3, 58, -26), (-3, 57, -26), (-3, 56, -26)); s.end('wire', 'light', (-3, 60, -26), (-3, 60, -27), (-3, 60, -28))
     # the three dials (Lab 4) on the right, and the two lights on the left over the stove
-    for net, y, z in (('htarget', 60, -23), ('gtarget', 60, -21), ('gtol', 58, -23)): s.end('wire', net, (4, y, z), (5, y, z))
-    for net, z in (('warning', -25), ('frost', -21)): s.end('wire', net, (-4, 60, z), (-5, 60, z))
-    s.set(3, 60, -25, 'outpost:thermo_house', E); s.end('wire', 'itemp', (4, 60, -25), (5, 60, -25), part=(3, 60, -25)); s.solid.add((3, 60, -25))
+    for net, y, z in (('htarget', 59, -23), ('gtarget', 59, -21)): s.end('wire', net, (4, y, z), (5, y, z))
+    s.end('wire', 'gtol', (4, 58, -22), (4, 57, -22), (4, 56, -22))
+    for net, z in (('warning', -24), ('frost', -22)): s.end('wire', net, (-4, 59, z), (-5, 59, z))
+    s.set(3, 60, -25, 'outpost:thermo_house', E); s.end('wire', 'itemp', (4, 60, -25), (4, 59, -25), (5, 59, -25), part=(3, 60, -25)); s.solid.add((3, 60, -25))
     s.cable('furnace', (-3, 58, -23), 'outpost:furnace', E, (-3, 57, -23), (-3, 56, -23))
     # what's in it
     s.set(-2, 58, -21, 'outpost:fabricator', N); s.set(-1, 58, -21, 'outpost:book_stand', N)
@@ -304,7 +315,7 @@ def build(site):
     s.w.boxes['-2,58,-25'] = [{'item': i, 'count': n} for i, n in (('outpost:beacon', 1), ('iron_axe', 1), ('iron_pickaxe', 1), ('iron_shovel', 1), ('wooden_pail', 1), ('torch', 8))]
 
     # ===================== round the hut =====================
-    s.cable('raining', (-6, 62, -29), 'outpost:sensor_rain'); s.cable('day', (0, 62, -30), 'outpost:daylight'); s.cable('otemp', (6, 62, -29), 'outpost:thermo_out')
+    for net, x, z, b in (('raining', -7, -31, 'sensor_rain'), ('day', 0, -33, 'daylight'), ('otemp', 8, -31, 'thermo_out')): s.cable(net, (x, s.H(x, z) + 1, z), 'outpost:' + b)
     bx, bz = 3, -18; h = 57
     for x in (3, 4, 5): s.ground(x, bz, h)
     s.set(bx, h + 1, bz, 'outpost:rain_barrel'); s.end('pipe', 'barrel', (bx, h, bz), (bx, h - 1, bz), part=(bx, h + 1, bz)); s.solid.add((bx, h + 1, bz))
@@ -313,7 +324,7 @@ def build(site):
     # ===================== the greenhouse: planks, and the plane's windows =====================
     G = 58
     for x in range(10, 19):
-        for z in range(-24, -15): s.ground(x, z, G if 10 < x < 18 and -24 < z < -16 else max(G - 1, min(G + 1, s.H(x, z))))
+        for z in range(-24, -15): s.ground(x, z, G if 10 < x < 18 and -24 < z < -16 else max(G - 1, min(G, s.H(x, z))))
     for x in range(11, 18):
         for z in range(-23, -16):
             corner, edge = x in (11, 17) and z in (-23, -17), x in (11, 17) or z in (-23, -17)
@@ -375,61 +386,8 @@ def build(site):
     for x, z in ((-4, -6), (12, -6), (-4, 6), (12, 6)):
         s.set(x, D + 1, z, 'spruce_fence'); s.set(x, D + 2, z, 'lantern' if (x, z) in ((-4, -6), (12, 6)) else 'air')
 
-    # ===================== the wreck =====================
-    cz, py = -13, 56
-    def ring(x, cy, r, mat):
-        for dz in range(-r, r + 1):
-            for dy in range(-r, r + 1):
-                d = math.hypot(dz, dy)
-                if r - .75 < d <= r + .45: s.set(x, cy + dy, cz + dz, mat(x, dy, dz))
-                elif d <= r - .75: s.set(x, cy + dy, cz + dz, 'air')
-    skin = lambda x, dy, dz: ('red_concrete' if x % 3 else 'black_glass') if dy == 0 and abs(dz) >= 2 else 'white_concrete' if rnd.random() < .9 else 'concrete'
-    for x in range(-68, -17):                                   # the scar it cut through the trees
-        for z in range(-20, -5):
-            off = abs(z - cz)
-            if near(x, z) >= 1 or wet(x, z): continue
-            if off < 4 + noise(x, z): s.ground(x, z, min(s.H(x, z), 57) - (1 if off < 2 and x < -36 else 0), pick('dirt', 'dirt', 'dirt', 'gravel', 'grass'))
-    py = max(s.H(x, cz) for x in (-34, -28, -22))
-    for x in range(-36, -18):
-        for z in range(cz - 3, cz + 4): s.ground(x, z, py - (1 if abs(z - cz) < 2 else 0), pick('dirt', 'dirt', 'grass'))
-    cy = py + 2
-    for x in range(-35, -21):
-        ring(x, cy, 2, skin)
-        for z in range(cz - 1, cz + 2): s.set(x, cy - 1, z, 'grey_carpet' if rnd.random() < .6 else 'air')
-    white = lambda *a: 'white_concrete'
-    ring(-21, cy, 2, white); ring(-20, cy, 1, white)
-    for y in (cy, cy + 1):
-        for z in (cz - 1, cz, cz + 1): s.set(-21, y, z, 'black_glass')
-    s.set(-19, cy, cz, 'iron_block'); s.set(-19, cy + 1, cz, 'spruce_slab'); s.set(-19, cy, cz + 1, 'iron_trapdoor')
-    for x, y, z in ((-35, 2, 0), (-35, 1, -2), (-34, 2, 0), (-35, 2, -1), (-35, 2, 1), (-35, 0, -2), (-34, 2, 1), (-29, 1, 2), (-29, 0, 2), (-30, 0, 2), (-30, 1, 2), (-30, -1, 2), (-29, -1, 2)): s.set(x, cy + y, cz + z, 'air')
-    for x in (-33, -31, -27, -25): s.set(x, cy - 1, cz - 1, 'spruce_chair', W)
-    s.set(-24, cy - 1, cz + 1, 'spruce_chest', N); s.w.boxes[f'-24,{cy - 1},{cz + 1}'] = [{'item': i, 'count': n} for i, n in (('white_carpet', 6), ('string', 8), ('glass_pane', 6)) if i in s.w.reg.items]
-    for k in range(0, 7):                                       # one wing, torn off and left behind
-        for x in range(-45, -41):
-            if rnd.random() < .9 and near(x, cz + 3 + k) < 1.6: s.clear(x, cz + 3 + k); s.set(x, s.H(x, cz + 3 + k) + 1, cz + 3 + k, 'white_concrete_slab' if k < 5 else 'red_concrete_slab')
-    tx = -58; ty = s.H(tx + 2, cz)
-    for x in range(tx, tx + 6):
-        ring(x, ty + 2, 1 if x < tx + 2 else 2, skin)
-    for k in range(1, 5):
-        for x in range(tx, tx + 3 - k // 2): s.set(x, ty + 3 + k, cz, 'red_concrete' if k > 2 else 'white_concrete')
-    for z in (cz - 3, cz - 2, cz + 2, cz + 3):
-        for x in (tx, tx + 1): s.set(x, ty + 3, z, 'white_concrete_slab')
-    for x, z, b in ((-38, -11, 'iron_block'), (-40, -15, 'white_concrete_slab'), (-48, -12, 'white_concrete_slab'), (-50, -14, 'grey_wool'), (-37, -16, 'spruce_chest'), (-17, -10, 'barrel'), (-52, -11, 'red_concrete_slab')):
-        s.clear(x, z); s.set(x, s.H(x, z) + 1, z, b)
-    for x, z in ((-54, -17), (-49, -9), (-43, -17), (-62, -10), (-39, -8), (-46, -17), (-64, -15)):      # trees it snapped off
-        s.clear(x, z)
-        for k in range(rnd.randint(1, 3)): s.set(x, s.H(x, z) + 1 + k, z, 'spruce_log')
-
-    # ===================== the workshop, the fire, and what's lying about =====================
-    kx, kz = -14, -19
-    for x in range(kx - 1, kx + 5):
-        for z in range(kz - 1, kz + 5): s.ground(x, z, 56) if s.H(x, z) != 56 else s.clear(x, z)
-    for x in (kx, kx + 3):
-        for z in (kz, kz + 3):
-            for y in range(57, 60 if z == kz else 59): s.set(x, y, z, 'spruce_fence')
-    for x in range(kx - 1, kx + 5):
-        for z in range(kz - 1, kz + 5): s.set(x, 60 if z < kz + 2 else 59, z, 'orange_wool')
-    s.set(kx + 1, 57, kz, 'furnace'); s.set(kx + 2, 57, kz, 'crafting_table'); s.set(kx, 57, kz + 1, 'sawbench'); s.set(kx + 3, 57, kz + 1, 'barrel')
+    # ===================== the workbench along the front wall, the fire, and what's lying about =====================
+    for x, b in ((-5, 'barrel'), (-4, 'furnace'), (-3, 'crafting_table')): s.set(x, s.H(x, -19) + 1, -19, b)
     fire = (-3, -13); s.clear(*fire); s.set(fire[0], s.H(*fire) + 1, fire[1], 'campfire')
     for x, z in ((-5, -13), (-5, -12), (-3, -15), (-2, -11)): s.clear(x, z); s.set(x, s.H(x, z) + 1, z, 'spruce_log')
     for x, z, k in ((9, -21, 2), (9, -22, 2), (9, -23, 1)):       # firewood
@@ -503,14 +461,14 @@ def build(site):
             for y in (ry, ry + 1): s.set(x, y, z, 'air') if s.get(x, y, z) != 'air' else None
             if s.get(x, ry - 1, z) in ('air', 'water'): s.set(x, ry - 1, z, 'stone')
     s.set(rx, ry, rz, 'outpost:robot', W); s.set(rx + 2, ry, rz + 2, 'lantern')
-    return {'laid': laid, 'robot': (rx, ry, rz), 'filter': (ix, f + 1, fz), 'intake': (ix, LAKE, iz), 'wreck': cy}
+    return {'laid': laid, 'robot': (rx, ry, rz), 'filter': (ix, f + 1, fz), 'intake': (ix, LAKE, iz)}
 
 
 def main(out=ROOT / 'sites' / 'wired-to-survive-hut.json'):
     tmp = Path(tempfile.mkdtemp())
     r = Room(tmp, ROOT / 'mods', log=lambda *a: None)
     r.open('hut', create={'seed': SEED, 'mode': 'survival', 'mods': ['circuits', 'outpost', 'machines'],
-                          'settings': {'geology': False, 'land': 'wilds', 'animals': False, 'predators': False, 'spawn': [-15.5, 58, -15.5]}})
+                          'settings': {'geology': False, 'land': 'wilds', 'animals': False, 'predators': False, 'spawn': [-6.5, 57, -13.5]}})
     site = Site(r); info = build(site)
     for _ in range(45): r.tick()                                 # let the circuits and the tanks settle
     d = r.to_json()

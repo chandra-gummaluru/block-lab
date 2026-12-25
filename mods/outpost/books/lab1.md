@@ -16,7 +16,7 @@ From the plane, you've salvaged:
 
 ## Your Outpost
 
-In the days after the crash, you put up a small house on the hillside from logs and pieces of the plane, with a stone cellar dug out underneath it. Next to it are a little greenhouse and a workshop under a parachute, with a furnace for smelting. There's nothing else here but the lake for water, the forest all around for wood and food, and a trail through the trees to the mouth of a huge cave (copper, iron, coal and more).
+In the days after the crash, you threw together a small house by the lake from logs, turf and a scrap of the plane, with a stone cellar dug out underneath it. Along its front wall is a workbench with a furnace for smelting, and next to it is a little greenhouse. There's nothing else here but the lake for water, the forest all around for wood and food, and a trail through the trees to the mouth of a huge cave (copper, iron, coal and more).
 
 You keep a log of the days and number them. You call them *sols*: one sol is a whole day and night in the valley, and passes in 20 minutes of real time. Your world keeps running even when nobody is online, so sols keep passing and the outpost keeps using its supplies. Press O at any time to see the sol, your supplies and the weather.
 

@@ -296,10 +296,10 @@ function renderCourse() {
   $('title').classList.toggle('staffView', !!user && user.role !== 'student');
   courseSubtitle(L.course.name);
   if (!user) return void box.append(C.invite ? inviteForm() : C.staff ? staffForm() : studentForm());
-  box.append(el('div', { className: 'small who' }, `Signed in as ${user.email}${user.role === 'student' ? '' : user.role === 'owner' ? ' (server owner)' : ' (staff)'} · `,
-    button('Sign out', 'linkish', () => { try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* storage blocked */ } send({ t: 'signOut' }); })));
+  const signOut = () => { try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* storage blocked */ } C.tab = 'worlds'; send({ t: 'signOut' }); };
   const worlds = L.course.worlds || [];
   if (user.role === 'student') {
+    box.append(el('div', { className: 'small who' }, `Signed in as ${user.email} · `, button('Sign out', 'linkish', signOut)));
     if (!worlds.length) box.append(el('p', { className: 'small', textContent: 'No worlds are open yet. Your course staff will open them when a lab starts.' }));
     for (const w of worlds) box.append(el('div', { className: 'worldRow' },
       el('span', { className: 'wname' }, w.title, w.when ? el('small', { className: 'when' + (w.open ? ' open' : ''), textContent: w.when }) : null),
@@ -309,9 +309,22 @@ function renderCourse() {
         : Object.assign(button('Closed', '', null), { disabled: true, title: w.when || 'Not open right now' })));
     return;
   }
-  // staff: every world, with its groups
-  box.append(el('div', { className: 'inv-h', textContent: 'Worlds' }));
-  if (!worlds.length) box.append(el('p', { className: 'small', textContent: user.role === 'owner' ? 'No worlds yet. Make one below.' : 'No worlds yet. The server owner makes them.' }));
+  // staff: two tabs, the worlds and everything about signing in
+  const tab = (id, label) => { const b = button(label, 'gtab', () => { C.tab = id; $('titleMsg').textContent = ''; renderTitle(); }); b.setAttribute('aria-pressed', String((C.tab || 'worlds') === id)); return b; };
+  const tabs = el('div', { className: 'guide-tabs courseTabs' }, tab('worlds', 'Worlds'), tab('account', 'Account'));
+  box.append(tabs);
+  if (C.tab === 'account') {
+    box.append(el('div', { className: 'worldRow' }, el('span', { className: 'wname' }, user.name || user.email,
+      el('small', { className: 'when', textContent: `${user.name ? user.email + ' · ' : ''}${user.role === 'owner' ? 'server owner' : 'staff'}` })), button('Sign out', '', signOut)));
+    if (user.role === 'owner') box.append(staffPanel(L.course.staff), emailPanel(L.course.email));
+    return;
+  }
+  if (C.making && worlds.length > C.making.had) C.making = null;   // it's been made
+  if (user.role === 'owner') {
+    if (C.making) box.append(newWorldForm());
+    else tabs.append(button('+ New world', 'primary newWorldBtn', () => { C.making = { had: worlds.length }; renderTitle(); }));
+  }
+  if (!worlds.length && !C.making) box.append(el('p', { className: 'small', textContent: user.role === 'owner' ? 'No worlds yet.' : 'No worlds yet. The server owner makes them.' }));
   for (const w of worlds) {
     const row = el('div', { className: 'worldRow' },
       el('span', { className: 'wname' }, w.title + (w.hidden ? ' (hidden)' : ''),
@@ -325,7 +338,6 @@ function renderCourse() {
     box.append(row);
     if (C.editing === w.id) box.append(worldSettingsForm(w, L.course));
   }
-  if (user.role === 'owner') box.append(newWorldForm(), staffPanel(L.course.staff), emailPanel(L.course.email));
 }
 
 function studentForm() {
@@ -518,10 +530,10 @@ function newWorldForm() {
     try { send({ t: 'worldCreate', title: title.value.trim() || f.name.replace(/\.json$/, ''), timezone: myZone(), data: JSON.parse(await f.text()) }); }
     catch (e) { $('titleMsg').textContent = 'That file is not a BlockLab world.'; }
   };
-  return el('details', { className: 'cpanel' }, el('summary', { textContent: 'New world' }),
+  return el('div', { className: 'cform inset newWorld' }, el('div', { className: 'inv-h', textContent: 'New world' }),
     el('div', { className: 'cform' }, field('Title', title), field('World', types),
       el('div', { className: 'btns' }, button('Create', 'primary', () => send({ t: 'worldCreate', title: title.value.trim(), timezone: myZone(), settings: { ...newWorldSettings, worldType: type }, mods: enabledMods() })),
-        el('label', { className: 'filebtn' }, 'From a world file', file)),
+        el('label', { className: 'filebtn' }, 'From a world file', file), button('Cancel', '', () => { C.making = null; renderTitle(); })),
       el('p', { className: 'small', textContent: 'New worlds start hidden from students. Build the template, put students in groups (Groups), then show it.' })));
 }
 function staffPanel(staff) {
@@ -529,7 +541,7 @@ function staffPanel(staff) {
   const rows = (staff?.accounts || []).map(a => el('div', { className: 'worldRow' }, el('span', { className: 'wname', textContent: a.name }), el('span', { className: 'dim', textContent: `${a.email}${a.role === 'owner' ? ' · owner' : ''}` }),
     a.role === 'owner' ? null : button('Remove', '', () => send({ t: 'removeStaff', email: a.email }))));
   const pending = (staff?.invites || []).map(i => el('div', { className: 'small', textContent: `Invited: ${i.email} (until ${new Date(i.expires * 1000).toLocaleDateString()})` }));
-  return el('details', { className: 'cpanel' }, el('summary', { textContent: 'Staff' }),
+  return el('div', { className: 'cpanel' }, el('div', { className: 'inv-h', textContent: 'Staff' }),
     el('div', { className: 'cform' }, ...rows, ...pending, field('Invite by email', email), button('Send invite', '', () => { send({ t: 'invite', email: email.value.trim() }); email.value = ''; })));
 }
 
