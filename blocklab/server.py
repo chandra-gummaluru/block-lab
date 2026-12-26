@@ -643,17 +643,17 @@ class Server:
 
     async def _tick_loop(self):
         loop = asyncio.get_running_loop()
-        next_t, last_save = loop.time(), loop.time()
+        next_t = loop.time()
         while True:
             rooms = list(self.rooms.items()) if self.course else [(None, self.room)]
             for key, r in rooms:
                 try: r.tick()
                 except Exception as e: self.log('[error] tick:', repr(e))
             now = loop.time()
-            if now - last_save > 30:
-                for key, r in rooms:
-                    if r.dirty: r.save()
-                last_save = now
+            for key, r in rooms:      # each world is saved every 30 seconds if it has changed: one at a time, so many groups' worlds don't hold everyone up at once
+                if not getattr(r, 'dirty', False): r.saved_at = None
+                elif getattr(r, 'saved_at', None) is None: r.saved_at = now
+                elif now - r.saved_at > 30: r.save(); r.saved_at = None; break
             if self.course and now - getattr(self, '_last_sched', 0) > 5:
                 self._last_sched = now
                 try: self.run_events(); self.enforce_schedules()

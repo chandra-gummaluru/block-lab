@@ -27,7 +27,7 @@ async (D) => {
     const cw = 2 * (Math.ceil(w * s) + 4), ch = 2 * (Math.ceil(h * s) + 4);
     Object.assign(cam, { left: -cw / 2 / s, right: cw / 2 / s, top: ch / 2 / s, bottom: -ch / 2 / s, near: 1, far: 79 }); cam.updateProjectionMatrix();
     cam.position.copy(mid).addScaledVector(dir, 40).addScaledVector(right, 0.31 / s).addScaledVector(up, 0.27 / s); cam.lookAt(cam.position.clone().sub(dir)); cam.updateMatrixWorld();
-    const hid = R.scene.children.filter(o => o.visible && !(o.isMesh && (o.material === R.solidMat || o.material === R.waterMat))), fog = [R.scene.fog.near, R.scene.fog.far], day = R.dayU.value, amp = R.windAmp.value, bg = R.scene.background;
+    const hid = R.scene.children.filter(o => o.visible && !(o.isMesh && (o.material === R.solidMat || o.material === R.shadeMat || o.material === R.waterMat))), fog = [R.scene.fog.near, R.scene.fog.far], day = R.dayU.value, amp = R.windAmp.value, bg = R.scene.background;
     hid.forEach(o => { o.visible = false; }); R.scene.fog.near = 1e5; R.scene.fog.far = 2e5; R.dayU.value = 1; R.lightCountU.value = 0; R.windAmp.value = 0; R.scene.background = null; R.shaderTime.value = 0.2;
     gl.setSize(cw, ch, false);
     const snap = c => { gl.setClearColor(c, 1); gl.render(R.scene, cam); const o = document.createElement('canvas'); o.width = cw; o.height = ch; const g = o.getContext('2d', { willReadFrequently: true }); g.drawImage(canvas, 0, 0); return g.getImageData(0, 0, cw, ch); };

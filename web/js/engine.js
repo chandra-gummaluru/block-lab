@@ -142,8 +142,8 @@ export const mountOf = (def, meta) => def.mount ? (meta >> 2) & 7 : 0;
 export const mountTurn = (m, [x, y, z]) => m === 0 ? [x, y, z] : m === 1 ? [x, -z, y] : m === 2 ? [-y, -z, x] : m === 3 ? [-x, -z, -y] : m === 4 ? [y, -z, -x] : [x, -y, -z];
 export const mountBack = (m, v) => [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(e => { const r = mountTurn(m, e); return r[0] * v[0] + r[1] * v[1] + r[2] * v[2] + 0; });
 /** Turn the points pushed onto pos since index from, about the middle of the block at (x, y, z), to how they sit when fixed to m. */
-export function mountPoints(m, pos, from, x, y, z) {
-  if (m) for (let i = from; i < pos.length; i += 3) { const p = mountTurn(m, [pos[i] - x - 0.5, pos[i + 1] - y - 0.5, pos[i + 2] - z - 0.5]); pos[i] = p[0] + x + 0.5; pos[i + 1] = p[1] + y + 0.5; pos[i + 2] = p[2] + z + 0.5; }
+export function mountPoints(m, pos, from, x, y, z, end = pos.length) {
+  if (m) for (let i = from; i < end; i += 3) { const p = mountTurn(m, [pos[i] - x - 0.5, pos[i + 1] - y - 0.5, pos[i + 2] - z - 0.5]); pos[i] = p[0] + x + 0.5; pos[i + 1] = p[1] + y + 0.5; pos[i + 2] = p[2] + z + 0.5; }
 }
 /** The box round a mod's part or wire, for aiming at it: [x0, y0, z0, x1, y1, z1] in block units. */
 export function formBox(def, meta) {

@@ -226,6 +226,8 @@ class Board:
         self.comp_at = {}       # pos -> comp (every block of a chip too)
         self.pending = {}       # pos -> (block, meta): visual changes to make this tick
         self.power = None      # fn() -> is there electricity? None: circuits don't need any (see the machines mod's generator)
+        self.shown = None       # wire -> does it look on? None: look at them all
+        self.on_net = {}; self.lit_was = {}
         self.devices = []       # fn(board) run every tick: the story's sensors and machines
         self.chip_placing = []  # fn(player, chip name) -> None, or a reason it can't be placed (e.g. not enough materials)
         self.chip_removed = []  # fn(player, chip name) when a player breaks a chip
@@ -291,7 +293,7 @@ class Board:
                 if c['kind'] == 'chip' and getattr(prev[1], 'netlist', None) is not (self.library(c['p']['name']) or {}).get('netlist'): continue
                 sim.state[c['part']] = prev[1]
         self.sim, self.built, self.problems = sim, built, built['problems']
-        self.comp_at = {}
+        self.comp_at = {}; self.shown = None; self.lit_was = {}      # look at every wire again
         for c in built['comps']:
             for s in c.get('segs', [c['pos']]): self.comp_at[s] = c
         self.refresh_sources()
@@ -331,19 +333,27 @@ class Board:
         if self.sim: self.update_visuals()
 
     def update_visuals(self):
+        """Make wires, lamps and machines look on or off. A world can have thousands of them and few change in a tick, so only
+        the wires whose value has changed are looked at (and all of them now and then, in case something else changed one)."""
         s, cat, b = self.sim, self.cat, self.built
+        every = self.shown is None or self.world.tick_count % 200 == 0
+        if every:
+            self.on_net = {}
+            for pos, n in b['wire_net'].items(): self.on_net.setdefault(n, []).append((pos, cat.of(self.block(pos)[0])))
+            for (pos, _), n in b['cross_net'].items(): self.on_net.setdefault(n, []).append((pos, 'cross'))
+            self.shown = {}
         want = {}
-        for pos, n in b['wire_net'].items():
-            fam = cat.of(self.block(pos)[0])
-            want[pos] = (fam, s.read(n)[0] != 0)
+        for n, there in self.on_net.items():
+            on = s.read(n)[0] != 0
+            if self.shown.get(n) == on: continue
+            self.shown[n] = on
+            for pos, fam in there: want[pos] = (fam, tuple(s.read(b['cross_net'][(pos, a)])[0] != 0 for a in AXES) if fam == 'cross' else on)
         for c in b['comps']:
             fam = c['family']
             if fam not in cat.variants or c['kind'] == 'src': continue
             lit = cat.specs[fam].get('lit')
-            on = lit(self, c) if lit else any(s.read(n)[0] for n in s.ins[c['part']])
-            want[c['pos']] = (fam, on)
-        for pos, axis in b['cross_net']:
-            if axis == 'ns': want[pos] = ('cross', tuple(s.read(b['cross_net'][(pos, a)])[0] != 0 for a in AXES))
+            on = bool(lit(self, c) if lit else any(s.read(n)[0] for n in s.ins[c['part']]))
+            if every or self.lit_was.get(c['pos']) != on: want[c['pos']] = (fam, on); self.lit_was[c['pos']] = on
         for pos, (fam, on) in want.items():
             name, meta = self.block(pos)
             target = cat.specs[fam]['looks'][on] if fam == 'cross' else cat.variants[fam][1 if on else 0]

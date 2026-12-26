@@ -314,7 +314,6 @@ function studentsPage() {
   el('div', { className: 'tools cform' }, search('Search by name, email or section', list)), rows];
 }
 
-const MAIL_PRESETS = { 'Microsoft 365 / Outlook': { host: 'smtp.office365.com', port: 587, security: 'starttls' }, 'Gmail': { host: 'smtp.gmail.com', port: 587, security: 'starttls' } };
 const emailNow = () => { const e = course().email || {}; return { method: e.method || 'console', from: e.from || '', host: e.host || '', port: String(e.port || 587), security: e.security || 'starttls', user: e.user || '', password: '' }; };
 const serverDraft = () => V.server ||= { name: course().name, timezone: course().timezone, sections: [...(course().sections || [])], email: emailNow() };
 const courseChanged = () => !!V.server && (V.server.name !== course().name || V.server.timezone !== course().timezone || JSON.stringify(V.server.sections) !== JSON.stringify(course().sections || []));
@@ -324,8 +323,7 @@ function settingsPage() {
   const text = (o, k, props) => { const i = el('input', { value: o[k], ...props, oninput: () => { o[k] = i.value; bar(); } }); i.dataset.key = `setting ${k}`; return i; };
   const choose = (k, opts, then) => { const x = el('select', { onchange: () => { e[k] = x.value; bar(); then?.(); } }, ...opts.map(([v, label]) => el('option', { value: v, textContent: label, selected: v === e[k] }))); return x; };
   const link = (label, act) => el('a', { href: '#', textContent: label, onclick: ev => { ev.preventDefault(); act(); } });
-  const smtp = e.method !== 'smtp' ? [] : [el('div', { className: 'small' }, 'Fill in: ', ...Object.entries(MAIL_PRESETS).flatMap(([n, p], i) => [i ? ' · ' : '', link(n, () => { Object.assign(e, p, { port: String(p.port) }); draw(); })])),
-    el('div', { className: 'side3' }, field('Mail server', text(e, 'host', { placeholder: 'smtp.office365.com' })), field('Port', text(e, 'port', { inputMode: 'numeric' })), field('Security', choose('security', [['starttls', 'STARTTLS (usually port 587)'], ['ssl', 'SSL/TLS (usually port 465)'], ['none', 'None']]))),
+  const smtp = e.method !== 'smtp' ? [] : [el('div', { className: 'side3' }, field('Mail server', text(e, 'host', { placeholder: 'smtp.office365.com' })), field('Port', text(e, 'port', { inputMode: 'numeric' })), field('Security', choose('security', [['starttls', 'STARTTLS (usually port 587)'], ['ssl', 'SSL/TLS (usually port 465)'], ['none', 'None']]))),
     el('div', { className: 'side3' }, field('Username', text(e, 'user', { placeholder: 'you@school.edu', autocomplete: 'off' })), field('Password', text(e, 'password', { type: 'password', autocomplete: 'new-password',
       placeholder: L.email?.passwordFromEnv ? `Set on the server ($${L.email.passwordFromEnv})` : L.email?.passwordSaved ? 'Saved. Leave blank to keep it' : 'Password or app password' }))),
     ...(L.email?.passwordSaved && !L.email.passwordFromEnv ? [el('div', { className: 'small' }, link('Forget the saved password', () => send({ t: 'emailSet', settings: { method: L.email.method, clearPassword: true } })))] : [])];

@@ -47,8 +47,8 @@ Sign in as the owner, open **Settings** (under *Server*):
   or *this machine's sendmail*.
 - **From**: the address emails come from, e.g. `CSC258 BlockLab <you@school.edu>`. Most mail servers need this to be
   the account you sign in with.
-- **SMTP**: mail server, port, security (STARTTLS on 587 or SSL on 465), username and password. *Fill in* sets the
-  server for Microsoft 365/Outlook or Gmail (Gmail needs an app password).
+- **SMTP**: mail server, port, security (STARTTLS on 587 or SSL on 465), username and password. Microsoft 365
+  is `smtp.office365.com`, and Gmail is `smtp.gmail.com` with an app password.
 
 Press **Save**, then **Send me a test email**; if it fails, it says why. The password is kept in the course folder in a
 file only the server's account can read (`email-password`), never in `course.json`, and is never sent back to the

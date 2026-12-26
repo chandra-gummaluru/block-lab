@@ -24,17 +24,30 @@ export const TINT_OFS = { grass: 0, foliage: 3, water: 6 };
 
 export const neighborsReady = ch => { for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const n = getChunk(ch.cx + dx, ch.cz + dz); if (!n || !n.generated) return false; } return true; };
 
+// Where a mesh is put together: a position, texture place, colour, sway and sky light for each corner. They grow to fit, and are kept.
+const parts = room => ({ n: 0, room, idx: [], pos: new Float32Array(room * 3), uv: new Float32Array(room * 2), col: new Float32Array(room * 3), sw: new Float32Array(room), sk: new Float32Array(room) });
+const SOLID = parts(60000), WATER = parts(4000);
+function grow(o) { const n = parts(o.room * 2); for (const k of ['pos', 'uv', 'col', 'sw', 'sk']) { n[k].set(o[k]); o[k] = n[k]; } o.room *= 2; }
+const PAD = { id: new Uint16Array(0) };        // working space, kept from one chunk to the next
 export function buildMesh(ch) {
   const nb = [];
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) nb.push(getChunk(ch.cx + dx, ch.cz + dz));
-  const get = (x, y, z) => {
-    if (y < 0) return B.bedrock; if (y >= HEIGHT) return 0;
-    let ox = 1, oz = 1;
-    if (x < 0) { ox = 0; x += 16; } else if (x > 15) { ox = 2; x -= 16; }
-    if (z < 0) { oz = 0; z += 16; } else if (z > 15) { oz = 2; z -= 16; }
-    const c = nb[oz * 3 + ox];
-    return c ? c.data[x + z * CHUNK + y * LAYER] : 0;
-  };
+  // This chunk's blocks with a margin of 3 around them, up to a little above the highest one: everything below looks blocks up
+  // many times over, and one flat array is much quicker than asking which chunk each one is in.
+  const M = 3, SW = CHUNK + 2 * M, SS = SW * SW, SH = Math.min(HEIGHT, nb.reduce((t, c) => Math.max(t, c ? c.maxY : 0), 0) + 3);
+  if (PAD.id.length < SS * HEIGHT) { PAD.id = new Uint16Array(SS * HEIGHT); PAD.sky0 = new Float32Array(SS * HEIGHT); PAD.sky1 = new Float32Array(SS * HEIGHT); PAD.sky2 = new Float32Array(SS * HEIGHT); }
+  const { id: P, sky0, sky1, sky2 } = PAD;
+  for (let oz = 0; oz < 3; oz++) for (let ox = 0; ox < 3; ox++) {
+    const c = nb[oz * 3 + ox], x0 = ox === 0 ? CHUNK - M : 0, z0 = oz === 0 ? CHUNK - M : 0, w = ox === 1 ? CHUNK : M, d = oz === 1 ? CHUNK : M;
+    const px = ox === 0 ? 0 : ox === 1 ? M : M + CHUNK, pz = oz === 0 ? 0 : oz === 1 ? M : M + CHUNK;
+    for (let y = 0; y < SH; y++) for (let z = 0; z < d; z++) {
+      let to = y * SS + (pz + z) * SW + px;
+      if (!c) { P.fill(0, to, to + w); continue; }
+      let from = y * LAYER + (z0 + z) * CHUNK + x0;
+      for (let k = 0; k < w; k++) P[to++] = c.data[from++];
+    }
+  }
+  const get = (x, y, z) => (y < 0 ? B.bedrock : y >= SH ? 0 : P[y * SS + (z + M) * SW + x + M]);
   // a leaf block on the surface of a canopy: something see-through other than leaves (air, mostly) touches it
   const canopyEdge = (x, y, z) => { for (const F of FACES) { const id = get(x + F.n[0], y + F.n[1], z + F.n[2]); if (!OPAQUE[id] && !LEAFY[id]) return true; } return false; };
   const getM = (x, y, z) => {
@@ -46,35 +59,40 @@ export function buildMesh(ch) {
   };
   // water surface height from its level (source/falling = full, flowing = lower the further it spreads)
   const waterH = (x, y, z) => { if (get(x, y + 1, z) === B.water) return 1; const m = getM(x, y, z); return (m === 0 || m === 8) ? 0.88 : Math.max(0.12, 0.88 - m * 0.11); };
-  const S = { pos: [], uv: [], col: [], sw: [], sk: [], idx: [] }, W = { pos: [], uv: [], col: [], sw: [], sk: [], idx: [] };
-  const data = ch.data, maxY = Math.min(HEIGHT - 1, ch.maxY + 1), tint = ch.tint;
+  const S = SOLID, W = WATER; S.n = W.n = 0; S.idx = []; W.idx = [];
+  const maxY = Math.min(SH - 1, ch.maxY + 1), tint = ch.tint;
   const ao = [0, 0, 0, 0], vsk = [1, 1, 1, 1];
   // Sky light: how much open sky each cell sees. Light falls straight down each column (stone stops it, leaves
   // and water let some through), then is softened sideways so shade under trees and overhangs has soft edges.
-  const M = 3, SW = CHUNK + 2 * M, SH = HEIGHT, sky0 = new Float32Array(SW * SW * SH), sky1 = new Float32Array(SW * SW * SH);
-  const sidx = (x, y, z) => ((z + M) * SW + (x + M)) * SH + y;
-  for (let z = -M; z < CHUNK + M; z++) for (let x = -M; x < CHUNK + M; x++) {
-    let t = 1; const b = ((z + M) * SW + (x + M)) * SH;
+  for (let col = 0; col < SS; col++) {
+    let t = 1;
     for (let y = SH - 1; y >= 0; y--) {
-      sky0[b + y] = t;
-      const id = get(x, y, z);
+      const i = y * SS + col, id = P[i]; sky0[i] = t;
       if (id) t = OPAQUE[id] ? 0 : t * SKY_PASS[id];
     }
   }
-  const K = [0.25, 0.6, 1, 0.6, 0.25];
-  const blur = (src, dst, dx, dz) => {   // one direction of a 5-wide blur, skipping cells inside solid blocks
-    for (let z = -M + 2 * dz; z < CHUNK + M - 2 * dz; z++) for (let x = -M + 2 * dx; x < CHUNK + M - 2 * dx; x++) for (let y = 0; y < SH; y++) {
-      const i = sidx(x, y, z); let s = 0, w = 0;
-      for (let k = -2; k <= 2; k++) { const j = sidx(x + k * dx, y, z + k * dz), id = get(x + k * dx, y, z + k * dz); if (OPAQUE[id]) continue; s += src[j] * K[k + 2]; w += K[k + 2]; }
-      dst[i] = w ? s / w : src[i];
+  sky1.set(sky0.subarray(0, SS * SH));
+  const blur = (src, dst, x0, x1, z0, z1, step) => {   // one direction of a 5-wide blur, skipping cells inside solid blocks
+    for (let y = 0; y < SH; y++) for (let z = z0; z < z1; z++) for (let i = y * SS + z * SW + x0, end = i + x1 - x0; i < end; i++) {
+      const a = src[i - 2 * step], b = src[i - step], c = src[i], d = src[i + step], e = src[i + 2 * step];
+      if (a === 1 && b === 1 && c === 1 && d === 1 && e === 1) { dst[i] = 1; continue; }        // open sky all round, as most of it is
+      let s = 0, w = 0;
+      if (!OPAQUE[P[i - 2 * step]]) { s += a * 0.25; w += 0.25; } if (!OPAQUE[P[i - step]]) { s += b * 0.6; w += 0.6; } if (!OPAQUE[P[i]]) { s += c; w += 1; }
+      if (!OPAQUE[P[i + step]]) { s += d * 0.6; w += 0.6; } if (!OPAQUE[P[i + 2 * step]]) { s += e * 0.25; w += 0.25; }
+      dst[i] = w ? s / w : c;
     }
   };
-  sky1.set(sky0); blur(sky0, sky1, 1, 0); const sky2 = new Float32Array(sky1); blur(sky1, sky2, 0, 1);
-  const skyAt = (x, y, z) => { if (y >= SH) return 1; if (y < 0) return 0; const i = sidx(x, y, z); return Math.max(sky0[i], sky2[i] * 0.9); };
-  const push = (out, x, y, z, u, v, b, tr, tg, tb, sw = 0, sk = 1) => { out.pos.push(x, y, z); out.uv.push(u, v); out.col.push(b * tr, b * tg, b * tb); out.sw.push(sw); out.sk.push(sk); };
+  blur(sky0, sky1, 2, SW - 2, 0, SW, 1); sky2.set(sky1.subarray(0, SS * SH)); blur(sky1, sky2, 0, SW, 2, SW - 2, SW);
+  const skyAt = (x, y, z) => { if (y >= SH) return 1; if (y < 0) return 0; const i = y * SS + (z + M) * SW + x + M; return Math.max(sky0[i], sky2[i] * 0.9); };
+  const push = (out, x, y, z, u, v, b, tr, tg, tb, sw = 0, sk = 1) => {
+    if (out.n === out.room) grow(out);
+    const n = out.n++, p = n * 3, t = n * 2;
+    out.pos[p] = x; out.pos[p + 1] = y; out.pos[p + 2] = z; out.uv[t] = u; out.uv[t + 1] = v;
+    out.col[p] = b * tr; out.col[p + 1] = b * tg; out.col[p + 2] = b * tb; out.sw[n] = sw; out.sk[n] = sk;
+  };
   // Mod blocks that aren't cubes. A plate is a low box; a wire is a thin strip that reaches toward its neighbours.
   const quad = (out, pts, uvs, b, sk) => {   // four corners and their uvs, wound to face outward
-    const base = out.pos.length / 3;
+    const base = out.n;
     for (let i = 0; i < 4; i++) push(out, pts[i][0], pts[i][1], pts[i][2], uvs[i][0], uvs[i][1], b, 1, 1, 1, 0, sk);
     out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
@@ -143,7 +161,7 @@ export function buildMesh(ch) {
     const at = (l, p, q) => { const v = [x, y, z]; v[k] += l; v[i] += p; v[j] += q; return v; };
     const [p0, q0, p1, q1] = [[r1, r0, r1, r1], [r1, r1, r0, r1], [r0, r1, r0, r0], [r0, r0, r1, r0]][s];
     const [u0, v0, u1, v1] = tileUV(tile), U = l => u0 + (u1 - u0) * (dir > 0 ? l : 1 - l), V = c => v0 + (v1 - v0) * c;
-    const br = [k === 1 ? .86 : 1, k === 0 ? .8 : .86, k === 1 ? .8 : .6, k === 0 ? .78 : .84][s], base = S.pos.length / 3;
+    const br = [k === 1 ? .86 : 1, k === 0 ? .8 : .86, k === 1 ? .8 : .6, k === 0 ? .78 : .84][s], base = S.n;
     for (const [l, p, q, c] of [[a, p0, q0, r0], [b, p0, q0, r0], [b, p1, q1, r1], [a, p1, q1, r1]]) push(S, ...at(l, p, q), U(l), V(c), br, 1, 1, 1, flow ? -1 : 0, sk);
     S.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
@@ -260,24 +278,26 @@ export function buildMesh(ch) {
     if (climb) { const [cx, , cz] = climb; box(x, y, z, cx ? (cx > 0 ? 1 - h : 0) : a, h, cz ? (cz > 0 ? 1 - h : 0) : a, cx ? (cx > 0 ? 1 : h) : b, 1, cz ? (cz > 0 ? 1 : h) : b, t, 0, sk); }
   };
   for (let y = 0; y <= maxY; y++) for (let z = 0; z < CHUNK; z++) for (let x = 0; x < CHUNK; x++) {
-    const id = data[x + z * CHUNK + y * LAYER]; if (!id) continue;
+    const at = y * SS + (z + M) * SW + x + M, id = P[at]; if (!id) continue;
+    // buried: nothing of it shows (blocks deep in the ground, which is most of them)
+    if (OPAQUE[P[at + 1]] && OPAQUE[P[at - 1]] && OPAQUE[P[at + SW]] && OPAQUE[P[at - SW]] && y && y + 1 < SH && OPAQUE[P[at + SS]] && OPAQUE[P[at - SS]] && OPAQUE[id]) continue;
     const def = BLOCKS[id], out = def.liquid ? W : S, col9 = (x + z * CHUNK) * 9;
     if (def.flat) {   // a flat pad lying just above the block below (lily pads)
       const [u0, v0, u1, v1] = tileUV(def.tiles[0]), sk = skyAt(x, y, z), h = 0.03, r = (x * 7 + z * 13) & 3;
       const c = [[0, 0], [1, 0], [1, 1], [0, 1]], uvs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-      const base = out.pos.length / 3;
+      const base = out.n;
       for (let i = 0; i < 4; i++) { const [a, b] = c[i], [u, v] = uvs[(i + r) & 3]; push(out, x + a, y + h, z + b, u, v, 1, 1, 1, 1, 0.3, sk); }
       out.idx.push(base, base + 2, base + 1, base, base + 3, base + 2, base, base + 1, base + 2, base, base + 2, base + 3);
       continue;
     }
-    if (def.form) { const from = S.pos.length; meshShape(def, x, y, z); if (def.mount) mountPoints(mountOf(def, getM(x, y, z)), S.pos, from, x, y, z); continue; }
+    if (def.form) { const from = S.n * 3; meshShape(def, x, y, z); if (def.mount) mountPoints(mountOf(def, getM(x, y, z)), S.pos, from, x, y, z, S.n * 3); continue; }
     if (def.cross) {
       const [u0, v0, u1, v1] = tileUV(def.tiles[0]);
       const to = def.tint[0] ? col9 + TINT_OFS[def.tint[0]] : -1;
       const tr = to < 0 ? 1 : tint[to], tg = to < 0 ? 1 : tint[to + 1], tb = to < 0 ? 1 : tint[to + 2];
       const sk = skyAt(x, y, z), skTop = skyAt(x, y + 1, z) * 0.5 + sk * 0.5;
       for (const [a, b] of CROSS_QUADS) {
-        const base = out.pos.length / 3;
+        const base = out.n;
         push(out, x + a[0], y, z + a[1], u0, v0, 0.8, tr, tg, tb, 0, sk);
         push(out, x + b[0], y, z + b[1], u1, v0, 0.8, tr, tg, tb, 0, sk);
         push(out, x + b[0], y + 1, z + b[1], u1, v1, 1.0, tr, tg, tb, 1, skTop);
@@ -303,7 +323,7 @@ export function buildMesh(ch) {
           } else fs = skyAt(x, y, z);
           const [u0, v0, u1, v1] = tileUV(paint ? paint[nth] : def.tiles[f]), fc = F.c;
           const ua = F.u[0] ? 0 : F.u[1] ? 1 : 2, us = F.u[ua], va = F.v[0] ? 0 : F.v[1] ? 1 : 2, vs = F.v[va];
-          const base = out.pos.length / 3;
+          const base = out.n;
           for (let i = 0; i < 4; i++) {
             const c = [0, 0, 0];
             for (let k = 0; k < 3; k++) { const unit = F.o[k] + F.u[k] * CU[i] + F.v[k] * CV[i]; c[k] = unit ? hi[k] : lo[k]; }
@@ -347,7 +367,7 @@ export function buildMesh(ch) {
       }
       const to = def.tint[f] ? col9 + TINT_OFS[def.tint[f]] : -1;
       const tr = to < 0 ? 1 : tint[to], tg = to < 0 ? 1 : tint[to + 1], tb = to < 0 ? 1 : tint[to + 2];
-      const base = out.pos.length / 3;
+      const base = out.n;
       const wh = def.liquid ? waterH(x, y, z) : 1, leafSway = LEAFY[id] ? 0.35 : 0;
       for (let i = 0; i < 4; i++) {
         const vx = F.o[0] + F.u[0] * CU[i] + F.v[0] * CV[i];
@@ -366,11 +386,7 @@ export function buildMesh(ch) {
   const make = (o, mat) => {
     if (!o.idx.length) return null;
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(o.pos, 3));
-    g.setAttribute('uv', new THREE.Float32BufferAttribute(o.uv, 2));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(o.col, 3));
-    g.setAttribute('sway', new THREE.Float32BufferAttribute(o.sw, 1));
-    g.setAttribute('sky', new THREE.Float32BufferAttribute(o.sk, 1));
+    for (const [name, from, size] of [['position', o.pos, 3], ['uv', o.uv, 2], ['color', o.col, 3], ['sway', o.sw, 1], ['sky', o.sk, 1]]) g.setAttribute(name, new THREE.BufferAttribute(from.slice(0, o.n * size), size));
     g.setIndex(o.idx); g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat); m.position.set(ch.cx * CHUNK, 0, ch.cz * CHUNK); m.matrixAutoUpdate = false; m.updateMatrix();
     scene.add(m); return m;

@@ -1,7 +1,7 @@
 // BlockLab in the browser. Modules are imported in dependency order; each one sets itself up when loaded.
 // Then the world's hooks are connected: redrawing chunks, lights, animals and errors. net.js connects to the
 // server as it loads; the server sends the definitions and the title screen.
-import { B, BLOCKS, CHUNK, CROSS, LAYER, LEAFY, hooks, settings } from './engine.js';
+import { B, BLOCKS, CHUNK, CROSS, LAYER, LEAFY, currentCause, hooks, settings } from './engine.js';
 import './mods.js';   // the last module: importing it first loads every module in order (each imports the one before it)
 import './net.js';
 import { resolveTiles } from './textures.js';
@@ -21,7 +21,7 @@ import { emit, listeners, logError } from './scripting.js';
 import './loop.js';
 import './api.js';
 
-hooks.chunkDirty = ch => { dirtyQueue.add(ch); };
+hooks.chunkDirty = ch => { if (currentCause !== 'net') dirtyQueue.add(ch); };      // what you change is drawn at once; what comes from the server a little at a time, nearest first (updateChunks)
 hooks.chunkReplaced = old => { for (const k of ['mesh', 'water']) if (old[k]) { scene.remove(old[k]); old[k].geometry.dispose(); old[k] = null; } };
 hooks.light = (x, y, z, id) => trackLight(x, y, z, id);
 hooks.chunkReady = ch => {

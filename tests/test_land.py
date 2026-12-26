@@ -18,6 +18,14 @@ class LandTest(unittest.TestCase):
 
     def blocks(self, g, cx, cz): return np.asarray(g.generate(cx, cz)[0]).reshape(128, 256)
 
+    def test_no_grass_under_anything_solid(self):
+        """It would die there a block at a time, and every one is a change to send, draw and save."""
+        opaque = np.asarray(self.reg.opaque, dtype=bool)
+        for kind in ({}, {'land': 'wilds'}):
+            g = World(self.reg, 1825156137, kind).gen
+            for cx, cz in ((-1, -2), (3, -3), (2, 2)):
+                d = self.blocks(g, cx, cz); self.assertFalse((opaque[d[1:]] & (d[:-1] == self.reg.B["grass"])).any())
+
     def test_the_middle_keeps_its_ground(self):
         for c in ((0, 0), (-3, -3), (5, 1), (2, 3), (-5, 2)):
             a, b = self.blocks(self.plain, *c), self.blocks(self.valley, *c)

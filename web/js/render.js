@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './meshing.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { BLOCKS, CHUNK, HEIGHT, mulberry32, smooth } from './engine.js';
+import { BLOCKS, CHUNK, HEIGHT, chunks, mulberry32, smooth } from './engine.js';
 import { atlas, atlasCanvas } from './textures.js';
 
 import { weather } from './weather.js';
@@ -18,6 +18,8 @@ export const camera = new THREE.PerspectiveCamera(75, 1, 0.05, 900);
 camera.rotation.order = 'YXZ';
 scene.fog = new THREE.Fog(0x87ceeb, 40, 80);
 export const solidMat = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, alphaTest: 0.5, side: THREE.FrontSide });
+// the same, for pieces of the world no torch or lamp reaches: nothing to work out for each pixel (see litChunks)
+export const shadeMat = solidMat.clone();
 export const waterMat = new THREE.MeshBasicMaterial({ map: atlas, vertexColors: true, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide });
 // Wind and waves: vertices with a "sway" weight are moved in the vertex shader (plants, leaves, water surface)
 export const shaderTime = { value: 0 }, windAmp = { value: 0.04 }, waveAmp = { value: 0.025 };
@@ -25,14 +27,16 @@ export const shaderTime = { value: 0 }, windAmp = { value: 0.04 }, waveAmp = { v
 export const SKY_MIN = 0.28;   // daylight left in places that see no sky (deep shade, caves)
 export const MAX_LIGHTS = 16, lightU = { value: Array.from({ length: MAX_LIGHTS }, () => new THREE.Vector4()) }, lightCountU = { value: 0 }, dayU = { value: 1 };
 const FLOW = (0.5 * 16 / atlasCanvas.width).toFixed(8);      // half a tile, as part of the whole atlas
-export function addSway(mat, body) {
+export function addSway(mat, body, lamps = true) {
+  mat.customProgramCacheKey = () => `${body} ${lamps}`;
   mat.onBeforeCompile = sh => {
     sh.uniforms.uTime = shaderTime; sh.uniforms.uAmp = body === 'wave' ? waveAmp : windAmp;
     sh.uniforms.uLights = lightU; sh.uniforms.uLightCount = lightCountU; sh.uniforms.uDay = dayU;
     sh.fragmentShader = `uniform vec4 uLights[${MAX_LIGHTS}];\nuniform int uLightCount;\nuniform float uDay;\nvarying vec3 vWorld;\nvarying float vSky;\n` + sh.fragmentShader.replace('#include <opaque_fragment>', `
       float tl = 0.0;
-      for (int i = 0; i < ${MAX_LIGHTS}; i++) { if (i >= uLightCount) break; tl = max(tl, clamp(1.0 - length(vWorld - uLights[i].xyz) / uLights[i].w, 0.0, 1.0)); }
-      tl = tl * tl * (3.0 - 2.0 * tl);
+      ${lamps ? `float near = 1.0;      // the nearest light, as part of its reach, squared (w: 1 / reach squared)
+      for (int i = 0; i < ${MAX_LIGHTS}; i++) { if (i >= uLightCount) break; vec3 to = vWorld - uLights[i].xyz; near = min(near, dot(to, to) * uLights[i].w); }
+      tl = 1.0 - sqrt(near); tl = tl * tl * (3.0 - 2.0 * tl);` : ''}
       float lit = uDay * mix(${SKY_MIN.toFixed(2)}, 1.0, vSky * vSky * (3.0 - 2.0 * vSky));   // shaded places get less daylight
       outgoingLight *= vec3(lit) + vec3(1.0, 0.8, 0.55) * tl * (1.05 - lit);
       #include <opaque_fragment>`);
@@ -47,18 +51,28 @@ export function addSway(mat, body) {
       }`);
   };
 }
-addSway(solidMat, 'wind'); addSway(waterMat, 'wave');
+addSway(solidMat, 'wind'); addSway(shadeMat, 'wind', false); addSway(waterMat, 'wave');
 export const lights = new Map();   // "x,y,z" -> [cx, cy, cz, radius] for every light-giving block that is loaded
 export function trackLight(x, y, z, id) { const k = x + ',' + y + ',' + z, r = BLOCKS[id].light; if (r) lights.set(k, [x + 0.5, y + 0.5, z + 0.5, r]); else lights.delete(k); }
 export const lightAt = (x, y, z, f = 1) => { for (const l of lights.values()) { const dx = l[0] - x, dy = l[1] - y, dz = l[2] - z; if (dx * dx + dy * dy + dz * dz < (l[3] * f) ** 2) return l; } return null; };
+/** Only the chunks a light reaches are drawn with the lights. */
+function litChunks(list) {
+  for (const ch of chunks.values()) {
+    if (!ch.mesh) continue;
+    const x0 = ch.cx * CHUNK, z0 = ch.cz * CHUNK; let lit = false;
+    for (const [, [x, , z, r]] of list) { const dx = Math.max(x0 - x, 0, x - x0 - CHUNK), dz = Math.max(z0 - z, 0, z - z0 - CHUNK); if (dx * dx + dz * dz < r * r) { lit = true; break; } }
+    ch.mesh.material = lit ? solidMat : shadeMat;
+  }
+}
 export function updateLightUniforms() {
   const c = camera.position, list = [];
   for (const l of lights.values()) { const d = (l[0] - c.x) ** 2 + (l[1] - c.y) ** 2 + (l[2] - c.z) ** 2; if (d < 70 * 70) list.push([d, l]); }
   if ((G.inv[G.selected]?.item === 'torch' || G.equip?.left?.item === 'torch') && G.state !== 'title') list.push([0, [player.pos.x, player.pos.y + 1.2, player.pos.z, 8]]);   // a torch in hand lights your way
   list.sort((a, b) => a[0] - b[0]);
   const n = Math.min(MAX_LIGHTS, list.length);
-  for (let i = 0; i < n; i++) lightU.value[i].set(...(list[i][1]                                    ));
+  for (let i = 0; i < n; i++) { const [x, y, z, r] = list[i][1]; lightU.value[i].set(x, y, z, 1 / (r * r)); }
   lightCountU.value = n;
+  litChunks(list.slice(0, n));
 }
 // Sky dome: a gradient from a deep zenith to a warm, hazy horizon, with a soft glow around the sun
 export const skyU = { top: { value: new THREE.Color() }, horizon: { value: new THREE.Color() }, ground: { value: new THREE.Color() }, sunDir: { value: new THREE.Vector3(0, 1, 0) }, glow: { value: new THREE.Color() } };
