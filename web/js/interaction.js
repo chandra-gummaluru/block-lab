@@ -207,10 +207,12 @@ function till() {
   setCause('player'); if (up) setBlock(x, y + 1, z, 0); const ok = setBlock(x, y, z, B.farmland); setCause('script');
   if (ok) { wearTool(); player.exhaustion += 0.01; }
 }
-/** One of the held item becomes another (a pail is filled or emptied). */
+/** One of the held item becomes another (a pail is filled or emptied). In creative a stack stays as it is, and you're given one of the other if you have none. */
 export function swapHeld(to) {
   const s = G.inv[G.selected];
-  if (s.count === 1) { G.inv[G.selected] = { item: to, count: 1 }; G.invDirty = true; } else { consumeSelected(); dropAtFeet(to, addItem(to, 1)); }
+  if (s.count === 1) { G.inv[G.selected] = { item: to, count: 1 }; G.invDirty = true; }
+  else if (G.mode === 'creative') { if (!G.inv.some(x => x?.item === to)) addItem(to, 1); }
+  else { consumeSelected(); dropAtFeet(to, addItem(to, 1)); }
 }
 /** Using a pail that's standing (or hanging) somewhere: fill a flask or drink from it, or pour from one pail to another.
  *  A full pail's meta counts what has been taken from it. Returns true if something happened. */
@@ -252,7 +254,8 @@ export function consume(s, it) {   // eat or drink the held item
   if (!hungry && !thirsty && !(f.drink < 0)) { toast(f.drink ? 'You are not thirsty' : 'You are not hungry'); return; }
   if (f.food && settings.hunger) p.hunger = Math.min(20, p.hunger + f.food);
   if (f.drink && settings.thirst) p.thirst = Math.max(0, Math.min(20, p.thirst + f.drink));
-  if (f.empty) { s.item = f.empty; G.invDirty = true; } else consumeSelected();
+  if (f.empty && s.count > 1) { consumeSelected(); dropAtFeet(f.empty, addItem(f.empty, 1)); }      // a stack brought from creative
+  else if (f.empty) { s.item = f.empty; G.invDirty = true; } else consumeSelected();
   if (f.poison && rand() < f.poison[0]) { p.poison = Math.max(p.poison, f.poison[1]); toast(`${it.display}: you feel sick`); }
   else toast(f.drink < 0 ? 'Salt water: that made you thirstier' : `${f.drink && !f.food ? 'Drank' : 'Ate'} ${it.display}`);
 }

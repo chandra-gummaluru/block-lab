@@ -82,7 +82,7 @@ Everything comes through the `api` object passed to `setup(api)`.
 
 ```python
 api.blocks.define('name',
-    display='Shown Name',
+    display='Shown Name',              # 'Valve (right-click to turn it)': what's in brackets shows only when a player asks what a placed block is
     texture='#a1b2c3',                 # a colour: drawn as a lightly textured block
     # or a 16x16 pixel grid: {'pal': {'a': '#3a3e45', 'b': '#ff8a4a'}, 'rows': [16 strings of 16 characters]}
     #   ('.' or a character not in pal is see-through)

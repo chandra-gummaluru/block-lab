@@ -7,7 +7,7 @@ import { buildSpiral } from './meshing.js';
 import { canvas, shaderTime } from './render.js';
 import { initAudio, setWeather, weather, uiClick } from './weather.js';
 import { FRESH_STATS, keys, player } from './player.js';
-import { addItem, canAdd, packSlots, selectSlot, stackMax, usableSlots } from './inventory.js';
+import { addItem, canAdd, packSlots, roomOn, selectSlot, stackMax, usableSlots } from './inventory.js';
 import { dropAtFeet, mouse, nameTarget, pickBlock, spawnDrop, throwHeld } from './interaction.js';
 import { tempLabel } from './survival.js';
 import { quitToTitle, renderTitle, renderToggles, save } from './save.js';
@@ -36,7 +36,7 @@ export function toast(msg, ms = 1800) {
 
 export function renderHUD() {
   if (G.invDirty) {
-    [...hotbarEl.children].forEach((d, i) => { setSlot(d, slotHTML(G.inv[i])); d.classList.toggle('sel', i === G.selected); d.title = G.inv[i] ? ITEMS[G.inv[i].item].display : ''; });
+    [...hotbarEl.children].forEach((d, i) => { setSlot(d, slotHTML(G.inv[i])); d.classList.toggle('sel', i === G.selected); });
     G.invDirty = false;
     if (G.state === 'inventory') renderInv();
   }
@@ -82,43 +82,44 @@ export function buildRecipeList() {
     return `<div class="rec">${grid}<span>→</span><span class="out"><img alt="" src="${icon(r.out[0])}">${r.out[1] > 1 ? '×' + r.out[1] : ''} ${ITEMS[r.out[0]].display}</span>${r.shapeless ? '<span class="small">any shape</span>' : ''}</div>`;
   }).join('');
 }
-// Creative's items, sorted onto pages by what they are. Each page: its name, the item on its tab, and what belongs on it (the first page that takes an item has it).
+// Creative's items, sorted onto pages by what they are. Each page: its name, and what belongs on it (the first page that takes an item has it).
 const inMod = m => (it, b) => (it.mod || b?.mod) === m;
 const PAGES = [
-  ['Circuits', 'circuits:and', (it, b) => ['circuits', 'switches'].includes(it.mod || b?.mod)],
-  ['Water', 'outpost:tank', (it, b) => b && (b.plumb || b.form === 'pipe' || b.form === 'trough' || b.fills || b.empties || b.liquid) || /flask|^water|pail|bucket/.test(it.name)],
-  ['Machines', 'machines:motor', inMod('machines')],
-  ['Devices', 'outpost:computer', inMod('outpost')],
-  ['Tools', 'iron_pickaxe', it => it.tool || it.maxDur || it.wear || it.armor || /rod$|bandage|torch|compass/.test(it.name) && !/_rod$/.test(it.name) || it.name === 'fishing_rod'],
-  ['Food and farming', 'carrot', (it, b) => it.food || it.info || it.plant || it.cook || b?.farmland || /seeds|_crop|dough|flour|egg|wheat|barley|oats|rye|maize|cake|pie|bread|stew|soup|sugar/.test(it.name)],
-  ['Colours', 'red_wool', (it, b) => /_dye$|wool$|carpet$|_bed$|^bed$|concrete$|glass(_pane)?$|^terracotta(_red|_light)?$/.test(it.name)],
-  ['Furniture', 'spruce_chair', (it, b) => b && (b.model || b.container || b.station || b.light || /bedroll|campfire|^crafting_table$/.test(b.name)) && b.shape !== 'fence'],
-  ['Nature', 'grass', (it, b) => b && !b.shape && (b.cross || b.flat || b.tintName || /_ore$|log$|leaves|berry_bush|^(grass|dirt|sand|red_sand|gravel|clay|snow|ice|stone|cactus|bedrock|coarse_dirt|podzol|mud|granite|diorite|andesite|basalt|limestone|sandstone|red_sandstone|marble|slate|shale|coal_ore|farmland.*|.*_block_raw)$/.test(b.name))],
-  ['Slabs and stairs', 'oak_stairs', (it, b) => b?.shape],
-  ['Building', 'stone_bricks', (it, b) => !!b],
-  ['Materials', 'iron_ingot', () => true],
+  ['Circuits', (it, b) => ['circuits', 'switches'].includes(it.mod || b?.mod)],
+  ['Water', (it, b) => b && (b.plumb || b.form === 'pipe' || b.form === 'trough' || b.fills || b.empties || b.liquid) || /flask|^water|pail|bucket/.test(it.name)],
+  ['Machines', inMod('machines')],
+  ['Devices', inMod('outpost')],
+  ['Tools', it => it.tool || it.maxDur || it.wear || it.armor || /rod$|bandage|torch|compass/.test(it.name) && !/_rod$/.test(it.name) || it.name === 'fishing_rod'],
+  ['Food and farming', (it, b) => it.food || it.info || it.plant || it.cook || b?.farmland || /seeds|_crop|dough|flour|egg|wheat|barley|oats|rye|maize|cake|pie|bread|stew|soup|sugar/.test(it.name)],
+  ['Colours', (it, b) => /_dye$|wool$|carpet$|_bed$|^bed$|concrete$|glass(_pane)?$|^terracotta(_red|_light)?$/.test(it.name)],
+  ['Furniture', (it, b) => b && (b.model || b.container || b.station || b.light || /bedroll|campfire|^crafting_table$/.test(b.name)) && b.shape !== 'fence'],
+  ['Nature', (it, b) => b && !b.shape && (b.cross || b.flat || b.tintName || /_ore$|log$|leaves|berry_bush|^(grass|dirt|sand|red_sand|gravel|clay|snow|ice|stone|cactus|bedrock|coarse_dirt|podzol|mud|granite|diorite|andesite|basalt|limestone|sandstone|red_sandstone|marble|slate|shale|coal_ore|farmland.*|.*_block_raw)$/.test(b.name))],
+  ['Slabs and stairs', (it, b) => b?.shape],
+  ['Building', (it, b) => !!b],
+  ['Materials', () => true],
 ];
 const TABS = ['Building', 'Slabs and stairs', 'Colours', 'Nature', 'Furniture', 'Tools', 'Food and farming', 'Materials', 'Circuits', 'Water', 'Machines', 'Devices'];      // the order you see them in
 let page = 'Building';
-const pageOf = n => { const it = { name: n, ...ITEMS[n] }, b = it.block !== undefined ? BLOCKS[it.block] : null; return PAGES.find(p => p[2](it, b))[0]; };
+const pageOf = n => { const it = { name: n, ...ITEMS[n] }, b = it.block !== undefined ? BLOCKS[it.block] : null; return PAGES.find(p => p[1](it, b))[0]; };
 function buildPalette() {
-  const pal = $('palette'), tabs = $('palTabs'), used = new Set();
+  const pal = $('palette'), used = new Set();
   for (const n of Object.keys(ITEMS)) {
     if (ITEMS[n].state) continue;
-    const d = document.createElement('div'); d.className = 'slot'; d.dataset.c = 'pal'; d.dataset.n = n; d.dataset.q = `${n} ${ITEMS[n].display}`.toLowerCase().replace(/_/g, ' '); d.title = ITEMS[n].display;
+    const d = document.createElement('div'); d.className = 'slot'; d.dataset.c = 'pal'; d.dataset.n = n; d.dataset.q = `${n} ${ITEMS[n].display} ${ITEMS[n].hint || ''}`.toLowerCase().replace(/_/g, ' ');
     d.dataset.page = pageOf(n); used.add(d.dataset.page); d.innerHTML = `<img alt="${esc(ITEMS[n].display)}" src="${icon(n)}">`; pal.appendChild(d);
   }
   if (!used.has(page)) page = [...used][0];
-  tabs.replaceChildren(...TABS.filter(t => used.has(t)).map(t => PAGES.find(p => p[0] === t)).map(([name, shows]) => {
-    const b = document.createElement('button'); b.type = 'button'; b.dataset.page = name; b.title = name; b.setAttribute('role', 'tab');
-    b.innerHTML = `<img alt="" src="${icon(ITEMS[shows] ? shows : [...pal.children].find(d => d.dataset.page === name).dataset.n)}"><span>${name}</span>`;
-    b.onclick = () => { page = name; $('palSearch').value = ''; filterPalette(); pal.scrollTop = 0; }; return b;
+  // a tab for each page, after Inventory and Recipes
+  document.querySelectorAll('.inv-tabs [data-page]').forEach(b => b.remove());
+  document.querySelector('.inv-tabs').append(...TABS.filter(t => used.has(t)).map(name => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'gtab'; b.dataset.page = name; b.textContent = name;
+    b.onclick = () => { page = name; $('palSearch').value = ''; invTab('palette'); pal.scrollTop = 0; }; return b;
   }));
 }
 function filterPalette() {   // the page that's open; a search looks through all of them
   const q = $('palSearch').value.trim().toLowerCase();
   for (const d of $('palette').children) d.classList.toggle('hidden', q ? !d.dataset.q.includes(q) : d.dataset.page !== page);
-  for (const b of $('palTabs').children) b.setAttribute('aria-selected', String(!q && b.dataset.page === page));
+  $('palTitle').textContent = q ? 'All items' : page; markTabs();
 }
 $('palSearch').oninput = filterPalette;
 // A chest, barrel or shelves: G.box holds its slots while it's open, and every change goes to the server.
@@ -144,17 +145,17 @@ export function openInventory(size, box = false) {
   $('equipWrap').classList.toggle('hidden', !!size || box);
   const cg = $('craftGrid'); cg.style.gridTemplateColumns = `repeat(${size},var(--slot))`; makeSlots(cg, size * size, 'craft');
   layoutPack(); makeSlots($('hotInv'), 9, 'inv', 0);
-  const pal = $('palette'); $('paletteWrap').classList.toggle('hidden', G.mode !== 'creative');
-  if (G.mode === 'creative' && !pal.children.length) buildPalette();
-  filterPalette();
-  invTab('items'); $('invScreen').classList.remove('hidden'); renderInv();
+  const creative = G.mode === 'creative'; $('invCard').classList.toggle('creative', creative);
+  if (creative && !$('palette').children.length) buildPalette();
+  $('palSearch').value = '';
+  invTab(creative && !size && !box ? 'palette' : 'items'); $('invScreen').classList.remove('hidden'); renderInv();
 }
 export function closeInventory() {
   for (const s of G.craft) if (s) dropAtFeet(s.item, addItem(s.item, s.count));   // what doesn't fit lands at your feet
   if (G.cursor) dropAtFeet(G.cursor.item, addItem(G.cursor.item, G.cursor.count));
   G.cursor = null; G.craft = []; $('invScreen').classList.add('hidden'); $('cursorStack').innerHTML = '';
   if (boxAt) { boxSave(); boxAt = null; G.box = null; }
-  G.state = 'playing'; G.invDirty = true; lockPointer();
+  $('tip').classList.add('hidden'); G.state = 'playing'; G.invDirty = true; lockPointer();
 }
 const EQ_LABEL = { head: 'head', body: 'body', legs: 'legs', feet: 'feet', back: 'back', left: 'left hand' };
 /** Backpack slots: as many as the pack on your back gives. */
@@ -162,7 +163,7 @@ export function layoutPack() {
   const n = packSlots(), b = G.equip.back;
   makeSlots($('mainInv'), n, 'inv', 9);
   $('mainInv').classList.toggle('hidden', !n); $('packEmpty').classList.toggle('hidden', !!n);
-  $('packTitle').textContent = b ? `${ITEMS[b.item].display.replace(/ \(.*\)/, '')} · ${n} slots` : 'Backpack';
+  $('packTitle').textContent = b ? `${ITEMS[b.item].display} · ${n} slots` : 'Backpack';
 }
 const packEmptyFrom = n => G.inv.slice(9 + n, 36).every(x => !x);   // nothing kept beyond the first n backpack slots
 const firstColour = it => { const pal = it?.icon?.[1]; const c = pal && (pal.w || pal.b || pal.f || Object.values(pal)[0]); return c ? `rgb(${c.join(',')})` : null; };
@@ -176,10 +177,10 @@ export function clickEquip(k, shift) {
     else { G.cursor = cur; G.equip[k] = null; }
   } else {
     const it = ITEMS[cursor.item];
-    if (k !== 'left' && it.wear !== k) { toast(`${it.display.replace(/ \(.*\)/, '')} doesn't go on your ${EQ_LABEL[k]}`); return; }
+    if (k !== 'left' && it.wear !== k) { toast(`${it.display} doesn't go on your ${EQ_LABEL[k]}`); return; }
     if (k === 'back' && !packEmptyFrom(it.slots || 0)) { toast('Empty the backpack slots that would be lost first'); return; }
     if (k === 'left') {   // the left hand holds a stack of anything, like a hotbar slot
-      if (cur && cur.item === cursor.item) { const mv = Math.min(cursor.count, stackMax(cur.item) - cur.count); cur.count += mv; cursor.count -= mv; if (!cursor.count) G.cursor = null; }
+      if (cur && cur.item === cursor.item) { const mv = Math.min(cursor.count, roomOn(cur)); cur.count += mv; cursor.count -= mv; if (!cursor.count) G.cursor = null; }
       else { G.equip[k] = cursor; G.cursor = cur; }
     } else if (!cur) { G.equip[k] = { ...cursor, count: 1 }; if (!--cursor.count) G.cursor = null; }
     else if (cursor.count === 1) { G.equip[k] = cursor; G.cursor = cur; }
@@ -188,7 +189,7 @@ export function clickEquip(k, shift) {
 }
 export function renderInv() {
   document.querySelectorAll('#invScreen .slot[data-c="eq"]').forEach(d => { const x = G.equip[d.dataset.k]; setSlot(d, slotHTML(x)); d.title = x ? '' : `Nothing on your ${EQ_LABEL[d.dataset.k]}`; });
-  const rh = G.inv[G.selected]; setSlot($('rightHand'), slotHTML(rh));
+  const rh = G.inv[G.selected]; setSlot($('rightHand'), slotHTML(rh)); $('rightHand').title = rh ? '' : 'Your right hand holds the selected hotbar slot';
   // the figure wears what you wear
   const col = k => firstColour(G.equip[k] && ITEMS[G.equip[k].item]);
   $('fgHair').setAttribute('fill', col('head') || '#b89b62'); $('fgBrim').setAttribute('fill', col('head') || '#9c8250');   // the explorer hat, or what you wear on your head
@@ -196,12 +197,11 @@ export function renderInv() {
   for (const a of ['fgArmR', 'fgArmL']) $(a).setAttribute('fill', col('body') || '#e9edf0');
   $('fgLegs').setAttribute('fill', col('legs') || '#7d7356');
   for (const f of ['fgFeetR', 'fgFeetL']) $(f).setAttribute('fill', col('feet') || '#5a3a22');
-  document.querySelectorAll     ('#invScreen .slot[data-c="inv"]').forEach(d => { const s = G.inv[+d.dataset.i]; setSlot(d, slotHTML(s)); d.title = s ? ITEMS[s.item].display : ''; });
+  document.querySelectorAll     ('#invScreen .slot[data-c="inv"]').forEach(d => { const s = G.inv[+d.dataset.i]; setSlot(d, slotHTML(s)); });
   document.querySelectorAll     ('#invScreen .slot[data-c="craft"]').forEach(d => setSlot(d, slotHTML(G.craft[+d.dataset.i])));
-  if (G.box) document.querySelectorAll('#invScreen .slot[data-c="box"]').forEach(d => { const s = G.box[+d.dataset.i]; setSlot(d, slotHTML(s)); d.title = s ? ITEMS[s.item].display : ''; });
+  if (G.box) document.querySelectorAll('#invScreen .slot[data-c="box"]').forEach(d => { const s = G.box[+d.dataset.i]; setSlot(d, slotHTML(s)); });
   const r = G.craftSize ? matchRecipe(G.craft, G.craftSize) : null;
   setSlot($('craftOut'), r ? slotHTML({ item: r.out[0], count: r.out[1] }) : '');
-  $('craftOut').title = r ? ITEMS[r.out[0]].display : '';
   setSlot($('cursorStack'), slotHTML(G.cursor));
 }
 export function takeCraft(shift) {
@@ -235,7 +235,7 @@ export function clickSlot(arr, i, button, shift) {
   if (button === 0) {
     if (!G.cursor) { G.cursor = s; arr[i] = null; }
     else if (!s) { arr[i] = G.cursor; G.cursor = null; }
-    else if (s.item === G.cursor.item) { const mv = Math.min(G.cursor.count, stackMax(s.item) - s.count); s.count += mv; G.cursor.count -= mv; if (!G.cursor.count) G.cursor = null; }
+    else if (s.item === G.cursor.item) { const mv = Math.min(G.cursor.count, roomOn(s)); s.count += mv; G.cursor.count -= mv; if (!G.cursor.count) G.cursor = null; }
     else { arr[i] = G.cursor; G.cursor = s; }
   } else if (button === 2) {
     if (!G.cursor && s) { const h = Math.ceil(s.count / 2); G.cursor = { item: s.item, count: h }; s.count -= h; if (!s.count) arr[i] = null; }
@@ -349,12 +349,19 @@ function filterRecipes() {
   }
   $('recipeList').querySelector('.rnone')?.classList.toggle('hidden', shown > 0);
 }
+let tab = 'items';
+function markTabs() {
+  const searching = !!$('palSearch').value.trim();
+  document.querySelectorAll('.inv-tabs .gtab').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.page ? tab === 'palette' && !searching && b.dataset.page === page : b.dataset.inv === tab)));
+}
+/** What the inventory screen shows: 'items' (what you wear and carry), 'recipes', or in creative 'palette' (one page of all the items). The hotbar stays under the first and the last. */
 export function invTab(which) {
-  document.querySelectorAll('.inv-tabs .gtab').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.inv === which)));
-  $('invCard').classList.toggle('showRecipes', which === 'recipes');
+  tab = which; $('tip')?.classList.add('hidden');
+  $('invCard').classList.toggle('showRecipes', which === 'recipes'); $('invCard').classList.toggle('showPalette', which === 'palette');
+  if (which === 'palette') filterPalette(); else markTabs();
   if (which === 'recipes') { if (!recipesBuilt) buildRecipes(); $('recipeSearch').focus(); }
 }
-document.querySelectorAll('.inv-tabs .gtab').forEach(b => { b.onclick = () => invTab(b.dataset.inv); });
+document.querySelectorAll('.inv-tabs [data-inv]').forEach(b => { b.onclick = () => invTab(b.dataset.inv); });
 $('recipeSearch').oninput = filterRecipes;
 setInterval(() => {   // ingredients that come in kinds take turns, once a second
   if ((!$('invCard').classList.contains('showRecipes') || $('invScreen').classList.contains('hidden')) && !station) return;

@@ -77,7 +77,8 @@ export function loadRegistry(reg) {
   }
   for (const k of Object.keys(ITEMS)) delete ITEMS[k];
   for (const it of reg.items) {
-    const o = { ...it, stack: it.stack ?? 64 };
+    // "Valve (right-click to turn it by hand)": an item goes by its name alone. What's in the brackets is only for asking what a block is (nameTarget)
+    const [, name, hint] = /^(.+?)(?: \((.*)\))?$/.exec(it.display ?? it.name), o = { ...it, display: name, hint, stack: it.stack ?? 64 };
     if (it.icon) o.icon = [it.icon.rows, it.icon.pal];            // drawn by icons.js
     else if (it.iconSpec) o.icon = specIcon(it.iconSpec);         // generated items: a dye bottle, a heap of powder
     if (it.food) { o.info = it.food; o.food = it.food.food || 0; }

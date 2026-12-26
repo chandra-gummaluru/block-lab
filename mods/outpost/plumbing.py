@@ -148,7 +148,7 @@ def define(api, tx, cat, board, levels, use_filter):
 
     # the filter: water goes straight through it; its pin says when it's clogged
     parts, tex = appliances.water_filter()
-    B.define('filter', display='Water filter, right-click to clean (clogged, 1 bit)', hardness=0.8, shape='model', facing=True, plumb=['front', 'back'], connects=SIDE_PIN, on_use=use_filter,
+    B.define('filter', display='Water filter (right-click to clean it; clogged, 1 bit)', hardness=0.8, shape='model', facing=True, plumb=['front', 'back'], connects=SIDE_PIN, on_use=use_filter,
              texture={**m, **tex, 'top': kit.portrait(parts, tex)}, parts=[*parts, *kit.contacts({'right': 'out'}, reach=4)])
     cat.add('filter', {'kind': 'src', 'display': 'Water filter (clogged, 1 bit)', 'ports': [(('right', 'down'), 'out', 'y')], 'in_chips': False, 'read': lambda b, c: levels(None)}, ['outpost:filter'])
 

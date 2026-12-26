@@ -300,7 +300,7 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
         <p id="packEmpty" class="small">No backpack. Craft a fibre pouch (9 slots) or a backpack (27 slots) at a crafting table and wear it on your back.</p>
       </div>
     </div>
-    <div id="paletteWrap" class="panel"><div class="inv-h palHead">All items <input id="palSearch" type="search" placeholder="Search items" aria-label="Search items" autocomplete="off"></div><div id="palTabs" role="tablist"></div><div class="grid" id="palette"></div></div>
+    <div id="paletteWrap" class="panel"><div class="inv-h palHead"><span id="palTitle">All items</span> <input id="palSearch" type="search" placeholder="Search items" aria-label="Search items" autocomplete="off"></div><div class="grid" id="palette"></div></div>
     <div class="panel hot"><div class="inv-h">Hotbar <span class="small">· the selected slot is in your right hand</span></div><div class="grid" id="hotInv"></div></div>
     <div id="recipes" hidden></div>
     <div id="invRecipes">
@@ -557,7 +557,7 @@ kbd{display:inline-block;font:600 12px/1 "Pixelify Sans",ui-monospace,monospace;
 
 .roleMenu{display:flex;align-items:center;flex:none}:is(#course,#coursePage) .roleMenu select{width:150px;flex:none;margin:6px}
 #invRecipes{display:none}.invCard.showRecipes>:not(.inv-tabs):not(#invRecipes){display:none!important}.invCard.showRecipes #invRecipes{display:block;width:min(820px,88vw)}
-.inv-tabs{justify-content:flex-start}.inv-tabs .gtab{font-size:18px;padding:4px 14px}
+
 #invRecipes .rtop{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 8px;text-align:left}#invRecipes .rtop input{flex:0 1 300px;margin:4px 0}
 #recipeList .rsec{grid-column:1/-1;margin:8px 0 0;text-align:left}#recipeList .rsec h3{margin:0;font-size:16px;color:#e3b448;text-shadow:var(--shadow)}#recipeList .rsec p{margin:2px 0 0}
 .rcard .rcook{display:flex;align-items:center;gap:6px}.rcard .rcook i{width:34px;height:34px;background:#1d1c22;box-shadow:inset 2px 2px 0 #000,inset -2px -2px 0 #3a3942;display:flex;align-items:center;justify-content:center}.rcard .rcook img{width:28px;height:28px;image-rendering:pixelated}.rcard .rcook .fire{width:22px;height:22px;opacity:.9}
@@ -765,10 +765,17 @@ button.sideItem[aria-current]{background:#55556a var(--dsl) 0 0/48px 48px;box-sh
 /* what the server says, on the staff pages */
 .mainCol{position:relative}#staffMsg{position:absolute;z-index:3;left:50%;bottom:84px;transform:translateX(-50%);width:max-content;max-width:min(560px,86%);box-sizing:border-box;padding:11px 18px;background:#17161c;color:#fffaee;font-size:16px;text-shadow:none;box-shadow:0 0 0 3px #0c0b10,0 0 0 5px #e3b448;opacity:0;visibility:hidden;transition:opacity .2s}#staffMsg.on{opacity:1;visibility:visible}
 .addLine{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 12px}.addLine>.cfield:first-child{flex:1 1 260px}.addLine>.cfield{flex:0 0 220px}.addLine>.cfield.field{margin-bottom:0}.cform .addLine>button{flex:none;width:auto;margin:3px}
-#palTabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 10px}
-#palTabs button{display:flex;align-items:center;gap:6px;height:34px;padding:0 10px 0 6px;font-size:14px;margin:0;min-width:0;width:auto}
-#palTabs img{width:22px;height:22px;image-rendering:pixelated}
-#palTabs button[aria-selected=true]{background:var(--yellow);color:#1b1b22;text-shadow:none}
+/* the inventory in creative: a tab for each kind of item, on a card that stays the same size whichever is open */
+.invCard:not(.creative) .inv-tabs [data-page],.invCard:not(.showPalette) #paletteWrap,.invCard.showPalette .invTop{display:none!important}
+#invScreen .card.invCard.creative{width:min(1220px,calc(100vw - 72px));height:min(660px,calc(100vh - 64px));box-sizing:border-box}
+/* the inventory's tabs look like every other choice of one (.pick) */
+.inv-tabs{flex-wrap:wrap;gap:0;box-sizing:border-box;margin:3px 3px 6px;padding:4px;background:#17161c;box-shadow:0 0 0 3px #0c0b10,inset 3px 3px 0 #000}
+.inv-tabs .gtab{flex:1 1 auto;width:auto;min-width:0;height:40px;min-height:0;margin:0;padding:0 14px;font-size:18px;text-align:center;color:var(--muted);background:none;box-shadow:none}.inv-tabs .gtab:hover{color:#fffaee;background:none;box-shadow:none;filter:none}
+.inv-tabs .gtab[aria-pressed=true],.inv-tabs .gtab[aria-pressed=true]:hover{color:#fffaee;background:#55556a var(--dsl) 0 0/48px 48px;box-shadow:var(--bev)}
+.invCard.creative .inv-tabs .gtab{height:36px;padding:0 7px;font-size:14px}
+.invCard.creative #paletteWrap{flex:1;min-height:0;display:flex;flex-direction:column}.invCard.creative #palette{flex:1;min-height:0;max-height:none;align-content:start}
+.invCard.creative .invTop{flex:1;min-height:0;overflow:auto}.invCard.creative .hot{flex:none}
+.invCard.creative.showRecipes #invRecipes{flex:1;min-height:0;overflow:auto;width:auto}
 .pageBody .worldRow>select.secMenu{width:150px;flex:none;margin:3px;height:38px;box-sizing:border-box}.pageBody .session select.secMenu{width:170px;flex:none}
 .pageBody select:disabled,.pageBody button:disabled{opacity:.45;cursor:not-allowed}
 .secList{display:flex;flex-wrap:wrap;gap:8px;margin:4px 3px 12px}.secTag{display:inline-flex;align-items:center;gap:4px;padding:0 2px 0 12px;height:38px;background:#1b1b20;color:var(--text);box-shadow:inset 0 0 0 2px #0c0c0f}
