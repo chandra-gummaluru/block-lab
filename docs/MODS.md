@@ -190,6 +190,18 @@ api.machines.onTick(dt => body.place([10.5, 60, 4.5], [0, angle += dt, 0]));   /
 `solid: true` makes it something to stand on, carried along as it moves (only for bodies that don't turn). Take the blocks
 out of the world in `mod.py` first, keep them in `api.data` so they're saved, and put them back when it stops.
 
+## Books
+
+A mod can bring books. List them in its `mod.json`, and put a Markdown file for each chapter in the folder, with the pictures they use:
+
+```json
+"books": [{"id": "manual", "title": "Lab Manual", "folder": "books", "color": "#3f76e4"}]
+```
+
+Chapters go in the order of their file names, and the first line of each is its title. Players read with B or at a `book_stand`. In a course,
+staff choose when each chapter opens (the world's Books tab), and the server sends a chapter only to those who can read it. Don't put its pictures
+in `assets/`: anyone can fetch those.
+
 ## Good to know
 
 - **A world remembers its mods.** If a mod is missing when the world is opened, its blocks turn into air. Renaming

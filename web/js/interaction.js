@@ -111,7 +111,8 @@ export function useItem() {
     if (def.container && !G.control) { hooks.openBox?.([tx, ty, tz], def); return; }   // a chest, barrel or shelves (ui.js)
     if (def.sleep) { trySleep(tx, ty, tz); return; }
   }
-  // an item a mod does something with (a book to read...)
+  if (G.inv[G.selected]?.item === 'book') { hooks.readBook(G.inv[G.selected].book); mouse.right = false; return; }
+  // an item a mod does something with
   const modUse = G.inv[G.selected] && G.itemUse?.get(G.inv[G.selected].item);
   if (modUse && modUse() !== false) { mouse.right = false; return; }   // once for each click, however long it's held
   // Water: drink with an empty hand, fill an empty flask or a pail, or pour a pail out

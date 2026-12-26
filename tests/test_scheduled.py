@@ -1,4 +1,4 @@
-"""Scheduled changes: commands, opening and closing a world, and the lab book, at a date and time."""
+"""Scheduled changes: commands, and opening and closing a world, at a date and time."""
 import json
 import re
 import shutil
@@ -67,7 +67,7 @@ class ScheduledTest(unittest.TestCase):
         self.msg(owner, t='worldSet', world=wid, events=events)   # times already passed happen now
         w = c.world(wid)
         self.assertFalse(w.get('hidden'))
-        self.assertEqual(c.rules(wid)['lab'], 2)
+        self.assertEqual(c.book_settings(wid), {'outpost:manual': {'chapters': {'lab2': {'how': 'open'}}}})
         self.assertEqual([bool(e.get('done')) for e in w['events']], [True, True, True, False])
         # a group's copy made later gets the commands when it's opened, once
         ann = self.student('ann.lee@mail.utoronto.ca')
@@ -76,11 +76,11 @@ class ScheduledTest(unittest.TestCase):
         room = ann['room']
         self.assertEqual(room.weather, 'storm')
         self.assertEqual(len(room.events_done), 1)
-        got = [m['data'] for m in ann['out'] if isinstance(m, dict) and m.get('t') == 'mod' and m.get('type') == 'give']
-        self.assertIn({'item': 'outpost:book_2', 'count': 1}, got)
+        self.assertIn({'t': 'bookGive', 'book': 'outpost:manual', 'title': 'Lab Manual'}, ann['out'])
+        self.assertEqual(room.books.data['open'], {'outpost:manual': ['lab2']})      # /givebook, from before books had dates of their own
         # some commands stay with staff, whatever students are allowed
         self.srv.push_rules(wid, c.set_rules(wid, {'commands': ['outpost', 'ores', 'givebook']}))
-        for text, said in (('/outpost', 'ol'), ('/outpost set house 16', 'Only course staff'), ('/ores', 'Only course staff'), ('/givebook 3', 'Only course staff')):
+        for text, said in (('/outpost', 'ol'), ('/outpost set house 16', 'Only course staff'), ('/ores', 'Only course staff')):
             self.assertIn(said, str(self.msg(ann, t='chat', text=text)), text)
         room.set_weather('clear'); self.srv.run_events()
         self.assertEqual(room.weather, 'clear', 'a change runs once in each copy')

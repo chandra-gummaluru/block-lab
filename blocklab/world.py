@@ -40,6 +40,9 @@ class Chunk:
         self.max_y = int(tops.max())
 
 
+RENAMED = {'outpost:book_stand': 'book_stand'}      # blocks that go by another name than in worlds saved before
+
+
 class World:
     def __init__(self, registry, seed=1337, settings=None):
         self.reg = registry
@@ -182,7 +185,7 @@ class World:
     def edits_from_json(self, obj, block_names=None, version=4):
         """Load saved changes. If the file lists block names, ids are translated to this registry's ids.
         Files before version 4 packed id | meta << 8 (one-byte ids); now it's id | meta << 16."""
-        mp = [self.reg.B.get(n, 0) for n in block_names] if block_names else None
+        mp = [self.reg.B.get(RENAMED.get(n, n), 0) for n in block_names] if block_names else None
         shift = 16 if version >= 4 else 8
         mask = (1 << shift) - 1
         self.edits = {}

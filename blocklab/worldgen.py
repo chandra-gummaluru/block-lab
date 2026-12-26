@@ -289,7 +289,7 @@ class Generator:
         self._trees(flat, x0, z0)
         # the ground under a trunk is dirt: grass there would die a block at a time as you walk about, each one a change to send, draw and save
         # (Worlds from before there was geology keep exactly the ground they had.)
-        if self.geology:
+        if self.geology or (self.land and self.land.woods):
             grass = np.flatnonzero(flat[:-LAYER] == B['grass'])
             flat[grass[np.asarray(self.reg.opaque, dtype=bool)[flat[grass + LAYER]]]] = B['dirt']
         self._plants(flat, x0, z0, h, bio, keys)

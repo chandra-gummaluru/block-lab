@@ -33,7 +33,7 @@ class BooksTest(unittest.TestCase):
         """tools/book_pictures.py draws them, and none are left over."""
         import re
         out = MODS / 'outpost'; used = {n for f in (out / 'books').glob('*.md') for n in re.findall(r'!\[[^\]]+\]\(([^)]+)\)', f.read_text(encoding='utf-8'))}
-        self.assertEqual(used, {f.name for f in (out / 'assets').glob('*.png')})
+        self.assertEqual(used, {f.name for f in (out / 'books').glob('*.png')})
 
 
 class CircuitsTest(unittest.TestCase):

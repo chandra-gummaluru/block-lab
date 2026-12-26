@@ -24,6 +24,7 @@ from .worldgen import Generator
 from .mods import ModError
 from .land import LANDS
 from .course import CourseError, group_file_name, BUILTIN_COMMANDS
+import base64
 import shutil
 import tempfile
 import time
@@ -245,7 +246,7 @@ class Server:
                                'groups': len(gl), 'started': sum(g['started'] for g in gl), 'online': sum(online.get(w['id'], {}).values()),
                                'rules': c.rules(w['id']), 'schedule': c.schedule_text(w['id']), 'when': c.access(w['id'])['text'],
                                'timezone': c.tz_name(w['id']), 'mods': c.world_mods(w['id']), 'land': c.world_land(w['id']), 'canUndo': c.can_undo_template(w['id']), 'update': c.template_update(w), 'sections': sorted({g['section'] for g in gl if g['section']}),
-                               'noSection': sum(not g['section'] for g in gl), 'events': w.get('events') or []})
+                               'noSection': sum(not g['section'] for g in gl), 'events': w.get('events') or [], 'books': c.book_list(w['id'], mods)})
         m['course']['worlds'] = worlds
         if s['role'] != 'student':
             m['course']['sections'] = c.course_sections()
@@ -290,11 +291,23 @@ class Server:
                 p.rules = rules
                 p.send({'t': 'rules', 'rules': rules, 'mode': rules.get('mode') or r.mode})
 
+    def books_changed(self, wid):
+        """A world's books, or when they open, changed: every open copy looks again now."""
+        for (rw, g), r in self.rooms.items():
+            if rw == wid and r.world is not None and not r.books.check(): r.broadcast({'t': 'bookChanged'})
+
+    def with_books(self, r, wid, group):
+        """Which books a copy has, and what its students can read of them now."""
+        c = self.course; r.books.own = c.own_books(wid)
+        r.books.rules = lambda: c.book_rules(wid, c.sections(wid).get(r.group, '') if r.group else '', r.available_mods)
+        r.group = group
+        return r
+
     def rekey_rooms(self, wid, carried):
         """Copies that are open stay open under their new group's name, so nobody opens the same copy twice."""
         for og, ng in carried.items():
             r = self.rooms.pop((wid, og), None)
-            if r is not None: self.rooms[(wid, ng)] = r
+            if r is not None: self.rooms[(wid, ng)] = r; r.group = ng
 
     def run_events(self, now=None):
         """Make the scheduled changes whose time has come. Opening, closing and the lab book happen once, for the whole
@@ -314,8 +327,8 @@ class Server:
                     self.rekey_rooms(wid, c.switch_groups(wid, ev['groups'], ev.get('sections')))
                     self.log(f'[course] {wid}: switched to the teams for {ev.get("label") or ev["at"]}, as scheduled')
                 elif ev['action'] == 'lab':
-                    self.push_rules(wid, c.set_rules(wid, {'lab': ev['lab']}))
-                    self.log(f'[course] {wid}: lab book {ev["lab"]} opened, as scheduled for {ev["at"]}')
+                    c.open_chapter(wid, f'lab{ev["lab"]}', self.room.mods_on_disk()); self.books_changed(wid)
+                    self.log(f'[course] {wid}: chapter lab{ev["lab"]} opened, as scheduled for {ev["at"]}')
                 c.mark_done(wid, ev['id'], now)
             for (rw, g), r in list(self.rooms.items()):
                 if rw == wid: self.room_events(wid, r, due, now)
@@ -388,7 +401,7 @@ class Server:
         if group is None:
             r = Room(wd, self.mods_dir, motd=f'{w.get("title", wid)}: the template every group starts from', mod_ids=self.mod_ids, log=self.log)
             r.world_rules = c.rules(wid)
-            r.open('template')
+            self.with_books(r, wid, None).open('template')
         else:
             copies = wd / 'copies'; copies.mkdir(parents=True, exist_ok=True)
             name = c.copy_name(wid, group); f = copies / f'{name}.json'
@@ -397,7 +410,7 @@ class Server:
                 self.log(f'[course] {wid}: made a copy for group {group}')
             r = Room(copies, self.mods_dir, motd=f'{w.get("title", wid)} · group {group}', mod_ids=self.mod_ids, log=self.log)
             r.world_rules = c.rules(wid)
-            r.open(name)
+            self.with_books(r, wid, str(group)).open(name)
         r.idle_since = None; r.tz = c.tz(wid)
         self.rooms[key] = r
         try: self.room_events(wid, r)
@@ -524,6 +537,24 @@ class Server:
             f = c.world_dir(wid) / 'copies' / f'{c.copy_name(wid, group)}.json'
             if f.exists(): f.rename(f.with_suffix(f'.reset-{int(time.time())}.json.bak'))
             send({'t': 'notice', 'message': f'Group {group} starts fresh from the template next time.'}); return
+        if t in ('bookSave', 'chapterGet', 'chapterSave', 'chapterMove', 'bookPicture', 'bookRemove'):   # a world's own books; any staff
+            wid = str(msg.get('world', '')); w = c.world(wid); bid, ch, note = msg.get('book'), msg.get('chapter'), ''
+            if t == 'chapterGet':
+                b = next((b for b in c.shelf(wid, self.room.mods_on_disk()) if b.id == bid), None); text = b and b.text(ch)
+                if text is None: raise CourseError('That chapter isn\'t here any more.')
+                send({'t': 'chapter', 'world': wid, 'book': bid, 'chapter': ch, 'text': text, 'pictures': b.pictures(text)}); return
+            if t == 'bookSave': bid = c.save_book(wid, bid, msg.get('title'), msg.get('color')); note = '' if msg.get('book') else 'Added.'
+            elif t == 'chapterSave': ch = c.save_chapter(wid, bid, ch, msg.get('text')); note = 'Saved.'
+            elif t == 'chapterMove': c.move_chapter(wid, bid, ch, 1 if msg.get('by') == 1 else -1)
+            elif t == 'bookPicture':
+                try: data = base64.b64decode(str(msg.get('data', '')), validate=True)
+                except ValueError: raise CourseError('That picture didn\'t arrive whole. Try again.')
+                send({'t': 'bookPicture', 'world': wid, 'book': bid, 'name': c.save_picture(wid, bid, msg.get('name'), data)}); return
+            elif t == 'bookRemove': c.remove_book(wid, bid, ch); note = 'Removed.'
+            self.log(f'[course] {s["email"]} changed the books of {wid} ({t}: {bid}{"/" + str(ch) if ch else ""})')
+            self.books_changed(wid)
+            if note: send({'t': 'notice', 'message': note})
+            send({**self.course_lobby(conn), 'did': {'t': t, 'book': bid, 'chapter': ch}}); return
         if t == 'worldSet':   # any staff: title, whether students see it, and the rules
             wid = str(msg.get('world', '')); w = c.world(wid)
             if 'title' in msg: w['title'] = str(msg['title']).strip()[:60] or w.get('title', wid)
@@ -535,6 +566,8 @@ class Server:
                 if rw == wid: r.tz = c.tz(wid)
             if isinstance(msg.get('rules'), dict):
                 self.push_rules(wid, c.set_rules(wid, msg['rules']))
+            if isinstance(msg.get('books'), dict): c.set_books(wid, msg['books'])
+            if 'books' in msg or 'timezone' in msg: self.books_changed(wid)
             if isinstance(msg.get('events'), list):
                 c.set_events(wid, msg['events'])
                 self.run_events()

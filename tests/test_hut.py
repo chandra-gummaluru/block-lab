@@ -120,7 +120,8 @@ class HutTest(unittest.TestCase):
                 for i in range(256):
                     b = ch.data[i + y * 256]
                     if b: found[w.reg.blocks[b].name] = found.get(w.reg.blocks[b].name, 0) + 1
-        for n in ('fabricator', 'book_stand', 'computer', 'screen', 'keyboard', 'robot', 'intake', 'filter', 'pump'): self.assertEqual(found.get(f'outpost:{n}'), 1, n)
+        for n in ('fabricator', 'computer', 'screen', 'keyboard', 'robot', 'intake', 'filter', 'pump'): self.assertEqual(found.get(f'outpost:{n}'), 1, n)
+        self.assertEqual(found.get('book_stand'), 1)
         self.assertEqual({w.reg.blocks[w.get_block(*p)].name for p in ((-3, y, -21) for y in range(50, 58))}, {'ladder'})
         self.assertGreater(sum(v for k, v in found.items() if k.endswith('leaves')), 15000)
         self.assertEqual(w.boxes['-2,58,-25'][0]['item'], 'outpost:beacon')

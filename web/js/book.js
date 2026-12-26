@@ -15,6 +15,7 @@ function grain(n, shades, seed) {
   return `url(${c.toDataURL()})`;
 }
 const ARROW = ['..#..', '.##..', '#####', '#####', '.##..', '..#..'], CROSS = ['#...#', '##.##', '.###.', '##.##', '#...#'], TICK = ['......#', '.....##', '#...##.', '##.##..', '.###...', '..#....'];
+const LOCK = ['.###.', '#...#', '#...#', '#####', '##o##', '#####'];
 const FLOURISH = ['......#......', '.....###.....', '#...#####...#', '###..###..###', '#...#####...#', '.....###.....', '......#......'];
 const flip = rows => rows.map(r => [...r].reverse().join(''));
 const bands = (side, list) => `linear-gradient(to ${side},${list.map(([c, a, b]) => `${c} ${a * PX}px ${b * PX}px`).join(',')},transparent ${list.at(-1)[2] * PX}px)`;     // hard-edged strips of shade along a side
@@ -53,12 +54,17 @@ const CSS = () => `
 .bookWin .bookTabs button.on{padding-left:24px;filter:none}
 .bookWin button.bookX,.bookWin button.bookX:hover{position:absolute;right:-15px;top:-15px;width:36px;height:36px;z-index:6;background:${pix(CROSS, { '#': '#ffe9d2' })} center no-repeat,#b03a2c;box-shadow:0 0 0 3px #17100b,inset 3px 3px 0 rgba(255,255,255,.28),inset -3px -3px 0 rgba(0,0,0,.35)}
 .bookWin button.bookX:hover{filter:brightness(1.2)}
+.bookWin .bookTabs button.sealed{color:#d8ceb8}.bookWin .bookTabs button.sealed::after{content:"";display:inline-block;width:15px;height:18px;margin-left:9px;background:${pix(LOCK, { '#': '#d8ceb8', o: '#3d2a12' })} no-repeat}
+.bookFront .bookLock{height:66px;margin:6% 0 18px;background:${pix(LOCK, { '#': '#8a6a3c', o: '#3d2a12' })} center/54px no-repeat;image-rendering:pixelated}
+.bookShelf{position:absolute;left:18px;bottom:calc(100% + 3px);display:flex;gap:6px}.bookShelf:empty{display:none}
+.bookWin .bookShelf button,.bookWin .bookShelf button:hover{height:33px;padding:0 12px;font:22px/33px var(--body);color:#fff8e6;background:var(--c);white-space:nowrap;box-shadow:0 0 0 3px #17100b,inset 0 3px 0 rgba(255,255,255,.16);filter:brightness(.75)}
+.bookWin .bookShelf button:hover{filter:brightness(1)}.bookWin .bookShelf button.on{filter:brightness(1.25)}
 .bookNote{position:absolute;top:calc(100% + 18px);left:50%;transform:translateX(-50%);width:max-content;max-width:92%;background:#f3e58f;color:#4a4018;padding:6px 15px;font:19px/1.1 var(--body);box-shadow:0 0 0 3px #17100b,inset 0 -3px 0 rgba(0,0,0,.14)}
 .bookFlow{column-fill:auto;font:var(--size)/1.18 var(--body);color:#33261a;overflow-wrap:break-word;orphans:2;widows:2;font-synthesis:weight;font-variant-ligatures:none}
 .bookFlow p{margin:0 0 .6em;color:inherit;text-shadow:none}
 .bookFlow p:has(+ul),.bookFlow p:has(+ol),.bookFlow p:has(+table),.bookFlow p:has(+figure){break-after:avoid}
 .bookFlow b{font-weight:700;color:#5c2015}.bookFlow i{font-style:normal;color:#8c3a28}
-.bookFlow h3{font:600 24px/1.1 var(--title);color:#7a2a1a;margin:.9em 0 .45em;padding-bottom:6px;border-bottom:3px solid #cdb27a;break-after:avoid;text-shadow:none}
+.bookFlow h3{clear:left;font:600 24px/1.1 var(--title);color:#7a2a1a;margin:.9em 0 .45em;padding-bottom:6px;border-bottom:3px solid #cdb27a;break-after:avoid;text-shadow:none}
 .bookFlow h4,.bookFlow h5{font:600 20px/1.15 var(--title);color:#4c3420;margin:.8em 0 .25em;break-after:avoid;text-shadow:none}
 .bookFlow ul,.bookFlow ol{margin:.2em 0 .7em;padding-left:27px}.bookFlow li{margin:.14em 0;break-inside:avoid}.bookFlow ol li::marker{color:#a03522}
 .bookFlow ul{list-style:none;padding-left:0}.bookFlow ul:not(.bkCheck)>li{padding-left:24px;background:linear-gradient(#a03522,#a03522) 6px .42em/6px 6px no-repeat}
@@ -86,7 +92,7 @@ const CSS = () => `
 .bookWin .bookFront .toc button:hover{color:#b03a2c}
 .bookFront .toc i{flex:1;height:3px;background:repeating-linear-gradient(90deg,#b79c6c 0 3px,transparent 3px 9px)}
 .bookFirst>p:first-of-type::first-letter{float:left;font:700 54px/.76 var(--title);color:#a03522;padding:3px 9px 0 0}
-@media (max-width:1100px){.bookTabs{left:18px;top:auto;bottom:100%;flex-direction:row;gap:6px}.bookWin .bookTabs button,.bookWin .bookTabs button:hover{padding:0 9px;clip-path:none}.bookWin .bookTabs button.on{padding:0 15px}}
+@media (max-width:1100px){.bookTabs{left:18px;top:auto;bottom:100%;flex-direction:row;gap:6px}.bookWin .bookTabs button,.bookWin .bookTabs button:hover{padding:0 9px;clip-path:none}.bookWin .bookTabs button.on{padding:0 15px}.bookShelf{bottom:auto;top:calc(100% + 12px)}}
 `;
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const PAD = { x: 38, top: 44, bottom: 46 }, GAP = 60;
@@ -96,17 +102,17 @@ const ticks = id => { try { return JSON.parse(localStorage.getItem(`blocklab.boo
 const saveTicks = (id, t) => { try { localStorage.setItem(`blocklab.book.${id}`, JSON.stringify(t)); } catch { /* private window: they last until it closes */ } };
 
 /** win: a window from mods.js. opts: { id, title, over (a line above the title), html, cover (the leather's colour),
- *  tabs: [{ label, color, on, fn }], note (a slip of paper under the book) }. Returns { show(opts), get open() }. */
+ *  tabs: [{ label, color, on, sealed, fn }] (its chapters), shelf: the same for other books, sealed (when it opens, instead of a text), note (a slip of paper under the book) }. Returns { show(opts), get open() }. */
 export function makeBook(win) {
   if (!document.getElementById('bookCss')) { const st = document.createElement('style'); st.id = 'bookCss'; st.textContent = CSS(); document.head.appendChild(st); }
   let o = {}, at = 0, pages = 1, W = 0, H = 0, two = true, turning = null, marks = {};
   const root = document.createElement('div'); root.className = 'book';
-  root.innerHTML = '<div class="bookTabs"></div><div class="bookPages"></div><button class="bookTurn prev" aria-label="Previous page"></button><button class="bookTurn next" aria-label="Next page"></button><button class="bookX" aria-label="Close the book" title="Close (Esc)"></button><div class="bookNote" hidden></div>';
+  root.innerHTML = '<div class="bookShelf"></div><div class="bookTabs"></div><div class="bookPages"></div><button class="bookTurn prev" aria-label="Previous page"></button><button class="bookTurn next" aria-label="Next page"></button><button class="bookX" aria-label="Close the book" title="Close (Esc)"></button><div class="bookNote" hidden></div>';
   win.el.replaceChildren(root);
   const q = s => root.querySelector(s), box = win.el.closest('.modWindow');
   q('.bookX').onclick = () => win.close();
 
-  const flowHTML = () => `<div class="bookFront"><div class="over">${esc(o.over || '')}</div><h2>${esc(o.title)}</h2><div class="rule"></div><div class="toc"></div></div><div class="bookFirst">${o.html}</div>`;
+  const flowHTML = () => `<div class="bookFront"><div class="over">${esc(o.over || '')}</div><h2>${esc(o.title)}</h2><div class="rule"></div>${o.sealed ? `<div class="bookLock"></div><p>${esc(o.sealed)}</p>` : ''}<div class="toc"></div></div>${o.sealed ? '' : `<div class="bookFirst">${o.html}</div>`}`;
   function flow() {
     const f = document.createElement('div'); f.className = 'bookFlow'; f.lang = 'en'; f.innerHTML = flowHTML();
     fitPictures(f); f.querySelectorAll('table').forEach((t, k) => t.classList.toggle('tight', !!tight[k]));
@@ -157,7 +163,7 @@ export function makeBook(win) {
   /** Lay the text out for the size of the window, count its pages and find its chapters. */
   function layout() {
     two = innerWidth >= 900;
-    const tall = Math.min(innerHeight - (o.note ? 150 : 80), 800), wide = Math.min((innerWidth - (innerWidth > 1100 ? 230 : 70)) / (two ? 2 : 1), tall * 0.76);
+    const tall = Math.min(innerHeight - (o.note ? 150 : 80) - (o.shelf?.length ? 60 : 0), 800), wide = Math.min((innerWidth - (innerWidth > 1100 ? (o.tabs?.some(t => t.sealed) ? 270 : 230) : 70)) / (two ? 2 : 1), tall * 0.76);
     W = Math.floor(wide - 2 * PAD.x); H = Math.floor(tall - PAD.top - PAD.bottom);
     root.classList.toggle('one', !two);
     const probe = document.createElement('div'); probe.style.cssText = `position:absolute;visibility:hidden;left:0;top:0;width:${W}px;height:${H}px;overflow:hidden`;
@@ -199,11 +205,13 @@ export function makeBook(win) {
 
   return {
     get open() { return win.open; },
+    close: () => win.close(),
     show(opts) {
       if (turning) { const t = turning; turning = null; t.cancel(); }
       o = { title: '', html: '', ...opts }; at = kept.get(o.id) || 0; marks = ticks(o.id);
       root.style.setProperty('--leather', o.cover || '#6b3a2a');
-      q('.bookTabs').replaceChildren(...(o.tabs || []).map(t => { const b = document.createElement('button'); b.textContent = t.label; b.style.setProperty('--c', t.color || '#8c3a28'); b.classList.toggle('on', !!t.on); if (t.on) b.setAttribute('aria-current', 'true'); b.onclick = () => { t.fn(); box.focus(); }; return b; }));
+      const tab = t => { const b = document.createElement('button'); b.textContent = t.label; b.style.setProperty('--c', t.color || '#8c3a28'); b.classList.toggle('on', !!t.on); b.classList.toggle('sealed', !!t.sealed); if (t.on) b.setAttribute('aria-current', 'true'); b.onclick = () => { t.fn(); box.focus(); }; return b; };
+      q('.bookTabs').replaceChildren(...(o.tabs || []).map(tab)); q('.bookShelf').replaceChildren(...(o.shelf || []).map(tab));
       q('.bookNote').textContent = o.note || ''; q('.bookNote').hidden = !o.note;
       layout();
       // once more when the letters and pictures have arrived: both change where the pages break

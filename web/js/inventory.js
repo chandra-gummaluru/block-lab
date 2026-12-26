@@ -31,5 +31,5 @@ export function canAdd(name, count) {
   return room >= count;
 }
 export function consumeSelected(n = 1) { const s = G.inv[G.selected]; if (!s) return; s.count -= n; if (s.count <= 0) G.inv[G.selected] = null; G.invDirty = true; }
-export function selectSlot(i) { G.selected = (i + 9) % 9; G.invDirty = true; const s = G.inv[G.selected]; toast(s ? ITEMS[s.item].display : ''); }
+export function selectSlot(i) { G.selected = (i + 9) % 9; G.invDirty = true; const s = G.inv[G.selected]; toast(s ? s.title || ITEMS[s.item].display : ''); }
 

@@ -1,11 +1,10 @@
-"""The outpost's lab books: students read only the open lab's book, staff read them all; and the Lab 3 to 7 devices."""
+"""The Lab 3 to 7 devices. (The lab manual itself: test_books.py.)"""
 import shutil
 import tempfile
 import unittest
 from pathlib import Path
 
 from blocklab.room import Room
-from blocklab.course import clean_rules, CourseError
 
 MODS = Path(__file__).resolve().parent.parent / 'mods'
 
@@ -25,25 +24,6 @@ class LabBooksTest(unittest.TestCase):
         r.world_rules = rules
         r.open('w', create={'seed': 7, 'mode': 'creative', 'settings': {'worldType': 'flat'}, 'mods': ['circuits', 'outpost']})
         return r
-
-    def test_rules_keep_the_lab(self):
-        self.assertEqual(clean_rules({'lab': 3})['lab'], 3)
-        self.assertEqual(clean_rules({})['lab'], 0)
-        with self.assertRaises(CourseError): clean_rules({'lab': 'x'})
-
-    def test_students_read_only_the_open_book(self):
-        r = self.room({'lab': 3})
-        a, b = Inbox(), Inbox()
-        student = r.join('Ann', a, rules={'mode': 'survival', 'commands': []})
-        staff = r.join('Chandra', b)
-        r.handle(student, {'t': 'mod', 'mod': 'outpost', 'type': 'book?', 'data': {'lab': 5}})
-        r.handle(staff, {'t': 'mod', 'mod': 'outpost', 'type': 'book?', 'data': {'lab': 5}})
-        self.assertEqual((a.mod('book')[-1]['lab'], a.mod('book')[-1]['labs']), (3, [3]))
-        self.assertEqual(b.mod('book')[-1]['lab'], 5)
-        self.assertEqual(b.mod('book')[-1]['labs'], [1, 2, 3, 4, 5, 6, 7])
-        r.world_rules = {'lab': 0}
-        r.handle(student, {'t': 'mod', 'mod': 'outpost', 'type': 'book?', 'data': {}})
-        self.assertEqual(a.mod('book')[-1]['labs'], [])
 
     def test_a_display_shows_its_wire(self):
         r = self.room(None)

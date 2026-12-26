@@ -13,7 +13,6 @@ the pump, valves and lights read any wire touching them.
 import math
 import time
 from fabricator import setup_fabricator, STARTING
-from books import setup_books
 from devices import setup_devices
 from computer import setup_computer
 from sensors import models as sensor_models
@@ -333,7 +332,6 @@ def setup(api):
 
     board.devices.append(outpost_tick)
     fab = setup_fabricator(api, board, S, tx, room)
-    setup_books(api, tx)
     dev = setup_devices(api, board, cat, tx, {'S': S, 'sol': sol_now, 'temp': outdoor_temp, 'frozen': frozen, 'place': place_of, 'note': lambda t: note(t)})
     pc = setup_computer(api, board, tx, {'note': lambda t: note(t), 'ask': fab['ask']})
     fab['no_drops']()   # now that every device exists

@@ -21,7 +21,7 @@ class LandTest(unittest.TestCase):
     def test_no_grass_under_anything_solid(self):
         """It would die there a block at a time, and every one is a change to send, draw and save."""
         opaque = np.asarray(self.reg.opaque, dtype=bool)
-        for kind in ({}, {'land': 'wilds'}):
+        for kind in ({}, {'land': 'wilds'}, {'land': 'wilds', 'geology': False}):       # (the last is what Wired to Survive is)
             g = World(self.reg, 1825156137, kind).gen
             for cx, cz in ((-1, -2), (3, -3), (2, 2)):
                 d = self.blocks(g, cx, cz); self.assertFalse((opaque[d[1:]] & (d[:-1] == self.reg.B["grass"])).any())

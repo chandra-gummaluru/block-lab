@@ -16,6 +16,8 @@ import { FRESH_STATS, player } from './player.js';
 import { $, showScreen, toast } from './ui.js';
 import { clearWorld, courseEvent, courseHello, enterWorld, formError, renderTitle, savedSession } from './save.js';
 import { emit } from './scripting.js';
+import { bookEvent } from './staff.js';
+import { bookChanged, otherBooks, showBook, takeBook } from './books.js';
 import { lockPointer, recipesChanged, setMode } from './ui.js';
 
 export const net = {
@@ -75,10 +77,14 @@ async function handle(data) {
       net.lobby = msg; net.single = msg.single;
       if (!G.online) { loadRegistry(msg.registry); applyTextures(); renderTitle(); }
       break;
-    case 'welcome': await onWelcome(msg); break;
+    case 'welcome': otherBooks(); await onWelcome(msg); break;
     case 'session': case 'codeSent': case 'invite': case 'groups': case 'students': case 'notice': courseEvent(msg); break;
     case 'error': if (G.state === 'title' && formError(msg.message)) break; toast(msg.message); if (G.state === 'title') $('titleMsg').textContent = msg.message; break;
+    case 'chapter': case 'bookPicture': bookEvent(msg); break;
     case 'toast': toast(msg.message); break;
+    case 'book': showBook(msg); break;
+    case 'bookChanged': bookChanged(); break;
+    case 'bookGive': takeBook(msg); break;
     case 'station': hooks.stationJob?.(msg); break;
     case 'box': hooks.boxSlots?.(msg); break;   // what's in a chest someone has open (ui.js)
     case 'spill': hooks.spill?.(msg); break;   // a chest you broke: what was in it falls out   // a furnace or kiln's job (ui.js)

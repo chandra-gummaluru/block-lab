@@ -14,6 +14,7 @@ import zlib
 from pathlib import Path
 
 from .registry import Registry
+from .books import Books, CHECK_TICKS
 from .world import World, make_world, DEFAULT_SETTINGS
 from .worldgen import CHUNK, HEIGHT, LAYER
 from .mods import ModHost, find_mods, ModError
@@ -70,6 +71,8 @@ class Room:
         self.next_id = 1
         self.world = None
         self.name = None
+        self.books = Books(self)
+        self.group = None           # whose copy of a course's world this is (None: the template, or no course)
         self.world_rules = None     # a course world's settings, the same for every group's copy (None outside a course)
         self.tz = None              # a course world's time zone (None outside a course: this machine's)
         self.events_done = []       # ids of the scheduled changes and template commands already made in this world
@@ -115,6 +118,7 @@ class Room:
 
         self.registry = Registry.load()
         rules.install(self.registry)
+        self.books.define(self.registry)
         self.mods = ModHost(self)
         self.world = None
         for mid in mod_ids:   # mods first: saved blocks are translated by name, so mod blocks must exist
@@ -142,6 +146,7 @@ class Room:
         self.weather_left = 300
         self.pending, self.dirty = [], create is not None
         self.mod_ids = mod_ids
+        self.books.load((d or {}).get('books'), ((d or {}).get('modData', {}).get('outpost') or {}).get('booksGiven'))
         self.log(f'World "{name}" seed {self.world.seed} ({"new" if create is not None else "loaded"}){", mods: " + ", ".join(mod_ids) if mod_ids else ""}')
         self.mods.emit('world_start')
         if create is not None: self.save()
@@ -156,7 +161,7 @@ class Room:
         d = self.world.to_json()
         d.update({'dayTime': self.day_time, 'weather': self.weather, 'mode': self.mode, 'players': self.players_saved,
                   'mods': [{'id': m, 'version': self.available_mods[m][1]['version']} for m in self.mod_ids if m in self.available_mods],
-                  'modData': self.mods.data, 'eventsDone': self.events_done[-500:]})
+                  'modData': self.mods.data, 'books': self.books.data, 'eventsDone': self.events_done[-500:]})
         return d
 
     def save(self):
@@ -183,6 +188,7 @@ class Room:
             self.broadcast({'t': 'join', 'player': self.info(p)}, p)
             self.system_chat(f'{name} joined')
             self.mods.emit('player_join', p.ref())
+            self.books.check()
         self.log(f'+ {name} ({len(self.players)} here)')
         return p
 
@@ -255,6 +261,7 @@ class Room:
                 try: b.on_use(self.world, x, y, z)
                 except Exception as e: self.log_error(f'{b.name}.on_use: {e!r}')
                 self.world.cause, self.world.actor = 'script', None
+        elif t == 'book?': self.books.send(p, msg.get('book'), msg.get('chapter'))
         elif t == 'sleep':     # one player slept: the night is over for everyone
             if self.day_time > 0.5:
                 self.day_time = 0.02; self.dirty = True; self.clock()
@@ -290,6 +297,7 @@ class Room:
 
     def command(self, p, text):
         cmd, *args = text[1:].split() or ['']
+        if cmd == 'givebook': cmd, args = 'book', ['open', *args]      # what opening a chapter was called before
         arg = args[0] if args else ''
         reply = lambda s: p.send({'t': 'chat', 'from': '', 'text': s})
         allowed = None if not p.rules else set(p.rules.get('commands') or [])
@@ -303,10 +311,11 @@ class Room:
             self.set_weather(arg)
             if p.id: self.system_chat(f'{p.name} set the weather to {arg}')
         elif cmd == 'say' and args and allowed is None: self.system_chat(text.split(None, 1)[1])   # staff only
+        elif cmd == 'book' and allowed is None: self.books.command(args, reply)
         elif self.mods.run_command(text, p.ref(), reply): self.dirty = True
         else:
             builtin = {'who': '/who', 'time': '/time day|noon|sunset|night', 'weather': '/weather clear|rain|storm', 'mode': '/mode survival|creative'}
-            if allowed is None: builtin['say'] = '/say MESSAGE'
+            if allowed is None: builtin['say'] = '/say MESSAGE'; builtin['book'] = '/book open|close|auto CHAPTER'
             ok = lambda n: allowed is None or (n in allowed and not (n in self.mods.commands and self.mods.commands[n][4] is True))
             shown = [v for k, v in builtin.items() if ok(k)]
             lines = ['Commands: ' + (', '.join(shown) if shown else 'none in this world')]
@@ -319,6 +328,7 @@ class Room:
         if cmd == 'time': return bool(args) and args[0] in TIMES
         if cmd == 'weather': return bool(args) and args[0] in WEATHER_TIMES
         if cmd == 'say': return bool(args)
+        if cmd in ('book', 'givebook'): return bool(args)
         return self.mods.is_shared(cmd, args)
 
     def run_scheduled(self, text, pos=None):
@@ -369,6 +379,7 @@ class Room:
                 self.broadcast({'t': 'poses', 'list': [[p.id, *p.pos, p.yaw, p.pitch] for p in moved]})
                 for p in moved: p.moved = False
         if w.tick_count % 40 == 0: self.clock()
+        if w.tick_count % CHECK_TICKS == 0: self.books.check()
         if w.tick_count % 200 == 0: self._unload_far()
 
     def _stream_chunks(self):
@@ -420,7 +431,7 @@ class Room:
             slots = []
             for s in got:
                 ok = isinstance(s, dict) and s.get('item') in self.registry.items and isinstance(s.get('count'), int) and 0 < s['count'] <= 999
-                slots.append({'item': s['item'], 'count': s['count'], **{k: s[k] for k in ('dur', 'age') if isinstance(s.get(k), (int, float))}} if ok else None)
+                slots.append({'item': s['item'], 'count': s['count'], **{k: s[k] for k in ('dur', 'age') if isinstance(s.get(k), (int, float))}, **{k: s[k][:80] for k in ('book', 'title') if isinstance(s.get(k), str)}} if ok else None)
             w.boxes[key] = slots + [None] * (size - len(slots)); self.dirty = True
             self.broadcast({'t': 'box', 'at': [x, y, z], 'slots': w.boxes[key]}, except_=p)
         else:

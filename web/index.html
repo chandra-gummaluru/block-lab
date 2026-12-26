@@ -148,6 +148,7 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
       <section class="ctrl-sec"><h3>Items</h3>
         <div class="ctrl"><span class="ks"><kbd>1</kbd>&ndash;<kbd>9</kbd></span><span>Hotbar slot (or scroll)</span></div>
         <div class="ctrl"><span class="ks"><kbd>E</kbd></span><span>Inventory and clothes</span></div>
+        <div class="ctrl"><span class="ks"><kbd>B</kbd></span><span>Read a book</span></div>
         <div class="ctrl"><span class="ks"><kbd>Q</kbd></span><span>Drop the held item (Ctrl+Q: the whole stack)</span></div>
       </section>
       <section class="ctrl-sec"><h3>Game</h3>
@@ -785,6 +786,12 @@ body:has(.screen:not(.hidden)) #chatLog{visibility:hidden}
 .pageBody .sample{margin:4px 3px 12px;padding:10px 14px;background:rgba(0,0,0,.35);box-shadow:inset 2px 2px 0 rgba(0,0,0,.35);color:#d9d0bc;font:14px/1.5 ui-monospace,Consolas,monospace;text-shadow:none;white-space:pre-wrap;overflow-wrap:anywhere}
 #coursePage .groupRow>select.secMenu,#coursePage .groupRow>button{margin:3px;height:38px;min-height:38px;align-self:flex-start;box-sizing:border-box}#coursePage .roleMenu select{margin:3px 12px 3px 3px;height:38px}
 #course .worldRow{padding:10px 12px 10px 14px}#course .worldRow .wname{min-width:0;overflow-wrap:anywhere}
+/* the Books tab */
+@font-face{font-family:VT323;font-display:swap;src:url(vendor/fonts/vt323-latin-400-normal.woff2) format('woff2')}
+#coursePage .chapterRow>select.howMenu{width:136px;flex:0 0 136px;margin:3px;height:38px;min-height:38px;box-sizing:border-box}#coursePage .worldRow>input.whenBox{width:225px;flex:0 0 225px;font-size:15px}.pageBody .worldRow button.x{width:38px;padding:0}#coursePage .chapterRow>button:last-child{min-width:74px}
+.pageBody .sectionRow{margin-left:28px;padding-right:257px}.pageBody .ownBook .sectionRow{padding-right:313px}.covers{display:flex;gap:9px;padding:6px 3px}.cform .covers button.cover{width:30px;height:36px;min-height:0;margin:0;padding:0;flex:none;background:var(--c);box-shadow:0 0 0 3px #0c0b10,inset 6px 0 0 rgba(0,0,0,.3)}.cform .covers button.cover[aria-pressed=true]{box-shadow:0 0 0 3px #e3b448,inset 6px 0 0 rgba(0,0,0,.3)}
+.cform textarea.writing{font:20px/1.2 VT323,ui-monospace,monospace}#coursePage input:is([type=date],[type=time],[type=datetime-local]){color-scheme:dark}
+@media (max-width:900px){.pageBody .worldRow.chapterRow{flex-wrap:wrap}.pageBody .chapterRow .wname{flex:1 0 100%}.pageBody :is(.sectionRow,.ownBook .sectionRow){padding-right:8px}}
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 <script type="module" src="js/main.js"></script>

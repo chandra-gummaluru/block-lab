@@ -25,7 +25,7 @@ const modules = new Map();        // url -> imported module (a page imports each
 const keyBindings = new Map();    // KeyboardEvent.code -> { fn, help, mod }
 const handlers = new Map();       // "mod\ntype" -> fn
 export const running = [];        // the mods in the current world: { id, name, version }
-const RESERVED = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyT', 'Space', 'Enter', 'Escape', 'Backquote', 'F3', 'ShiftLeft', 'ShiftRight']);
+const RESERVED = new Set(['KeyB', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyT', 'Space', 'Enter', 'Escape', 'Backquote', 'F3', 'ShiftLeft', 'ShiftRight']);
 
 addEventListener('keydown', e => {
   if (G.state !== 'playing' || e.repeat) return;
@@ -101,7 +101,7 @@ function ask(mod, spec = {}) {
 
 /** A large window in the middle of the screen, for reading (a book, a manual). The mouse is freed and the game stops
  *  taking keys until it closes (Escape, or its close button). Returns { el, head, close }. */
-function bigWindow(mod, title, cls = '') {
+export function bigWindow(mod, title, cls = '') {
   if (dialogOpen) dialogOpen.close(null);
   const prev = G.state === 'dialog' ? 'playing' : G.state;
   G.state = 'dialog'; keys.clear(); mouse.left = mouse.right = false;

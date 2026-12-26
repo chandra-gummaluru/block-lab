@@ -31,7 +31,7 @@ import time
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 
-from . import emails
+from . import emails, books
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -39,7 +39,7 @@ EMAIL_RE = re.compile(r'[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}')
 WORLD_ID_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,39}$')
 # What students may do in a world, and when. Staff are never limited.
 BUILTIN_COMMANDS = {'who': 'list who is here', 'time': 'set the time of day', 'weather': 'set the weather', 'mode': 'switch creative/survival'}
-DEFAULT_RULES = {'mode': None, 'build': True, 'chat': True, 'console': False, 'commands': ['who'], 'lab': 0,
+DEFAULT_RULES = {'mode': None, 'build': True, 'chat': True, 'console': False, 'commands': ['who'],
                  'schedule': {'limit': False, 'sessions': [], 'from': '', 'until': ''}}
 DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 TIME_RE = re.compile(r'^([01]?\d|2[0-3]):([0-5]\d)$')
@@ -80,11 +80,6 @@ def clean_rules(new, old=None):
         r['mode'] = new['mode']
     for k in ('build', 'chat', 'console'):
         if k in new: r[k] = bool(new[k])
-    if 'lab' in new:   # which lab's book students can read in this world (0: none yet)
-        try: lab = int(new['lab'] or 0)
-        except (TypeError, ValueError): raise CourseError('The current lab is a number from 0 to 9.')
-        if not 0 <= lab <= 9: raise CourseError('The current lab is a number from 0 to 9.')
-        r['lab'] = lab
     if 'commands' in new:
         cmds = [str(c).strip().lstrip('/').lower() for c in (new['commands'] or []) if str(c).strip()]
         bad = [c for c in cmds if not COMMAND_RE.match(c)]
@@ -128,7 +123,7 @@ def event_id(ev):
 def clean_events(new, old=()):
     """Check the scheduled changes from the settings form. Each: {at: 'YYYY-MM-DDTHH:MM', action, commands, lab, note}.
     action: 'commands' (chat commands run in the template and every group's copy), 'open' (students can see the world),
-    'close' (they can't), 'lab' (the lab book students can read), 'groups' (switch to the teams of a later evaluation,
+    'close' (they can't), 'lab' (opens a lab's chapter, in worlds from before books had dates of their own), 'groups' (switch to the teams of a later evaluation,
     from a teams file: {groups: {email: team}, label})."""
     if not isinstance(new, list): raise CourseError('Bad scheduled changes.')
     if len(new) > 200: raise CourseError('That\'s too many scheduled changes (200 at most).')
@@ -172,6 +167,38 @@ def clean_events(new, old=()):
         if done.get(ev['id']): ev['done'] = done[ev['id']]
         out.append(ev)
     return sorted(out, key=lambda x: x['at'])
+
+
+def clean_books(new):
+    """Check when each book's chapters open, from the Books tab."""
+    if not isinstance(new, dict) or len(new) > 60: raise CourseError('Bad books.')
+    def at(v, what):
+        v = str(v or '').strip()[:16]
+        try:
+            if not AT_RE.match(v): raise ValueError
+            datetime.strptime(v, '%Y-%m-%dT%H:%M'); return v
+        except ValueError: raise CourseError(f'Pick a date and a time for {what}.')
+    out = {}
+    for bid, b in new.items():
+        if not isinstance(b, dict) or not isinstance(b.get('chapters') or {}, dict): raise CourseError('Bad books.')
+        chapters = {}
+        for k, c in list((b.get('chapters') or {}).items())[:200]:
+            how = c.get('how') if isinstance(c, dict) else None; name = str(c.get('title') or k)[:80] if isinstance(c, dict) else k
+            if how == 'open': chapters[str(k)] = {'how': 'open'}
+            elif how == 'date': chapters[str(k)] = {'how': 'date', 'at': at(c.get('at'), name)}
+            elif how == 'sections':
+                chapters[str(k)] = {'how': 'sections', 'sections': {clean_section(s): at(v, f'{name}, {s}') for s, v in (c.get('sections') or {}).items() if s and v}}
+            elif how not in (None, 'closed'): raise CourseError('Bad books.')
+        out[str(bid)] = {'chapters': chapters, **({'off': True} if b.get('off') else {})}
+    return out
+
+
+def free_name(title, taken, otherwise):
+    """A short name for a file, made from a title, that isn't taken."""
+    base = re.sub(r'[^a-z0-9]+', '-', title.lower()).strip('-')[:30].strip('-') or otherwise
+    name, n = base, 2
+    while name in taken: name, n = f'{base}-{n}', n + 1
+    return name
 
 
 def fmt_time(dt):
@@ -690,6 +717,7 @@ class Course:
             for k in ('epoch', 'people', 'booksGiven'):
                 if k in had: has[k] = had[k]
             new['eventsDone'] = old.get('eventsDone', [])
+            if 'books' in old: new['books'] = old['books']      # the chapters that were opened early or kept closed
         if now.exists():
             keep = d / 'old-templates'; keep.mkdir(exist_ok=True)
             shutil.copyfile(now, keep / f'{time.strftime("%Y%m%d-%H%M%S")}.json')
@@ -708,6 +736,117 @@ class Course:
         wid, n = base, 2
         while self.world_dir(wid).exists(): wid, n = f'{base}-{n}', n + 1
         return wid
+
+    # ----- books: what's in them, and when each chapter opens -----
+    def own_books(self, wid): return self.world_dir(wid) / 'books'
+
+    def shelf(self, wid, mods):
+        """A world's books. mods: the ones on disk, {id: (folder, manifest)}."""
+        return books.shelf(mods, self.world_mods(wid), self.own_books(wid))
+
+    def book_settings(self, wid):
+        """{book: {'off': True, 'chapters': {chapter: {'how': 'closed' | 'open' | 'date' | 'sections', 'at', 'sections': {section: at}}}}}"""
+        w = self.world(wid)
+        if 'books' in w: return w['books']
+        lab = (w.get('rules') or {}).get('lab') or 0       # a world from before: the lab it was on, and the ones before that
+        return {'outpost:manual': {'chapters': {f'lab{n}': {'how': 'open'} for n in range(1, lab + 1)}}} if lab else {}
+
+    def set_books(self, wid, new):
+        w = self.world(wid); w['books'] = {**self.book_settings(wid), **clean_books(new)}; self.save_world(wid, w)
+
+    def open_chapter(self, wid, chapter, mods):
+        """Open a chapter, in every book that has it."""
+        new = json.loads(json.dumps(self.book_settings(wid)))
+        for b in self.shelf(wid, mods):
+            if chapter in b.files: new.setdefault(b.id, {}).setdefault('chapters', {})[chapter] = {'how': 'open'}
+        self.set_books(wid, new)
+
+    def book_rules(self, wid, section='', mods=None, now=None):
+        """What students can read: {book: {chapter: (open?, when it opens, in words)}}, for a group in this section."""
+        cfg, tz, out = self.book_settings(wid), self.tz(wid), {}
+        now = time.time() if now is None else now
+        for b in self.shelf(wid, mods or {}):
+            c = cfg.get(b.id) or {}
+            if c.get('off'): continue
+            out[b.id] = {}
+            for k in b.files:
+                s = (c.get('chapters') or {}).get(k) or {}; how, at = s.get('how', 'closed'), s.get('at')
+                if how == 'sections': at = next((t for x, t in (s.get('sections') or {}).items() if section and same_section(x, section)), None)
+                if how in ('date', 'sections') and at:
+                    d = datetime.strptime(at, '%Y-%m-%dT%H:%M').replace(tzinfo=tz)
+                    out[b.id][k] = (True, '') if d.timestamp() <= now else (False, f'{d:%A, %B} {d.day} at {fmt_time(d)}')
+                else: out[b.id][k] = (how == 'open', '')
+        return out
+
+    def book_list(self, wid, mods):
+        """Everything about a world's books, for staff."""
+        cfg, out = self.book_settings(wid), []
+        for b in self.shelf(wid, mods):
+            c = cfg.get(b.id) or {}; how = c.get('chapters') or {}
+            out.append({'id': b.id, 'title': b.title, 'color': b.color, 'own': b.own, 'off': bool(c.get('off')),
+                        'chapters': [{**x, 'how': 'closed', **how.get(x['id'], {})} for x in b.chapters()]})
+        return out
+
+    def own_book(self, wid, bid):
+        """(its folder, what its book.json says) for a book staff added."""
+        d = self.own_books(wid) / str(bid)
+        if not WORLD_ID_RE.match(str(bid or '')) or not (d / 'book.json').is_file(): raise CourseError('That book isn\'t here any more.')
+        return d, read_json(d / 'book.json', {})
+
+    def save_book(self, wid, bid=None, title='', color=None):
+        """Add a book to a world (bid None), or change its title or colour. Returns its id."""
+        self.world(wid); title = ' '.join(str(title or '').split())[:60]
+        if not title: raise CourseError('Give the book a title.')
+        if bid is None:
+            have = {p.name for p in self.own_books(wid).glob('*')}
+            if len(have) >= 40: raise CourseError('That\'s as many books as a world can have.')
+            bid = free_name(title, have, 'book'); meta = {'order': []}
+        else: _, meta = self.own_book(wid, bid)
+        meta['title'] = title
+        if color in books.COLORS: meta['color'] = color
+        write_json(self.own_books(wid) / bid / 'book.json', meta)
+        return bid
+
+    def save_chapter(self, wid, bid, chapter, text):
+        """Write a chapter of a book staff added (chapter None: a new one, at the end). Its first line is its title. Returns its id."""
+        d, meta = self.own_book(wid, bid); text = str(text or '').replace('\r\n', '\n').strip()
+        title = books.title_of(text)
+        if not title: raise CourseError('Write something first. The first line is the chapter\'s title.')
+        if len(text) > 400_000: raise CourseError('That chapter is too long.')
+        have = [k for k in meta.get('order', []) if (d / f'{k}.md').is_file()]
+        if chapter is None:
+            if len(have) >= 60: raise CourseError('That\'s as many chapters as a book can have.')
+            chapter = free_name(title, {f.stem for f in d.glob('*.md')}, 'chapter'); have.append(chapter)
+        elif chapter not in have: raise CourseError('That chapter isn\'t here any more.')
+        (d / f'{chapter}.md').write_text(text + '\n', encoding='utf-8')
+        write_json(d / 'book.json', {**meta, 'order': have})
+        return chapter
+
+    def move_chapter(self, wid, bid, chapter, by):
+        d, meta = self.own_book(wid, bid); order = list(meta.get('order', []))
+        if chapter not in order: return
+        i = order.index(chapter); j = max(0, min(len(order) - 1, i + (1 if by > 0 else -1)))
+        order[i], order[j] = order[j], order[i]; write_json(d / 'book.json', {**meta, 'order': order})
+
+    def save_picture(self, wid, bid, name, data):
+        """A picture for a book staff added. Returns the name chapters use for it."""
+        d, _ = self.own_book(wid, bid); name = re.sub(r'[^A-Za-z0-9_.-]+', '-', Path(str(name)).name).strip('-.')[-80:]
+        if not books.NAME_RE.match(name) or '..' in name or Path(name).suffix.lower() not in books.PICTURES: raise CourseError(f'{str(name)[:60]} isn\'t a picture. Use PNG, JPEG, GIF or WebP.')
+        if len(data) > 5_000_000: raise CourseError(f'{name} is too large. Pictures can be up to 5 MB.')
+        if sum(f.stat().st_size for f in d.glob('*')) > 60_000_000: raise CourseError('That book\'s pictures take up too much room.')
+        (d / name).write_bytes(data); return name
+
+    def remove_book(self, wid, bid, chapter=None):
+        """Take away a book staff added, or one of its chapters. What's removed is kept, in removed-books/."""
+        d, meta = self.own_book(wid, bid); keep = self.world_dir(wid) / 'removed-books'; keep.mkdir(exist_ok=True); stamp = time.strftime('%Y%m%d-%H%M%S')
+        w = self.world(wid); cfg = json.loads(json.dumps(self.book_settings(wid)))
+        if chapter is None: shutil.move(str(d), str(keep / f'{stamp}-{bid}')); cfg.pop(bid, None)
+        else:
+            f = d / f'{chapter}.md'
+            if chapter not in meta.get('order', []) or not f.is_file(): raise CourseError('That chapter isn\'t here any more.')
+            shutil.move(str(f), str(keep / f'{stamp}-{bid}-{chapter}.md'))
+            write_json(d / 'book.json', {**meta, 'order': [k for k in meta['order'] if k != chapter]}); (cfg.get(bid) or {}).get('chapters', {}).pop(chapter, None)
+        w['books'] = cfg; self.save_world(wid, w)
 
     # ----- scheduled changes: things that happen to a world at a date and time -----
     def events(self, wid):

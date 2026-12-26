@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the lab books' pictures (mods/outpost/assets/*.png) again, out of the game's own blocks.
+"""Draws the lab books' pictures (mods/outpost/books/*.png) again, out of the game's own blocks.
 
 Run it from the project's folder after changing how a part looks, what it costs or what it's called:
 
@@ -73,7 +73,7 @@ def main(only):
         server.terminate(); server.wait(); shutil.rmtree(worlds, ignore_errors=True)
     for name, url in pictures.items():
         if only and name not in only: continue
-        (ROOT / 'mods' / 'outpost' / 'assets' / f'{name}.png').write_bytes(base64.b64decode(url.split(',')[1])); print('drew', name)
+        (ROOT / 'mods' / 'outpost' / 'books' / f'{name}.png').write_bytes(base64.b64decode(url.split(',')[1])); print('drew', name)
 
 
 if __name__ == '__main__': main(set(sys.argv[1:]))

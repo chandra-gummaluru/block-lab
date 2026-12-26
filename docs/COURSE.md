@@ -163,14 +163,14 @@ These are on a world's other tabs. A bar along the bottom shows when something i
   set, otherwise the time zone of the computer it was made on.
 - **Things that happen on their own**, at a date and time (in the world's time zone): open the world to students, close
   it, or run commands. Give each one a name, like *Winter starts*. Commands run in the template and in every group's
-  copy, as if staff typed them (`/weather storm`, `/time night`, `/givebook 3`, `/outpost force otemp -10`,
+  copy, as if staff typed them (`/weather storm`, `/time night`, `/outpost force otemp -10`,
   `/say` and a message). A copy that isn't open at that moment gets them when it's next opened (a `/say` more than
   half an hour late is skipped). A change whose time has passed happens as soon as you save. Each runs once; change
   its time or what it does and it runs again at the new time.
 
 **Permissions**: the game mode (creative or survival), whether students can build and break blocks, chat and open the
 script console, and which chat commands they can use: the general ones (`/who`, `/time`, `/weather`, `/mode`), then the
-ones each of the world's mods adds. Commands that are only for staff (`/givebook`, `/ores`, and `/outpost` with anything
+ones each of the world's mods adds. Commands that are only for staff (`/book`, `/ores`, and `/outpost` with anything
 after it) aren't in the list, and students can't use them.
 
 **World**: its name and **Students can see this world** (new worlds start hidden). **Template** has **Edit template**.
@@ -188,7 +188,7 @@ schedule, chat, commands and building; the game mode and the script console are 
 ## Commands in the template
 
 A command that changes the world, typed in the chat while you're in the template, also runs in every group's copy:
-`/time`, `/weather`, `/say`, `/givebook`, `/ores` and the `/outpost` staff commands. Copies that are open get it at once;
+`/time`, `/weather`, `/say`, `/book`, `/ores` and the `/outpost` staff commands. Copies that are open get it at once;
 the others get it when they're next opened (a `/say` more than half an hour late is skipped). Commands that only tell you
 something (`/who`, `/benches`) don't. To change the time or weather in the template
 alone, use the script console (the ` key): `game.setTime('noon')` or `game.setWeather('clear')`.
@@ -238,24 +238,37 @@ of ore, including everything the Fabricator uses.
 - Caverns, tunnels, ore amounts and the biggest mountains are listed at the top of `blocklab/land.py`. Changing them
   changes the terrain under worlds that already use it.
 
-## Lab books (CSC258's outpost)
+## Books
 
-Each lab in the outpost has a book (the `outpost` mod's `books/lab1.md` to `lab7.md`, with pictures in `assets/`).
-The pictures are drawn from the game's own blocks: after changing how a part looks or what it costs, run
-`python3 tools/book_pictures.py` to draw them again.
-Students read it at the book stand in the house, or with **B** anywhere.
+A world can have books: the ones its mods bring (the outpost's *Lab Manual*, with a chapter for each lab) and your own.
+Everything about them is on the world's **Books** tab, and any staff can change it.
 
-Staff can also hand a lab's book to everyone with `/givebook N`, usually as a scheduled change at the time the lab
-starts: each player gets the book in their inventory (now, or when they next join), can read it by holding it and
-right-clicking, and can keep reading it.
+- **When a chapter opens**: *Closed*, *Open*, *On a date*, or *By section* (a date and time for each of the course's
+  sections, for the groups in it). Times are in the world's time zone. Set the first one and press **Open the rest a week
+  apart** to fill in the others. Chapters start closed, and an open one stays open.
+- **Your own books**: give one a title under **Add a book**, then add chapters. They're written in Markdown, and you can
+  upload `.md` files and pictures. The first line of a chapter is its title. What you remove is kept in the world's
+  `removed-books` folder.
+- **In the game**: students read with **B**, at a **Book Stand**, or by right-clicking with the book in their hand. They get
+  each book in their inventory when its first chapter opens, and a chat message for each chapter after that. A chapter that
+  isn't open is a tab with a lock, and says when it opens. Staff can read every chapter.
+- **One group early or late**: in that group's world, `/book open 3` opens chapter 3 now, `/book close 3` keeps it closed, and
+  `/book auto 3` goes back to the dates. With more than one book, add its title: `/book open 3 manual`.
 
-Otherwise students can read only the book that's open in the world, if there is one. There is no setting for it on the
-world's pages any more, and a world keeps the one it had. Staff can read every book, with tabs at the top.
+The server sends a student only the chapters that are open to their group: neither the text nor the pictures of a closed one
+reach their browser. The files of a mod's books are in its folder, though, so anyone who can see the repository can read them.
 
-Put a **Book stand (lab book)** in the house in the template. The devices each lab needs are in the creative
+## The outpost (CSC258)
+
+
+The *Lab Manual* is the `outpost` mod's `books/lab1.md` to `lab7.md`, with the pictures beside them. The pictures are drawn
+from the game's own blocks: after changing how a part looks or what it costs, run `python3 tools/book_pictures.py` to draw
+them again.
+
+The devices each lab needs are in the creative
 inventory: thermometers, dials and displays (Lab 3), the furnace, heater, vents and frost light
 (Lab 4), the daylight sensor (Lab 5), the dock's bait box, fish store, sensors, arm, reel, chute and cutter (Lab 6),
-and the computer, screen, keyboard, bus cable and mining robot (Lab 7). Students make the parts each book marks with a
+and the computer, screen, keyboard, bus cable and mining robot (Lab 7). Students make the parts each lab marks with a
 hammer (dials, displays, frost light, clock, radio) with the Fabricator.
 
 Staff commands, to set up situations for a demo (`/outpost help` lists them):

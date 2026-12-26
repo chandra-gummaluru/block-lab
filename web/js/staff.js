@@ -2,9 +2,12 @@
 import { $, showScreen, toast } from './ui.js';
 import { G } from './state.js';
 import { net, send } from './net.js';
+import { COVERS, chapterView, leather } from './books.js';
+import { makeBook } from './book.js';
+import { bigWindow } from './mods.js';
 import { button, el, enabledMods, field, newWorldSettings, pix, signOut } from './save.js';
 
-const V = { page: null, id: null, tab: 'groups', drafts: {}, server: null, groups: {}, students: null, q: '', open: null, adding: false, invite: null, making: null, saving: null, sent: false };
+const V = { page: null, id: null, tab: 'groups', drafts: {}, server: null, groups: {}, students: null, q: '', open: null, adding: false, invite: null, making: null, saving: null, sent: false, chapter: null };
 const course = () => net.lobby.course, me = () => course().user, owner = () => me().role === 'owner';
 const page = () => $('coursePage'), note = text => el('p', { className: 'small', textContent: text }), title = text => el('div', { className: 'inv-h', textContent: text });
 const box = (name, ...kids) => el('div', { className: 'cform inset box' }, name ? title(name) : null, ...kids);
@@ -61,6 +64,7 @@ const sayTime = at => { const d = new Date(`${at}:00Z`); return isNaN(d) ? 'No d
 // ----- the whole screen -----
 /** Draw it all again, and show it if the menu is up. */
 export function renderStaff() {
+  if (net.lobby.did?.t === 'chapterSave') V.chapter = null; delete net.lobby.did;      // it's been saved: back to the list
   const L = course(), worlds = L.worlds || [];
   if (V.server) V.server = { name: L.name, timezone: L.timezone, sections: [...(L.sections || [])], email: emailNow(), ...V.server };      // what isn't being changed follows the server
   if (V.making && worlds.length > V.making.had) { const w = worlds.find(x => !V.making.ids.includes(x.id)); V.making = null; if (w) go('world', w.id); }
@@ -72,7 +76,7 @@ export function renderStaff() {
 }
 export function forget() { Object.assign(V, { names: '', page: null, id: null, tab: 'groups', drafts: {}, server: null, groups: {}, students: null, q: '', open: null, adding: false, invite: null, making: null }); }
 function go(p, id = null, tab = V.tab) {
-  Object.assign(V, { page: p, id, tab, q: '', open: null, adding: false, sent: false }); page().scrollTop = 0; $('staffMsg').classList.remove('on');      // what was said about the last page doesn't follow you to this one
+  Object.assign(V, { page: p, id, tab, q: '', open: null, adding: false, sent: false, chapter: null }); page().scrollTop = 0; $('staffMsg').classList.remove('on');      // what was said about the last page doesn't follow you to this one
  
   if (p === 'world') send({ t: 'groups', world: id });
   if (p === 'students' || p === 'world') send({ t: 'students' });
@@ -117,8 +121,14 @@ const head = (name, ...buttons) => el('div', { className: 'pageTop' }, el('h2', 
 
 // ----- a world -----
 const world = () => course().worlds.find(w => w.id === V.id);
-const fresh = w => JSON.parse(JSON.stringify({ title: w.title, hidden: w.hidden, timezone: w.timezone, rules: { ...w.rules, mode: w.rules.mode || 'survival', commands: [...w.rules.commands].sort() }, events: w.events || [] }));
-const draft = w => V.drafts[w.id] ||= fresh(w);
+const fresh = w => JSON.parse(JSON.stringify({ title: w.title, hidden: w.hidden, timezone: w.timezone, rules: { ...w.rules, mode: w.rules.mode || 'survival', commands: [...w.rules.commands].sort() }, events: w.events || [],
+  books: Object.fromEntries((w.books || []).map(b => [b.id, { off: b.off, chapters: Object.fromEntries(b.chapters.map(c => [c.id, { how: c.how, title: c.title, ...(c.at ? { at: c.at } : {}), ...(c.sections ? { sections: c.sections } : {}) }])) }])) }));
+/** What's being changed about a world. Its books can change by themselves meanwhile (a chapter added, one taken away), so those follow. */
+function draft(w) {
+  const f = fresh(w), d = V.drafts[w.id] ||= f;
+  d.books = Object.fromEntries(Object.entries(f.books).map(([id, b]) => [id, { off: d.books[id]?.off ?? b.off, chapters: Object.fromEntries(Object.entries(b.chapters).map(([k, c]) => [k, d.books[id]?.chapters[k] ? { ...d.books[id].chapters[k], title: c.title } : c])) }]));
+  return d;
+}
 const changed = w => !!V.drafts[w.id] && JSON.stringify(V.drafts[w.id]) !== JSON.stringify(fresh(w));
 /** The bar along the bottom: only there while something has changed. */
 function bar() { const w = V.page === 'world' && world(); $('saveBar').classList.toggle('hidden', !(w ? changed(w) : V.page === 'settings' && (courseChanged() || emailChanged()))); }
@@ -130,13 +140,13 @@ document.getElementById('saveNow').onclick = () => {
     if (emailChanged()) { const { password, ...rest } = email; send({ t: 'emailSet', settings: password ? email : rest }); }
     return;
   }
-  const w = world(), d = draft(w); V.saving = w.id; send({ t: 'worldSet', world: w.id, title: d.title, hidden: d.hidden, timezone: d.timezone, rules: d.rules, events: d.events });
+  const w = world(), d = draft(w); V.saving = w.id; send({ t: 'worldSet', world: w.id, title: d.title, hidden: d.hidden, timezone: d.timezone, rules: d.rules, events: d.events, books: d.books });
 };
 
 function worldPage() {
-  const w = world(), tabs = pick([['groups', 'Groups'], ['schedule', 'Schedule'], ['permissions', 'Permissions'], ['world', 'World']], V.tab, t => { V.tab = t; V.open = null; V.q = ''; V.adding = false; page().scrollTop = 0; draw(); });
+  const w = world(), tabs = pick([['groups', 'Groups'], ['schedule', 'Schedule'], ['books', 'Books'], ['permissions', 'Permissions'], ['world', 'World']], V.tab, t => { V.tab = t; V.open = null; V.chapter = null; V.q = ''; V.adding = false; page().scrollTop = 0; draw(); });
   tabs.classList.add('tabs');
-  return [head(w.title), tabs, ...{ groups: groupsTab, schedule: scheduleTab, permissions: permissionsTab, world: worldTab }[V.tab](w, draft(w))];
+  return [head(w.title), tabs, ...{ groups: groupsTab, schedule: scheduleTab, books: booksTab, permissions: permissionsTab, world: worldTab }[V.tab](w, draft(w))];
 }
 
 function groupsTab(w) {
@@ -222,6 +232,75 @@ function eventsBox(d) {
   });
   return box('Things that happen on their own', ...(rows.length ? rows : [note('Nothing yet. You can have the weather turn, a message appear, or the world open and close by itself at a time you choose.')]),
     el('div', { className: 'btns' }, button('+ Add', '', () => { d.events.push({ at: wallTime(new Date(Date.now() + 864e5), d.timezone).slice(0, 11) + '09:00', action: 'commands', note: '', commands: [] }); V.open = d.events.length - 1; draw(); })));
+}
+
+const HOW = { closed: 'Closed', open: 'Open', date: 'On a date', sections: 'By section' };
+/** A time some days later (its hour stays the same). */
+const later = (at, days) => { const t = new Date(`${at}:00Z`); t.setUTCDate(t.getUTCDate() + days); return t.toISOString().slice(0, 16); };
+function booksTab(w, d) {
+  if (V.chapter) return [chapterBox(w)];
+  const all = course().sections || [], soon = () => wallTime(new Date(Date.now() + 864e5), d.timezone).slice(0, 11) + '09:00';
+  const dateBox = (value, label, set) => { const i = el('input', { type: 'datetime-local', value: value || '', className: 'whenBox', onchange: () => { set(i.value.slice(0, 16)); bar(); } }); i.setAttribute('aria-label', label); return i; };
+  const bookBox = b => {
+    const s = d.books[b.id], dated = c => c.how === 'date' || c.how === 'sections', first = b.chapters.findIndex(c => dated(s.chapters[c.id]));
+    const rows = b.chapters.flatMap((c, n) => {
+      const x = s.chapters[c.id], known = [...new Set([...all, ...Object.keys(x.sections || {})])], choices = Object.entries(HOW).filter(([k]) => k !== 'sections' || known.length || x.how === k);
+      const how = el('select', { className: 'howMenu', onchange: () => {
+        x.how = how.value; const at = x.at || Object.values(x.sections || {})[0] || soon(); delete x.at; delete x.sections;
+        if (x.how === 'date') x.at = at; if (x.how === 'sections') x.sections = Object.fromEntries(known.map(k => [k, at])); draw();
+      } }, ...choices.map(([k, t]) => el('option', { value: k, textContent: t, selected: k === x.how }))); how.setAttribute('aria-label', `When ${c.title} opens`);
+      const mine = b.own ? [Object.assign(button('↑', 'x', () => send({ t: 'chapterMove', world: w.id, book: b.id, chapter: c.id, by: -1 })), { title: 'Move up', disabled: !n }), button('Edit', '', () => openChapter(w, b, c.id))] : [button('Read', '', () => openChapter(w, b, c.id, true))];
+      return [el('div', { className: 'worldRow chapterRow' }, el('span', { className: 'wname', textContent: c.title }), x.how === 'date' ? dateBox(x.at, `${c.title} opens`, v => { x.at = v; }) : null, how, ...mine),
+        ...(x.how === 'sections' ? known.map(k => el('div', { className: 'worldRow sectionRow' }, el('span', { className: 'wname', textContent: k }), dateBox(x.sections[k], `${c.title} opens for ${k}`, v => { x.sections[k] = v; }))) : [])];
+    });
+    const rest = b.chapters.slice(first + 1), weekly = first >= 0 && rest.length ? button('Open the rest a week apart', '', () => {
+      const from = s.chapters[b.chapters[first].id];
+      rest.forEach((c, i) => { const x = s.chapters[c.id], days = 7 * (i + 1); delete x.at; delete x.sections; x.how = from.how; if (from.at) x.at = later(from.at, days); if (from.sections) x.sections = Object.fromEntries(Object.entries(from.sections).filter(([, v]) => v).map(([k, v]) => [k, later(v, days)])); });
+      draw();
+    }) : null;
+    const lost = w.noSection && Object.values(s.chapters).some(c => c.how === 'sections') ? el('p', { className: 'small warn', textContent: `${plural(w.noSection, 'group has', 'groups have')} no section, so chapters that open by section stay closed to ${w.noSection === 1 ? 'it' : 'them'}.` }) : null;
+    const name = b.own ? el('input', { value: b.title, maxLength: 60, onchange: () => { if (name.value.trim()) send({ t: 'bookSave', world: w.id, book: b.id, title: name.value }); } }) : null;
+    const box_ = box(b.own ? '' : b.title, name ? field('Title', name) : null, name ? el('div', { className: 'field cfield' }, el('span', { textContent: 'Cover' }), el('div', { className: 'covers' }, ...COVERS.map(c => { const x = button('', 'cover', () => send({ t: 'bookSave', world: w.id, book: b.id, title: b.title, color: c })); x.style.setProperty('--c', c); x.setAttribute('aria-label', `Cover ${c}`); x.setAttribute('aria-pressed', String(c === b.color)); return x; }))) : null,
+      onOff('Students have this book', '', !s.off, on => { s.off = !on; draw(); }), ...(s.off ? [] : rows), s.off ? null : lost,
+      el('div', { className: 'btns' }, b.own ? button('+ Add a chapter', '', () => { V.chapter = { world: w.id, book: b.id, id: null, text: '', pictures: {} }; draw(); }) : null, s.off ? null : weekly,
+        b.own ? sure('Remove book', () => send({ t: 'bookRemove', world: w.id, book: b.id }), 'Remove it for everyone?') : null));
+    box_.classList.toggle('ownBook', b.own); return box_;
+  };
+  const title_ = onEnter(el('input', { placeholder: 'Syllabus', maxLength: 60 }), () => add()), add = () => { if (title_.value.trim()) { send({ t: 'bookSave', world: w.id, title: title_.value }); title_.value = ''; } }; title_.dataset.key = 'new book';
+  return [...(w.books || []).map(bookBox), box('Add a book', el('div', { className: 'addLine' }, field('Title', title_), button('Add', 'primary', add)))];
+}
+function openChapter(w, b, id, reading = false) { V.wanted = { world: w.id, book: b.id, id, reading }; send({ t: 'chapterGet', world: w.id, book: b.id, chapter: id }); }
+/** Read a chapter the way students will. */
+function preview(text, pictures, color = COVERS[0]) {
+  if (!text.trim()) return;
+  makeBook(bigWindow('', 'Book', 'bookWin')).show({ cover: leather(color), ...chapterView(text, pictures) });
+}
+/** A chapter of the staff's own, being written. */
+function chapterBox(w) {
+  const c = V.chapter, b = w.books.find(x => x.id === c.book); if (!b) { V.chapter = null; return note(''); }
+  const area = el('textarea', { rows: 18, className: 'writing', value: c.text, spellcheck: true, placeholder: '# Week 1: Getting Started\n\nWrite the chapter here.\n\n## A heading\n\n- a list\n- of things', oninput: () => { c.text = area.value; } }); area.dataset.key = `chapter ${c.id}`;
+  const file = el('input', { type: 'file', accept: '.md,.txt,image/*', multiple: true, className: 'hiddenFile', onchange: async () => {
+    for (const f of file.files) {
+      if (/\.(md|txt)$/i.test(f.name)) { c.text = await f.text(); area.value = c.text; continue; }
+      const url = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(f); });
+      send({ t: 'bookPicture', world: w.id, book: b.id, name: f.name, data: url.split(',')[1] }); (V.sending ||= []).push(url);
+    } file.value = '';
+  } });
+  return box(c.id ? b.chapters.find(x => x.id === c.id)?.title : `New chapter in ${b.title}`, area, note('The first line is the title. Pictures go in where the cursor is.'),
+    el('div', { className: 'btns' }, button('Save chapter', 'primary', () => send({ t: 'chapterSave', world: w.id, book: b.id, chapter: c.id, text: c.text })), button('Preview', '', () => preview(c.text, c.pictures, b.color)), el('label', { className: 'filebtn' }, 'Upload text or pictures', file),
+      button('Cancel', '', () => { V.chapter = null; draw(); }), c.id ? sure('Remove', () => { V.chapter = null; send({ t: 'bookRemove', world: w.id, book: b.id, chapter: c.id }); }, 'Remove this chapter?') : null));
+}
+/** A chapter arrived, or a picture was put away. */
+export function bookEvent(msg) {
+  if (msg.t === 'chapter') {
+    const want = V.wanted; if (!want || want.id !== msg.chapter || want.book !== msg.book || want.world !== V.id) return; V.wanted = null;
+    if (want.reading) return preview(msg.text, msg.pictures, world().books.find(b => b.id === msg.book)?.color);
+    V.chapter = { world: msg.world, book: msg.book, id: msg.chapter, text: msg.text.trimEnd(), pictures: msg.pictures }; page().scrollTop = 0; draw();
+  } else {
+    const url = (V.sending || []).shift(), c = V.chapter; if (!c || c.book !== msg.book) return;
+    c.pictures[msg.name] = url; const area = page().querySelector('textarea'), i = area.selectionStart ?? c.text.length, before = c.text.slice(0, i).trimEnd();
+    c.text = `${before}${before ? '\n\n' : ''}![](${msg.name})\n\n${c.text.slice(i).trimStart()}`; area.value = c.text; const at = before.length + msg.name.length + 9; area.setSelectionRange(at, at);
+  }
 }
 
 function permissionsTab(w, d) {
