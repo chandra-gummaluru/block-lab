@@ -9,7 +9,7 @@ Lab 4, heating: the house, greenhouse and drift dials, the furnace, the greenhou
   them, the sun warms the greenhouse by day, and open vents let outside air in.
 Lab 5, SOS: the daylight sensor (day). The beacon is Lab 1's, the clock and switch are circuit parts.
 Lab 6, fishing: the bait box, fish store, line sensors (out, linein), float sensor (bite) and hook sensor (fish),
-  and the casting arm, reel, chute and line cutter. The machine at the end of the jetty is simulated: the line flies
+  and the casting arm, reel, chute and line cutter. The machine by the lake is simulated: the line flies
   out while the arm swings, fish nibble or bite at random, reeling brings the line in (unless it's snagged), and the
   chute drops a hooked fish into the store.
 

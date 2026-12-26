@@ -386,61 +386,65 @@ def build(site):
         if s.H(x, z) <= LAKE: s.ground(x, z, LAKE + 1, 'sand')
         s.clear(x, z); s.cable(net, (x, s.H(x, z) + 1, z), 'outpost:' + b, m)
 
-    # ===================== the boathouse, dug into the bank below the greenhouse, and a jetty out to deep water =====================
-    D = LAKE + 1; deck = set(); plank = lambda: pick(*['spruce_planks'] * 7, 'larch_planks', 'pine_planks')
-    for x in range(4, 19):                                      # the bank behind it, which hides the cables
-        for z in range(-15, -11): s.ground(x, z, (60 if z > -15 else 59) if 5 <= x <= 17 else 58)
-        if 5 <= x <= 17: s.ground(x, -16, 58)
-    def crib(cells):                                            # boards on a box of logs filled with stone: cables go down inside, out of sight
-        for x, z in cells: deck.add((x, z))
-    crib((x, z) for x in range(5, 18) for z in range(-12, -3))                                     # the boathouse
-    crib((x, z) for x in range(3, 18) for z in range(-3, 1) if (x, z) not in ((3, -3), (3, 0), (4, 0), (17, 0), (16, 0), (17, -1)))      # the landing in front of it
-    crib((x, z) for x in range(7, 10) for z in range(1, 8))                                        # the jetty
-    crib((x, z) for x in range(2, 8) for z in range(3, 7) if (x, z) != (2, 3))                     # a stage to one side, for watching the float
-    crib((x, z) for x in range(6, 14) for z in range(7, 13) if (x, z) not in ((6, 12), (13, 7), (13, 8), (12, 7), (13, 12)))      # and the end, where the machine stands
-    crib((x, z) for x in (3, 4) for z in range(-11, -3))                                           # boards along the shore, to the path
-    inner = {c for c in deck if all((c[0] + a, c[1] + b) in deck for a in (-1, 0, 1) for b in (-1, 0, 1))}
-    for x, z in deck:
-        low = s.H(x, z) if wet(x, z) else 50
-        for y in range(low, D): s.set(x, y, z, 'cobblestone' if (x, z) in inner or not wet(x, z) else 'spruce_log')
-        s.set(x, D, z, plank()); s.top[x, z] = D
-        for y in range(D + 1, D + 9):
-            if s.get(x, y, z) != 'air': s.set(x, y, z, 'air')
-    # its walls: the back is fieldstone, against the bank, with the cable ends in it; the sides are logs; the front is open to the lake
-    for x in range(5, 18):
-        for y in range(D + 1, D + 5):
-            s.set(x, y, -12, 'spruce_log' if x in (5, 17) else wall())
-            for z in (-13, -14): s.hidden.add((x, y, z))
-    for z in range(-11, -3):
-        for x in (5, 17):
-            for y in range(D + 1, D + 5):
-                if x == 5 and z in (-6, -5) and y < D + 4: continue                # the way in from the path
-                if z > -6 and y > D + 3: continue
-                s.set(x, y, z, 'spruce_log' if z in (-11, -7, -4) else pick('spruce_planks', 'larch_planks', 'spruce_planks', 'spruce_log'))
-    for x in (9, 13):                                           # posts along the front
-        for y in range(D + 1, D + 4): s.set(x, y, -4, 'spruce_log')
-    for x in range(4, 19):                                      # a turf roof that runs on from the bank, lower at the front
-        for z in range(-13, -2):
-            y = D + 5 if z < -8 else D + 4; edge = x in (4, 18) or z == -3
-            if edge and rnd.random() < .12: continue
-            s.set(x, y, z, 'spruce_slab' if edge else plank())
-            if not edge and z < -8 and rnd.random() < .9 or z == -13: s.set(x, y + (z != -13), z, 'grass'); s.top[x, z] = y + (z != -13) if z == -13 else s.top[x, z]
-    for x in range(5, 18): s.set(x, D + 4, -8, 'spruce_log')     # the beam where the roof steps down
-    s.set(6, D + 1, -11, 'lantern'); s.set(16, D + 3, -5, 'lantern')
-    s.set(16, D + 1, -5, 'barrel'); s.set(16, D + 2, -5, 'barrel')
-    s.keep(5, D, -12, 17, D + 6, -4)
-    ends = lambda net, x, y: s.end('wire', net, *[(x, y, -12 - i) for i in range(4 if y > D + 1 else 2)], *[(x, h, -15 if y > D + 1 else -13) for h in range(y - 1, D - 2, -1)])
-    for net, x, y in (('bait', 6, 58), ('full', 8, 58), ('frozen', 10, 58), ('out', 12, 58), ('linein', 6, 56), ('bite', 8, 56), ('fish', 10, 56),
-                      ('arm', 14, 58), ('reel', 16, 58), ('chute', 14, 56), ('cutter', 16, 56)): ends(net, x, y)
-    dev = lambda net, x, z, b, m=S_: (s.cable(net, (x, D + 1, z), 'outpost:' + b, m), (x, z) in inner or sys.exit(f'{net} would show at the edge'))
-    dev('arm', 9, 11, 'arm'); dev('reel', 11, 11, 'reel'); dev('cutter', 7, 9, 'cutter', W); dev('linein', 11, 9, 'line_in', E)
-    dev('out', 3, 5, 'line_out', W); dev('bite', 5, 5, 'float_sensor'); dev('fish', 6, 4, 'hook_sensor')
-    dev('chute', 13, -2, 'chute', E)
-    s.set(15, D + 1, -2, 'outpost:fish_store', W); s.solid.add((15, D + 1, -2)); s.end('wire', 'full', (15, D, -2), part=(15, D + 1, -2))
-    bait = (20, -11); s.clear(*bait); s.cable('bait', (bait[0], s.H(*bait) + 1, bait[1]), 'outpost:bait_box', W)       # where the ground is soft, for worms
-    for x, z, k in ((3, -2, 1), (10, 1, 2), (6, 1, 1), (2, 6, 2), (6, 11, 1), (13, 11, 3), (13, 9, 1), (9, 1, 0)):       # mooring posts, no two the same
-        for y in range(k): s.set(x, D + 1 + y if (x, z) in deck else D + y, z, 'spruce_fence') if (x, z) in deck else None
-    s.set(13, D + 4, 11, 'lantern'); s.set(2, D + 3, 6, 'lantern')
+    # ===================== the point: sand and rock running out into the lake, where the fishing machine stands =====================
+    D = LAKE + 1; plank = lambda: pick(*['spruce_planks'] * 7, 'larch_planks', 'pine_planks')
+    def point(x, z):                                            # under 1 on the point, more in the water beside it
+        side = abs(x - 10.5 - 1.4 * math.sin(z / 4)) / (3.9 - .16 * z) + (noise(x, z, 11) - .5) * .5
+        return max(side, 1 + (z - 8) / 5 + (noise(x, z, 12) - .5) * .4 if z > 5 else 0)
+    gear = {'arm': (11, 7), 'reel': (13, 5), 'cutter': (9, 5), 'linein': (13, 2), 'out': (8, 2), 'bite': (7, -1), 'fish': (10, 0), 'chute': (12, -3), 'store': (14, -3)}
+    flat = {(x + a, z + b) for x, z in gear.values() for a in (-1, 0, 1) for b in (-1, 0, 1)}
+    for x in range(-1, 24):
+        for z in range(-9, 17):
+            q = 0 if (x, z) in flat else point(x, z)
+            if not wet(x, z) or q > 1.7: continue
+            h = D if q < 1 else max(s.H(x, z), LAKE - 1 - int((q - 1) * 6))
+            rock = noise(x, z, 13) > .6
+            s.ground(x, z, h, pick('stone', 'cobblestone', 'andesite_rubble', 'gravel') if rock else 'grass' if q < .55 else 'sand', 'stone' if rock else 'dirt')
+            for y in range(h + 1, LAKE + 1): s.set(x, y, z, 'water')
+            if .8 < q < 1 and (x, z) not in flat and not rock and rnd.random() < .35: s.set(x, h + 1, z, 'cattail'); s.set(x, h + 2, z, 'cattail')
+    land = {(x, z) for x in range(-1, 24) for z in range(-9, 17) if s.H(x, z) == D and s.top.get((x, z)) == D}
+    s.solid.update((x, LAKE - i, z) for x, z in land - flat if any((x + a, z + b) not in land for a in (-1, 0, 1) for b in (-1, 0, 1)) for i in range(5))      # no cable shows at the water's edge
+    for x, z, k in ((14, 0, 2), (15, 0, 1), (14, -1, 1), (6, 2, 1), (9, 8, 1), (13, 8, 1), (5, -4, 1)):       # boulders
+        if (x, z) in land and (x, z) not in gear.values():
+            for y in range(k): s.set(x, D + 1 + y, z, pick('stone', 'andesite_rubble', 'cobblestone'))
+    # a short jetty on posts, off the end of it
+    end = max(z for x, z in land if x in (11, 12))
+    for z in range(end - 1, end + 6):
+        for x in (11, 12): s.set(x, D, z, plank())
+    for x, z, k in ((10, end + 1, 1), (13, end + 1, 0), (10, end + 5, 2), (13, end + 5, 1), (13, end + 3, 0)):
+        for y in range(s.H(x, z) + 1, D + 1 + k): s.set(x, y, z, 'spruce_log' if y <= D else 'spruce_fence')
+    s.set(10, D + 3, end + 5, 'lantern')
+
+    # ===================== the boathouse: a plain shed on the shore, open to the lake =====================
+    bx0, bx1, bz0, bz1 = 5, 15, -14, -6
+    for x in range(bx0 - 1, bx1 + 2):
+        for z in range(bz0, bz1 + 2): s.ground(x, z, D, 'gravel' if z > bz1 or x in (bx0 - 1, bx1 + 1) else 'dirt', 'dirt')
+    sills = {(x, z) for x in range(bx0, bx1 + 1) for z in range(bz0, bz1 + 1) if x in (bx0, bx1) or z == bz0}
+    for x in range(bx0, bx1 + 1):
+        for z in range(bz0, bz1 + 1):
+            s.set(x, D, z, plank()); s.solid.add((x, D, z))
+            if (x, z) in sills:
+                corner = x in (bx0, bx1) and z in (bz0, -10, bz1)
+                for y in range(D + 1, D + 4):
+                    s.set(x, y, z, 'spruce_log' if corner else wall() if y == D + 1 else 'air' if x in (bx0, bx1) else pick('spruce_planks', 'spruce_planks', 'spruce_planks', 'pine_planks'))      # open at the sides
+    for x in range(bx0 - 1, bx1 + 2):                           # its footing: a course of stone outside, which hides the cables coming up in the wall
+        for z in range(bz0 - 1, bz1 + 1):
+            if (x in (bx0 - 1, bx1 + 1) or z == bz0 - 1) and s.H(x, z) <= D: s.set(x, D + 1, z, wall())
+    mid = (bx0 + bx1) // 2
+    for x in range(bx0 - 1, bx1 + 2):                           # a low roof of boards, half a block to a step
+        k = mid - bx0 + 1 - abs(x - mid); y = D + 4 + k // 2
+        for z in range(bz0 - 1, bz1 + 2):
+            s.set(x, y, z, 'spruce_slab' if k % 2 == 0 else 'spruce_planks' if rnd.random() < .97 else 'pine_planks')
+            if z == bz0 or z == bz1:
+                for h in range(D + 4, y): s.set(x, h, z, 'spruce_planks' if z == bz0 or h > D + 4 else 'spruce_log')
+    s.keep(bx0 - 1, D + 1, bz0 - 1, bx1 + 1, D + 8, bz1 + 1)
+    s.set(bx0 + 1, D + 1, bz1 - 1, 'barrel'); s.set(bx1 - 1, D + 1, bz1 - 1, 'lantern'); s.set(bx0 + 1, D + 1, bz1 - 2, 'barrel'); s.set(bx0 + 1, D + 2, bz1 - 1, 'lantern')
+    for net, x, z in (('bait', 5, -8), ('full', 5, -10), ('frozen', 5, -12), ('out', 6, -14), ('linein', 8, -14), ('bite', 10, -14), ('fish', 12, -14),
+                      ('arm', 14, -14), ('reel', 15, -12), ('chute', 15, -10), ('cutter', 15, -8)): s.end('wire', net, *[(x, y, z) for y in (D + 1, D, D - 1)])
+    dev = lambda net, b, m=S_: s.cable(net, (gear[net][0], D + 1, gear[net][1]), 'outpost:' + b, m)
+    dev('arm', 'arm'); dev('reel', 'reel', E); dev('cutter', 'cutter', W); dev('linein', 'line_in', E); dev('out', 'line_out', W); dev('bite', 'float_sensor', W); dev('fish', 'hook_sensor'); dev('chute', 'chute', E)
+    fx, fz_ = gear['store']; s.set(fx, D + 1, fz_, 'outpost:fish_store', W); s.solid.add((fx, D + 1, fz_)); s.end('wire', 'full', (fx, D, fz_), part=(fx, D + 1, fz_))
+    bait = (19, -11); s.clear(*bait); s.cable('bait', (bait[0], s.H(*bait) + 1, bait[1]), 'outpost:bait_box', W)       # where the ground is soft, for worms
 
     # ===================== the workbench along the front wall, the fire, and what's lying about =====================
     for x, b in ((-5, 'barrel'), (-4, 'furnace'), (-3, 'crafting_table')): s.set(x, s.H(x, -19) + 1, -19, b)
@@ -475,9 +479,6 @@ def build(site):
                     if s.get(x + a, h + b, z + c) in ('air', 'tall_grass', 'fern', 'shrub'): s.set(x + a, h + b, z + c, 'spruce_leaves')
 
     # ===================== lay it all =====================
-    s.solid.update((x, D, z) for x, z in deck)
-    for x, z in deck - inner:                                   # nothing shows on the outside of the cribs
-        if any((x + a, z + b) not in deck and wet(x + a, z + b) for a in (-1, 0, 1) for b in (-1, 0, 1)): s.solid.update((x, y, z) for y in range(LAKE - 6, D))
     laid = {'wire': s.route('wire', 'circuits:wire'), 'pipe': s.route('pipe', 'outpost:pipe')}
 
     # ===================== the way down to the caves =====================
@@ -529,15 +530,19 @@ def build(site):
     s.set(mx - 1, my + 3, mz - 2, 'air')
     def post(x, z):                                             # a lantern on a post, to follow after dark
         s.clear(x, z); s.set(x, s.H(x, z) + 1, z, 'spruce_fence'); s.set(x, s.H(x, z) + 2, z, 'lantern')
-    way = [(3, -14), (5, -16), (18, -16), (20, -14), (mx, mz)]         # a trodden way from the door, between the greenhouse and the boathouse
+    way = [(3, -14), (5, -16), (9, -16), (18, -15), (mx, mz)]         # a trodden way from the door, between the greenhouse and the boathouse
     for (ax, az), (bx, bz) in zip(way, way[1:]):
         n = 3 * max(abs(bx - ax), abs(bz - az))
         for i in range(n + 1):
             for k in (0, 1):
                 x, z = round(ax + (bx - ax) * i / n), round(az + (bz - az) * i / n) + k
-                if k and 5 <= x < 18: continue
                 if s.get(x, s.H(x, z), z) not in ('grass', 'dirt', 'sand') or (x, s.H(x, z), z) in s.owner['wire'] or s.get(x, s.H(x, z) + 1, z).startswith(('outpost', 'circuits', 'spruce_log')): continue
                 s.clear(x, z); s.set(x, s.H(x, z), z, pick('gravel', 'dirt', 'dirt', 'gravel', 'cobblestone'))
+    for (ax, az), (bx, bz) in (((3, -12), (4, -7)), ((4, -7), (8, -4)), ((8, -4), (11, 5))):      # and one from there to the point
+        for i in range(21):
+            for k in (0, 1):
+                x, z = round(ax + (bx - ax) * i / 20) + k, round(az + (bz - az) * i / 20)
+                if s.get(x, s.H(x, z), z) in ('grass', 'dirt') and (x, s.H(x, z), z) not in s.owner['wire'] and rnd.random() < .7: s.clear(x, z) if not s.get(x, s.H(x, z) + 1, z).startswith(('outpost', 'spruce', 'barrel')) else None; s.set(x, s.H(x, z), z, pick('gravel', 'dirt'))
     post(20, -15); post(mx - 1, mz + 3); post(6, -17)
     rx, rz = 14, -16
     ry = next(y for y in range(30, 4, -1) if s.get(rx, y, rz) == 'air' and s.get(rx, y - 1, rz) not in ('air', 'water'))
