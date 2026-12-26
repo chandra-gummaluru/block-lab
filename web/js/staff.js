@@ -126,7 +126,7 @@ const fresh = w => JSON.parse(JSON.stringify({ title: w.title, hidden: w.hidden,
 /** What's being changed about a world. Its books can change by themselves meanwhile (a chapter added, one taken away), so those follow. */
 function draft(w) {
   const f = fresh(w), d = V.drafts[w.id] ||= f;
-  d.books = Object.fromEntries(Object.entries(f.books).map(([id, b]) => [id, { off: d.books[id]?.off ?? b.off, chapters: Object.fromEntries(Object.entries(b.chapters).map(([k, c]) => [k, d.books[id]?.chapters[k] ? { ...d.books[id].chapters[k], title: c.title } : c])) }]));
+  d.books = Object.fromEntries(Object.entries(f.books).map(([id, b]) => [id, { off: b.off, chapters: Object.fromEntries(Object.entries(b.chapters).map(([k, c]) => [k, d.books[id]?.chapters[k] ? { ...d.books[id].chapters[k], title: c.title } : c])) }]));
   return d;
 }
 const changed = w => !!V.drafts[w.id] && JSON.stringify(V.drafts[w.id]) !== JSON.stringify(fresh(w));
@@ -261,13 +261,15 @@ function booksTab(w, d) {
     const lost = w.noSection && Object.values(s.chapters).some(c => c.how === 'sections') ? el('p', { className: 'small warn', textContent: `${plural(w.noSection, 'group has', 'groups have')} no section, so chapters that open by section stay closed to ${w.noSection === 1 ? 'it' : 'them'}.` }) : null;
     const name = b.own ? el('input', { value: b.title, maxLength: 60, onchange: () => { if (name.value.trim()) send({ t: 'bookSave', world: w.id, book: b.id, title: name.value }); } }) : null;
     const box_ = box(b.own ? '' : b.title, name ? field('Title', name) : null, name ? el('div', { className: 'field cfield' }, el('span', { textContent: 'Cover' }), el('div', { className: 'covers' }, ...COVERS.map(c => { const x = button('', 'cover', () => send({ t: 'bookSave', world: w.id, book: b.id, title: b.title, color: c })); x.style.setProperty('--c', c); x.setAttribute('aria-label', `Cover ${c}`); x.setAttribute('aria-pressed', String(c === b.color)); return x; }))) : null,
-      onOff('Students have this book', '', !s.off, on => { s.off = !on; draw(); }), ...(s.off ? [] : rows), s.off ? null : lost,
-      el('div', { className: 'btns' }, b.own ? button('+ Add a chapter', '', () => { V.chapter = { world: w.id, book: b.id, id: null, text: '', pictures: {} }; draw(); }) : null, s.off ? null : weekly,
-        b.own ? sure('Remove book', () => send({ t: 'bookRemove', world: w.id, book: b.id }), 'Remove it for everyone?') : null));
+      ...rows, lost,
+      el('div', { className: 'btns' }, b.own ? button('+ Add a chapter', '', () => { V.chapter = { world: w.id, book: b.id, id: null, text: '', pictures: {} }; draw(); }) : null, weekly,
+        sure('Delete book', () => send({ t: 'bookRemove', world: w.id, book: b.id }), 'Delete it for everyone?')));
     box_.classList.toggle('ownBook', b.own); return box_;
   };
   const title_ = onEnter(el('input', { placeholder: 'Syllabus', maxLength: 60 }), () => add()), add = () => { if (title_.value.trim()) { send({ t: 'bookSave', world: w.id, title: title_.value }); title_.value = ''; } }; title_.dataset.key = 'new book';
-  return [...(w.books || []).map(bookBox), box('Add a book', el('div', { className: 'addLine' }, field('Title', title_), button('Add', 'primary', add)))];
+  const books = w.books || [], gone = books.filter(b => b.off);
+  return [...books.filter(b => !b.off).map(bookBox), box('Add a book', el('div', { className: 'addLine' }, field('Title', title_), button('Add', 'primary', add))),
+    gone.length ? box('Deleted books', ...gone.map(b => el('div', { className: 'worldRow' }, el('span', { className: 'wname', textContent: b.title }), button('Put back', '', () => send({ t: 'bookRestore', world: w.id, book: b.id }))))) : null].filter(Boolean);
 }
 function openChapter(w, b, id, reading = false) { V.wanted = { world: w.id, book: b.id, id, reading }; send({ t: 'chapterGet', world: w.id, book: b.id, chapter: id }); }
 /** Read a chapter the way students will. */

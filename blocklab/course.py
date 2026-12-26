@@ -836,17 +836,20 @@ class Course:
         if sum(f.stat().st_size for f in d.glob('*')) > 60_000_000: raise CourseError('That book\'s pictures take up too much room.')
         (d / name).write_bytes(data); return name
 
-    def remove_book(self, wid, bid, chapter=None):
-        """Take away a book staff added, or one of its chapters. What's removed is kept, in removed-books/."""
-        d, meta = self.own_book(wid, bid); keep = self.world_dir(wid) / 'removed-books'; keep.mkdir(exist_ok=True); stamp = time.strftime('%Y%m%d-%H%M%S')
-        w = self.world(wid); cfg = json.loads(json.dumps(self.book_settings(wid)))
-        if chapter is None: shutil.move(str(d), str(keep / f'{stamp}-{bid}')); cfg.pop(bid, None)
-        else:
-            f = d / f'{chapter}.md'
-            if chapter not in meta.get('order', []) or not f.is_file(): raise CourseError('That chapter isn\'t here any more.')
-            shutil.move(str(f), str(keep / f'{stamp}-{bid}-{chapter}.md'))
-            write_json(d / 'book.json', {**meta, 'order': [k for k in meta['order'] if k != chapter]}); (cfg.get(bid) or {}).get('chapters', {}).pop(chapter, None)
-        w['books'] = cfg; self.save_world(wid, w)
+    def delete_book(self, wid, bid, mods, gone=True):
+        """Take a book away from a world, or (gone=False) put it back. Its chapters, and when they open, are kept."""
+        if bid not in {b.id for b in self.shelf(wid, mods)}: raise CourseError('That book isn\'t here any more.')
+        was = {k: v for k, v in (self.book_settings(wid).get(bid) or {}).items() if k != 'off'}
+        self.set_books(wid, {bid: {**was, **({'off': True} if gone else {})}})
+
+    def remove_chapter(self, wid, bid, chapter):
+        """Take a chapter out of a book staff added. It's kept, in removed-chapters/."""
+        d, meta = self.own_book(wid, bid); f = d / f'{chapter}.md'
+        if chapter not in meta.get('order', []) or not f.is_file(): raise CourseError('That chapter isn\'t here any more.')
+        keep = self.world_dir(wid) / 'removed-chapters'; keep.mkdir(exist_ok=True)
+        shutil.move(str(f), str(keep / f'{time.strftime("%Y%m%d-%H%M%S")}-{bid}-{chapter}.md'))
+        write_json(d / 'book.json', {**meta, 'order': [k for k in meta['order'] if k != chapter]})
+        w = self.world(wid); w['books'] = json.loads(json.dumps(self.book_settings(wid))); (w['books'].get(bid) or {}).get('chapters', {}).pop(chapter, None); self.save_world(wid, w)
 
     # ----- scheduled changes: things that happen to a world at a date and time -----
     def events(self, wid):

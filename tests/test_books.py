@@ -113,8 +113,15 @@ class BooksTest(unittest.TestCase):
         self.msg(self.prof, t='chapterMove', world='lab', book=bid, chapter='week-2', by=-1); self.assertEqual([c['id'] for c in self.read(ann)['chapters']], ['week-2', 'week-1-hello'])
         self.msg(self.prof, t='bookRemove', world='lab', book=bid, chapter='week-2'); self.assertEqual(len(self.read(ann)['chapters']), 1)
         self.msg(self.prof, t='bookRemove', world='lab', book=bid); self.assertEqual(self.read(ann)['books'], [])
-        self.assertEqual(len(list((self.c.world_dir('lab') / 'removed-books').iterdir())), 2)
-        self.assertIsInstance(self.msg(self.prof, t='bookRemove', world='lab', book=MANUAL), str)
+        self.msg(self.prof, t='bookRestore', world='lab', book=bid); self.assertIn('text', self.read(ann))       # as it was: still open
+        self.assertEqual(len(list((self.c.world_dir('lab') / 'removed-chapters').iterdir())), 1)
+
+    def test_deleting_the_manual(self):
+        """A mod's book can go as well, and comes back with its dates."""
+        self.opens(lab1={'how': 'open'}); ann = self.student('ann')
+        self.msg(self.prof, t='bookRemove', world='lab', book=MANUAL); self.assertEqual(self.read(ann, book=MANUAL, chapter='lab1')['books'], [])
+        self.msg(self.prof, t='bookRestore', world='lab', book=MANUAL); self.assertIn('text', self.read(ann))
+        self.assertIsInstance(self.msg(self.prof, t='bookRemove', world='lab', book='nope'), str)
 
     def test_checking_and_worlds_from_before(self):
         for bad in ({'b': {'chapters': {'a': {'how': 'date', 'at': ''}}}}, {'b': {'chapters': {'a': {'how': 'soon'}}}}, {'b': 3}, []):

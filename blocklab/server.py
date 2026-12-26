@@ -537,7 +537,7 @@ class Server:
             f = c.world_dir(wid) / 'copies' / f'{c.copy_name(wid, group)}.json'
             if f.exists(): f.rename(f.with_suffix(f'.reset-{int(time.time())}.json.bak'))
             send({'t': 'notice', 'message': f'Group {group} starts fresh from the template next time.'}); return
-        if t in ('bookSave', 'chapterGet', 'chapterSave', 'chapterMove', 'bookPicture', 'bookRemove'):   # a world's own books; any staff
+        if t in ('bookSave', 'chapterGet', 'chapterSave', 'chapterMove', 'bookPicture', 'bookRemove', 'bookRestore'):   # a world's own books; any staff
             wid = str(msg.get('world', '')); w = c.world(wid); bid, ch, note = msg.get('book'), msg.get('chapter'), ''
             if t == 'chapterGet':
                 b = next((b for b in c.shelf(wid, self.room.mods_on_disk()) if b.id == bid), None); text = b and b.text(ch)
@@ -550,7 +550,8 @@ class Server:
                 try: data = base64.b64decode(str(msg.get('data', '')), validate=True)
                 except ValueError: raise CourseError('That picture didn\'t arrive whole. Try again.')
                 send({'t': 'bookPicture', 'world': wid, 'book': bid, 'name': c.save_picture(wid, bid, msg.get('name'), data)}); return
-            elif t == 'bookRemove': c.remove_book(wid, bid, ch); note = 'Removed.'
+            elif t == 'bookRemove' and ch: c.remove_chapter(wid, bid, ch); note = 'Removed.'
+            elif t in ('bookRemove', 'bookRestore'): c.delete_book(wid, bid, self.room.mods_on_disk(), t == 'bookRemove'); note = 'Deleted.' if t == 'bookRemove' else 'It\'s back.'
             self.log(f'[course] {s["email"]} changed the books of {wid} ({t}: {bid}{"/" + str(ch) if ch else ""})')
             self.books_changed(wid)
             if note: send({'t': 'notice', 'message': note})

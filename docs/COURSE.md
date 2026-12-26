@@ -247,8 +247,10 @@ Everything about them is on the world's **Books** tab, and any staff can change 
   sections, for the groups in it). Times are in the world's time zone. Set the first one and press **Open the rest a week
   apart** to fill in the others. Chapters start closed, and an open one stays open.
 - **Your own books**: give one a title under **Add a book**, then add chapters. They're written in Markdown, and you can
-  upload `.md` files and pictures. The first line of a chapter is its title. What you remove is kept in the world's
-  `removed-books` folder.
+  upload `.md` files and pictures. The first line of a chapter is its title. A chapter you remove is
+  kept in the world's `removed-chapters` folder.
+- **Deleting a book**: **Delete book** takes it away from everyone in this world, a mod's book too. It goes to **Deleted books** at
+  the bottom, where **Put back** returns it with its chapters and dates.
 - **In the game**: students read with **B**, at a **Book Stand**, or by right-clicking with the book in their hand. They get
   each book in their inventory when its first chapter opens, and a chat message for each chapter after that. A chapter that
   isn't open is a tab with a lock, and says when it opens. Staff can read every chapter.
