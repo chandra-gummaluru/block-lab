@@ -9,11 +9,11 @@ from blocklab.room import Room
 from blocklab.server import ROOT
 
 SITE = ROOT / 'sites' / 'wired-to-survive-hut.json'
-N, E, S = -29, 7, -19
+N, E, S = -29, 9, -19
 # cable: (the part it comes from or goes to, its bare ends)
 CABLES = {
     'htlvl': ('tank', [(-6, 52, N)]), 'gtlvl': ('tank', [(-4, 52, N)]), 'rblvl': ('rain_barrel', [(-2, 52, N)]), 'clogged': ('filter', [(-6, 50, N)]),
-    'muddy': ('sensor_mud', [(-4, 50, N)]), 'frozen': ('sensor_ice', [(-2, 50, N), (-26, 56, -8)]), 'raining': ('sensor_rain', [(0, 50, N)]),
+    'muddy': ('sensor_mud', [(-4, 50, N)]), 'frozen': ('sensor_ice', [(-2, 50, N), (-26, 56, -7)]), 'raining': ('sensor_rain', [(0, 50, N)]),
     'pump': ('pump', [(2, 52, N)]), 'housevalve': ('valve', [(4, 52, N)]), 'gardenvalve': ('valve', [(6, 52, N)]), 'barrelvalve': ('valve', [(2, 50, N)]),
     'lakevalve': ('valve', [(4, 50, N)]), 'warning': (None, [(6, 50, N), (-4, 59, -24)]),
     'itemp': ('thermometer', [(E, 52, -28), (-6, 50, S)]), 'gtemp': ('thermometer', [(E, 52, -26), (-4, 52, S)]), 'otemp': ('thermometer', [(E, 50, -26), (-6, 52, S)]),
@@ -21,9 +21,9 @@ CABLES = {
     'furnace': ('furnace', [(E, 52, -22)]), 'gheater': ('heater', [(E, 50, -22)]), 'vents': ('vents', [(E, 52, -20)]), 'frost': (None, [(E, 50, -20), (-4, 59, -22)]),
     'sel': (None, [(-4, 50, S), (-1, 58, -26)]), 'shown': (None, [(-2, 52, S), (-1, 60, -26)]), 'sign': (None, [(0, 52, S)]), 'tens': (None, [(0, 50, S)]), 'ones': (None, [(-2, 50, S)]),
     'day': ('daylight', [(3, 52, S)]), 'on': (None, [(3, 50, S), (-3, 58, -26)]), 'light': (None, [(5, 52, S), (-3, 60, -26)]),
-    'bait': ('bait_box', [(-26, 56, -4)]), 'full': ('fish_store', [(-26, 56, -6)]), 'out': ('line_out', [(-25, 56, -10)]), 'linein': ('line_in', [(-23, 56, -10)]),
-    'bite': ('float_sensor', [(-21, 56, -10)]), 'fish': ('hook_sensor', [(-19, 56, -10)]), 'arm': ('arm', [(-15, 56, -10)]), 'reel': ('reel', [(-14, 56, -8)]),
-    'chute': ('chute', [(-14, 56, -6)]), 'cutter': ('cutter', [(-17, 56, -10)])}
+    'bait': ('bait_box', [(-26, 56, -3)]), 'full': ('fish_store', [(-26, 56, -5)]), 'out': ('line_out', [(-25, 56, -10)]), 'linein': ('line_in', [(-23, 56, -10)]),
+    'bite': ('float_sensor', [(-21, 56, -10)]), 'fish': ('hook_sensor', [(-19, 56, -10)]), 'arm': ('arm', [(-14, 56, -7)]), 'reel': ('reel', [(-14, 56, -5)]),
+    'chute': ('chute', [(-14, 56, -3)]), 'cutter': ('cutter', [(-17, 56, -10)])}
 
 
 class HutTest(unittest.TestCase):
@@ -69,6 +69,27 @@ class HutTest(unittest.TestCase):
         self.assertFalse(any(self.board.sim.conflict))
         # the three digits come out of the display board one beside the other
         for cable, x in (('sign', 1), ('tens', 2), ('ones', 3)): self.assertEqual(b['cross_net'][((x, 59, -26), 'ns')], net[CABLES[cable][1][0]], cable)
+
+    def test_wiring_one_end_never_touches_another(self):
+        """In front of every end in the cellar and the yard there's room for a wire of its own."""
+        front = {}
+        for cable, (_, ends) in CABLES.items():
+            for x, y, z in ends:
+                if y > 56: continue
+                d = (0, 1) if z in (N, -10) else (0, -1) if z == S else (-1, 0) if x in (E, -14) else (1, 0)
+                c = (x + d[0], y, z + d[1]); self.assertNotIn(c, front, (cable, front.get(c))); self.assertIn(self.name(*c), ('air', 'tall_grass'), (cable, c)); front[c] = cable
+        for (x, y, z), cable in front.items():
+            for a, b, c in ((1, 0, 0), (0, 1, 0), (0, 0, 1)): self.assertNotIn((x + a, y + b, z + c), front, (cable, front.get((x + a, y + b, z + c))))
+
+    def test_every_cable_end_has_a_sign(self):
+        """In the cellar and the yard: right above or below the end, with an arrow to it and the name of the pin it goes to."""
+        signs = self.r.world.signs; pins = {'shown': 'l', 'ones': 'd', 'sign': 'minus', 'tens': 'ten', 'arm': 'cast', 'chute': 'store', 'cutter': 'cut'}
+        for k in signs: self.assertEqual(self.name(*map(int, k.split(','))), 'sign', k)
+        for cable, (_, ends) in CABLES.items():
+            for x, y, z in ends:
+                if y > 56: continue      # the ones up in the house are named by what goes there
+                near = [t for k, t in signs.items() for a, b, c in [map(int, k.split(','))] if abs(a - x) + abs(c - z) == 1 and abs(b - y) == 1]
+                self.assertTrue(any(('▲ ' if y == 52 else '▼ ') + pins.get(cable, cable) in t.split('\n') for t in near), (cable, near))
 
     def test_a_bare_end_says_what_it_is_for(self):
         self.assertIn('From: House tank (htlvl, 4 bits)', self.board.describe((-6, 52, N)))
@@ -124,7 +145,7 @@ class HutTest(unittest.TestCase):
                     if b: found[w.reg.blocks[b].name] = found.get(w.reg.blocks[b].name, 0) + 1
         for n in ('fabricator', 'computer', 'screen', 'keyboard', 'robot', 'intake', 'filter', 'pump'): self.assertEqual(found.get(f'outpost:{n}'), 1, n)
         self.assertEqual(found.get('book_stand'), 1)
-        self.assertEqual({w.reg.blocks[w.get_block(*p)].name for p in ((-3, y, -21) for y in range(50, 58))}, {'ladder'})
+        self.assertEqual({w.reg.blocks[w.get_block(*p)].name for p in ((-2, y, -22) for y in range(50, 58))}, {'ladder'})
         self.assertGreater(sum(v for k, v in found.items() if k.endswith('leaves')), 15000)
         chest = {i['item'] for i in w.boxes['2,58,-19']}; self.assertEqual(self.name(2, 58, -19), 'spruce_chest')
         self.assertLessEqual({'outpost:beacon', 'iron_axe', 'iron_pickaxe', 'iron_shovel', 'ration', 'flask_clean'}, chest); self.assertLessEqual(len(w.boxes['2,58,-19']), 27)

@@ -96,6 +96,8 @@ TRAPDOOR = {'boxes': [[0, 0, 0, 16, 3, 16]], 'open': [[0, 0, 0, 16, 16, 3]], 'fl
 GATE = {'boxes': [[0, 0, 7, 2, 15, 9], [14, 0, 7, 16, 15, 9], [2, 6, 7, 14, 9, 9], [2, 12, 7, 14, 15, 9]],
         'open': [[0, 0, 7, 2, 15, 9], [14, 0, 7, 16, 15, 9], [0, 6, 9, 2, 15, 15], [14, 6, 9, 16, 15, 15]], 'gate': True}
 LADDER = {'boxes': [[1, 0, 0, 3, 16, 2], [13, 0, 0, 15, 16, 2], [3, 2, 0, 13, 3, 1], [3, 6, 0, 13, 7, 1], [3, 10, 0, 13, 11, 1], [3, 14, 0, 13, 15, 1]], 'wall': True}
+# a sign hangs on the wall you click, or stands on a post on the ground ('head'); what's written on it is kept with the world (World.signs)
+SIGN = {'boxes': [[0, 3, 0, 16, 13, 1]], 'head': [[0, 6, 7, 16, 16, 9], [7, 0, 7, 9, 6, 9]], 'wall': True, 'stands': True}
 TABLE = {'boxes': [[0, 13, 0, 16, 16, 16], [1, 0, 1, 3, 13, 3], [13, 0, 1, 15, 13, 3], [1, 0, 13, 3, 13, 15], [13, 0, 13, 15, 13, 15]]}
 CHAIR = {'boxes': [[2, 7, 2, 14, 9, 14], [2, 9, 2, 14, 16, 4], [2, 0, 2, 4, 7, 4], [12, 0, 2, 14, 7, 4], [2, 0, 12, 4, 7, 14], [12, 0, 12, 14, 7, 14]]}
 BENCH = {'boxes': [[0, 7, 3, 16, 9, 13], [1, 0, 4, 3, 7, 12], [13, 0, 4, 15, 7, 12]]}
@@ -425,7 +427,7 @@ class _Gen:
             door = {'top': {'pattern': 'door', 'color': plank}, 'side': {'pattern': 'door', 'color': plank}}
             made = [  # block, display, textures, model, extra, ingredients, how many
                 ('door', 'Door', door, DOOR, {'toggle': True}, [(planks, 6), ('iron_nails', 2)], 1),
-                ('trapdoor', 'Trapdoor', door, TRAPDOOR, {'toggle': True}, [(planks, 3), ('iron_nails', 1)], 2),
+                ('trapdoor', 'Trapdoor', {**door, **{f'join_{j}': {'pattern': 'door', 'color': plank, 'join': j} for j in ('l', 'r', 'lr')}}, TRAPDOOR, {'toggle': True}, [(planks, 3), ('iron_nails', 1)], 2),
                 ('fence', 'Fence', tex, None, {'shape': 'fence'}, [(planks, 2), ('stick', 2)], 3),
                 ('fence_gate', 'Fence Gate', tex, GATE, {'toggle': True}, [(planks, 2), ('stick', 4)], 1),
                 ('table', 'Table', tex, TABLE, {}, [(planks, 3), ('stick', 4)], 1),
@@ -444,6 +446,9 @@ class _Gen:
                    shape='model', model=LADDER, climb=True, hardness=1, tool='axe')
         self.reg.items['ladder']['iconSpec'] = {'pattern': 'ladder', 'color': '#a88458'}
         self.recipe('carpenters_bench', [('stick', 7)], 'ladder', 3)
+        self.block('sign', 'Sign', {'top': {'pattern': 'sign', 'color': '#c9a56c'}, 'side': {'pattern': 'sign', 'color': '#c9a56c'}},
+                   hardness=1, tool='axe', shape='model', model=SIGN, solid=False, sign=True)
+        self.recipe('carpenters_bench', [('planks', 1), ('stick', 1)], 'sign', 2)
         self.block('barrel', 'Barrel', {'top': {'pattern': 'barrel_top', 'color': '#9a6c42'}, 'side': {'pattern': 'barrel_side', 'color': '#9a6c42'}},
                    container=27, hardness=2, tool='axe')
         self.recipe('carpenters_bench', [('planks', 6), ('iron_plate', 2)], 'barrel', 1)   # staves held by iron hoops
@@ -464,7 +469,7 @@ class _Gen:
         # metal fixtures from the anvil
         iron = {'top': {'pattern': 'metal_door', 'color': '#b8bcc4'}, 'side': {'pattern': 'metal_door', 'color': '#b8bcc4'}}
         self.block('iron_door', 'Iron Door', iron, shape='model', model=DOOR, toggle=True, hardness=5, tool='pickaxe', tier=1)
-        self.block('iron_trapdoor', 'Iron Trapdoor', iron, shape='model', model=TRAPDOOR, toggle=True, hardness=5, tool='pickaxe', tier=1)
+        self.block('iron_trapdoor', 'Iron Trapdoor', {**iron, **{f'join_{j}': {**iron['side'], 'join': j} for j in ('l', 'r', 'lr')}}, shape='model', model=TRAPDOOR, toggle=True, hardness=5, tool='pickaxe', tier=1)
         self.reg.items['iron_door']['iconSpec'] = {'pattern': 'door', 'color': '#b8bcc4'}
         self.recipe('anvil', [('iron_plate', 6)], 'iron_door', 1)
         self.recipe('anvil', [('iron_plate', 3)], 'iron_trapdoor', 1)

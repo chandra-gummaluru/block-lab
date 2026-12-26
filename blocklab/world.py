@@ -48,6 +48,7 @@ class World:
         self.reg = registry
         self.seed = int(seed)
         self.settings = {**DEFAULT_SETTINGS, **(settings or {})}
+        self.signs = {}  # 'x,y,z' -> what's written on the sign there
         self.boxes = {}  # 'x,y,z' -> what a chest, barrel or shelves there holds: a list of slots, None or {item, count}
         self.jobs = {}   # 'x,y,z' -> what a furnace or kiln there is making: {out: [item, n], start: tick, dur: ticks}
         self.gen = Generator(registry, self.seed, self.settings['worldType'], self.settings.get('geology', True), self.settings.get('land'))
@@ -120,6 +121,7 @@ class World:
         self.edits.setdefault((x >> 4, z >> 4), {})[i] = id | (meta << 16)
         self.updates.append((x, y, z))
         for dx, dy, dz in DIRS6: self.updates.append((x + dx, y + dy, z + dz))
+        if self.signs and old != id: self.signs.pop(f'{x},{y},{z}', None)
         for fn in self.listeners: fn(x, y, z, old, id, meta, self.cause)
         return True
 
@@ -200,7 +202,7 @@ class World:
 
     def to_json(self):
         return {'format': 'blocklab-world', 'version': 4, 'seed': self.seed, 'settings': self.settings, 'tick': self.tick_count,
-                'rng': self.rng.get_state(), 'edits': self.edits_to_json(), 'blockNames': self.reg.names(), 'jobs': self.jobs, 'boxes': self.boxes}
+                'rng': self.rng.get_state(), 'edits': self.edits_to_json(), 'blockNames': self.reg.names(), 'jobs': self.jobs, 'boxes': self.boxes, 'signs': self.signs}
 
     @classmethod
     def from_json(cls, registry, d):
@@ -211,6 +213,7 @@ class World:
         if 'rng' in d: w.rng.set_state(d['rng'])
         w.edits_from_json(d.get('edits'), d.get('blockNames'), int(d.get('version', 3)))
         w.boxes = {k: v for k, v in (d.get('boxes') or {}).items() if isinstance(v, list)}
+        w.signs = {k: v for k, v in (d.get('signs') or {}).items() if isinstance(v, str)}
         w.jobs = {k: j for k, j in (d.get('jobs') or {}).items() if isinstance(j, dict) and 'out' in j}
         return w
 

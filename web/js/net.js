@@ -17,6 +17,7 @@ import { $, showScreen, toast } from './ui.js';
 import { clearWorld, courseEvent, courseHello, enterWorld, formError, renderTitle, savedSession } from './save.js';
 import { emit } from './scripting.js';
 import { bookEvent } from './staff.js';
+import { setSign, setSigns, signChanged } from './signs.js';
 import { bookChanged, otherBooks, showBook, takeBook } from './books.js';
 import { lockPointer, recipesChanged, setMode } from './ui.js';
 
@@ -81,6 +82,7 @@ async function handle(data) {
     case 'session': case 'codeSent': case 'invite': case 'groups': case 'students': case 'notice': courseEvent(msg); break;
     case 'error': if (G.state === 'title' && formError(msg.message)) break; toast(msg.message); if (G.state === 'title') $('titleMsg').textContent = msg.message; break;
     case 'chapter': case 'bookPicture': bookEvent(msg); break;
+    case 'sign': setSign(msg.at, msg.text); break;
     case 'toast': toast(msg.message); break;
     case 'book': showBook(msg); break;
     case 'bookChanged': bookChanged(); break;
@@ -141,7 +143,7 @@ function applyServerSettings(s) {
 
 async function onWelcome(msg) {
   clearWorld(); clearOthers(); net.requested.clear();
-  loadRegistry(msg.registry); applyTextures();
+  loadRegistry(msg.registry); applyTextures(); setSigns(msg.signs);
   net.id = msg.id; net.name = msg.name; net.single = msg.single; G.online = true;
   const w = msg.world;
   setSeed(w.seed); setTickCount(w.tick); applyServerSettings(w.settings);
@@ -156,6 +158,7 @@ async function onWelcome(msg) {
 
 // ----- sending: block changes this player makes (batched once per tick), where the player is, chunks we need -----
 hooks.blockChange = (x, y, z, from, to, meta, cause) => {
+  if (from !== to) signChanged(x, y, z);
   emit('blockChange', { x, y, z, from: BLOCKS[from].name, to: BLOCKS[to].name, meta, cause });
   if (G.online && cause !== 'net') net.outgoing.push([x, y, z, BLOCKS[to].name, meta]);
 };

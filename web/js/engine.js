@@ -136,6 +136,14 @@ export function shapeBoxes(id, meta, x, y, z, at = getBlock) {
     default: return [[0, 0, 0, 1, 1, 1]];
   }
 }
+/** Trapdoors side by side, turned the same way, are one wide door: which way the next one is from a trapdoor with this meta, along its hinge. */
+export const hingeAxis = meta => (meta & 1 ? [0, 0, 1] : [1, 0, 0]);
+/** Whether this trapdoor's door carries on to the one before it along its hinge (1), the one after it (2) or both (3). */
+export function doorJoins(id, meta, x, y, z, at = getBlock, metaAt = getMeta) {
+  if (!MODEL[id]?.flip) return 0;
+  const [dx, , dz] = hingeAxis(meta), same = s => at(x + s * dx, y, z + s * dz) === id && metaAt(x + s * dx, y, z + s * dz) === meta;
+  return (same(-1) ? 1 : 0) | (same(1) ? 2 : 0);
+}
 /** What a mod's part is fixed to: 0 the floor, 1-4 the wall to its north, east, south or west, 5 the ceiling. */
 export const mountOf = (def, meta) => def.mount ? (meta >> 2) & 7 : 0;
 /** A direction of a part standing on the floor, turned to where it points when it's fixed to m; and back again. */
@@ -170,7 +178,7 @@ export function placeMeta(id, hit, yaw) {
     if (m?.wall && n[1] === 0) return n[2] === 1 ? 0 : n[0] === -1 ? 1 : n[2] === -1 ? 2 : 3;   // its back against the wall you clicked
     const dx = -Math.sin(yaw), dz = -Math.cos(yaw);
     const f = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? 1 : 3) : (dz > 0 ? 2 : 0);   // its back away from you: a chair faces you
-    return f | (m?.flip && upper ? 8 : 0);
+    return f | (m?.flip && upper || m?.stands ? 8 : 0);
   }
   if (s === 2) {
     const dx = -Math.sin(yaw), dz = -Math.cos(yaw);   // the way you are looking

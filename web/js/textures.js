@@ -681,6 +681,7 @@ export function resolveTiles(b                               ) {
   if (!t) { b.tiles = [0, 0, 0, 0, 0, 0]; return; }
   b.tiles = typeof t === 'string' ? Array(6).fill(id(t)) : [id(t.side), id(t.side), id(t.top), id(t.bottom ?? t.top), id(t.side), id(t.side)];
   if (b.model?.paint && typeof t !== 'string') b.paint = [b.model.paint, b.model.headPaint || b.model.paint].map(l => l.map(n => id(t[n])));   // a model whose boxes wear different textures (a bed)
+  if (t.join_l) b.joined = ['side', 'join_l', 'join_r', 'join_lr'].map(n => id(t[n]));      // a trapdoor with more of the same door on its left (1), its right (2) or both
   if (b.facing && typeof t !== 'string') {
     // rtiles[d]: the tile on each face (+x, -x, +y, -y, +z, -z) when the front points north, east, south or west (meta & 3)
     const side = n => id(t[n] ?? t.side);
@@ -805,12 +806,17 @@ const GEN = {
     px(g, 3, 13, P[0]); px(g, 12, 13, P[0]); px(g, 3, 14, P[0]); px(g, 12, 14, P[0]);
   },
   // furniture and fixtures
-  door: (g, r, P) => {   // vertical boards in a frame, with two cross rails and a latch
+  door: (g, r, P, spec) => {   // vertical boards in a frame, with two cross rails and a latch. join: the sides where another of these carries on ('l', 'r', 'lr')
+    const J = spec?.join || '', L = J.includes('l'), R = J.includes('r');
     fill(g, P[2]);
     for (let x = 0; x < S; x++) for (let y = 0; y < S; y++) { if (x % 4 === 0) px(g, x, y, P[1]); else if (r() < 0.06) px(g, x, y, P[3]); }
-    for (let k = 0; k < S; k++) { px(g, k, 0, P[0]); px(g, k, S - 1, P[0]); px(g, 0, k, P[0]); px(g, S - 1, k, P[0]); }
-    for (const y of [4, 11]) for (let x = 1; x < S - 1; x++) { px(g, x, y, P[3]); px(g, x, y + 1, P[1]); }
-    px(g, 12, 8, '#3a3a40'); px(g, 13, 8, '#6a6a72');
+    for (let k = 0; k < S; k++) { px(g, k, 0, P[0]); px(g, k, S - 1, P[0]); if (!L) px(g, 0, k, P[0]); if (!R) px(g, S - 1, k, P[0]); }
+    for (const y of [4, 11]) for (let x = L ? 0 : 1; x < (R ? S : S - 1); x++) { px(g, x, y, P[3]); px(g, x, y + 1, P[1]); }
+    if (!R) { px(g, 12, 8, '#3a3a40'); px(g, 13, 8, '#6a6a72'); }
+  },
+  sign: (g, r, P) => {   // a pale board with a darker edge (the board is rows 3 to 12 of its tile), plain enough to write on
+    fill(g, P[3]); speckle(g, r, 14, [P[2]]); speckle(g, r, 8, [P[4]]);
+    for (let k = 0; k < S; k++) { for (const y of [0, 3, 12, 15]) px(g, k, y, P[1]); px(g, 0, k, P[1]); px(g, S - 1, k, P[1]); }
   },
   chest_side: (g, r, P) => {   // boards with an iron band at the lid and a lock plate
     paintPlanks(g, r, P);
@@ -833,10 +839,11 @@ const GEN = {
     sprite(g, ['ssssss', 's.....', 's.....', 's.....'], { s: '#d0b060' }, 8, 3);
     sprite(g, ['mmm', 'mmm', '.h.', '.h.', '.h.'], { m: '#6a4a2e', h: '#b08858' }, 3, 9);
   },
-  metal_door: (g, r, P) => {   // a riveted iron plate with a panel
-    GEN.metal(g, r, P);
-    for (const [x, y] of [[2, 2], [13, 2], [2, 13], [13, 13], [2, 7], [13, 7]]) { px(g, x, y, P[4]); px(g, x + 1, y + 1, P[0]); }
-    px(g, 11, 8, '#2a2a30'); px(g, 11, 9, '#2a2a30');
+  metal_door: (g, r, P, spec) => {   // a riveted iron plate with a panel
+    const J = spec?.join || '', L = J.includes('l'), R = J.includes('r'); GEN.metal(g, r, P);
+    for (let y = 1; y < S - 1; y++) { if (L) px(g, 0, y, P[2]); if (R) px(g, S - 1, y, P[2]); }
+    for (const [x, y] of [[2, 2], [13, 2], [2, 13], [13, 13], [2, 7], [13, 7]].filter(([x]) => x < 8 ? !L : !R)) { px(g, x, y, P[4]); px(g, x + 1, y + 1, P[0]); }
+    if (!R) { px(g, 11, 8, '#2a2a30'); px(g, 11, 9, '#2a2a30'); }
   },
   lantern: (g, r, P) => {   // a metal frame round a warm glass glow
     fill(g, P[1]);

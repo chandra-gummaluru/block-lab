@@ -49,7 +49,7 @@ class BlockDef:
         if self.on_use: o['usable'] = True   # right-click goes to the server
         if self.shape: o['shape'] = self.shape
         if self.station: o['station'] = self.station
-        for k in ('model', 'container', 'climb', 'sleep', 'toggle', 'farmland', 'crop', 'fills', 'empties', 'holds', 'wet'):   # furniture and fixtures (content.py)
+        for k in ('model', 'container', 'climb', 'sleep', 'toggle', 'farmland', 'crop', 'fills', 'empties', 'holds', 'wet', 'sign'):   # furniture and fixtures (content.py)
             if self.extra.get(k): o[k] = self.extra[k]
         if self.facing: o['facing'] = True
         for k in ('form', 'height', 'group', 'connects', 'parts', 'plumb', 'mount', 'upright', 'ghost'):   # mod blocks that aren't cubes (see mods.py)

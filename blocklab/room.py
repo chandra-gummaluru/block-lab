@@ -199,7 +199,7 @@ class Room:
         info = self.world_info()
         if p.rules and p.rules.get('mode'): info['mode'] = p.rules['mode']   # students play in the mode staff chose
         p.send({'t': 'welcome', 'id': p.id, 'name': p.name, 'single': self.single, 'world': info, 'rules': p.rules,
-                'registry': self.registry.to_client(), 'players': [self.info(q) for q in self.players.values() if q is not p],
+                'signs': self.world.signs, 'registry': self.registry.to_client(), 'players': [self.info(q) for q in self.players.values() if q is not p],
                 'motd': self.motd or (f'Welcome to {self.name}' if not self.single else ''), 'spawn': [x, y, z], 'you': saved,
                 'mods': [{'id': m, 'name': self.available_mods[m][1]['name'], 'version': self.available_mods[m][1]['version'],
                           'client': f'mods/{m}/client.js' if self.available_mods[m][1]['hasClient'] else None} for m in self.mod_ids]})
@@ -268,6 +268,13 @@ class Room:
                 if len(self.players) > 1: self.system_chat(f'{p.name} slept through the night')
         elif t in ('stationGet', 'stationStart', 'stationTake'):
             self.station_msg(p, t, msg)
+        elif t == 'sign':      # someone wrote on a sign
+            if p.rules and not p.rules.get('build', True): return
+            try: x, y, z = (int(v) for v in msg.get('at'))
+            except (TypeError, ValueError): return
+            if not 0 <= y < HEIGHT or abs(x) > 1e6 or abs(z) > 1e6: return
+            self.world.chunk(x >> 4, z >> 4)
+            if self.registry.blocks[self.world.get_block(x, y, z)].extra.get('sign'): self.write_sign(x, y, z, msg.get('text'))
         elif t in ('boxGet', 'boxSet'):
             self.box_msg(p, t, msg)
         elif t == 'chat':
@@ -415,6 +422,13 @@ class Room:
 
     def clock(self):
         self.broadcast({'t': 'clock', 'tick': self.world.tick_count, 'dayTime': self.day_time, 'weather': self.weather, 'settings': self.world.settings})
+
+    def write_sign(self, x, y, z, text):
+        lines = [' '.join(l.split()) for l in str(text or '').replace('\r', '').split('\n')][:6]; text = '\n'.join(lines).strip()[:120]
+        key = f'{x},{y},{z}'
+        if text: self.world.signs[key] = text
+        else: self.world.signs.pop(key, None)
+        self.dirty = True; self.broadcast({'t': 'sign', 'at': [x, y, z], 'text': text})
 
     # ----- chests, barrels and shelves: what they hold is kept with the world -----
     def box_msg(self, p, t, msg):

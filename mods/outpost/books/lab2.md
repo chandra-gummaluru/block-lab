@@ -10,7 +10,7 @@ Pipes run from the lake and the rain barrel to both tanks, with a pump to move t
 
 ![The water system. Here the rain barrel is filling the house tank.](water-system.png)
 
-Everything is already cabled to the spot in the cellar where the water controller will go. Look at a cable end and press N or the middle mouse button to see what it's connected to. Every tank, sensor and machine has just one pin: copper if a value comes out of it, silver if one goes in. If the value has several bits, they all go through that one pin and along one wire.
+Everything is already cabled to the spot in the cellar where the water controller will go. A sign next to each cable end gives its signal, with an arrow pointing to it. To see what a cable is connected to, look at its end and press N or the middle mouse button. Every tank, sensor and machine has just one pin: copper if a value comes out of it, silver if one goes in. If the value has several bits, they all go through that one pin and along one wire.
 
 ![The sensors and outputs cabled to the water controller.](water-cabling.png)
 

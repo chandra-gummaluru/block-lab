@@ -50,7 +50,7 @@ function makePanel(mod, title) {
  *  spec: { title, text, fields: [{ name, label, value, type: 'text'|'number'|'select', options: [...] }], buttons: ['OK', 'Cancel'] }
  *  Resolves to { button, values } (button: the label pressed), or null if closed with Escape or the last button. */
 let dialogOpen = null;
-function ask(mod, spec = {}) {
+export function ask(mod, spec = {}) {
   if (dialogOpen) dialogOpen.close(null);
   return new Promise(resolve => {
     const prev = G.state === 'dialog' ? 'playing' : G.state;
@@ -71,7 +71,7 @@ function ask(mod, spec = {}) {
         for (const o of f.options || []) { const opt = document.createElement('option'); const [v, t] = Array.isArray(o) ? o : [o, o]; opt.value = v; opt.textContent = t; inp.appendChild(opt); }
         if (f.value !== undefined) inp.value = f.value;
       } else {
-        inp = document.createElement('input'); inp.type = f.type === 'number' ? 'number' : 'text';
+        inp = document.createElement(f.type === 'area' ? 'textarea' : 'input'); if (f.type === 'area') { inp.rows = f.rows || 4; inp.maxLength = f.max || 500; } else inp.type = f.type === 'number' ? 'number' : 'text';
         if (f.value !== undefined) inp.value = f.value;
         if (f.placeholder) inp.placeholder = f.placeholder;
       }
@@ -87,7 +87,7 @@ function ask(mod, spec = {}) {
     for (const b of labels) { const btn = document.createElement('button'); btn.textContent = b; btn.onclick = () => done(b); row.appendChild(btn); }
     body.appendChild(row);
     box.append(head, body); document.body.appendChild(box);
-    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'Enter' && e.target.tagName !== 'SELECT') { e.preventDefault(); done(labels[0]); } e.stopPropagation(); };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); done(null); } else if (e.key === 'Enter' && e.target.tagName !== 'SELECT' && !(e.target.tagName === 'TEXTAREA' && e.shiftKey)) { e.preventDefault(); done(labels[0]); } e.stopPropagation(); };
     box.addEventListener('keydown', onKey);
     function close(result) {
       box.remove(); dialogOpen = null;

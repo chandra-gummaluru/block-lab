@@ -11,7 +11,9 @@ import { renderFishing, updateDrops, updateInteraction } from './interaction.js'
 import { updateSurvival } from './survival.js';
 import { $, renderHUD } from './ui.js';
 import { emit } from './scripting.js';
+import { updateSigns } from './signs.js';
 import { netTick, renderOthers } from './net.js';
+let signTick = 0;
 export let last = performance.now(), fps = 0, fpsAcc = 0, fpsN = 0;
 let titleView = false;
 export const simActive = () => G.state === 'playing' || G.state === 'inventory' || G.state === 'station' || G.state === 'console' || G.state === 'chat' || G.state === 'dialog';
@@ -53,7 +55,7 @@ export function frame(now) {
     }
   }
   const alpha = G.simFrozen || !simActive() ? 1 : Math.min(1, G.acc / TICK);
-  updateChunks(); flushDirty();
+  updateChunks(); flushDirty(); if (++signTick % 12 === 0) updateSigns();
   camera.position.lerpVectors(player.prev, player.pos, alpha); camera.position.y += EYE;
   camera.rotation.set(player.pitch, player.yaw, 0);
   renderAnimals(alpha); updateFloaters(dt); hooks.machinesFrame?.(alpha, dt); renderFishing(); renderOthers(dt);

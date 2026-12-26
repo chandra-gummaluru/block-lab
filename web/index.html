@@ -370,7 +370,7 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
 .modPanelBody{padding:8px 10px}
 .modPanelBody p{margin:0 0 6px}
 .modDialog{position:fixed;left:50%;top:42%;transform:translate(-50%,-50%);width:min(380px,90vw);z-index:30;pointer-events:auto}
-.modField{display:flex;align-items:center;gap:8px;margin:0 0 8px}.modField span{flex:0 0 38%}.modField input,.modField select{flex:1;min-width:0;font:inherit;padding:3px 6px}
+.modField{display:flex;align-items:center;gap:8px;margin:0 0 8px}.modField span{flex:0 0 38%}.modField input,.modField select,.modField textarea{flex:1;min-width:0;font:inherit;padding:3px 6px}
 .modButtons{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}.modButtons button{font:inherit;padding:4px 12px;cursor:pointer}
 .modWindow{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(820px,94vw);height:min(88vh,900px);z-index:30;pointer-events:auto;display:flex;flex-direction:column;outline:none}
 .modWindow .modPanelHead{display:flex;align-items:center;justify-content:space-between;gap:8px}
@@ -792,6 +792,7 @@ body:has(.screen:not(.hidden)) #chatLog{visibility:hidden}
 .pageBody .sectionRow{margin-left:28px;padding-right:257px}.pageBody .ownBook .sectionRow{padding-right:313px}.covers{display:flex;gap:9px;padding:6px 3px}.cform .covers button.cover{width:30px;height:36px;min-height:0;margin:0;padding:0;flex:none;background:var(--c);box-shadow:0 0 0 3px #0c0b10,inset 6px 0 0 rgba(0,0,0,.3)}.cform .covers button.cover[aria-pressed=true]{box-shadow:0 0 0 3px #e3b448,inset 6px 0 0 rgba(0,0,0,.3)}
 .cform textarea.writing{font:20px/1.2 VT323,ui-monospace,monospace}#coursePage input:is([type=date],[type=time],[type=datetime-local]){color-scheme:dark}
 @media (max-width:900px){.pageBody .worldRow.chapterRow{flex-wrap:wrap}.pageBody .chapterRow .wname{flex:1 0 100%}.pageBody :is(.sectionRow,.ownBook .sectionRow){padding-right:8px}}
+.modDialog .modField textarea{font:26px/1.05 VT323,ui-monospace,monospace;resize:none;text-align:center;color:#f4ead2;background:#17161b;border:0;padding:8px;box-shadow:0 0 0 3px #0c0b10,inset 3px 3px 0 rgba(0,0,0,.5)}.modField span:empty{display:none}
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
 <script type="module" src="js/main.js"></script>

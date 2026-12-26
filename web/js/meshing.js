@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './icons.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SKY_PASS, chunks, getChunk, key, mountBack, mountOf, mountPoints, mountTurn, shapeBoxes } from './engine.js';
+import { doorJoins, B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SKY_PASS, chunks, getChunk, key, mountBack, mountOf, mountPoints, mountTurn, shapeBoxes } from './engine.js';
 import { R, S, px, tileUV } from './textures.js';
 import { lights, scene, solidMat, waterMat } from './render.js';
 import { player } from './player.js';
@@ -308,6 +308,7 @@ export function buildMesh(ch) {
     }
     if (SHAPE[id]) {   // slabs, stairs, walls, panes, carpets: each box's faces, with the texture cut to fit
       const boxes = shapeBoxes(id, getM(x, y, z), x, y, z, get), lo = [0, 0, 0], hi = [0, 0, 0], paint = def.paint?.[getM(x, y, z) & 8 ? 1 : 0];
+      const joins = def.joined ? doorJoins(id, getM(x, y, z), x, y, z, get, getM) : 0, along = getM(x, y, z) & 1 ? 2 : 0;      // a trapdoor that's part of a wider door
       let nth = -1;
       for (const bx of boxes) {
         nth++;
@@ -318,11 +319,16 @@ export function buildMesh(ch) {
           let fs;
           if (onEdge) {
             const nid = get(x + n[0], y + n[1], z + n[2]);
+            if (joins && ax === along && joins & (pos ? 2 : 1)) continue;
             if (OPAQUE[nid] || (nid === id && SHAPE[id] === 1 && getM(x + n[0], y + n[1], z + n[2]) === 2)) continue;
             fs = skyAt(x + n[0], y + n[1], z + n[2]);
           } else fs = skyAt(x, y, z);
-          const [u0, v0, u1, v1] = tileUV(paint ? paint[nth] : def.tiles[f]), fc = F.c;
-          const ua = F.u[0] ? 0 : F.u[1] ? 1 : 2, us = F.u[ua], va = F.v[0] ? 0 : F.v[1] ? 1 : 2, vs = F.v[va];
+          let ua = F.u[0] ? 0 : F.u[1] ? 1 : 2, us = F.u[ua], va = F.v[0] ? 0 : F.v[1] ? 1 : 2, vs = F.v[va], tile = paint ? paint[nth] : def.tiles[f];
+          if (joins && ax !== along) {      // its boards run across the hinge, and the frame goes round the whole door
+            if (ua !== along) [ua, us, va, vs] = [va, vs, ua, us];
+            tile = def.joined[us > 0 ? joins : (joins & 1 ? 2 : 0) | (joins & 2 ? 1 : 0)];
+          }
+          const [u0, v0, u1, v1] = tileUV(tile), fc = F.c;
           const base = out.n;
           for (let i = 0; i < 4; i++) {
             const c = [0, 0, 0];

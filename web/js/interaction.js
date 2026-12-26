@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './inventory.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, BLOCKS, CROSS, ITEMS, MODEL, REACH, SHAPE, SOLID, TOOL_DUR, toolDur, biomeAtPos, blockAtPos, dropsOf, formBox, getBlock, getMeta, hooks, mountOf, mountTurn, placeMeta, rand, setBlock, setCause, settings, shapeBoxes } from './engine.js';
+import { hingeAxis, B, BLOCKS, CROSS, ITEMS, MODEL, REACH, SHAPE, SOLID, TOOL_DUR, toolDur, biomeAtPos, blockAtPos, dropsOf, formBox, getBlock, getMeta, hooks, mountOf, mountTurn, placeMeta, rand, setBlock, setCause, settings, shapeBoxes } from './engine.js';
 import { CRACKS, camera, crack, crackMat, dayU, highlight, scene, shaderTime, solidMat } from './render.js';
 import { splash } from './weather.js';
 import { EYE, player } from './player.js';
@@ -104,10 +104,16 @@ export function useItem() {
     const { x: tx, y: ty, z: tz } = G.target;
     if (def.toggle) {   // open or close a door, trapdoor or gate (both halves of a door)
       if (buildingOff()) return;
-      const m = getMeta(tx, ty, tz) ^ 4; setCause('player'); setBlock(tx, ty, tz, G.target.id, m);
+      const id = G.target.id, was = getMeta(tx, ty, tz), m = was ^ 4, all = [[tx, tz]];
+      if (MODEL[id]?.flip) for (const s of [-1, 1]) {      // the whole of a wide trapdoor opens at once
+        const [dx, , dz] = hingeAxis(was);
+        for (let k = 1; k < 8 && getBlock(tx + s * k * dx, ty, tz + s * k * dz) === id && getMeta(tx + s * k * dx, ty, tz + s * k * dz) === was; k++) all.push([tx + s * k * dx, tz + s * k * dz]);
+      }
+      setCause('player'); for (const [x, z] of all) setBlock(x, ty, z, id, m);
       if (MODEL[G.target.id]?.door) { const oy = m & 8 ? ty - 1 : ty + 1; if (getBlock(tx, oy, tz) === G.target.id) setBlock(tx, oy, tz, G.target.id, m ^ 8); }
       setCause('script'); player.noise = 2; return;
     }
+    if (def.sign && !G.control) { if (!buildingOff()) hooks.editSign?.(tx, ty, tz); mouse.right = false; return; }
     if (def.container && !G.control) { hooks.openBox?.([tx, ty, tz], def); return; }   // a chest, barrel or shelves (ui.js)
     if (def.sleep) { trySleep(tx, ty, tz); return; }
   }
@@ -161,6 +167,9 @@ export function useItem() {
   if (emit('blockPlace', { x, y, z, block: s.item })) return;
   if (buildingOff()) return;
   let meta = placeMeta(it.block, G.target, player.yaw);
+  if (MODEL[it.block]?.flip) for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {      // beside another trapdoor it turns the same way, and becomes part of it
+    const m = getMeta(x + dx, y, z + dz); if (getBlock(x + dx, y, z + dz) === it.block && !!dx === !!hingeAxis(m)[0]) { meta = m; break; }
+  }
   const second = otherHalf(it.block, x, y, z, meta);
   if (second) {   // a door or a bed needs two blocks of room
     const there = getBlock(...second); if ((there !== 0 && !CROSS[there]) || second[1] >= 128) return;
@@ -177,6 +186,7 @@ export function useItem() {
   if (placed && second) setBlock(...second, it.block, meta | 8);
   setCause('script');
   if (placed && G.mode === 'survival') consumeSelected();
+  if (placed && BLOCKS[it.block].sign && !G.control) { mouse.right = false; hooks.editSign?.(x, y, z); }
 }
 /** What a part is fixed to: the wall or ceiling you click, or the same as the part you click beside. On a wall it points the way you click from the middle: up, right, down or left. */
 function mountMeta(def, hit, meta) {
