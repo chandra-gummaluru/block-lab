@@ -13,7 +13,7 @@ N, E, S = -29, 7, -19
 # cable: (the part it comes from or goes to, its bare ends)
 CABLES = {
     'htlvl': ('tank', [(-6, 52, N)]), 'gtlvl': ('tank', [(-4, 52, N)]), 'rblvl': ('rain_barrel', [(-2, 52, N)]), 'clogged': ('filter', [(-6, 50, N)]),
-    'muddy': ('sensor_mud', [(-4, 50, N)]), 'frozen': ('sensor_ice', [(-2, 50, N), (5, 56, -12)]), 'raining': ('sensor_rain', [(0, 50, N)]),
+    'muddy': ('sensor_mud', [(-4, 50, N)]), 'frozen': ('sensor_ice', [(-2, 50, N), (-26, 56, -8)]), 'raining': ('sensor_rain', [(0, 50, N)]),
     'pump': ('pump', [(2, 52, N)]), 'housevalve': ('valve', [(4, 52, N)]), 'gardenvalve': ('valve', [(6, 52, N)]), 'barrelvalve': ('valve', [(2, 50, N)]),
     'lakevalve': ('valve', [(4, 50, N)]), 'warning': (None, [(6, 50, N), (-4, 59, -24)]),
     'itemp': ('thermometer', [(E, 52, -28), (-6, 50, S)]), 'gtemp': ('thermometer', [(E, 52, -26), (-4, 52, S)]), 'otemp': ('thermometer', [(E, 50, -26), (-6, 52, S)]),
@@ -21,9 +21,9 @@ CABLES = {
     'furnace': ('furnace', [(E, 52, -22)]), 'gheater': ('heater', [(E, 50, -22)]), 'vents': ('vents', [(E, 52, -20)]), 'frost': (None, [(E, 50, -20), (-4, 59, -22)]),
     'sel': (None, [(-4, 50, S), (-1, 58, -26)]), 'shown': (None, [(-2, 52, S), (-1, 60, -26)]), 'sign': (None, [(0, 52, S)]), 'tens': (None, [(0, 50, S)]), 'ones': (None, [(-2, 50, S)]),
     'day': ('daylight', [(3, 52, S)]), 'on': (None, [(3, 50, S), (-3, 58, -26)]), 'light': (None, [(5, 52, S), (-3, 60, -26)]),
-    'bait': ('bait_box', [(5, 56, -8)]), 'full': ('fish_store', [(5, 56, -10)]), 'out': ('line_out', [(6, 56, -14)]), 'linein': ('line_in', [(8, 56, -14)]),
-    'bite': ('float_sensor', [(10, 56, -14)]), 'fish': ('hook_sensor', [(12, 56, -14)]), 'arm': ('arm', [(14, 56, -14)]), 'reel': ('reel', [(15, 56, -12)]),
-    'chute': ('chute', [(15, 56, -10)]), 'cutter': ('cutter', [(15, 56, -8)])}
+    'bait': ('bait_box', [(-26, 56, -4)]), 'full': ('fish_store', [(-26, 56, -6)]), 'out': ('line_out', [(-25, 56, -10)]), 'linein': ('line_in', [(-23, 56, -10)]),
+    'bite': ('float_sensor', [(-21, 56, -10)]), 'fish': ('hook_sensor', [(-19, 56, -10)]), 'arm': ('arm', [(-15, 56, -10)]), 'reel': ('reel', [(-14, 56, -8)]),
+    'chute': ('chute', [(-14, 56, -6)]), 'cutter': ('cutter', [(-17, 56, -10)])}
 
 
 class HutTest(unittest.TestCase):
@@ -112,7 +112,7 @@ class HutTest(unittest.TestCase):
                     if not (open_(*q) and open_(q[0], q[1] + 1, q[2]) and solid(q[0], q[1] - 1, q[2])): continue
                     if dy == 1 and not open_(x, y + 2, z) or dy < 0 and not all(open_(q[0], h, q[2]) for h in range(q[1], y + 2)): continue
                     seen.add(q); todo.append(q)
-        self.assertTrue((10, 56, -9) in seen, 'the boathouse'); self.assertTrue((11, 56, 11) in seen, 'the jetty'); self.assertTrue((21, self.top(21, -12) + 1, -12) in seen, 'the way to the cave'); self.assertTrue((-4, 58, -18) in seen, 'the furnace'); self.assertEqual(self.name(-4, 58, -19), 'furnace')
+        self.assertTrue((-20, 56, -7) in seen, 'the yard'); self.assertTrue((-19, 56, 11) in seen, 'the jetty'); self.assertTrue((21, self.top(21, -12) + 1, -12) in seen, 'the way to the cave'); self.assertTrue((-4, 58, -18) in seen, 'the furnace'); self.assertEqual(self.name(-4, 58, -19), 'furnace')
         r = self.r.mods.data['outpost']['robot']['pos']; self.assertTrue(any((r[0] + a, r[1], r[2] + b) in seen for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))), 'the robot')
 
     def test_what_the_labs_need_is_there(self):

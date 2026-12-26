@@ -4,13 +4,13 @@ As the days get shorter, the greenhouse grows less and less, and it won't feed y
 
 Fishing takes patience, though. A fish might bite at noon or at midnight, and a bite lasts only a moment. Someone would have to sit on the jetty watching the float day and night, all winter, and nobody can. So you'll build a machine by the lake that fishes by itself: it casts, waits, strikes when a fish bites, reels it in, puts it in the store, and starts again.
 
-On the point in front of the boathouse there's a fishing machine, with a casting arm, a reel and a cutter for snagged lines, and a chute into a fish store. The bait box is on the bank beside the boathouse, on the side away from the house. Sensors tell you whether the line is out or reeled in, whether the float has gone under, and whether there's a fish on the hook. The ice sensor from Lab 2 tells you when the lake has frozen. You'll put up a clock to time each step, and a 7-segment display that shows which step the machine is on. You'll need to make the clock and the display with the Fabricator.
+Along the shore, past the filter, is a stone-walled yard with a point of land in front of it. On the point there's a fishing machine, with a casting arm, a reel and a cutter for snagged lines, and a chute into a fish store. The bait box is on the bank behind the yard, on the side away from the house. Sensors tell you whether the line is out or reeled in, whether the float has gone under, and whether there's a fish on the hook. The ice sensor from Lab 2 tells you when the lake has frozen. You'll put up a clock to time each step, and a 7-segment display that shows which step the machine is on. You'll need to make the clock and the display with the Fabricator.
 
 Right-click the bait box to dig up worms and fill it. Right-click the fish store to clean the fish in it and put them in the food store as meals.
 
-Everything is already cabled to the boathouse, where the controller will go. The cable ends are at the foot of its walls:
+Everything is already cabled to the yard, where the controller will go. The cable ends are in its low walls:
 
-![Everything cabled to the fishing controller in the boathouse.](fishing-cabling.png)
+![Everything cabled to the fishing controller in the yard.](fishing-cabling.png)
 
 ## The Sensors
 
@@ -72,7 +72,7 @@ Don't build the controller as one big tangle of gates. Build these smaller circu
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
-Once `fisher` passes its test bench, place it in the boathouse and wire it to the cable ends. Use your `digit` chip from Lab 3 to show the state on the display.
+Once `fisher` passes its test bench, place it in the yard and wire it to the cable ends. Use your `digit` chip from Lab 3 to show the state on the display.
 
 ## Demo Checklist
 
