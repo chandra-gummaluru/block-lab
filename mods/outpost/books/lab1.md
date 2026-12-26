@@ -14,9 +14,11 @@ From the plane, you've salvaged:
 - the plane's beacon light, which still works
 - the plane's emergency rations of water and food
 
+The beacon light, the tools and the rations are in the chest beside the front door. The Fabricator, the computer, its screen and its keyboard are set up inside, and the scrapped parts are already in the Fabricator.
+
 ## Your Outpost
 
-In the days after the crash, you threw together a small house by the lake from logs, turf and a scrap of the plane, with a stone cellar dug out underneath it. Along its front wall is a workbench with a furnace for smelting, and next to it is a little greenhouse. There's nothing else here but the lake for water, the forest all around for wood and food, and a trail through the trees to the mouth of a huge cave (copper, iron, coal and more).
+In the days after the crash, you threw together a small house by the lake from logs, turf and a scrap of the plane, with a stone cellar dug out underneath it: the hatch is in the floor, just left of the door as you come in. Along its front wall is a workbench with a furnace for smelting, and next to it is a little greenhouse. Down on the shore there's a boathouse, with a jetty out to deep water. There's nothing else here but the lake for water, the forest all around for wood and food, and a huge cave (copper, iron, coal and more). To get to the cave, follow the path from the front door between the greenhouse and the boathouse. It ends at a timbered opening in the rocks, with a lantern beside it.
 
 You keep a log of the days and number them. You call them *sols*: one sol is a whole day and night in the valley, and passes in 20 minutes of real time. Your world keeps running even when nobody is online, so sols keep passing and the outpost keeps using its supplies. Press O at any time to see the sol, your supplies and the weather.
 

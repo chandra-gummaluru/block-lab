@@ -2,15 +2,15 @@
 
 As the days get shorter, the greenhouse grows less and less, and it won't feed you through the winter on its own. But the lake is full of fish, and every fish you catch becomes a meal.
 
-Fishing takes patience, though. A fish might bite at noon or at midnight, and a bite lasts only a moment. Someone would have to sit on the dock watching the float day and night, all winter, and nobody can. So you'll build a machine at the end of the dock that fishes by itself: it casts, waits, strikes when a fish bites, reels it in, puts it in the store, and starts again.
+Fishing takes patience, though. A fish might bite at noon or at midnight, and a bite lasts only a moment. Someone would have to sit on the jetty watching the float day and night, all winter, and nobody can. So you'll build a machine at the end of the jetty that fishes by itself: it casts, waits, strikes when a fish bites, reels it in, puts it in the store, and starts again.
 
-At the end of the dock there's a bait box, a fish store, and a fishing machine with a casting arm, a reel, a chute into the store and a cutter for snagged lines. Sensors tell you whether the line is out or reeled in, whether the float has gone under, and whether there's a fish on the hook. The ice sensor from Lab 2 tells you when the lake has frozen. You'll put up a clock to time each step, and a 7-segment display that shows which step the machine is on. You'll need to make the clock and the display with the Fabricator.
+At the end of the jetty there's a fishing machine, with a casting arm, a reel and a cutter for snagged lines. In front of the boathouse there's a fish store, with a chute into it, and the bait box is on the bank beside the boathouse. Sensors tell you whether the line is out or reeled in, whether the float has gone under, and whether there's a fish on the hook. The ice sensor from Lab 2 tells you when the lake has frozen. You'll put up a clock to time each step, and a 7-segment display that shows which step the machine is on. You'll need to make the clock and the display with the Fabricator.
 
 Right-click the bait box to dig up worms and fill it. Right-click the fish store to clean the fish in it and put them in the food store as meals.
 
-Everything is already cabled to the spot on the dock where the controller will go:
+Everything is already cabled to the back wall of the boathouse, where the controller will go:
 
-![Everything cabled to the fishing controller on the dock.](fishing-cabling.png)
+![Everything cabled to the fishing controller in the boathouse.](fishing-cabling.png)
 
 ## The Sensors
 
@@ -72,7 +72,7 @@ Don't build the controller as one big tangle of gates. Build these smaller circu
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
-Once `fisher` passes its test bench, place it on the dock and wire it to the cable ends. Use your `digit` chip from Lab 3 to show the state on the display.
+Once `fisher` passes its test bench, place it in the boathouse and wire it to the cable ends. Use your `digit` chip from Lab 3 to show the state on the display.
 
 ## Demo Checklist
 

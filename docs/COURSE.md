@@ -269,7 +269,7 @@ them again.
 
 The devices each lab needs are in the creative
 inventory: thermometers, dials and displays (Lab 3), the furnace, heater, vents and frost light
-(Lab 4), the daylight sensor (Lab 5), the dock's bait box, fish store, sensors, arm, reel, chute and cutter (Lab 6),
+(Lab 4), the daylight sensor (Lab 5), the bait box, fish store, sensors, arm, reel, chute and cutter (Lab 6),
 and the computer, screen, keyboard, bus cable and mining robot (Lab 7). Students make the parts each lab marks with a
 hammer (dials, displays, frost light, clock, radio) with the Fabricator.
 

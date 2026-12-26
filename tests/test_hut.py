@@ -9,11 +9,11 @@ from blocklab.room import Room
 from blocklab.server import ROOT
 
 SITE = ROOT / 'sites' / 'wired-to-survive-hut.json'
-N, E, S, DOCK = -29, 7, -19, 55
+N, E, S, BOAT = -29, 7, -19, -12
 # cable: (the part it comes from or goes to, its bare ends)
 CABLES = {
     'htlvl': ('tank', [(-6, 52, N)]), 'gtlvl': ('tank', [(-4, 52, N)]), 'rblvl': ('rain_barrel', [(-2, 52, N)]), 'clogged': ('filter', [(-6, 50, N)]),
-    'muddy': ('sensor_mud', [(-4, 50, N)]), 'frozen': ('sensor_ice', [(-2, 50, N), (0, DOCK, 1)]), 'raining': ('sensor_rain', [(0, 50, N)]),
+    'muddy': ('sensor_mud', [(-4, 50, N)]), 'frozen': ('sensor_ice', [(-2, 50, N), (10, 58, BOAT)]), 'raining': ('sensor_rain', [(0, 50, N)]),
     'pump': ('pump', [(2, 52, N)]), 'housevalve': ('valve', [(4, 52, N)]), 'gardenvalve': ('valve', [(6, 52, N)]), 'barrelvalve': ('valve', [(2, 50, N)]),
     'lakevalve': ('valve', [(4, 50, N)]), 'warning': (None, [(6, 50, N), (-4, 59, -24)]),
     'itemp': ('thermometer', [(E, 52, -28), (-6, 50, S)]), 'gtemp': ('thermometer', [(E, 52, -26), (-4, 52, S)]), 'otemp': ('thermometer', [(E, 50, -26), (-6, 52, S)]),
@@ -21,9 +21,9 @@ CABLES = {
     'furnace': ('furnace', [(E, 52, -22)]), 'gheater': ('heater', [(E, 50, -22)]), 'vents': ('vents', [(E, 52, -20)]), 'frost': (None, [(E, 50, -20), (-4, 59, -22)]),
     'sel': (None, [(-4, 50, S), (-1, 58, -26)]), 'shown': (None, [(-2, 52, S), (-1, 60, -26)]), 'sign': (None, [(0, 52, S)]), 'tens': (None, [(0, 50, S)]), 'ones': (None, [(-2, 50, S)]),
     'day': ('daylight', [(3, 52, S)]), 'on': (None, [(3, 50, S), (-3, 58, -26)]), 'light': (None, [(5, 52, S), (-3, 60, -26)]),
-    'bait': ('bait_box', [(0, DOCK, -3)]), 'full': ('fish_store', [(0, DOCK, -1)]), 'out': ('line_out', [(0, DOCK, 3)]), 'linein': ('line_in', [(2, DOCK, -2)]),
-    'bite': ('float_sensor', [(2, DOCK, 0)]), 'fish': ('hook_sensor', [(2, DOCK, 2)]), 'arm': ('arm', [(8, DOCK, -3)]), 'reel': ('reel', [(8, DOCK, -1)]),
-    'chute': ('chute', [(8, DOCK, 1)]), 'cutter': ('cutter', [(8, DOCK, 3)])}
+    'bait': ('bait_box', [(6, 58, BOAT)]), 'full': ('fish_store', [(8, 58, BOAT)]), 'out': ('line_out', [(12, 58, BOAT)]), 'linein': ('line_in', [(6, 56, BOAT)]),
+    'bite': ('float_sensor', [(8, 56, BOAT)]), 'fish': ('hook_sensor', [(10, 56, BOAT)]), 'arm': ('arm', [(14, 58, BOAT)]), 'reel': ('reel', [(16, 58, BOAT)]),
+    'chute': ('chute', [(14, 56, BOAT)]), 'cutter': ('cutter', [(16, 56, BOAT)])}
 
 
 class HutTest(unittest.TestCase):
@@ -48,6 +48,8 @@ class HutTest(unittest.TestCase):
         for _ in range(n): cls.r.tick()
 
     def name(self, *p): return self.r.world.block_name(*p)
+
+    def top(self, x, z): return next(y for y in range(70, 40, -1) if self.name(x, y, z) in ('grass', 'dirt', 'gravel', 'cobblestone'))
 
     def put(self, p, name, meta=0): self.r.world.set_block(*p, self.r.registry.B[name], meta)
 
@@ -94,11 +96,11 @@ class HutTest(unittest.TestCase):
         read = lambda c: sim.read(net[CABLES[c][1][0]])[0]
         self.assertEqual(read('otemp'), -7 & 31); self.assertNotEqual(read('itemp'), -7 & 31); s['forced'].pop('otemp')
 
-    def test_you_can_walk_from_the_door_to_the_dock_and_down_to_the_robot(self):
+    def test_you_can_walk_from_the_door_to_the_jetty_and_down_to_the_robot(self):
         self.load(); w = self.r.world; reg = w.reg
         def open_(x, y, z):
             b = reg.blocks[w.get_block(x, y, z)]
-            return not w.get_block(x, y, z) or b.name in ('torch',) or reg.cross[w.get_block(x, y, z)] or 'carpet' in b.name
+            return not w.get_block(x, y, z) or b.name in ('torch', 'lantern') or reg.cross[w.get_block(x, y, z)] or 'carpet' in b.name
         solid = lambda x, y, z: w.get_block(x, y, z) and not open_(x, y, z) and self.name(x, y, z) != 'water'
         start = (0, 58, -19); todo, seen = [start], {start}
         while todo:
@@ -110,7 +112,7 @@ class HutTest(unittest.TestCase):
                     if not (open_(*q) and open_(q[0], q[1] + 1, q[2]) and solid(q[0], q[1] - 1, q[2])): continue
                     if dy == 1 and not open_(x, y + 2, z) or dy < 0 and not all(open_(q[0], h, q[2]) for h in range(q[1], y + 2)): continue
                     seen.add(q); todo.append(q)
-        self.assertIn((4, DOCK + 1, 0), seen, 'the dock'); self.assertIn((-4, 58, -18), seen, 'the furnace'); self.assertEqual(self.name(-4, 58, -19), 'furnace')
+        self.assertTrue((10, 56, -9) in seen, 'the boathouse'); self.assertTrue((10, 56, 9) in seen, 'the end of the jetty'); self.assertTrue((21, self.top(21, -12) + 1, -12) in seen, 'the way to the cave'); self.assertTrue((-4, 58, -18) in seen, 'the furnace'); self.assertEqual(self.name(-4, 58, -19), 'furnace')
         r = self.r.mods.data['outpost']['robot']['pos']; self.assertTrue(any((r[0] + a, r[1], r[2] + b) in seen for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))), 'the robot')
 
     def test_what_the_labs_need_is_there(self):
@@ -124,7 +126,9 @@ class HutTest(unittest.TestCase):
         self.assertEqual(found.get('book_stand'), 1)
         self.assertEqual({w.reg.blocks[w.get_block(*p)].name for p in ((-3, y, -21) for y in range(50, 58))}, {'ladder'})
         self.assertGreater(sum(v for k, v in found.items() if k.endswith('leaves')), 15000)
-        self.assertEqual(w.boxes['-2,58,-25'][0]['item'], 'outpost:beacon')
+        chest = {i['item'] for i in w.boxes['2,58,-19']}; self.assertEqual(self.name(2, 58, -19), 'spruce_chest')
+        self.assertLessEqual({'outpost:beacon', 'iron_axe', 'iron_pickaxe', 'iron_shovel', 'ration', 'flask_clean'}, chest); self.assertLessEqual(len(w.boxes['2,58,-19']), 27)
+        self.assertLessEqual({i for i in chest if ':' not in i}, set(w.reg.items))
         x, y, z = (int(v // 1) for v in w.spawn_point()); self.assertEqual((self.name(x, y, z) in ('air', 'tall_grass', 'fern', 'shrub'), self.name(x, y + 1, z), self.name(x, y - 1, z) != 'air'), (True, 'air', True), (x, y, z))
         self.assertEqual(w.settings['land'], 'wilds')
         self.assertGreater(sum(w.get_block(-8 + i, 19, -14 + k) == 0 for i in range(-6, 7) for k in range(-6, 7)), 150, 'the big cave is still under it')

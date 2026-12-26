@@ -563,6 +563,7 @@ class _Gen:
         self.recipe('carpenters_bench', [('planks', 1)], 'wooden_bowl', 4)
         self.recipe('carpenters_bench', [('planks', 3), ('iron_nails', 1)], 'wooden_pail', 1)
         food('milk_pail', 'Pail of Milk', 'pail', '#f4f2ea', {'food': 2, 'drink': 6, 'spoil': 2, 'empty': 'wooden_pail'}, stack=1)
+        food('ration', 'Food Ration', 'sack', '#a89058', {'food': 8})      # keeps for years
         food('egg', 'Egg', 'egg', '#e8d4b0', {'food': 1, 'spoil': 10, 'cook': 'boiled_egg', 'poison': [0.15, 10]}, stack=16)
         food('boiled_egg', 'Boiled Egg', 'egg', '#f4ecdc', {'food': 4, 'spoil': 4})
         # milled: the quern
