@@ -160,7 +160,7 @@ async function onWelcome(msg) {
   G.rules = msg.rules || null;   // a course world's limits for students; null for staff and playing alone
   for (const p of msg.players) addOther(p);
   await netModHooks.start(msg.mods || []);
-  enterWorld(msg.you, msg.spawn, w);
+  enterWorld(msg.you, msg.spawn, w, msg.tutorial);
   if (msg.motd) chatLine('', msg.motd);
   if (!msg.single) chatLine('', 'Press Enter to chat. /who lists players.');
 }

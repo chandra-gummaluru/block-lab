@@ -302,6 +302,7 @@ def build(site):
     for y in (50, 51): s.set(-9, y, -26, 'outpost:tank', N)                        # two tanks, one on the other: 16 buckets
     s.call((-9, 50, -26), 'House tank (htlvl, 4 bits)'); s.call((-9, 51, -26), 'House tank (htlvl, 4 bits)')
     s.solid.update((-9, y, -26) for y in (50, 51)); s.end('wire', 'htlvl', (-8, 50, -26), (-8, 49, -26), (-8, 48, -26), part=(-9, 50, -26))
+    s.terminal('warning', N, '', (-10, 51, -28), (-10, 51, -29))                  # the low-water light (Lab 2), beside the tank it's about
     s.end('pipe', 'lake', (-14, 50, -24), (-15, 50, -24)); s.end('pipe', 'garden', (-9, 50, -22), (-9, 50, -21), (-9, 50, -20))
     s.end('pipe', 'barrel', (-12, 50, -26), (-12, 51, -26), (-12, 52, -26), (-12, 53, -26), (-12, 54, -26), (-12, 55, -26))
 
@@ -364,9 +365,8 @@ def build(site):
     for z in (z0, z0 + 2): s.set(-3, 64, z, 'spruce_planks'); s.set(-3, 65, z, 'air')
     for net, x in (('sign', 1), ('ones', 3)): s.terminal(net, N, '', (x, 60, b0), (x, 60, b1), (x, 60, b2), (x, 59, b2), deep=2)
     s.terminal('tens', N, '', (2, 60, b0), (2, 60, b1), (2, 59, b1))
-    # on the right the thermometer and the three dials (Lab 4), and on the left the two lights, either side of the stove
-    for net, z in (('htarget', -25), ('gtarget', -23), ('gtol', -21)): s.terminal(net, E, '', (5, 59, z), (6, 59, z))
-    for net, z in (('warning', -27), ('frost', -23)): s.terminal(net, W, '', (-5, 59, z), (-6, 59, z))
+    # on the right the thermometer and the dial that sets how warm it is in here (Lab 4). What belongs to the greenhouse or the water is there, not here
+    s.terminal('htarget', E, '', (5, 59, -25), (6, 59, -25))
     s.set(4, 59, -27, 'outpost:thermometer', 2 << 2); s.call((4, 59, -27), 'Indoor thermometer (itemp, 5 bits)'); s.terminal('itemp', E, '', (5, 59, -27), (6, 59, -27), part=(4, 59, -27)); s.solid.add((4, 59, -27))
     s.cable('furnace', (-4, 58, -25), 'outpost:furnace', E, (-4, 57, -25), (-4, 56, -25))
     # what's in it
@@ -414,6 +414,11 @@ def build(site):
     s.cable('gtemp', (12, G + 1, -22), 'outpost:thermometer', 0, *under(12, -22), name='Greenhouse thermometer (gtemp, 5 bits)')
     s.cable('gheater', (12, G + 1, -18), 'outpost:heater', N, *under(12, -18))
     s.cable('vents', (16, G + 3, -18), 'outpost:vents', N, (16, G + 2, -18), (16, G + 1, -18), *under(16, -18))
+
+    # its two dials (Lab 4) at the end of the path, either side of the water, and the frost light outside, by the door
+    for net, z in (('gtarget', -21), ('gtol', -19)):
+        s.set(16, G + 1, z, 'air'); s.set(17, G + 2, z, 'spruce_planks'); s.terminal(net, E, '', (17, G + 1, z), (17, G, z), (17, G - 1, z))
+    s.ground(10, -21, G); s.set(11, G + 2, -21, 'spruce_planks'); [s.set(x, G + 1, z, 'air') for x in (9, 10) for z in (-22, -21, -20) if s.H(x, z) <= G]; s.terminal('frost', E, '', (11, G + 1, -21), (11, G, -21), (11, G - 1, -21))
 
     # ===================== the other controllers, each where its work is =====================
     # the weather station: a clearing dug into the slope behind the house, among the instruments, with a mast
@@ -540,7 +545,7 @@ def build(site):
 
     # ===================== signs and name plates (each terminal in the cellar and the yard has its own name on it) =====================
     s.plate(-14, 51, -24, 'Lake', W); s.plate(-13, 51, -27, 'Rain barrel', N); s.plate(-9, 52, -27, 'House tank', N); s.plate(-9, 51, -21, 'Garden tank', S_)
-    s.plate(4, 60, -25, 'House', E); s.plate(4, 60, -23, 'Greenhouse', E); s.plate(4, 60, -21, 'Drift', E); s.plate(-4, 60, -27, 'Low water', W); s.plate(-4, 60, -23, 'Frost', W)
+    s.plate(4, 60, -25, 'House', E); s.plate(16, 60, -21, 'Temperature', E); s.plate(16, 60, -19, 'Drift', E); s.plate(-10, 52, -27, 'Low water', N); s.plate(10, 60, -21, 'Frost', E)
     s.plate(-4, 61, z0 + 1, 'Beacon', N); s.plate(2, 61, z0 + 1, 'Temperature', N); s.plate(4, 61, z0 + 1, 'Cellar', N)
     for x, z, text, b in ((5, -18, 'Cave', E), (-6, -18, 'Fishing', W)):          # and where the two paths go
         s.clear(x, z); s.sign(x, s.H(x, z) + 1, z, text, b | 8)

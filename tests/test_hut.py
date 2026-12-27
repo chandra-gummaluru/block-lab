@@ -24,10 +24,10 @@ PARTS = {'htlvl': 'tank', 'gtlvl': 'tank', 'rblvl': 'rain_barrel', 'clogged': 'f
          'barrelvalve': 'valve', 'lakevalve': 'valve', 'warning': None, 'itemp': 'thermometer', 'gtemp': 'thermometer', 'otemp': 'thermometer', 'htarget': None, 'gtarget': None, 'gtol': None, 'furnace': 'furnace', 'gheater': 'heater',
          'vents': 'vents', 'frost': None, 'sel': None, 'shown': None, 'sign': None, 'tens': None, 'ones': None, 'day': 'daylight', 'on': None, 'light': None, 'bait': 'bait_box', 'full': 'fish_store', 'out': 'line_out', 'linein': 'line_in',
          'bite': 'float_sensor', 'fish': 'hook_sensor', 'arm': 'arm', 'reel': 'reel', 'chute': 'chute', 'cutter': 'cutter'}
-UPSTAIRS = {'warning': (-5, 59, -27), 'frost': (-5, 59, -23), 'htarget': (5, 59, -25), 'gtarget': (5, 59, -23), 'gtol': (5, 59, -21), 'sel': (-1, 59, -28), 'shown': (-1, 60, -28), 'on': (-3, 59, -28), 'light': (-3, 61, -28)}
+BY_USE = {'warning': (-10, 51, -28), 'frost': (11, 59, -21), 'htarget': (5, 59, -25), 'gtarget': (17, 59, -21), 'gtol': (17, 59, -19), 'sel': (-1, 59, -28), 'shown': (-1, 60, -28), 'on': (-3, 59, -28), 'light': (-3, 61, -28)}
 def ends(cable):
     pin = PIN.get(cable, cable)
-    return [(x0 - row.split().index(pin), y, z) for y, zi, zo, x0, a, b in ROWS.values() for row, z in ((a, zi), (b, zo)) if pin in row.split()] + ([UPSTAIRS[cable]] if cable in UPSTAIRS else [])
+    return [(x0 - row.split().index(pin), y, z) for y, zi, zo, x0, a, b in ROWS.values() for row, z in ((a, zi), (b, zo)) if pin in row.split()] + ([BY_USE[cable]] if cable in BY_USE else [])
 CABLES = {c: (part, ends(c)) for c, part in PARTS.items()}      # and its ends: a terminal each
 
 
@@ -116,14 +116,14 @@ class HutTest(unittest.TestCase):
         tick()
 
     def test_every_terminal_has_its_name(self):
-        """Where the controllers go: the pin it goes to, on the terminal itself. Up in the house what plugs in is in rows, with a name plate over it."""
+        """Where the controllers go: the pin it goes to, on the terminal itself. What people use is where they use it, with a name plate over it."""
         signs = self.r.world.signs
         for k, t in signs.items(): self.assertIn(self.name(*map(int, k.split(','))), ('sign', 'name_plate', 'circuits:terminal'), k); self.assertNotRegex(t, '[\u25b2\u25bc]')
         for cable, (_, ends) in CABLES.items():
             for p in ends:
-                if p not in UPSTAIRS.values(): self.assertEqual(signs.get(','.join(map(str, p))), PIN.get(cable, cable))
-                else: self.assertIn(p[1], (59, 60, 61))
-        for x, y, z, what in ((4, 60, -25, 'House'), (4, 60, -23, 'Greenhouse'), (4, 60, -21, 'Drift'), (-4, 60, -27, 'Low water'), (-4, 60, -23, 'Frost')): self.assertEqual(signs[f'{x},{y},{z}'], what)
+                if p not in BY_USE.values(): self.assertEqual(signs.get(','.join(map(str, p))), PIN.get(cable, cable))
+                else: self.assertIn(p[1], (51, 59, 60, 61))
+        for x, y, z, what in ((4, 60, -25, 'House'), (16, 60, -21, 'Temperature'), (16, 60, -19, 'Drift'), (-10, 52, -27, 'Low water'), (10, 60, -21, 'Frost')): self.assertEqual(signs[f'{x},{y},{z}'], what)
 
     def test_a_bare_end_says_what_it_is_for(self):
         self.assertIn('From: House tank (htlvl, 4 bits)', self.board.describe(CABLES['htlvl'][1][0]))

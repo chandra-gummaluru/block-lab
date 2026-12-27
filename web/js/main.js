@@ -19,6 +19,7 @@ import './ui.js';
 import { settleSpawn } from './save.js';
 import { emit, listeners, logError } from './scripting.js';
 import './loop.js';
+import './tutorial.js';
 import './api.js';
 
 hooks.chunkDirty = ch => { if (currentCause !== 'net') dirtyQueue.add(ch); };      // what you change is drawn at once; what comes from the server a little at a time, nearest first (updateChunks)

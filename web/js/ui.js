@@ -211,6 +211,7 @@ export function takeCraft(shift) {
     if (shift) { if (!canAdd(item, count)) break; }
     else if (G.cursor && (G.cursor.item !== item || G.cursor.count + count > stackMax(item))) break;
     for (let i = 0; i < G.craft.length; i++) if (G.craft[i] && --G.craft[i].count <= 0) G.craft[i] = null;
+    hooks.did?.('craft');
     if (shift) addItem(item, count); else if (G.cursor) G.cursor.count += count; else G.cursor = { item, count };
   }
 }
@@ -257,14 +258,38 @@ $('invScreen').addEventListener('mousedown', e => {
 });
 addEventListener('contextmenu', e => e.preventDefault());
 
-// Screens and pointer lock
-let lockAsked = 0;   // when the game last asked for the mouse
-export function lockPointer() { lockAsked = performance.now(); try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* sandboxed frame: mouse look still works by moving the mouse */ } }
+// Screens and pointer lock. While playing, the game holds the mouse; in every other state it doesn't. The browser can
+// refuse the mouse (for a second or so after Esc, or until the next key or click) or grant it late, so rather than
+// asking once, keepMouse() below checks a few times a second and puts right whatever doesn't match.
+let lockAsked = -1e9;   // when the game last asked for the mouse
+let lockWorks = false;   // the browser has given the game the mouse before (some embedded pages never do: there, moving the mouse still looks around)
+let freeSince = 0;   // since when the game has been playing without the mouse; 0: it has it
+const locked = () => !!document.pointerLockElement;
+export function lockPointer() {
+  if (locked()) return;
+  lockAsked = performance.now(); freeSince ||= lockAsked;
+  try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* embedded page */ }
+}
+/** Playing, but the browser won't give the mouse back by itself: the view stays put and a click carries on. */
+const needsClick = () => lockWorks && G.state === 'playing' && !locked() && freeSince > 0 && performance.now() - freeSince > 1800;
+function keepMouse() {
+  if (G.state !== 'playing') { freeSince = 0; if (locked()) document.exitPointerLock(); }
+  else if (locked()) freeSince = 0;
+  else if (lockWorks && document.hasFocus() && performance.now() - lockAsked > 150) lockPointer();
+  document.body.classList.toggle('playing', G.state === 'playing' && !needsClick());   // hides the pointer, so only the crosshair shows
+  $('grab').classList.toggle('hidden', !needsClick());
+}
+setInterval(keepMouse, 100);
 // Losing the mouse while playing means the player pressed Esc: pause. But a release the game caused itself (opening
 // chat) can be reported just after the game asked for the mouse back, so ignore releases right after asking.
-document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && G.state === 'playing' && performance.now() - lockAsked > 250) pause(); });
+document.addEventListener('pointerlockchange', () => {
+  if (locked()) { lockWorks = true; lockAsked = -1e9; }   // it has the mouse: the next release is the player's
+  else if (G.state === 'playing' && performance.now() - lockAsked > 250) pause();
+  keepMouse();
+});
+addEventListener('keydown', e => { if (G.state === 'playing' && lockWorks && !locked() && e.code !== 'Escape') lockPointer(); }, true);
 export function showScreen(id) { for (const s of ['title', 'courseScreen', 'worldsScreen', 'createScreen', 'controlsScreen', 'pause', 'dead', 'invScreen', 'stationScreen', 'worldFile', 'texScreen', 'modsScreen']) $(s).classList.toggle('hidden', s !== id); }
-export function pause() { $('quitBtn').textContent = net.single ? 'Save and quit to title' : 'Leave world'; G.state = 'paused'; keys.clear(); mouse.left = mouse.right = false; showScreen('pause'); $('rdVal').textContent = G.RENDER_DIST; $('soundBtn').textContent = (G.soundOn ? 'On' : 'Off'); $('pauseInfo').textContent = `${net.single ? `Seed ${SEED} · ${cap(settings.worldType)} world · tick ${tickCount}. ` : ''}The world is saved automatically.`; save(); }
+export function pause() { $('quitBtn').textContent = net.single ? 'Save and quit to title' : 'Leave world'; G.state = 'paused'; keys.clear(); mouse.left = mouse.right = false; if (locked()) document.exitPointerLock(); showScreen('pause'); $('rdVal').textContent = G.RENDER_DIST; $('soundBtn').textContent = (G.soundOn ? 'On' : 'Off'); $('pauseInfo').textContent = `${net.single ? `Seed ${SEED} · ${cap(settings.worldType)} world · tick ${tickCount}. ` : ''}The world is saved automatically.`; save(); }
 export function resume() { showScreen(null); G.state = consoleOpen ? 'console' : 'playing'; initAudio(); if (!consoleOpen) lockPointer(); }
 export function die(why) { G.state = 'dead'; keys.clear(); mouse.left = mouse.right = false; if (document.pointerLockElement) document.exitPointerLock(); $('deathMsg').textContent = `${why || ''} Your inventory is kept.`; showScreen('dead'); }
 $('resumeBtn').onclick = resume;
@@ -492,9 +517,10 @@ addEventListener('keydown', e => {
   else if (G.state === 'console' && e.code === 'Escape') { e.preventDefault(); closeConsole(); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); mouse.left = mouse.right = false; });
+addEventListener('blur', () => { keys.clear(); mouse.left = mouse.right = false; if (lockWorks && G.state === 'playing' && !locked()) pause(); });
 addEventListener('mousemove', e => {
   if (G.state === 'playing') {
+    if (needsClick()) return;
     player.yaw -= e.movementX * 0.0025; player.pitch -= e.movementY * 0.0025;
     player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch));
   } else if (G.state === 'inventory') { const c = $('cursorStack'); c.style.left = e.clientX + 'px'; c.style.top = e.clientY + 'px'; }
@@ -502,7 +528,8 @@ addEventListener('mousemove', e => {
 canvas.addEventListener('mousedown', e => {
   if (G.state !== 'playing') return;
   initAudio();
-  if (!document.pointerLockElement) lockPointer();
+  if (needsClick()) { lockPointer(); return; }   // this click only takes the mouse back
+  lockPointer();
   if (e.button === 0) { mouse.left = true; mouse.clicked = true; mouse.breakCd = 0; }
   if (e.button === 2) { mouse.right = true; mouse.placeCd = 0; mouse.rightEdge = true; }
   if (e.button === 1) { e.preventDefault(); pickBlock(); }

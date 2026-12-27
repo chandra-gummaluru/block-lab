@@ -59,6 +59,16 @@ class RoomTest(unittest.TestCase):
         r.handle(pa, {'t': 'set', 'list': [[1, 41, 1, 'glass', 0]]}); r.tick()
         self.assertTrue(any(m.get('t') == 'blocks' and [1, 41, 1, 'glass', 0] in m['list'] for m in b.got if isinstance(m, dict)))
 
+    def test_the_tutorial_is_for_who_is_new_here(self):
+        """Until it's done, and again when the world was started over; not for staff who drop in on a group."""
+        def due(r, name, **kw): b = Inbox(); p = r.join(name, b, **kw); r.leave(p); return p, b.last('welcome')['tutorial']
+        r = self.room(); r.open('w', create={'seed': 7, 'mode': 'survival', 'settings': {'worldType': 'flat'}})
+        a = Inbox(); p = r.join('Ada', a); self.assertTrue(a.last('welcome')['tutorial'])
+        r.handle(p, {'t': 'state', 'data': {'pos': [0, 41, 0], 'tutorial': 'jump'}}); r.leave(p); self.assertTrue(due(r, 'Ada')[1], 'left halfway')
+        p = r.join('Ada', a); r.handle(p, {'t': 'state', 'data': {'pos': [0, 41, 0], 'tutorial': 'done'}}); r.leave(p); self.assertFalse(due(r, 'Ada')[1]); self.assertTrue(due(r, 'Ben')[1])
+        r.group = 'g01'; self.assertFalse(due(r, 'Staff', local=True)[1]); self.assertTrue(due(r, 'Cat', local=False)[1])
+        r.players_saved = {}; self.assertTrue(due(r, 'Ada', local=False)[1], 'the world was started over')
+
     def test_switches_mod_circuit_commands_messages_and_saving(self):
         r = self.room(); r.open('w', create={'seed': 7, 'settings': {'worldType': 'flat'}})
         a = Inbox(); pa = r.join('Ada', a)

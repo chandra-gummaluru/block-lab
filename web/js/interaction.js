@@ -90,7 +90,7 @@ export function breakBlock(x, y, z) {   // the player breaks a block (water flow
   const twice = SHAPE[id] === 1 && breakMeta === 2;   // a double slab is two slabs
   if (G.mode === 'survival' && canHarvest(b)) for (const [name, n] of b.empties && breakMeta ? [[b.empties, 1]] : dropsOf(b)) spawnDrop(name, twice ? n * 2 : n, x + 0.5, y + 0.4, z + 0.5);
   if (b.hardness > 0) wearTool();
-  player.exhaustion += 0.005; player.noise = 2;
+  player.exhaustion += 0.005; player.noise = 2; hooks.did?.('break');
 }
 export function intersectsEntity(e, x, y, z) { const p = e.pos; return p.x - e.hw < x + 1 && p.x + e.hw > x && p.y < y + 1 && p.y + e.h > y && p.z - e.hw < z + 1 && p.z + e.hw > z; }
 export function useItem() {
@@ -113,7 +113,7 @@ export function useItem() {
       }
       setCause('player'); for (const [x, z] of all) setBlock(x, ty, z, id, m);
       if (MODEL[G.target.id]?.door) { const oy = m & 8 ? ty - 1 : ty + 1; if (getBlock(tx, oy, tz) === G.target.id) setBlock(tx, oy, tz, G.target.id, m ^ 8); }
-      setCause('script'); player.noise = 2; return;
+      setCause('script'); player.noise = 2; hooks.did?.('use'); return;
     }
     const inHand = G.inv[G.selected];      // (a part you hold goes against a terminal)
     if (def.sign && !G.control && !(def.sign === 'label' && inHand && ITEMS[inHand.item].block !== undefined)) { if (!buildingOff()) hooks.editSign?.(tx, ty, tz); mouse.right = false; return; }
@@ -188,6 +188,7 @@ export function useItem() {
   G.placing = s.item; const placed = setBlock(x, y, z, it.block, meta); G.placing = null;
   if (placed && second) setBlock(...second, it.block, meta | 8);
   setCause('script');
+  if (placed) hooks.did?.('place');
   if (placed && G.mode === 'survival') consumeSelected();
   if (placed && BLOCKS[it.block].sign && !G.control) { mouse.right = false; hooks.editSign?.(x, y, z); }
 }
@@ -493,7 +494,7 @@ export function updateDrops(dt) {
     const dx = feet.x - p.x, dy = feet.y + 0.6 - p.y, dz = feet.z - p.z, dist = Math.hypot(dx, dy, dz);
     const room = d.age > 0 && canAdd(d.item, 1);
     if (room && dist < PICKUP_DIST) {
-      const left = addItem(d.item, d.count);
+      const left = addItem(d.item, d.count); hooks.did?.('pickup');
       if (!left) { removeDrop(d); continue; } else d.count = left;
     }
     if (room && dist < PULL_DIST) {   // pulled toward you

@@ -202,6 +202,8 @@ class Room:
         p.send({'t': 'welcome', 'id': p.id, 'name': p.name, 'single': self.single, 'world': info, 'rules': p.rules,
                 'signs': self.world.signs, 'registry': self.registry.to_client(), 'players': [self.info(q) for q in self.players.values() if q is not p],
                 'motd': self.motd or (f'Welcome to {self.name}' if not self.single else ''), 'spawn': [x, y, z], 'you': saved,
+                # someone new to this world, or to what it was reset to, is shown the basics; not staff who drop in on a group
+                'tutorial': (saved or {}).get('tutorial') != 'done' and not (self.group and p.local),
                 'mods': [{'id': m, 'name': self.available_mods[m][1]['name'], 'version': self.available_mods[m][1]['version'],
                           'client': f'mods/{m}/client.js' if self.available_mods[m][1]['hasClient'] else None} for m in self.mod_ids]})
 

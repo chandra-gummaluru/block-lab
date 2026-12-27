@@ -178,6 +178,11 @@ For owners, a world that comes with BlockLab (one named *Wired to Survive*) also
 has a newer version of it: that replaces the template and anything built in it, keeps the old one (**Undo update** puts it
 back), and leaves groups that have started alone. Owners also have the mods here.
 
+**The tutorial**: the first time someone enters a world, a card at the top of the screen walks them through the basics
+(looking, walking, breaking and placing blocks, the inventory, crafting, the book, chat). Each step is done by doing it, **Tab**
+skips one, and the pause menu can skip or replay it. It's kept with the world, so it comes back when the world is replaced or
+started over. Staff who visit a group's copy don't get it.
+
 **Deleting a world** (owners only): at the bottom of the **World** tab, type the world's name and press **Delete world**. It
 can't be done while someone is playing in it. The world, with its template and its groups, is moved to the course's
 `deleted-worlds` folder; **Settings**, **Deleted worlds** has a button to put it back.
