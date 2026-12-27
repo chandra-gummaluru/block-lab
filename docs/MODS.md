@@ -64,7 +64,8 @@ api.blocks.define('oven', shape='model', solid=True, facing=True, connects=kit.J
 
 A device has **one pin**, however many bits its value has: an output at the front, an input at the back, and a cable can also reach it through the
 floor. `kit.JOINS['in']` and `kit.JOINS['out']` are what `connects` should be, `kit.PORT[...]` what the circuit catalogue's `ports` should be, and
-`kit.pin('in', parts)` draws the terminal. `mount=True` lets a part go on walls and ceilings too.
+`kit.pin('in', parts)` draws the terminal. `mount=True` lets a part go on walls and ceilings too. `hung=[...]` gives other boxes to
+show when it's on a wall, written as if it lay on the floor, for something that should hang flat. `label=True` lets players write a name on a block.
 
 Make one general thing, not one for each place. There's a single tank, valve, thermometer and dial: two tanks together are a bigger tank, a
 thermometer reads the place it's in, and pressing R names a part or changes its settings.

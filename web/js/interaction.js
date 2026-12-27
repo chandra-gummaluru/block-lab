@@ -115,7 +115,8 @@ export function useItem() {
       if (MODEL[G.target.id]?.door) { const oy = m & 8 ? ty - 1 : ty + 1; if (getBlock(tx, oy, tz) === G.target.id) setBlock(tx, oy, tz, G.target.id, m ^ 8); }
       setCause('script'); player.noise = 2; return;
     }
-    if (def.sign && !G.control) { if (!buildingOff()) hooks.editSign?.(tx, ty, tz); mouse.right = false; return; }
+    const inHand = G.inv[G.selected];      // (a part you hold goes against a terminal)
+    if (def.sign && !G.control && !(def.sign === 'label' && inHand && ITEMS[inHand.item].block !== undefined)) { if (!buildingOff()) hooks.editSign?.(tx, ty, tz); mouse.right = false; return; }
     if (def.container && !G.control) { hooks.openBox?.([tx, ty, tz], def); return; }   // a chest, barrel or shelves (ui.js)
     if (def.sleep) { trySleep(tx, ty, tz); return; }
   }

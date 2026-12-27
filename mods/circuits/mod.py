@@ -66,6 +66,10 @@ def setup(api):
                                   {'box': [6, 4, 4, 10, 5, 12], 'tex': 'ns'}])
     cat.add('cross', {'kind': 'cross', 'display': 'Crossover', 'ports': [], 'looks': looks}, list(looks.values()))
 
+    # A terminal: where a cable comes out of a wall, with its name on it
+    api.blocks.define('terminal', display='Terminal (a cable comes out here)', hardness=0.5, facing=True, label=True, connects=['front', 'back', 'down'], texture=tx.terminal())
+    cat.add('terminal', {'kind': 'through', 'display': 'Terminal', 'ports': []}, ['circuits:terminal'])
+
     for g, label in GATES.items():
         plate(g, f'{label} gate', g, {'left': 'in', 'right': 'in', 'front': 'out'})
         cat.add(g, {'kind': g, 'display': f'{label} gate', 'ports': [('left', 'in', 'a'), ('right', 'in', 'b'), ('front', 'out', 'y')]}, [f'circuits:{g}'])
@@ -150,6 +154,7 @@ def setup(api):
             if rec.get('out', [None])[0] == 'copper_wire': rec['out'][0] = 'circuits:wire'
     api.recipes.add(('wire', 8), shapeless=['iron_ingot', 'stick'])
     api.recipes.add(('cross', 1), shapeless=['wire', 'wire'])
+    api.recipes.add(('terminal', 1), shapeless=['wire', 'iron_ingot'])
     api.recipes.add(('switch', 1), shape=['s', 'c'], key={'s': 'stick', 'c': 'cobblestone'})
     api.recipes.add(('lamp', 2), shape=['g', 'c', 'g'], key={'g': 'glass', 'c': 'coal'})
 

@@ -3,7 +3,7 @@
 // every tick. This file draws them, lets players stand on them and be carried, and handles seats.
 import * as THREE from 'three';
 import { G } from './state.js';
-import { B, BLOCKS, CROSS, OPAQUE, SHAPE, getBlock, hooks, mountOf, mountPoints, shapeBoxes } from './engine.js';
+import { B, BLOCKS, CROSS, OPAQUE, SHAPE, getBlock, hooks, isHung, mountOf, mountPoints, shapeBoxes } from './engine.js';
 import { tileUV } from './textures.js';
 import { CROSS_QUADS, CU, CV, FACES } from './meshing.js';
 import { scene, solidMat } from './render.js';
@@ -51,8 +51,8 @@ export function bodyGeometry(blocks) {
         o.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
     } else if (def.form === 'parts') {
-      const f = def.facing ? meta & 3 : 0;
-      def.parts.forEach((p, i) => { const bx = turnBox(p.box, f).map(v => v / 16), t = TURN_FACES[f].map(k => def.ptiles[i][k]); for (let k = 0; k < 6; k++) face(x, y, z, bx, k, t[k], !!p.fit, k === 2 ? f : 0); });
+      const f = def.facing ? meta & 3 : 0, hung = def.hung && isHung(def, meta), tiles = hung ? def.htiles : def.ptiles;
+      (hung ? def.hung : def.parts).forEach((p, i) => { const bx = turnBox(p.box, f).map(v => v / 16), t = TURN_FACES[f].map(k => tiles[i][k]); for (let k = 0; k < 6; k++) face(x, y, z, bx, k, t[k], !!p.fit, k === 2 ? f : 0); });
     } else if (def.form) {      // plates, wires and pipes ride along as low boxes
       const h = def.form === 'plate' ? (def.height || 3) / 16 : 1 / 16, m = meta & 3, t = def.rtiles ? def.rtiles[m] : def.tiles;
       for (let k = 0; k < 6; k++) face(x, y, z, [0, 0, 0, 1, h, 1], k, t[k], false, def.rtiles && k === 2 ? m : 0);

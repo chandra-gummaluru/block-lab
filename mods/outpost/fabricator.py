@@ -18,7 +18,7 @@ MATERIAL_OF = {v: k for k, v in ITEM_OF.items()}
 
 # From Lab 1's table of parts. Wire is printed 8 at a time for 1 copper, crossovers 4 at a time.
 COSTS = {
-    'wire': {'copper': 1 / 8}, 'cross': {'copper': 1 / 4}, 'const': {'copper': 1},
+    'wire': {'copper': 1 / 8}, 'cross': {'copper': 1 / 4}, 'const': {'copper': 1}, 'terminal': {'copper': 1, 'iron': 1},
     'not': {'copper': 1, 'clay': 1}, 'nand': {'copper': 2, 'clay': 1}, 'nor': {'copper': 2, 'clay': 1},
     'and': {'copper': 3, 'clay': 2}, 'or': {'copper': 3, 'clay': 2},
     'xor': {'copper': 4, 'clay': 2, 'quartz': 1}, 'xnor': {'copper': 5, 'clay': 3, 'quartz': 1},
@@ -31,7 +31,7 @@ COSTS = {
     'radio': {'copper': 4, 'gold': 1, 'quartz': 2},
 }
 # What the Fabricator can print: (item, how many, cost key, shown as)
-MENU = [('circuits:wire', 8, 'wire', 'Copper wire (8)'), ('circuits:cross', 4, 'cross', 'Crossover (4)'),
+MENU = [('circuits:wire', 8, 'wire', 'Copper wire (8)'), ('circuits:cross', 4, 'cross', 'Crossover (4)'), ('circuits:terminal', 1, 'terminal', 'Terminal'),
         ('circuits:switch', 1, 'switch', 'Switch'), ('circuits:lamp', 1, 'lamp', 'Lamp (LED)'),
         ('circuits:not', 1, 'not', 'NOT gate'), ('circuits:and', 1, 'and', 'AND gate'), ('circuits:or', 1, 'or', 'OR gate'),
         ('circuits:nand', 1, 'nand', 'NAND gate'), ('circuits:nor', 1, 'nor', 'NOR gate'), ('circuits:xor', 1, 'xor', 'XOR gate'),

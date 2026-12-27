@@ -32,6 +32,8 @@ class SignsTest(unittest.TestCase):
         for bad in (None, [1], ['a', 2, 3], [1, 999, 1]): self.r.handle(self.p, {'t': 'sign', 'at': bad, 'text': 'x'})
         self.assertEqual(self.r.world.signs, {})
 
+    def test_a_name_plate_takes_a_name(self): self.put('name_plate'); self.write('Frost'); self.assertEqual(self.r.world.signs, {'1,41,1': 'Frost'})
+
     def test_students_who_cannot_build_cannot_write(self):
         self.put('sign'); self.p.rules = {'build': False}; self.write('hi'); self.assertEqual(self.r.world.signs, {})
 

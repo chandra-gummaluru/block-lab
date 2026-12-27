@@ -4,7 +4,7 @@ and everything the labs need, already cabled.
     python tools/build_hut.py
 
 The land comes from the 'wilds' landscape (blocklab/land.py), so only what's built here is saved. Cables and pipes are laid by a router that finds its
-own way through the ground and never lets two of them touch. Every cable ends in a bare wire in a wall of the cellar, where that lab's controller goes."""
+own way through the ground and never lets two of them touch. Every cable ends in a terminal in a wall of the cellar, where that lab's controller goes."""
 import json, math, random, sys, tempfile
 from heapq import heappop, heappush
 from pathlib import Path
@@ -34,6 +34,8 @@ class Site:
         self.owner = {'wire': {}, 'pipe': {}}      # cell -> net, for cells that belong to a net (its wires, and the parts it joins)
         self.zone = {'wire': {}, 'pipe': {}}       # cell -> the nets it would touch
         self.nets = {'wire': {}, 'pipe': {}}       # net -> [chains of cells]
+        self.crossed = set()                       # cells of a cable that are a crossover, because there's another cable under them
+        self.terminals = {}                        # cell -> (the wall it's in, its name)
 
     # ----- blocks -----
     def set(self, x, y, z, name, meta=0): self.w.set_block(x, y, z, self.B[name], meta)
@@ -59,6 +61,13 @@ class Site:
     def sign(self, x, y, z, text, back=None):
         """A sign, hung with its back to a wall (N, E, S_ or W), or (back + 8) on a post."""
         self.set(x, y, z, 'sign', back); self.w.signs[f'{x},{y},{z}'] = text
+
+    def plate(self, x, y, z, text, back): self.set(x, y, z, 'name_plate', back); self.w.signs[f'{x},{y},{z}'] = text
+
+    def terminal(self, net, back, name, *cells, deep=1, part=None):
+        """A cable that comes out of a wall (back: which one, N, E, S_ or W): its first cell is a terminal. deep: how many terminals it goes through first."""
+        for i, c in enumerate(cells[:deep]): self.terminals[c] = (back, name if i == 0 else '')
+        self.end('wire', net, *cells, part=part)
 
     def keep(self, x0, y0, z0, x1, y1, z1):
         for x in range(x0, x1 + 1):
@@ -105,7 +114,8 @@ class Site:
         for net in order:
             for c in paths[net]: self.set(*c, block); self.claim(kind, net, c)
             for e in nets[net]:
-                for c in e: self.set(*c, block)
+                for c in e: self.set(*c, *(('circuits:terminal', self.terminals[c][0]) if c in self.terminals else ('circuits:cross',) if c in self.crossed else (block,)))
+        if kind == 'wire': self.w.signs.update({','.join(map(str, c)): name for c, (_, name) in self.terminals.items() if name})
         return {n: [*paths[n], *(c for e in nets[n] for c in e)] for n in order}
 
     def untangle(self, kind, rnd):
@@ -239,8 +249,12 @@ def build(site):
         d = (0, 0, -1) if z == -29 else (0, 0, 1) if z == -19 else (1, 0, 0) if x == 9 else (-1, 0, 0)
         cells = [(x, y, z)] + [(x + d[0] * i, y, z + d[2] * i) for i in range(1, 4 if y > 51 else 2)]      # the top row goes further out before
         cells += [(cells[-1][0], h, cells[-1][2]) for h in range(y - 1, 46, -1)]                          # it turns down, clear of the bottom row
-        s.end('wire', net, *cells)
+        s.terminal(net, N if z == -29 else S_ if z == -19 else E, {'shown': 'l', 'ones': 'd', 'sign': 'minus', 'tens': 'ten'}.get(net, net), *cells)
 
+    for y in (50, 51, 52):                                      # boards for the terminals to sit in: the water controller's, the heating's, the weather station's and the beacon's
+        for x in range(-6, 7): s.set(x, y, -29, 'spruce_planks')
+        for z in range(-28, -19): s.set(9, y, z, 'spruce_planks')
+        for x in (*range(-6, 1), 3, 4, 5): s.set(x, y, -19, 'spruce_planks')
     # --- Lab 2, on the north wall: what the water controller reads, then what it drives
     for net, x, y in (('htlvl', -6, 52), ('gtlvl', -4, 52), ('rblvl', -2, 52), ('clogged', -6, 50), ('muddy', -4, 50), ('frozen', -2, 50), ('raining', 0, 50),
                       ('pump', 2, 52), ('housevalve', 4, 52), ('gardenvalve', 6, 52), ('barrelvalve', 2, 50), ('lakevalve', 4, 50), ('warning', 6, 50)): stub(net, x, y, -29)
@@ -268,7 +282,7 @@ def build(site):
     x0, x1, z0, z1 = -5, 5, -28, -20                             # the room's walls; the turf goes on behind them, and the cables run in it
     top = lambda x: 67 - abs(x)                                 # the roof's height
     board = lambda: pick('spruce_planks', 'spruce_planks', 'spruce_planks', 'spruce_planks', 'larch_planks')
-    north, south = z0 - 4, z1 + 1                               # the eaves
+    north, south = z0 - 5, z1 + 1                               # the eaves
     for x in range(-9, 10):
         for z in range(north, south + 1):
             t = top(x); eave, room = z in (north, south), x0 < x < x1 and z0 < z < z1
@@ -282,16 +296,14 @@ def build(site):
                 elif z in (north + 1, z1): b = log()                                    # the two ends
                 elif y == t - 1: b = board()
                 elif room: b = 'air'
-                elif z == z0 and abs(x) < x1: b = 'spruce_planks'
-                elif abs(x) == x1 and z > z0: b = log()
+                elif z == z0 and abs(x) < x1: b = 'spruce_log' if x in (-4, -2, 0, 4) else 'spruce_planks'      # boards between posts, two apart: whatever plugs in goes between two of them
+                elif abs(x) == x1 and z > z0: b = 'spruce_planks' if z % 2 else 'spruce_log'
                 else: b = 'dirt'
                 s.set(x, y, z, b, (1 if x < 0 else 3) if b.endswith('stairs') else 0)
             for y in range(Y, 70): (s.hidden if north + 1 < z < z1 and not eave and y < min(t, 61) and (abs(x) > x1 or z < z0) else s.solid).add((x, y, z))
             if y > t and not eave and x and s.get(x, t, z) == 'grass':
                 q = rnd.random()
                 if q < .8: s.set(x, t + 1, z, 'tall_grass' if q < .62 else 'fern' if q < .72 else pick('dandelion', 'poppy', 'shrub') if s.B.get('dandelion') and s.B.get('poppy') else 'shrub')
-    for x, zs in ((-7, (-26, -24)), (7, (-27, -25, -23))):       # boards behind the cable ends, where they show through the wall
-        for z in zs: s.set(x, 59, z, 'spruce_planks')
     for x, y in ((3, 60), (3, 61), (4, 60)): s.set(x, y, z1, 'white_concrete')                # a scrap of the plane, where the logs ran short
     for z in range(north, south + 1):
         if z % 3: s.set(0, 68, z, pick('spruce_slab', 'spruce_slab', 'pine_slab'))
@@ -314,27 +326,22 @@ def build(site):
     for x in (-3, 1, 2, 3): s.set(x, 62, -23, 'spruce_fence')
     s.set(2, 62, -21, 'lantern')
 
-    # the display board on the back wall (Lab 3): what's shown over the dial, and the three digits side by side
-    b0, b1, b2 = z0, z0 - 1, z0 - 2
-    s.end('wire', 'shown', (-1, 60, b0), (-1, 60, b1), (-1, 60, b2)); s.end('wire', 'sel', (-1, 58, b0), (-1, 57, b0), (-1, 56, b0))
-    for net, x in (('sign', 1), ('tens', 2), ('ones', 3)):
-        s.set(x, 59, b0, 'circuits:cross'); s.claim('wire', net, (x, 59, b0))
-        if net == 'tens': s.end('wire', net, (2, 59, b1), (2, 58, b1), (2, 57, b1))
-        else:
-            s.set(x, 59, b1, 'circuits:cross'); s.claim('wire', net, (x, 59, b1)); s.solid.add((x, 59, b1))
-            s.end('wire', net, (x, 59, b2), (x, 58, b2))
-    # the switch and the beacon from Lab 1, for Lab 5
-    s.end('wire', 'on', (-3, 58, b0), (-3, 57, b0), (-3, 56, b0)); s.end('wire', 'light', (-3, 60, b0), (-3, 60, b1), (-3, 60, b2))
-    # the three dials (Lab 4) on the right, and the two lights on the left over the stove
-    for net, y, z in (('htarget', 59, -25), ('gtarget', 59, -23)): s.end('wire', net, (5, y, z), (6, y, z))
-    s.end('wire', 'gtol', (5, 58, -24), (5, 57, -24), (5, 56, -24))
-    for net, z in (('warning', -26), ('frost', -24)): s.end('wire', net, (-5, 59, z), (-6, 59, z))
-    s.set(4, 60, -27, 'outpost:thermometer', E); s.call((4, 60, -27), 'Indoor thermometer (itemp, 5 bits)'); s.end('wire', 'itemp', (5, 60, -27), (5, 59, -27), (6, 59, -27), part=(4, 60, -27)); s.solid.add((4, 60, -27))
+    # what plugs in up here goes in rows, at eye level (59), with its name over it. On the back wall, from the left: the switch and the beacon light from
+    # Lab 1, one over the other (for Lab 5), then the display board (Lab 3): the dial, what it's showing over it, and the three digits side by side
+    b0, b1, b2, b3 = z0, z0 - 1, z0 - 2, z0 - 3
+    for net, x in (('on', -3), ('sel', -1)): s.terminal(net, N, '', (x, 59, b0), (x, 59, b1), (x, 58, b1))
+    for net, x in (('light', -3), ('shown', -1)): s.terminal(net, N, '', (x, 60, b0), (x, 60, b1), (x, 60, b2), (x, 60, b3), (x, 59, b3)); s.crossed.add((x, 60, b1))      # over the other one's wire
+    for net, x in (('sign', 1), ('ones', 3)): s.terminal(net, N, '', (x, 60, b0), (x, 60, b1), (x, 60, b2), (x, 59, b2), deep=2)
+    s.terminal('tens', N, '', (2, 60, b0), (2, 60, b1), (2, 59, b1))
+    # on the right the thermometer and the three dials (Lab 4), and on the left the two lights, either side of the stove
+    for net, z in (('htarget', -25), ('gtarget', -23), ('gtol', -21)): s.terminal(net, E, '', (5, 59, z), (6, 59, z))
+    for net, z in (('warning', -27), ('frost', -23)): s.terminal(net, W, '', (-5, 59, z), (-6, 59, z))
+    s.set(4, 59, -27, 'outpost:thermometer', 2 << 2); s.call((4, 59, -27), 'Indoor thermometer (itemp, 5 bits)'); s.terminal('itemp', E, '', (5, 59, -27), (6, 59, -27), part=(4, 59, -27)); s.solid.add((4, 59, -27))
     s.cable('furnace', (-4, 58, -25), 'outpost:furnace', E, (-4, 57, -25), (-4, 56, -25))
     # what's in it
-    s.set(3, 58, -21, 'outpost:fabricator', N); s.set(-4, 58, -22, 'book_stand', W)
+    s.set(3, 58, -21, 'outpost:fabricator', N); s.set(-4, 58, -21, 'book_stand', W)
     s.set(1, 58, -21, 'outpost:keyboard', N); s.set(2, 58, -21, 'outpost:computer', N); s.set(2, 59, -21, 'outpost:screen', N)
-    s.set(-4, 58, -27, 'spruce_chest', S_); s.set(-4, 59, -27, 'lantern')
+    s.set(-4, 58, -27, 'spruce_chest', S_); s.set(3, 59, -21, 'lantern')
     # what came off the plane, in a chest beside the front door
     s.set(2, 58, -19, 'spruce_chest', S_); s.solid.add((2, 58, -19))
     bare = {(x, z) for x in range(-1, 4) for z in range(-19, -14)} | {(x, z) for x in (-8, -7, -6) for z in (-15, -14, -13)}      # nothing grows right in front of it, or where players start
@@ -441,7 +448,7 @@ def build(site):
     s.keep(wx0, D, wz0, wx1, D + 4, -3)
     fisher = (('out', -25, wz0), ('linein', -23, wz0), ('bite', -21, wz0), ('fish', -19, wz0), ('cutter', -17, wz0),
               ('frozen', wx0, -7), ('full', wx0, -5), ('bait', wx0, -3), ('arm', wx1, -7), ('reel', wx1, -5), ('chute', wx1, -3))      # two apart, so what's wired to one never touches the next
-    for net, x, z in fisher: s.end('wire', net, *[(x, y, z) for y in (D + 1, D, D - 1)])
+    for net, x, z in fisher: s.terminal(net, N if z == wz0 else W if x == wx0 else E, {'arm': 'cast', 'chute': 'store', 'cutter': 'cut'}.get(net, net), *[(x, y, z) for y in (D + 1, D, D - 1)])
     dev = lambda net, b, m=S_: s.cable(net, (gear[net][0], D + 1, gear[net][1]), 'outpost:' + b, m)
     dev('arm', 'arm'); dev('reel', 'reel', E); dev('cutter', 'cutter', W); dev('linein', 'line_in', E); dev('out', 'line_out', W); dev('bite', 'float_sensor', W); dev('fish', 'hook_sensor'); dev('chute', 'chute', E)
     fx, fz_ = gear['store']; s.set(fx, D + 1, fz_, 'outpost:fish_store', W); s.solid.add((fx, D + 1, fz_)); s.end('wire', 'full', (fx, D, fz_), part=(fx, D + 1, fz_))
@@ -481,19 +488,11 @@ def build(site):
                 for a, b, c in ((0, 1, 0), (0, 2, 0), (1, 1, 0), (-1, 1, 0), (0, 1, 1), (0, 1, -1)):
                     if s.get(x + a, h + b, z + c) in ('air', 'tall_grass', 'fern', 'shrub'): s.set(x + a, h + b, z + c, 'spruce_leaves')
 
-    # ===================== signs: what each cable end is =====================
-    up_down = lambda top, bottom: '\n'.join([*([f'▲ {top}'] if top else []), *([f'▼ {bottom}'] if bottom else [])])
-    for x, t, b in ((-6, 'htlvl', 'clogged'), (-4, 'gtlvl', 'muddy'), (-2, 'rblvl', 'frozen'), (0, '', 'raining'), (2, 'pump', 'barrelvalve'), (4, 'housevalve', 'lakevalve'), (6, 'gardenvalve', 'warning')):
-        s.sign(x, 51, -28, up_down(t, b), N)
-    for z, t, b in ((-28, 'itemp', 'htarget'), (-26, 'gtemp', 'otemp'), (-24, 'gtarget', 'gtol'), (-22, 'furnace', 'gheater'), (-20, 'vents', 'frost')): s.sign(8, 51, z, up_down(t, b), E)
-    for x, t, b in ((-6, 'otemp', 'itemp'), (-4, 'gtemp', 'sel'), (-2, 'l', 'd'), (0, 'minus', 'ten'), (3, 'day', 'on'), (5, 'light', '')): s.sign(x, 51, -20, up_down(t, b), S_)
+    # ===================== signs and name plates (each terminal in the cellar and the yard has its own name on it) =====================
     s.sign(0, 52, -28, 'Water', N); s.sign(8, 52, -23, 'Heating', E); s.sign(-3, 52, -20, 'Weather', S_); s.sign(4, 52, -20, 'Beacon', S_)
-    s.sign(-14, 51, -24, 'Lake', W); s.sign(-13, 51, -27, 'Rain barrel', N); s.sign(-9, 52, -27, 'House tank', N); s.sign(-9, 51, -21, 'Garden tank', S_)
-    s.sign(4, 60, -25, 'House', E); s.sign(4, 60, -23, 'Greenhouse', E); s.sign(4, 59, -24, 'Drift', E); s.sign(4, 59, -26, 'Cellar', E)
-    s.sign(-4, 60, -26, 'Low water', W); s.sign(-4, 60, -24, 'Frost', W); s.sign(-3, 59, z0 + 1, 'Beacon', N); s.sign(2, 60, z0 + 1, 'Temperature', N)
-    for net, x, z in fisher:
-        pin = {'arm': 'cast', 'chute': 'store', 'cutter': 'cut'}.get(net, net); b, dx, dz = (N, 0, 1) if z == wz0 else (W, 1, 0) if x == wx0 else (E, -1, 0)
-        s.set(x, D + 2, z, wall()); s.sign(x + dx, D + 2, z + dz, f'▼ {pin}', b)
+    s.plate(-14, 51, -24, 'Lake', W); s.plate(-13, 51, -27, 'Rain barrel', N); s.plate(-9, 52, -27, 'House tank', N); s.plate(-9, 51, -21, 'Garden tank', S_)
+    s.plate(4, 60, -25, 'House', E); s.plate(4, 60, -23, 'Greenhouse', E); s.plate(4, 60, -21, 'Drift', E); s.plate(-4, 60, -27, 'Low water', W); s.plate(-4, 60, -23, 'Frost', W)
+    s.plate(-3, 61, z0 + 1, 'Beacon', N); s.plate(2, 61, z0 + 1, 'Temperature', N); s.plate(4, 61, z0 + 1, 'Cellar', N)
     for x, z, text, b in ((5, -18, 'Cave', E), (-6, -18, 'Fishing', W)):          # and where the two paths go
         s.clear(x, z); s.sign(x, s.H(x, z) + 1, z, text, b | 8)
 

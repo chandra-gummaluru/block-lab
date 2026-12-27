@@ -98,6 +98,8 @@ GATE = {'boxes': [[0, 0, 7, 2, 15, 9], [14, 0, 7, 16, 15, 9], [2, 6, 7, 14, 9, 9
 LADDER = {'boxes': [[1, 0, 0, 3, 16, 2], [13, 0, 0, 15, 16, 2], [3, 2, 0, 13, 3, 1], [3, 6, 0, 13, 7, 1], [3, 10, 0, 13, 11, 1], [3, 14, 0, 13, 15, 1]], 'wall': True}
 # a sign hangs on the wall you click, or stands on a post on the ground ('head'); what's written on it is kept with the world (World.signs)
 SIGN = {'boxes': [[0, 3, 0, 16, 13, 1]], 'head': [[0, 6, 7, 16, 16, 9], [7, 0, 7, 9, 6, 9]], 'wall': True, 'stands': True}
+# a name plate: a small sign, hung just over what it names
+PLATE = {'boxes': [[1, 0, 0, 15, 6, 1]], 'wall': True}
 TABLE = {'boxes': [[0, 13, 0, 16, 16, 16], [1, 0, 1, 3, 13, 3], [13, 0, 1, 15, 13, 3], [1, 0, 13, 3, 13, 15], [13, 0, 13, 15, 13, 15]]}
 CHAIR = {'boxes': [[2, 7, 2, 14, 9, 14], [2, 9, 2, 14, 16, 4], [2, 0, 2, 4, 7, 4], [12, 0, 2, 14, 7, 4], [2, 0, 12, 4, 7, 14], [12, 0, 12, 14, 7, 14]]}
 BENCH = {'boxes': [[0, 7, 3, 16, 9, 13], [1, 0, 4, 3, 7, 12], [13, 0, 4, 15, 7, 12]]}
@@ -456,6 +458,10 @@ class _Gen:
         self.block('sign', 'Sign', {'top': {'pattern': 'sign', 'color': '#c9a56c'}, 'side': {'pattern': 'sign', 'color': '#c9a56c'}},
                    hardness=1, tool='axe', shape='model', model=SIGN, solid=False, sign=True)
         self.recipe('carpenters_bench', [('planks', 1), ('stick', 1)], 'sign', 2)
+        self.block('name_plate', 'Name Plate', {'top': {'pattern': 'plate', 'color': '#c9a56c'}, 'side': {'pattern': 'plate', 'color': '#c9a56c'}},
+                   hardness=0.5, tool='axe', shape='model', model=PLATE, solid=False, sign='plate')
+        self.reg.items['name_plate']['icon'] = {'pal': {'e': '#8f7247', 'b': '#dcbd85', 'k': '#4a3420'}, 'rows': [''] * 4 + ['.eeeeeeeeeeeeee.'] + ['.ebbbbbbbbbbbbe.'] * 2 + ['.ebkkbkbkkbkbbe.'] + ['.ebbbbbbbbbbbbe.'] * 2 + ['.eeeeeeeeeeeeee.'] + [''] * 5}
+        self.recipe('carpenters_bench', [('planks', 1)], 'name_plate', 4)
         self.block('barrel', 'Barrel', {'top': {'pattern': 'barrel_top', 'color': '#9a6c42'}, 'side': {'pattern': 'barrel_side', 'color': '#9a6c42'}},
                    container=27, hardness=2, tool='axe')
         self.recipe('carpenters_bench', [('planks', 6), ('iron_plate', 2)], 'barrel', 1)   # staves held by iron hoops

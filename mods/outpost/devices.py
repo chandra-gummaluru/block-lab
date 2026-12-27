@@ -110,6 +110,7 @@ def setup_devices(api, board, cat, tx, ctx):
         return [kit.FOOT, {'box': [3, 1, 8, 13, 16, 10], 'tex': 'slate'},
                 {'box': [4, 2, 7, 12, 15, 8], 'tex': {'z': face, 'side': 'steel', 'top': 'steel'}}, {'box': [4, 2, 10, 12, 15, 11], 'tex': {'z': face, 'side': 'steel', 'top': 'steel'}},
                 *kit.pin('out', [kit.FOOT])]
+    thermo_hung = [{'box': [0, 0, 0, 16, 1, 16], 'tex': 'slate'}, {'box': [3, 1, 0, 13, 2, 15], 'tex': 'steel'}, {'box': [4, 2, 1, 12, 3, 14], 'tex': {'top': 'face', 'side': 'steel'}}]      # flat against a wall
 
     def temp_bits(t):
         return int(round(t)) & 31
@@ -120,7 +121,7 @@ def setup_devices(api, board, cat, tx, ctx):
                                       ('thermo_green', 'Greenhouse thermometer (gtemp, 5 bits)', '#4fbf6a', 'green')):
         face = thermo_tex(colour)
         src(name, disp, 5, (lambda w: lambda c: temp_bits(temps()[w or place_of(c['pos']) or 'out']))(which),
-            dict(texture={**kit.MATERIALS, 'top': kit.portrait(thermo_parts('face')[:4], {**kit.MATERIALS, 'face': face}), 'side': kit.MATERIALS['slate'], 'face': face}, parts=thermo_parts('face')), listed=None if which is None else False)
+            dict(texture={**kit.MATERIALS, 'top': kit.portrait(thermo_parts('face')[:4], {**kit.MATERIALS, 'face': face}), 'side': kit.MATERIALS['slate'], 'face': face}, parts=thermo_parts('face'), hung=thermo_hung), listed=None if which is None else False)
 
     # dials: each position is its own block, so the pointer shows where it's set
     DIALS = {}   # block name -> (dial name, position)

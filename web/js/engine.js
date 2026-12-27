@@ -146,6 +146,8 @@ export function doorJoins(id, meta, x, y, z, at = getBlock, metaAt = getMeta) {
 }
 /** What a mod's part is fixed to: 0 the floor, 1-4 the wall to its north, east, south or west, 5 the ceiling. */
 export const mountOf = (def, meta) => def.mount ? (meta >> 2) & 7 : 0;
+/** The boxes a model is made of: some look different when they hang on a wall. */
+export const isHung = (def, meta) => { const m = def.hung ? mountOf(def, meta) : 0; return m > 0 && m < 5; };
 /** A direction of a part standing on the floor, turned to where it points when it's fixed to m; and back again. */
 export const mountTurn = (m, [x, y, z]) => m === 0 ? [x, y, z] : m === 1 ? [x, -z, y] : m === 2 ? [-y, -z, x] : m === 3 ? [-x, -z, -y] : m === 4 ? [y, -z, -x] : [x, -y, -z];
 export const mountBack = (m, v) => [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(e => { const r = mountTurn(m, e); return r[0] * v[0] + r[1] * v[1] + r[2] * v[2] + 0; });
@@ -160,7 +162,7 @@ export function formBox(def, meta) {
   else if (def.form === 'plate') b[4] = (def.height || 3) / 16;
   else if (def.form === 'pipe') b = [4 / 16, 4 / 16, 4 / 16, 12 / 16, 12 / 16, 12 / 16];
   else if (def.form === 'parts') {
-    b = [16, 16, 16, 0, 0, 0]; for (const p of def.parts) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], p.box[k]); b[k + 3] = Math.max(b[k + 3], p.box[k + 3]); }
+    b = [16, 16, 16, 0, 0, 0]; for (const p of isHung(def, meta) ? def.hung : def.parts) for (let k = 0; k < 3; k++) { b[k] = Math.min(b[k], p.box[k]); b[k + 3] = Math.max(b[k + 3], p.box[k + 3]); }
     b = b.map(v => v / 16);
     if (def.facing) for (let i = 0; i < (meta & 3); i++) b = [1 - b[5], b[1], b[0], 1 - b[2], b[4], b[3]];
   }

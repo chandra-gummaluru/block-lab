@@ -7,6 +7,7 @@ How blocks connect:
   - Wire joins wire with the same colour of band on all six sides. Different bands can run side by side without touching.
   - A crossover is two wires that don't touch, one running north-south and one east-west. Each goes straight through to whatever is on that
     side: a wire, a port, or the next crossover. So a row of crossovers side by side carries that many signals without joining them.
+  - A terminal is a block that a cable comes out of a wall through: one wire, from its front to its back, and down.
   - A part's port connects to whatever is right next to that side: a wire of any colour, or another part's port
     on the side facing back.
   - Parts that face a direction (gates, pins, chips) have their ports on named sides; switches, clocks and lamps
@@ -104,6 +105,10 @@ def build(blocks, cat, params, chips, chip_at, mode='world'):
             for axis, (dx, dz) in AXES.items():
                 node = cross_node[(pos, axis)] = uf.new()
                 m = meta >> 2 & 7; end_at[(pos, mounted(m, (dx, 0, dz)))] = end_at[(pos, mounted(m, (-dx, 0, -dz)))] = node
+            continue
+        if spec['kind'] == 'through':      # a terminal: one wire, straight through it, or down out of it
+            f = meta & 3; node = cross_node[(pos, 'ew' if f & 1 else 'ns')] = uf.new()
+            for side in ('front', 'back', 'down'): end_at[(pos, side_vec(side, f))] = node
             continue
         if spec['kind'] in ('split', 'merge'):      # a splitter or a combiner: a row of blocks, found from its first one, which says how many
             n = spec['size'].get(name)
@@ -340,7 +345,8 @@ class Board:
         if every:
             self.on_net = {}
             for pos, n in b['wire_net'].items(): self.on_net.setdefault(n, []).append((pos, cat.of(self.block(pos)[0])))
-            for (pos, _), n in b['cross_net'].items(): self.on_net.setdefault(n, []).append((pos, 'cross'))
+            for (pos, _), n in b['cross_net'].items():
+                if cat.of(self.block(pos)[0]) == 'cross': self.on_net.setdefault(n, []).append((pos, 'cross'))
             self.shown = {}
         want = {}
         for n, there in self.on_net.items():
@@ -392,6 +398,14 @@ class Board:
             if n is None: return lines
             lines.append('Value: ' + self.value_text(s.read(n)))
             lines += self.ends(n)
+            if s.conflict[n]: lines.append('Problem: more than one output drives this wire')
+            return lines
+        if spec['kind'] == 'through':
+            n = self.built['cross_net'].get((pos, 'ew' if meta & 1 else 'ns'))
+            if n is None: return lines
+            word = self.world.signs.get(key(*pos))
+            if word: lines[0] = f'Terminal: {word}'
+            lines.append('Value: ' + self.value_text(s.read(n))); lines += self.ends(n)
             if s.conflict[n]: lines.append('Problem: more than one output drives this wire')
             return lines
         if spec['kind'] == 'cross':

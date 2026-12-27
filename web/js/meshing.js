@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './icons.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { doorJoins, B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SKY_PASS, chunks, getChunk, key, mountBack, mountOf, mountPoints, mountTurn, shapeBoxes } from './engine.js';
+import { doorJoins, B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SKY_PASS, chunks, getChunk, isHung, key, mountBack, mountOf, mountPoints, mountTurn, shapeBoxes } from './engine.js';
 import { R, S, px, tileUV } from './textures.js';
 import { lights, scene, solidMat, waterMat } from './render.js';
 import { player } from './player.js';
@@ -204,10 +204,10 @@ export function buildMesh(ch) {
   const meshShape = (def, x, y, z) => {
     const sk = skyAt(x, y, z);
     if (def.form === 'parts') {
-      const f = def.facing ? getM(x, y, z) & 3 : 0;
-      def.parts.forEach((p, i) => {
+      const f = def.facing ? getM(x, y, z) & 3 : 0, hung = def.hung && isHung(def, getM(x, y, z)), tiles = hung ? def.htiles : def.ptiles;
+      (hung ? def.hung : def.parts).forEach((p, i) => {
         if (p.only && get(x, y + (p.only === 'top' ? 1 : -1), z) === def.id) return;   // a lid or a foot, in the middle of a stack
-        const [a0, b0, c0, a1, b1, c1] = turnBox(p.box, f).map(v => v / 16), t = def.ptiles[i];
+        const [a0, b0, c0, a1, b1, c1] = turnBox(p.box, f).map(v => v / 16), t = tiles[i];
         box(x, y, z, a0, b0, c0, a1, b1, c1, TURN_FACES[f].map(k => t[k]), f, sk, !!p.fit);
       });
       if (def.plumb && def.pipeTiles) pipeArms(def, x, y, z, def.pipeTiles, sk, 5.5 / 16, 10.5 / 16, true);

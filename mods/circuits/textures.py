@@ -44,6 +44,19 @@ def crossing(ns, ew):
     return {'ns': strip(ns, False), 'ew': strip(ew, True), 'top': t.tex(_copper(False)), 'side': strip(False, True), 'bottom': strip(False, True)}
 
 
+def terminal():
+    """A steel box: a strip for its name along the top, and under it a copper contact, where a wire or a part plugs in."""
+    t = Grid('s'); t.frame('d'); t.rect(1, 1, 14, 1, 'h')
+    t.rect(1, 1, 14, 4, 'w'); t.rect(1, 4, 14, 4, 'v')
+    t.rect(4, 6, 11, 13, 'k'); t.rect(5, 7, 10, 12, 'm'); t.rect(5, 7, 10, 7, 'c'); t.rect(5, 12, 10, 12, 'e'); t.rect(7, 9, 8, 10, 'e')
+    for x in (2, 13):
+        for y in (6, 13): t.px(x, y, 'b')
+    p = Grid('s'); p.frame('d'); p.rect(1, 1, 14, 1, 'h')
+    q = Grid('s'); q.frame('d'); q.rect(4, 6, 11, 13, 'k'); q.rect(5, 7, 10, 12, 'm')
+    pal = {'s': '#7d8590', 'h': '#9aa2ad', 'd': '#525963', 'b': '#434a54', 'w': '#ece2c8', 'v': '#cfc3a4', 'k': '#2a2f37', 'm': COPPER_OFF, 'c': _copper(False)['h'], 'e': _copper(False)['e']}
+    return {'back': t.tex(pal), 'front': q.tex(pal), 'left': p.tex(pal), 'right': p.tex(pal), 'top': p.tex(pal), 'bottom': p.tex(pal)}
+
+
 def _copper(on):
     cu = COPPER_ON if on else COPPER_OFF
     return {'h': mix(cu, '#ffffff', 0.45 if on else 0.22), 'm': cu, 'd': dim(cu, 0.85), 'e': dim(cu, 0.66)}

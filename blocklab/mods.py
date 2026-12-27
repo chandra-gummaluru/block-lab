@@ -205,7 +205,7 @@ class _Blocks:
 
     def define(self, name, display=None, texture='#b07ce0', hardness=1, tool=None, drops=None, transparent=False, cross=False,
                solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None, facing=False,
-               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False, pliers=None):
+               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False, pliers=None, hung=None, label=False):
         """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or {'top':..,'side':..,'bottom':..}.
         pliers: only pliers take it out, so that nobody breaks it by accident. Wires, pipes and anything with pins are like that unless you say False.
         facing=True: the block turns to face the way the player looks when placing it (meta & 3: 0 north, 1 east, 2 south,
@@ -237,6 +237,8 @@ class _Blocks:
         upright: the block to put down instead when it's placed on a floor or a ceiling (a shaft that stands up).
         mount=True: it can also be put on a wall or a ceiling (models and wires). meta >> 2 & 7 says on what: 0 the floor, 1 to 4 the wall to its
         north, east, south or west, 5 the ceiling. On a wall its front points up; a quarter turn is still meta & 3.
+        hung: other parts to show instead of a model's own when it's on a wall (written as if it lay on the floor), so that it hangs flat.
+        label=True: a name can be written on it, near the top of its back side, the one toward the player who places it.
         wet: there's water in it: soil near it is watered, and players can drink and fill flasks and pails from it.
         listed: whether creative's item list shows it. By default a block that drops another block of this mod isn't shown: it's
         that block in another state (a lamp that's on, a dial's needle), not a thing of its own.
@@ -252,16 +254,18 @@ class _Blocks:
         if shape not in (None, 'plate', 'wire', 'model', 'pipe', 'slab', 'trough', 'spill'): raise ModError(f'{full}: shape is "plate", "wire", "model", "pipe", "slab", "trough" or "spill"')
         if shape == 'model':
             if not parts: raise ModError(f'{full}: a model needs parts')
-            clean = []
-            for p in parts:
-                bx = [int(v) for v in p['box']]
-                if len(bx) != 6 or not all(0 <= v <= 16 for v in bx) or not (bx[0] < bx[3] and bx[1] < bx[4] and bx[2] < bx[5]):
-                    raise ModError(f'{full}: a part box is [x0, y0, z0, x1, y1, z1] with 0 <= x0 < x1 <= 16')
-                tex = p.get('tex', 'side')
-                for n in ([tex] if isinstance(tex, str) else tex.values()):
-                    if n not in faces: raise ModError(f'{full}: part texture "{n}" is not in texture')
-                clean.append({'box': bx, 'tex': tex, **({'fit': True} if p.get('fit') else {}), **({'only': p['only']} if p.get('only') in ('top', 'bottom') else {})})
-            parts = clean
+            def clean_up(parts):
+                clean = []
+                for p in parts:
+                    bx = [int(v) for v in p['box']]
+                    if len(bx) != 6 or not all(0 <= v <= 16 for v in bx) or not (bx[0] < bx[3] and bx[1] < bx[4] and bx[2] < bx[5]):
+                        raise ModError(f'{full}: a part box is [x0, y0, z0, x1, y1, z1] with 0 <= x0 < x1 <= 16')
+                    tex = p.get('tex', 'side')
+                    for n in ([tex] if isinstance(tex, str) else tex.values()):
+                        if n not in faces: raise ModError(f'{full}: part texture "{n}" is not in texture')
+                    clean.append({'box': bx, 'tex': tex, **({'fit': True} if p.get('fit') else {}), **({'only': p['only']} if p.get('only') in ('top', 'bottom') else {})})
+                return clean
+            parts, hung = clean_up(parts), clean_up(hung or [])
         builtin = shape == 'slab'          # drawn and collided with like the built-in shape of that name
         if shape and not builtin: transparent, solid = True, bool(solid)
         drop_data = None
@@ -271,7 +275,7 @@ class _Blocks:
                              hardness=hardness, tool=tool, drops=drop_data, transparent=transparent, cross=cross, solid=solid, light=light,
                              mod=a.id, tex_data=faces, facing=bool(facing),
                              **({'form': 'parts' if shape == 'model' else shape, 'height': max(1, min(16, int(height))), 'group': group} if shape and not builtin else {'shape': shape} if builtin else {}),
-                             **({'parts': parts} if shape == 'model' else {}),
+                             **({'parts': parts} if shape == 'model' else {}), **({'hung': hung} if shape == 'model' and hung else {}), **({'sign': 'label'} if label else {}),
                              **({'connects': list(connects) if isinstance(connects, (list, tuple)) else True} if connects else {}),
                              **({'only': 'pliers'} if (pliers if pliers is not None else bool(connects or plumb or shape in ('wire', 'pipe'))) else {}),
                              **({'wet': True} if wet else {}), **({'mount': True} if mount else {}), **({'upright': upright} if upright else {}), **({'ghost': True} if ghost else {}),

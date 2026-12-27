@@ -692,10 +692,11 @@ export function resolveTiles(b                               ) {
   }
   if (['trough', 'pipe', 'spill'].includes(b.form) && t.water) b.waterTiles = Array(6).fill(id(t.water));
   if (b.parts && typeof t !== 'string') {   // a model: each part's tile per face (+x, -x, +y, -y, +z, -z)
-    b.ptiles = b.parts.map(p => {
+    const tilesOf = list => list.map(p => {
       const n = typeof p.tex === 'string' ? { side: p.tex } : p.tex, f = k => id(t[n[k] ?? n.side ?? n.top]);
       return [f('x'), f('x'), f('top'), f('bottom'), f('z'), f('z')];
     });
+    b.ptiles = tilesOf(b.parts); if (b.hung) b.htiles = tilesOf(b.hung);
     if (t.pipe && !t.port) b.pipeTiles = Array(6).fill(id(t.pipe));   // a plumbed model's stubs use its 'pipe' texture; one with flanges of its own ('port') needs none
   }
 }
@@ -817,6 +818,11 @@ const GEN = {
   sign: (g, r, P) => {   // a pale board with a darker edge (the board is rows 3 to 12 of its tile), plain enough to write on
     fill(g, P[3]); speckle(g, r, 14, [P[2]]); speckle(g, r, 8, [P[4]]);
     for (let k = 0; k < S; k++) { for (const y of [0, 3, 12, 15]) px(g, k, y, P[1]); px(g, 0, k, P[1]); px(g, S - 1, k, P[1]); }
+  },
+  plate: (g, r, P) => {   // the same wood, small (rows 10 to 15)
+    fill(g, P[3]); speckle(g, r, 12, [P[2]]); speckle(g, r, 6, [P[4]]);
+    for (let k = 1; k < S - 1; k++) for (const y of [0, 10, 15]) px(g, k, y, P[1]);
+    for (let y = 0; y < S; y++) for (const x of [0, 1, 14, 15]) px(g, x, y, P[1]);
   },
   chest_side: (g, r, P) => {   // boards with an iron band at the lid and a lock plate
     paintPlanks(g, r, P);
