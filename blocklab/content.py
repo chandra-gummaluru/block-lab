@@ -415,6 +415,13 @@ class _Gen:
         self.item('solder', 'Solder', icon={'pattern': 'wire', 'color': '#b8bcc4'})
         self.recipe('furnace', [('tin_ingot', 1), ('lead_ingot', 1), ('fuel', 1)], 'solder', 4, time=8)
 
+        # pliers: what takes electrical parts and pipes out again (mods.py: pliers). They don't wear out
+        self.item('pliers', 'Pliers', stack=1, tool={'type': 'pliers', 'tier': 1, 'speed': 4, 'dur': 0},
+                  icon={'pal': {'h': [214, 216, 224], 'm': [150, 154, 166], 'd': [84, 88, 100], 'r': [204, 62, 48], 'k': [138, 34, 28]},
+                        'rows': ['', '.....hm..hm.....', '....hmm..hmd....', '....hmd..hmd....', '....hmmdhmmd....', '.....hmmmmd.....', '......hddm......', '.....rmmmmr.....', '....rrk..rrk....', '...rrk....rrk...',
+                                 '...rk......rk...', '..rrk......rrk..', '..rk........rk..', '..rk........rk..', '..kk........kk..', '']})
+        self.shaped(['I I', ' I ', 'S S'], {'I': 'iron_ingot', 'S': 'stick'}, 'pliers')
+
     # ----- furniture and fixtures: made at the carpenter's bench, metal ones on the anvil -----
     def furniture(self):
         self.block('carpenters_bench', "Carpenter's Bench", {'top': {'pattern': 'carpenter_top', 'color': '#a07850'}, 'side': {'pattern': 'bench_side', 'color': '#8a6440'}},

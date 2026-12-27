@@ -7,7 +7,7 @@ Your best hope is to be seen by another plane. A bright light flashing SOS could
 From the plane, you've salvaged:
 
 - the Fabricator, a portable printer that makes circuit parts from raw materials
-- some basic tools: an axe, a pickaxe and a shovel
+- some basic tools: an axe, a pickaxe, a shovel and three pairs of pliers
 - the plane's broken electronics, scrapped for parts (some copper, iron, clay, quartz and glass)
 - the cockpit's screen and keyboard, which still work
 - the plane's flight computer, a tiny computer that runs MIPS
@@ -18,7 +18,7 @@ The beacon light, the tools and the rations are in the chest beside the front do
 
 ## Your Outpost
 
-In the days after the crash, you threw together a small house by the lake from logs, turf and a scrap of the plane, with a stone cellar dug out underneath it: the hatch is in the floor, just ahead of you to the left as you come in. Along its front wall is a workbench with a furnace for smelting, and next to it is a little greenhouse. A path along the shore leads to a stone-walled yard by the water, and in front of it a point of land with a short jetty at its tip. There's nothing else here but the lake for water, the forest all around for wood and food, and a huge cave (copper, iron, coal and more). To get to the cave, follow the path from the front door past the greenhouse. It ends at a timbered opening in the rocks, with a lantern beside it.
+In the days after the crash, you threw together a small house by the lake from logs, turf and a scrap of the plane, with a stone cellar dug out underneath it: the hatch is in the floor, in the far right corner as you come in. You sleep in the loft over the door. Along its front wall is a workbench with a furnace for smelting, and next to it is a little greenhouse. A path along the shore leads to a stone-walled yard by the water, and in front of it a point of land with a short jetty at its tip. There's nothing else here but the lake for water, the forest all around for wood and food, and a huge cave (copper, iron, coal and more). To get to the cave, follow the path from the front door past the greenhouse. It ends at a timbered opening in the rocks, with a lantern beside it.
 
 You keep a log of the days and number them. You call them *sols*: one sol is a whole day and night in the valley, and passes in 20 minutes of real time. Your world keeps running even when nobody is online, so sols keep passing and the outpost keeps using its supplies. Press O at any time to see the sol, your supplies and the weather.
 
@@ -26,7 +26,7 @@ Each lab gets one part of the outpost ready for winter. Only this lab's book can
 
 ## Building Circuits
 
-Every part has to be printed by the Fabricator from materials you've gathered, so a wrong design costs you resources. Right-click the Fabricator to print parts, or to put in materials you've mined and smelted. If you remove a part after placing it, you get only half of its materials back, rounded down. Plan on paper first and keep your circuits small.
+Every part has to be printed by the Fabricator from materials you've gathered, so a wrong design costs you resources. Right-click the Fabricator to print parts, or to put in materials you've mined and smelted. To take out a wire, a part or a pipe, hold a pair of pliers and break it as usual. Nothing else will do it, so you can't knock one loose by accident. If you remove a part after placing it, you get only half of its materials back, rounded down. Plan on paper first and keep your circuits small.
 
 ![What the Fabricator needs to print each part.](parts.png)
 

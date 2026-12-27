@@ -53,10 +53,12 @@ export function handTool() {
 }
 export const heldTool = () => { const [s] = handTool(); return s ? ITEMS[s.item].tool : null; };
 export function canHarvest(b) { const tool = heldTool(); return !b.tier || (tool && tool.type === b.tool && tool.tier >= b.tier); }
+/** Whether what's in hand can take this block out at all: some need a tool of their own (only: 'pliers'). */
+export const rightTool = b => !b.only || heldTool()?.type === b.only;
 export function breakTime(id) {
   const b = BLOCKS[id]; if (b.hardness < 0) return Infinity;
   if (b.hardness === 0) return 0.05;
-  const tool = heldTool(), right = tool && tool.type === b.tool;
+  const tool = heldTool(), right = tool && tool.type === (b.only || b.tool);
   if (!canHarvest(b)) return b.hardness * 5;
   return Math.max(0.05, b.hardness * 1.5 / (right ? tool.speed : 1));
 }
@@ -400,6 +402,8 @@ export function updateInteraction(dt) {
   if (G.targetAnimal) {
     G.mining = null;
     if (mouse.clicked && mouse.attackCd <= 0) { attackAnimal(G.targetAnimal); mouse.attackCd = 0.4; }
+  } else if (mouse.left && G.target && !rightTool(BLOCKS[G.target.id])) {      // a wire or a part: safe from a stray click
+    G.mining = null; if (mouse.clicked) toast(`Use pliers to take this out`);
   } else if (mouse.left && G.target) {
     if (G.mode === 'creative') { if (mouse.breakCd <= 0) { breakBlock(G.target.x, G.target.y, G.target.z); mouse.breakCd = 0.22; } G.mining = null; }
     else {

@@ -205,8 +205,9 @@ class _Blocks:
 
     def define(self, name, display=None, texture='#b07ce0', hardness=1, tool=None, drops=None, transparent=False, cross=False,
                solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None, facing=False,
-               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False):
+               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False, pliers=None):
         """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or {'top':..,'side':..,'bottom':..}.
+        pliers: only pliers take it out, so that nobody breaks it by accident. Wires, pipes and anything with pins are like that unless you say False.
         facing=True: the block turns to face the way the player looks when placing it (meta & 3: 0 north, 1 east, 2 south,
         3 west; the rest of meta is free), and texture can also name 'front', 'back', 'left' and 'right'. The top is
         drawn turned so that its upper edge points to the front.
@@ -272,6 +273,7 @@ class _Blocks:
                              **({'form': 'parts' if shape == 'model' else shape, 'height': max(1, min(16, int(height))), 'group': group} if shape and not builtin else {'shape': shape} if builtin else {}),
                              **({'parts': parts} if shape == 'model' else {}),
                              **({'connects': list(connects) if isinstance(connects, (list, tuple)) else True} if connects else {}),
+                             **({'only': 'pliers'} if (pliers if pliers is not None else bool(connects or plumb or shape in ('wire', 'pipe'))) else {}),
                              **({'wet': True} if wet else {}), **({'mount': True} if mount else {}), **({'upright': upright} if upright else {}), **({'ghost': True} if ghost else {}),
                              **({'fills': a._full(fills) if ':' in fills or fills not in reg.B else fills} if fills else {}),
                              **({'plumb': list(plumb) if isinstance(plumb, (list, tuple)) else True} if plumb else {}))

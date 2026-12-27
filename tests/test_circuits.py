@@ -36,6 +36,20 @@ class BooksTest(unittest.TestCase):
         self.assertEqual(used, {f.name for f in (out / 'books').glob('*.png')})
 
 
+class PliersTest(unittest.TestCase):
+    def test_what_only_pliers_take_out(self):
+        """Wires, parts, machines with pins, pipes and the computer's things: everything a stray click could ruin. Nothing else."""
+        d = Path(tempfile.mkdtemp())
+        try:
+            r = Room(d, MODS, log=quiet); r.open('w', create={'seed': 7, 'settings': {'worldType': 'flat'}, 'mods': ['circuits', 'outpost', 'machines']})
+            only = {b['name'] for b in r.registry.to_client()['blocks'] if b.get('only') == 'pliers'}
+            for n in ('circuits:wire', 'circuits:wire_red_on', 'circuits:and', 'circuits:chip', 'circuits:tester', 'outpost:pump', 'outpost:tank', 'outpost:pipe', 'outpost:pipe_wet', 'outpost:sensor_rain', 'outpost:display_7',
+                      'outpost:intake', 'outpost:bus', 'outpost:computer', 'outpost:fabricator', 'machines:motor'): self.assertIn(n, only)
+            for n in ('grass', 'spruce_planks', 'spruce_chest', 'sign', 'outpost:quartz_ore', 'machines:seat', 'machines:trough'): self.assertNotIn(n, only)
+            self.assertEqual(r.registry.items['pliers']['tool']['type'], 'pliers'); self.assertTrue(any(x.get('out') == ['pliers', 1] for x in r.registry.recipes))
+        finally: shutil.rmtree(d)
+
+
 class CircuitsTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())

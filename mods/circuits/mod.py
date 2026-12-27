@@ -138,7 +138,7 @@ def setup(api):
         tester_menu(api.actor(), (x, y, z)); return True
     for state in ('idle', 'pass', 'fail'):
         n = 'tester' if state == 'idle' else f'tester_{state}'
-        api.blocks.define(n, display='Chip tester', hardness=0.5, drops='tester', on_use=use_tester, light=6 if state != 'idle' else 0, shape='model', solid=True,
+        api.blocks.define(n, display='Chip tester', hardness=0.5, pliers=True, drops='tester', on_use=use_tester, light=6 if state != 'idle' else 0, shape='model', solid=True,
                           **kit.tester(state))
 
     # ===================== recipes (survival) =====================

@@ -32,6 +32,8 @@ Each workstation makes its own kind of thing. Right-click one to see what it can
 | Anvil | 7 iron ingots | plates, rods, wire, nails, tools, blocks of metal (and back to ingots), iron doors and trapdoors, lanterns |
 | Dye vat | planks | dyes from flowers, cactus, coal, nuts and limestone; dyed wool; mixed colours |
 
+Pliers (3 iron ingots and 2 sticks, crafted by hand on a 3 x 3 grid) are the only thing that takes out wires, circuit parts, pipes and machines with pins.
+
 The kiln and furnace burn **fuel** (coal, or charcoal made in the kiln) and take **time**: the screen shows how long one
 batch takes. Press Start and the items go in; you can walk away, and when it's done anyone can open it and Take what
 it made. Each one does one job at a time. Jobs are saved with the world, and breaking the furnace loses what was in it.

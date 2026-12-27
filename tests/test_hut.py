@@ -15,12 +15,12 @@ CABLES = {
     'htlvl': ('tank', [(-6, 52, N)]), 'gtlvl': ('tank', [(-4, 52, N)]), 'rblvl': ('rain_barrel', [(-2, 52, N)]), 'clogged': ('filter', [(-6, 50, N)]),
     'muddy': ('sensor_mud', [(-4, 50, N)]), 'frozen': ('sensor_ice', [(-2, 50, N), (-26, 56, -7)]), 'raining': ('sensor_rain', [(0, 50, N)]),
     'pump': ('pump', [(2, 52, N)]), 'housevalve': ('valve', [(4, 52, N)]), 'gardenvalve': ('valve', [(6, 52, N)]), 'barrelvalve': ('valve', [(2, 50, N)]),
-    'lakevalve': ('valve', [(4, 50, N)]), 'warning': (None, [(6, 50, N), (-4, 59, -24)]),
+    'lakevalve': ('valve', [(4, 50, N)]), 'warning': (None, [(6, 50, N), (-5, 59, -26)]),
     'itemp': ('thermometer', [(E, 52, -28), (-6, 50, S)]), 'gtemp': ('thermometer', [(E, 52, -26), (-4, 52, S)]), 'otemp': ('thermometer', [(E, 50, -26), (-6, 52, S)]),
-    'htarget': (None, [(E, 50, -28), (4, 59, -23)]), 'gtarget': (None, [(E, 52, -24), (4, 59, -21)]), 'gtol': (None, [(E, 50, -24), (4, 58, -22)]),
-    'furnace': ('furnace', [(E, 52, -22)]), 'gheater': ('heater', [(E, 50, -22)]), 'vents': ('vents', [(E, 52, -20)]), 'frost': (None, [(E, 50, -20), (-4, 59, -22)]),
-    'sel': (None, [(-4, 50, S), (-1, 58, -26)]), 'shown': (None, [(-2, 52, S), (-1, 60, -26)]), 'sign': (None, [(0, 52, S)]), 'tens': (None, [(0, 50, S)]), 'ones': (None, [(-2, 50, S)]),
-    'day': ('daylight', [(3, 52, S)]), 'on': (None, [(3, 50, S), (-3, 58, -26)]), 'light': (None, [(5, 52, S), (-3, 60, -26)]),
+    'htarget': (None, [(E, 50, -28), (5, 59, -25)]), 'gtarget': (None, [(E, 52, -24), (5, 59, -23)]), 'gtol': (None, [(E, 50, -24), (5, 58, -24)]),
+    'furnace': ('furnace', [(E, 52, -22)]), 'gheater': ('heater', [(E, 50, -22)]), 'vents': ('vents', [(E, 52, -20)]), 'frost': (None, [(E, 50, -20), (-5, 59, -24)]),
+    'sel': (None, [(-4, 50, S), (-1, 58, -28)]), 'shown': (None, [(-2, 52, S), (-1, 60, -28)]), 'sign': (None, [(0, 52, S)]), 'tens': (None, [(0, 50, S)]), 'ones': (None, [(-2, 50, S)]),
+    'day': ('daylight', [(3, 52, S)]), 'on': (None, [(3, 50, S), (-3, 58, -28)]), 'light': (None, [(5, 52, S), (-3, 60, -28)]),
     'bait': ('bait_box', [(-26, 56, -3)]), 'full': ('fish_store', [(-26, 56, -5)]), 'out': ('line_out', [(-25, 56, -10)]), 'linein': ('line_in', [(-23, 56, -10)]),
     'bite': ('float_sensor', [(-21, 56, -10)]), 'fish': ('hook_sensor', [(-19, 56, -10)]), 'arm': ('arm', [(-14, 56, -7)]), 'reel': ('reel', [(-14, 56, -5)]),
     'chute': ('chute', [(-14, 56, -3)]), 'cutter': ('cutter', [(-17, 56, -10)])}
@@ -68,7 +68,7 @@ class HutTest(unittest.TestCase):
             self.assertNotIn(ids.copy().pop(), seen, f'{cable} touches {seen.get(min(ids))}'); seen[ids.pop()] = cable
         self.assertFalse(any(self.board.sim.conflict))
         # the three digits come out of the display board one beside the other
-        for cable, x in (('sign', 1), ('tens', 2), ('ones', 3)): self.assertEqual(b['cross_net'][((x, 59, -26), 'ns')], net[CABLES[cable][1][0]], cable)
+        for cable, x in (('sign', 1), ('tens', 2), ('ones', 3)): self.assertEqual(b['cross_net'][((x, 59, -28), 'ns')], net[CABLES[cable][1][0]], cable)
 
     def test_wiring_one_end_never_touches_another(self):
         """In front of every end in the cellar and the yard there's room for a wire of its own."""
@@ -112,7 +112,7 @@ class HutTest(unittest.TestCase):
             self.tick(10)
 
     def test_beds_and_places(self):
-        for x in (1, 2, 3): self.assertEqual((self.name(x, 58, -25), self.r.world.get_meta(x, 58, -25), self.r.world.get_meta(x, 58, -24)), (self.name(x, 58, -24), 8, 0))
+        for x in (-3, 1, 3): self.assertEqual((self.name(x, 62, -21), self.r.world.get_meta(x, 62, -21), self.r.world.get_meta(x, 62, -22)), (self.name(x, 62, -22), 10, 2))
         s = self.r.mods.mods['outpost'].outpost['state'](); s['forced']['otemp'] = -7; self.tick(5); sim = self.board.sim; net = self.board.built['wire_net']
         read = lambda c: sim.read(net[CABLES[c][1][0]])[0]
         self.assertEqual(read('otemp'), -7 & 31); self.assertNotEqual(read('itemp'), -7 & 31); s['forced'].pop('otemp')
@@ -145,10 +145,10 @@ class HutTest(unittest.TestCase):
                     if b: found[w.reg.blocks[b].name] = found.get(w.reg.blocks[b].name, 0) + 1
         for n in ('fabricator', 'computer', 'screen', 'keyboard', 'robot', 'intake', 'filter', 'pump'): self.assertEqual(found.get(f'outpost:{n}'), 1, n)
         self.assertEqual(found.get('book_stand'), 1)
-        self.assertEqual({w.reg.blocks[w.get_block(*p)].name for p in ((-2, y, -22) for y in range(50, 58))}, {'ladder'})
+        self.assertEqual({w.reg.blocks[w.get_block(*p)].name for p in ((4, y, -26) for y in range(50, 58))}, {'ladder'})
         self.assertGreater(sum(v for k, v in found.items() if k.endswith('leaves')), 15000)
         chest = {i['item'] for i in w.boxes['2,58,-19']}; self.assertEqual(self.name(2, 58, -19), 'spruce_chest')
-        self.assertLessEqual({'outpost:beacon', 'iron_axe', 'iron_pickaxe', 'iron_shovel', 'ration', 'flask_clean'}, chest); self.assertLessEqual(len(w.boxes['2,58,-19']), 27)
+        self.assertLessEqual({'outpost:beacon', 'iron_axe', 'iron_pickaxe', 'iron_shovel', 'pliers', 'ration', 'flask_clean'}, chest); self.assertLessEqual(len(w.boxes['2,58,-19']), 27)
         self.assertLessEqual({i for i in chest if ':' not in i}, set(w.reg.items))
         x, y, z = (int(v // 1) for v in w.spawn_point()); self.assertEqual((self.name(x, y, z) in ('air', 'tall_grass', 'fern', 'shrub'), self.name(x, y + 1, z), self.name(x, y - 1, z) != 'air'), (True, 'air', True), (x, y, z))
         self.assertEqual(w.settings['land'], 'wilds')

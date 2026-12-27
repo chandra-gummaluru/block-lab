@@ -109,7 +109,7 @@ def setup_fabricator(api, board, S, tx, room):
     # The Fabricator (a cube in the house)
     def use_fabricator(x, y, z, w):
         menu(api.actor()); return True
-    api.blocks.define('fabricator', display='Fabricator', hardness=1.5, on_use=use_fabricator, shape='model', solid=True,
+    api.blocks.define('fabricator', pliers=True, display='Fabricator', hardness=1.5, on_use=use_fabricator, shape='model', solid=True,
                       facing=True, **appliances.fabricator())
 
     # Parts given back as materials, never as themselves (in survival); see the block_change rule below

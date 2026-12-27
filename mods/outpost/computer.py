@@ -364,10 +364,10 @@ def setup_computer(api, board, tx, ctx):
         p = api.actor()
         if p is not None: open_window(p, (x, y, z))
         return True
-    api.blocks.define('computer', display='Computer (MIPS)', hardness=1.0, on_use=use_computer, shape='model', solid=True, facing=True, **appliances.computer())
-    api.blocks.define('screen', display='Screen (64 x 64)', hardness=0.8, on_use=lambda x, y, z, w: use_screen(x, y, z), shape='model', solid=True,
+    api.blocks.define('computer', pliers=True, display='Computer (MIPS)', hardness=1.0, on_use=use_computer, shape='model', solid=True, facing=True, **appliances.computer())
+    api.blocks.define('screen', pliers=True, display='Screen (64 x 64)', hardness=0.8, on_use=lambda x, y, z, w: use_screen(x, y, z), shape='model', solid=True,
                       facing=True, **appliances.screen())
-    api.blocks.define('keyboard', display='Keyboard', hardness=0.5, on_use=lambda x, y, z, w: use_screen(x, y, z), shape='model', facing=True, **appliances.keyboard())
+    api.blocks.define('keyboard', pliers=True, display='Keyboard', hardness=0.5, on_use=lambda x, y, z, w: use_screen(x, y, z), shape='model', facing=True, **appliances.keyboard())
 
     def use_radio(x, y, z, w):
         p = api.actor()
@@ -382,7 +382,7 @@ def setup_computer(api, board, tx, ctx):
         ask(p, {'title': 'Radio', 'text': 'Two radios with the same link address can talk to each other.',
                 'fields': [{'name': 'link', 'label': 'Link address', 'value': str(cur), 'type': 'number'}], 'buttons': ['Save', 'Cancel']}, done)
         return True
-    api.blocks.define('radio', display='Radio', hardness=0.8, on_use=use_radio, shape='model', solid=True, facing=True, **appliances.radio())
+    api.blocks.define('radio', pliers=True, display='Radio', hardness=0.8, on_use=use_radio, shape='model', solid=True, facing=True, **appliances.radio())
     api.blocks.define('bus', display='Bus cable', hardness=0.1, shape='wire', group='bus', texture=kit.ribbon())
 
     def use_robot(x, y, z, w):
