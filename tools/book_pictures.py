@@ -41,8 +41,8 @@ def data():
     from devices import SEGMENTS
     names = {'display': '7-segment display', 'pipe': '8 pipes', 'wire': '8 wires', 'cross': '4 crossovers', 'const': 'constant', 'intake': 'lake intake'}
     parts = []
-    for item, count, key, shown in MENU:
-        if key is None: continue
+    for item, count, key, shown in MENU.values():
+        if key in (None, 'terminal'): continue      # (the terminals are already there)
         cost = {m: round(n * count) for m, n in COSTS[key].items()}
         name = names.get(item.split(':')[1]) or (shown if shown.split()[0].isupper() else shown[0].lower() + shown[1:]).replace('d flip', 'D flip').replace(' (LED)', '')
         parts.append({'block': item, 'name': name, 'cost': cost})
@@ -57,7 +57,8 @@ async def draw():
         pg = await b.new_page(viewport={'width': 600, 'height': 500}); errors = []; pg.on('pageerror', lambda e: errors.append(str(e)))
         await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_timeout(2500)
         await pg.evaluate("game.newWorld({seed:5,mode:'creative',name:'pictures',worldType:'flat',weather:false,animals:false,daylight:false,mods:['circuits','outpost']})")
-        await pg.wait_for_timeout(5000)
+        await pg.evaluate("import('/js/engine.js').then(e => { window.near = () => [-1, 0, 1].every(x => [-1, 0, 1].every(z => e.getChunk(x, z))); })")
+        await pg.wait_for_function('window.near()', timeout=90000); await pg.wait_for_timeout(2000)      # the ground the parts are set up over
         out = await pg.evaluate((ROOT / 'tools' / 'book_pictures.js').read_text(encoding='utf-8'), data())
         await b.close()
         if errors: print('The page said:', *errors[:3], sep='\n  ')

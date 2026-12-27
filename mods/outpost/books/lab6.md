@@ -4,11 +4,11 @@ As the days get shorter, the greenhouse grows less and less, and it won't feed y
 
 Fishing takes patience, though. A fish might bite at noon or at midnight, and a bite lasts only a moment. Someone would have to sit on the jetty watching the float day and night, all winter, and nobody can. So you'll build a machine by the lake that fishes by itself: it casts, waits, strikes when a fish bites, reels it in, puts it in the store, and starts again.
 
-Along the shore, past the filter, is a stone-walled yard with a point of land in front of it. On the point there's a fishing machine, with a casting arm, a reel and a cutter for snagged lines, and a chute into a fish store. The bait box is on the bank behind the yard, on the side away from the house. Sensors tell you whether the line is out or reeled in, whether the float has gone under, and whether there's a fish on the hook. The ice sensor from Lab 2 tells you when the lake has frozen. You'll put up a clock to time each step, and a 7-segment display that shows which step the machine is on. You'll need to make the clock and the display with the Fabricator.
+To get to the fishing machine, take the path along the shore from the front door. It leads to a stone-walled yard with a point of land in front of it. On the point there's a fishing machine, with a casting arm, a reel and a cutter for snagged lines, and a chute into a fish store. The bait box is on the bank behind the yard, on the side away from the house. Sensors tell you whether the line is out or reeled in, whether the float has gone under, and whether there's a fish on the hook. The ice sensor from Lab 2 tells you when the lake has frozen. You'll put up a clock to time each step, and a 7-segment display that shows which step the machine is on. You can print the clock and the display at the Fabricator.
 
 Right-click the bait box to dig up worms and fill it. Right-click the fish store to clean the fish in it and put them in the food store as meals.
 
-Everything is already cabled to the yard, where the controller will go. The cable ends are in its low walls:
+Everything is already cabled to the yard, where the controller will go. The terminals are in its low walls, with the inputs at the back and the outputs by the water, in the order of the chip's pins:
 
 ![Everything cabled to the fishing controller in the yard.](fishing-cabling.png)
 
@@ -72,7 +72,15 @@ Don't build the controller as one big tangle of gates. Build these smaller circu
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
-Once `fisher` passes its test bench, place it in the yard and wire it to the cable ends. Use your `digit` chip from Lab 3 to show the state on the display.
+## Putting It in Place
+
+Once `fisher` passes its test bench, take it to the yard and wire it up the way you did in Lab 2:
+
+1. Stand with your back to the input terminals (`bait` to `out`), facing the outputs (`cast` to `store`) and the water.
+2. Place the chip in the middle of the yard, in line with `bait` and `cast`. It's 8 blocks long and runs to your right.
+3. Run a straight line of crossovers from each terminal to its pin: 11 lines of 3, so print 36.
+4. There's a gap in each row of terminals, for the two pins that have no cable. Place the clock right behind the `clk` pin, facing the same way as the chip. In front of the `state` pin, place your `digit` chip from Lab 3. Then stand by the water, facing back toward the chips, and place the display right in front of the `digit` chip.
+5. Right-click the bait box to fill it.
 
 ## Demo Checklist
 

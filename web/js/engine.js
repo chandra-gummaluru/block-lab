@@ -76,7 +76,13 @@ export function loadRegistry(reg) {
     MODEL[id] = o.model ? { ...o.model, boxes: o.model.boxes.map(b => b.map(v => v / 16)), head: o.model.head?.map(b => b.map(v => v / 16)), open: o.model.open?.map(b => b.map(v => v / 16)) } : null;   // slabs and stairs shade what's under them a little
   }
   for (const k of Object.keys(ITEMS)) delete ITEMS[k];
-  for (const it of reg.items) {
+  addItems(reg.items);
+  RECIPES.length = 0; RECIPES.push(...reg.recipes);
+  BIOMES.length = 0; BIOMES.push(...reg.biomes);
+}
+/** Items: the ones a world comes with, and any it gets later (each chip that's designed is one). */
+export function addItems(list) {
+  for (const it of list) {
     // "Valve (right-click to turn it by hand)": an item goes by its name alone. What's in the brackets is only for asking what a block is (nameTarget)
     const [, name, hint] = /^(.+?)(?: \((.*)\))?$/.exec(it.display ?? it.name), o = { ...it, display: name, hint, stack: it.stack ?? 64 };
     if (it.icon) o.icon = [it.icon.rows, it.icon.pal];            // drawn by icons.js
@@ -84,8 +90,6 @@ export function loadRegistry(reg) {
     if (it.food) { o.info = it.food; o.food = it.food.food || 0; }
     ITEMS[it.name] = o;
   }
-  RECIPES.length = 0; RECIPES.push(...reg.recipes);
-  BIOMES.length = 0; BIOMES.push(...reg.biomes);
 }
 // ----- shapes: each is a few boxes, in block units (0..1), used for drawing, collisions and aiming -----
 // meta: slab 0 bottom, 1 top, 2 double; stairs (meta & 3) the side that is high, 0 -z, 1 +x, 2 +z, 3 -x, plus 4 if upside down.

@@ -171,22 +171,38 @@ function partArt(def) {
   const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   g.drawImage(src, 0, 6, S, 4, 0, 4, S, 8); return c;
 }
-export function icon(name) {
-  if (iconCache[name]) return iconCache[name];
-  const c = document.createElement('canvas'); c.width = c.height = 64;
-  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+/** An item's picture, in as few pixels as it's drawn with. */
+function artOf(name) {
   const it = ITEMS[name];
-  let art;
   if (it.block !== undefined && !it.icon) {   // a block as a little cube (doors, ladders, lanterns have their own pictures)
     const def = BLOCKS[it.block];
-    art = def.cross ? spriteArt(tileCanvas(def.tiles[0], ICON_TINT[def.tint[0]])) : def.form ? partArt(def) : cubeArt(def, ICON_GRID);
+    return def.cross ? spriteArt(tileCanvas(def.tiles[0], ICON_TINT[def.tint[0]])) : def.form ? partArt(def) : cubeArt(def, ICON_GRID);
   } else {   // items: their 16x16 art redrawn at 8x8, so each pixel is twice the size
     const a64 = document.createElement('canvas'); a64.width = a64.height = 64; const ag = a64.getContext('2d'); ag.imageSmoothingEnabled = false;
     if (it.draw) it.draw(ag); else if (it.icon) drawPattern(ag, it.icon[0], it.icon[1]);
     const small = document.createElement('canvas'); small.width = small.height = S; const sg = small.getContext('2d'); sg.imageSmoothingEnabled = false;
     sg.drawImage(a64, 0, 0, S, S);
-    art = spriteArt(small);
+    return spriteArt(small);
   }
+}
+/** A schematic: blue paper with a grid, and on it the part it's of, in white. */
+function planIcon(of) {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  const box = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x * 4, y * 4, w * 4, h * 4); };
+  box(1, 0, 14, 16, '#173e6b'); box(1.5, .5, 13, 15, '#2f69a8');
+  for (let i = 3; i < 15; i += 3) { box(1.5, i, 13, .5, '#4480bf'); box(i + .5, .5, .5, 15, '#4480bf'); }
+  const art = artOf(of), p = document.createElement('canvas'), k = Math.max(1, Math.floor(56 / Math.max(art.width, art.height))); p.width = art.width; p.height = art.height; const pg = p.getContext('2d', { willReadFrequently: true }); pg.drawImage(art, 0, 0);
+  const d = pg.getImageData(0, 0, p.width, p.height);
+  for (let i = 0; i < d.data.length; i += 4) if (d.data[i + 3]) { const v = .45 + .75 * Math.max(d.data[i], d.data[i + 1], d.data[i + 2]) / 255; d.data[i] = Math.min(255, 190 * v); d.data[i + 1] = Math.min(255, 222 * v); d.data[i + 2] = Math.min(255, 250 * v); }
+  pg.putImageData(d, 0, 0); g.drawImage(p, (64 - p.width * k) >> 1, (64 - p.height * k) >> 1, p.width * k, p.height * k);
+  return c.toDataURL();
+}
+export function icon(name) {
+  if (iconCache[name]) return iconCache[name];
+  if (ITEMS[name].plan) return iconCache[name] = planIcon(ITEMS[name].plan);
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  const art = artOf(name);
   const k = Math.floor(64 / art.width), off = (64 - art.width * k) >> 1;   // scaled up with hard edges, centred
   g.drawImage(art, off, off, art.width * k, art.height * k);
   return iconCache[name] = c.toDataURL();

@@ -2,9 +2,9 @@
 
 Now that you can see how cold it is, you need a way to keep the house warm and the greenhouse at the right temperature. The house is the easy part: it just has to stay warm enough to live in. The greenhouse is harder. Once the plane's food runs out, everything you eat will grow in there, and it can freeze on a clear night and overheat on a sunny afternoon. You can't watch it around the clock, so the heating has to look after itself.
 
-There is a furnace to warm the house, a heater to warm the greenhouse, and vents in the greenhouse roof to let outside air in. To set how warm each place should be, you'll put up three dials: one for the house, one for the greenhouse, and a drift dial for how far the greenhouse may stray from its setting before anything happens. Finally, you'll put up a lamp as a frost light, to warn you whenever it's freezing in the greenhouse. You'll need to make the dials and the lamp with the Fabricator.
+There is a furnace to warm the house, a heater to warm the greenhouse, and vents in the greenhouse roof to let outside air in. To set how warm each place should be, you'll put up three dials: one for the house, one for the greenhouse, and a drift dial for how far the greenhouse may stray from its setting before anything happens. You'll also put up a lamp as a frost light, to warn you whenever it's freezing in the greenhouse. Print the dials and the lamp at the Fabricator. The dials go on the right wall of the house, on the terminals under the plates that say House, Greenhouse and Drift. The lamp goes on the left wall, under the plate that says Frost.
 
-Everything is already cabled to the spot in the cellar where the heating controller will go:
+Everything is already cabled to the paved terrace on the far side of the greenhouse, where the heating controller will go. To get there, take the path from the front door past the greenhouse, and go up the steps on the left. The terminals are in the low walls on either side:
 
 ![The sensors, dials and outputs cabled to the heating controller.](heating-cabling.png)
 
@@ -56,7 +56,13 @@ Don't build the heating as one big tangle of gates. Build these smaller circuits
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
-Once `heatctl` passes its test bench, place it in the cellar and wire it to the cable ends.
+## Putting It in Place
+
+Once `heatctl` passes its test bench, take it out to the terrace and wire it up the way you did in Lab 2:
+
+1. Stand with your back to the input terminals (`gtarget` to `otemp`), facing the outputs (`frost` to `vents`).
+2. Place the chip in the middle of the terrace, in line with `gtarget` and `frost`. It's 6 blocks long and runs to your right.
+3. Run a straight line of crossovers from each terminal to its pin: 10 lines of 3, so print 32.
 
 ## Demo Checklist
 

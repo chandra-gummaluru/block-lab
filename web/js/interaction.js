@@ -185,7 +185,7 @@ export function useItem() {
   }
   if (BLOCKS[it.block].mount) meta = mountMeta(BLOCKS[it.block], G.target, meta);
   meta = lineUp(BLOCKS[it.block], x, y, z, meta);
-  const placed = setBlock(x, y, z, it.block, meta);
+  G.placing = s.item; const placed = setBlock(x, y, z, it.block, meta); G.placing = null;
   if (placed && second) setBlock(...second, it.block, meta | 8);
   setCause('script');
   if (placed && G.mode === 'survival') consumeSelected();
@@ -196,6 +196,9 @@ function mountMeta(def, hit, meta) {
   const on = BLOCKS[hit.id], [nx, ny, nz] = hit.normal; let m = 0;
   if (on.mount) m = mountOf(on, getMeta(hit.x, hit.y, hit.z));
   else if (SOLID[hit.id]) m = ny > 0 ? 0 : ny < 0 ? 5 : nz > 0 ? 1 : nx < 0 ? 2 : nz < 0 ? 3 : 4;
+  if (m > 0 && m < 5 && ny > 0 && def.facing) {      // on top of a wire that came up a wall: past the top of the wall, it stands
+    const [a, b, c] = mountTurn(m, [0, -1, 0]); if (!SOLID[getBlock(hit.x + a, hit.y + 1 + b, hit.z + c)]) m = 0;
+  }
   if (!m || !def.facing) return (def.facing ? meta & 3 : 0) | m << 2;
   if (m === 5) return meta & 3 ^ (meta & 1 ? 0 : 2) | m << 2;
   const [rx, , rz] = mountTurn(m, [1, 0, 0]), u = hit.point.y - hit.y - 0.5, r = (hit.point.x - hit.x - 0.5) * rx + (hit.point.z - hit.z - 0.5) * rz;
@@ -396,7 +399,8 @@ export function updateInteraction(dt) {
   if (G.targetAnimal) G.target = null;
   highlight.visible = !!G.target;
   if (G.target) {   // round the whole block, or just round a mod's part
-    const def = BLOCKS[G.target.id], b = def.form && !SHAPE[G.target.id] ? formBox(def, getMeta(G.target.x, G.target.y, G.target.z)) : [0, 0, 0, 1, 1, 1];
+    const def = BLOCKS[G.target.id], b = def.form && !SHAPE[G.target.id] ? formBox(def, getMeta(G.target.x, G.target.y, G.target.z))
+      : def.sign ? shapeBoxes(G.target.id, getMeta(G.target.x, G.target.y, G.target.z)).reduce((a, c) => a.map((v, i) => (i < 3 ? Math.min : Math.max)(v, c[i]))) : [0, 0, 0, 1, 1, 1];
     highlight.position.set(G.target.x + (b[0] + b[3]) / 2, G.target.y + (b[1] + b[4]) / 2, G.target.z + (b[2] + b[5]) / 2); highlight.scale.set(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
   }
   mouse.placeCd -= dt; mouse.breakCd -= dt; mouse.attackCd -= dt;

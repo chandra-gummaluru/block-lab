@@ -20,6 +20,7 @@ import { net, netModHooks } from './net.js';
 import { clearBodies, machineAPI } from './bodies.js';
 import { nameHooks, swapHeld } from './interaction.js';
 import { makeBook } from './book.js';
+import { icon } from './icons.js';
 
 const modules = new Map();        // url -> imported module (a page imports each mod file once)
 const keyBindings = new Map();    // KeyboardEvent.code -> { fn, help, mod }
@@ -159,7 +160,7 @@ function clientAPI(mod) {
       send: (type, data = null) => { if (net.ws?.readyState === 1) net.ws.send(JSON.stringify({ t: 'mod', mod, type, data })); },
     },
     /** The local player: position, where they look, and their inventory. */
-    me: () => ({ pos: [player.pos.x, player.pos.y, player.pos.z], yaw: player.yaw, pitch: player.pitch, inventory: G.inv.map(s => s ? { item: s.item, count: s.count } : null) }),
+    me: () => ({ pos: [player.pos.x, player.pos.y, player.pos.z], yaw: player.yaw, pitch: player.pitch, held: G.inv[G.selected]?.item ?? null, inventory: G.inv.map(s => s ? { item: s.item, count: s.count } : null) }),
     /** 'survival' or 'creative'. */
     mode: () => G.mode,
     /** Where the player is looking: the block and the face hit, or null. */
@@ -167,6 +168,9 @@ function clientAPI(mod) {
     /** Groups of blocks that move: see machineAPI in bodies.js and docs/MODS.md. */
     machines: machineAPI(mod),
     give: (item, count = 1) => { const n = ITEMS[item] ? item : `${mod}:${item}`; if (!ITEMS[n]) throw new Error(`No item "${item}"`); addItem(n, count); },
+    /** An item's picture (a data URL) and its name. */
+    icon: item => (ITEMS[item] ? icon(item) : ''),
+    itemName: item => ITEMS[item]?.display ?? item,
     /** How many of an item the player carries. */
     count: item => usableSlots().reduce((n, i) => n + (G.inv[i]?.item === item ? G.inv[i].count : 0), 0),
     /** Turn one of the item in the player's hand into another, in the same place (a pail filled or emptied). False if they aren't holding it any more. */

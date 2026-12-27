@@ -1,12 +1,15 @@
 """The Fabricator: every circuit part is printed from materials, and taking a part out gives back only half.
 
 Materials are kept by the outpost (one store per group's world), not in anyone's pockets: players mine ore, then
-put it into the Fabricator, which prints parts into their inventory. Placing a saved chip takes the materials for
-every part inside it. Breaking a part or a chip puts half its materials back, rounded down (so a wire, an eighth of a
+the Fabricator prints parts into their inventory, from schematics: the built-in ones, in a chest beside it, and the ones
+the Circuit Chipper makes. It takes what it needs from its own stock, then from the player's pack. A chip takes the materials for every part inside it, once, when
+it's made (by the Circuit Chipper, or copied here); it comes out whole. Breaking a part puts half its materials back, rounded down (so a wire, an eighth of a
 copper, gives nothing back).
 
 The economy applies to players in survival mode. Staff building a template in creative mode pay nothing.
 """
+import math
+
 from blocklab import kit
 import appliances
 
@@ -30,19 +33,20 @@ COSTS = {
     'display': {'copper': 2, 'glass': 1, 'quartz': 1}, 'dial': {'copper': 1, 'iron': 1}, 'light': {'copper': 1, 'glass': 1, 'quartz': 1},
     'radio': {'copper': 4, 'gold': 1, 'quartz': 2},
 }
-# What the Fabricator can print: (item, how many, cost key, shown as)
-MENU = [('circuits:wire', 8, 'wire', 'Copper wire (8)'), ('circuits:cross', 4, 'cross', 'Crossover (4)'), ('circuits:terminal', 1, 'terminal', 'Terminal'),
-        ('circuits:switch', 1, 'switch', 'Switch'), ('circuits:lamp', 1, 'lamp', 'Lamp (LED)'),
-        ('circuits:not', 1, 'not', 'NOT gate'), ('circuits:and', 1, 'and', 'AND gate'), ('circuits:or', 1, 'or', 'OR gate'),
-        ('circuits:nand', 1, 'nand', 'NAND gate'), ('circuits:nor', 1, 'nor', 'NOR gate'), ('circuits:xor', 1, 'xor', 'XOR gate'),
-        ('circuits:xnor', 1, 'xnor', 'XNOR gate'), ('circuits:const', 1, 'const', 'Constant'),
-        ('circuits:splitter', 1, 'split', 'Splitter'), ('circuits:combiner', 1, 'merge', 'Combiner'),
-        ('circuits:pin_in', 1, 'pin_in', 'Input pin'), ('circuits:pin_out', 1, 'pin_out', 'Output pin'),
-        ('circuits:clock', 1, 'clock', 'Clock'), ('circuits:dff', 1, 'dff', 'D flip-flop'),
-        ('circuits:chip', 1, None, 'Chip (pay when you place it)'), ('circuits:tester', 1, None, 'Chip tester'),
-        ('outpost:pipe', 8, 'pipe', 'Pipe (8)'), ('outpost:intake', 1, 'intake', 'Lake intake'),
-        ('outpost:valve', 1, 'valve', 'Valve'), ('outpost:tank', 1, 'tank', 'Tank'), ('outpost:display', 1, 'display', '7-segment display'), ('outpost:dial', 1, 'dial', 'Dial'),
-        ('outpost:radio', 1, 'radio', 'Radio')]
+# What the Fabricator can print: (item, how many, cost key, shown as), in groups
+GROUPS = [
+    ('Wires', [('circuits:wire', 8, 'wire', 'Copper wire'), ('circuits:cross', 4, 'cross', 'Crossover'), ('circuits:splitter', 1, 'split', 'Splitter'), ('circuits:combiner', 1, 'merge', 'Combiner'), ('circuits:terminal', 1, 'terminal', 'Terminal')]),
+    ('Gates', [('circuits:not', 1, 'not', 'NOT gate'), ('circuits:and', 1, 'and', 'AND gate'), ('circuits:or', 1, 'or', 'OR gate'), ('circuits:nand', 1, 'nand', 'NAND gate'), ('circuits:nor', 1, 'nor', 'NOR gate'),
+               ('circuits:xor', 1, 'xor', 'XOR gate'), ('circuits:xnor', 1, 'xnor', 'XNOR gate')]),
+    ('Inputs and outputs', [('circuits:switch', 1, 'switch', 'Switch'), ('circuits:const', 1, 'const', 'Constant'), ('circuits:lamp', 1, 'lamp', 'Lamp'), ('circuits:pin_in', 1, 'pin_in', 'Input pin'), ('circuits:pin_out', 1, 'pin_out', 'Output pin'),
+                            ('outpost:dial', 1, 'dial', 'Dial'), ('outpost:display', 1, 'display', '7-segment display')]),
+    ('Memory', [('circuits:dff', 1, 'dff', 'D flip-flop'), ('circuits:clock', 1, 'clock', 'Clock')]),
+    ('Machines', [('circuits:chipper', 1, None, 'Circuit Chipper'), ('circuits:tester', 1, None, 'Chip tester'), ('outpost:radio', 1, 'radio', 'Radio')]),
+    ('Water', [('outpost:pipe', 8, 'pipe', 'Pipe'), ('outpost:valve', 1, 'valve', 'Valve'), ('outpost:tank', 1, 'tank', 'Tank')])]
+MENU = {item: (item, count, key, shown) for _, group in GROUPS for item, count, key, shown in group}
+plan_of = lambda item: f'outpost:schematic_{item.split(":")[1]}'                      # a part -> its schematic
+PLANS = {plan_of(item): item for item in MENU}
+CHEST = [{'item': plan, 'count': 4} for plan in PLANS]                                # what's in the chest beside it: a few of each, to share
 STARTING = {'copper': 32, 'clay': 16, 'iron': 8, 'quartz': 4, 'glass': 2, 'gold': 0}   # one person's share, from the plane
 
 
@@ -106,15 +110,17 @@ def setup_fabricator(api, board, S, tx, room):
         api.blocks.define(name, display=display, texture=t.tex(pal), hardness=2.5, tool='pickaxe', drops=[(drop, count)])
     ore('quartz_ore', 'Quartz ore', '#f4f4f0', 'quartz')   # copper, iron, gold and clay are the world's own
 
+    for plan, item in PLANS.items(): api.items.define(plan.split(':')[1], display=f'{MENU[item][3]} schematic', stack=16, plan=item)
+
     # The Fabricator (a cube in the house)
     def use_fabricator(x, y, z, w):
-        menu(api.actor()); return True
+        menu(api.actor(), (x, y, z)); return True
     api.blocks.define('fabricator', pliers=True, display='Fabricator', hardness=1.5, on_use=use_fabricator, shape='model', solid=True,
                       facing=True, **appliances.fabricator())
 
     # Parts given back as materials, never as themselves (in survival); see the block_change rule below
     def no_drops():
-        made = {item for item, _, key, _ in MENU if key}
+        made = {item for item, _, key, _ in MENU.values() if key}
         fams = {board.cat.of(i) for i in made} - {None} | set(FAMILY_COST)
         for b in reg.blocks:
             fam = board.cat.of(b.name)
@@ -148,31 +154,55 @@ def setup_fabricator(api, board, S, tx, room):
         st = store()
         return ', '.join(f'{int(st.get(m, 0))} {m}' for m in MATERIALS)
 
-    # ----- the Fabricator's dialog -----
-    def menu(player):
+    # ----- the Fabricator's screen: pick a part by its picture, or one of the chips and schematics you carry, and print it -----
+    def design(item):
+        """The design a chip or a schematic is of, or None for anything else."""
+        kind, _, name = str(item).partition('.')
+        return name if kind in ('circuits:chip', 'circuits:schematic') and board.library(name) else None
+
+    def cost_of(item):
+        """(what it prints, how many at once, what one printing takes) for a schematic or a chip, or None for anything else."""
+        if item in PLANS: made, n, key, _ = MENU[PLANS[item]]; return made, n, {m: c * n for m, c in COSTS.get(key, {}).items()}
+        name = design(item); return (board.chip_item(name), 1, chip_cost(board.library(name)['netlist'], lib)) if name else None
+
+    def state(player, message='', printed=False):
+        st = store(); plans = [*PLANS, *(f(n) for n in sorted(board.api.data.get('chips', {})) for f in (board.chip_item, board.plan_item))]
+        api.net.send('fab', {'stock': {m: int(st.get(m, 0)) for m in MATERIALS}, 'items': ITEM_OF, 'free': not surviving(player), 'message': message, 'printed': printed,
+                             'plans': {p: {'item': i, 'n': n, 'cost': c} for p in plans for i, n, c in [cost_of(p)]}}, to=player)
+
+    def menu(player, at):
         if player is None: return
-        options = [[str(i), f'{shown}: {describe({m: n * count for m, n in COSTS[key].items()}) if key else "free"}'] for i, (item, count, key, shown) in enumerate(MENU)]
-        def done(v, b):
-            if b == 'Put in my materials':
-                api.net.send('deposit?', list(ITEM_OF.values()), to=player); return
-            try: i, times = int(v.get('part', 0)), max(1, min(64, int(v.get('times', 1))))
-            except (TypeError, ValueError): return
-            item, count, key, shown = MENU[i]
-            cost = COSTS.get(key, {}) if key else {}
-            if surviving(player):
-                per = {m: n * count for m, n in cost.items()}
-                if not afford(per, times):
-                    api.chat(f'Not enough materials for {times} × {shown}: that needs {describe({m: n * times for m, n in per.items()})}. '
-                             f'The Fabricator has {materials_line()}.', to=player); return
-                pay(per, times)
-            api.net.send('give', {'item': item, 'count': count * times}, to=player)
-            api.chat(f'The Fabricator printed {count * times} × {shown.split(" (")[0]}.', to=player)
-        api.net.send('ask', {'id': f'fab', 'title': 'Fabricator', 'mod': 'outpost',
-                             'lines': [f'Materials: {materials_line()}', 'Pick a part and how many. Saved chips are paid for when you place them.'],
-                             'fields': [{'name': 'part', 'label': 'Part', 'type': 'select', 'options': options},
-                                        {'name': 'times', 'label': 'How many times', 'value': 1, 'type': 'number'}],
-                             'buttons': ['Make', 'Put in my materials', 'Close']}, to=player)
-        pending[player.id] = done
+        unpack(at); api.net.send('fabOpen', None, to=player); state(player)
+
+    def unpack(at):
+        """The first time it's used in a world without them: a chest with its schematics, beside it."""
+        if S().get('schematics'): return
+        w = room.world; x, y, z = at
+        for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            at = (x + dx, y, z + dz)
+            if w.get_block(*at) == 0 and reg.blocks[w.get_block(at[0], y - 1, at[2])].solid:
+                w.set_block(*at, reg.B['spruce_chest']); w.boxes[','.join(map(str, at))] = [dict(s) for s in CHEST]; S()['schematics'] = True; return
+
+    @api.net.on('print')
+    def print_it(data, player):
+        data = data or {}; got = cost_of(data.get('plan')); mine = data.get('mine') if isinstance(data.get('mine'), dict) else {}
+        try: times = max(1, min(64, int(data.get('times', 1))))
+        except (TypeError, ValueError): return
+        if not got: return
+        item, n, cost = got; take = {}
+        if surviving(player):
+            st = store()
+            for m, c in cost.items():      # what the stock is short of comes out of the player's pack
+                short = math.ceil(c * times - st.get(m, 0) - 1e-9)
+                if short > 0:
+                    have = mine.get(ITEM_OF[m]); take[ITEM_OF[m]] = short
+                    if not isinstance(have, int) or have < short:
+                        state(player, 'Not enough materials.')
+                        if data.get('chipper'): api.net.send('give', {'item': data['plan'], 'count': 1}, to=player); api.chat('There aren\'t enough materials for a chip, so here\'s its schematic.', to=player)
+                        return
+            for i, k in take.items(): st[MATERIAL_OF[i]] = st.get(MATERIAL_OF[i], 0) + k
+            pay(cost, times)
+        api.net.send('give', {'item': item, 'count': n * times, 'take': take}, to=player); state(player, '', True)
 
     pending = {}
 
@@ -181,29 +211,12 @@ def setup_fabricator(api, board, S, tx, room):
         fn = pending.pop(player.id, None)
         if fn and data and data.get('button') is not None: fn(data.get('values') or {}, data.get('button'))
 
-    @api.net.on('deposit')
-    def deposit(data, player):
-        st = store(); got = []
-        for item, n in (data or {}).items():
-            m = MATERIAL_OF.get(item)
-            if m and isinstance(n, int) and 0 < n <= 10000:
-                st[m] = st.get(m, 0) + n; got.append(f'{n} {m}')
-        api.chat(f'You put in {", ".join(got)}. The Fabricator has {materials_line()}.' if got else 'You have no materials to put in (copper, clay, iron ingots, quartz, glass, gold).', to=player)
-
     # ----- placing and breaking -----
     lib = lambda n: board.library(n)
 
-    def chip_placing(player, name):
-        if not surviving(player): return None
-        cost = chip_cost((lib(name) or {}).get('netlist'), lib)
-        if not afford(cost): return f'Not enough materials to make chip "{name}": it needs {describe(cost)}. The Fabricator has {materials_line()}.'
-        pay(cost); api.chat(f'Chip "{name}" used {describe(cost)}.', to=player)
-        return None
-    board.chip_placing.append(chip_placing)
-
-    def chip_removed(player, name):
-        if surviving(player): refund_half(chip_cost((lib(name) or {}).get('netlist'), lib))
-    board.chip_removed.append(chip_removed)
+    # the Circuit Chipper makes one the same way, which takes knowing what's in the player's pack: their side asks for it
+    board.chip_making = lambda player, name: api.net.send('chip', board.plan_item(name), to=player)
+    board.chip_price.append(lambda netlist: describe(chip_cost(netlist, lib)))
 
     @api.on('block_change')
     def broke(e):

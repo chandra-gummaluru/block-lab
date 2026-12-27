@@ -71,6 +71,7 @@ class Room:
         self.next_id = 1
         self.world = None
         self.name = None
+        self.placing = None
         self.books = Books(self)
         self.group = None           # whose copy of a course's world this is (None: the template, or no course)
         self.world_rules = None     # a course world's settings, the same for every group's copy (None outside a course)
@@ -240,7 +241,7 @@ class Room:
             if p.rules and not p.rules.get('build', True): return   # building is turned off for students here
             for c in msg.get('list', [])[:512]:
                 if p.set_budget <= 0 and not self.single: break   # a simple flood limit, refilled every tick
-                try: x, y, z, name, meta = c
+                try: x, y, z, name, meta, *via = c
                 except (TypeError, ValueError): continue
                 bid = self.registry.B.get(name)
                 if bid is None or not all(isinstance(a, int) for a in (x, y, z)) or not 0 <= y < HEIGHT: continue
@@ -250,7 +251,8 @@ class Room:
                     slots = [s for s in self.world.boxes.pop(f'{x},{y},{z}', None) or [] if s]
                     if slots: p.send({'t': 'spill', 'at': [x, y, z], 'slots': slots})
                 self.world.cause, self.world.actor = 'player', p.ref()
-                self.world.set_block(x, y, z, bid, int(meta or 0) & 255)
+                self.placing = via[0] if via and isinstance(via[0], str) else None      # the item it was placed from, when that isn't the block itself
+                self.world.set_block(x, y, z, bid, int(meta or 0) & 255); self.placing = None
                 self.world.cause, self.world.actor = 'script', None
                 p.set_budget -= 1
         elif t == 'use':
@@ -487,6 +489,11 @@ class Room:
         if self.mods.events.get('block_change'):
             self.mods.emit('block_change', {'x': x, 'y': y, 'z': z, 'from': reg.blocks[old].name, 'to': reg.blocks[new].name, 'meta': meta, 'cause': cause,
                                             'player': self.world.actor})
+
+    def new_item(self, name, **o):
+        """Add an item to a world that's already open (a chip that was just designed), for everyone in it."""
+        if name in self.registry.items: return
+        self.broadcast({'t': 'items', 'items': [self.registry.define_item(name, **o)]})
 
     def broadcast(self, msg, except_=None):
         for p in self.players.values():

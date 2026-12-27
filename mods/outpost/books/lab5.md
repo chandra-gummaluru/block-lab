@@ -12,9 +12,9 @@ Written as bits, 1 for light and 0 for dark, from unit 0 to unit 39:
 1010100011101110111000101010000000000000
 ```
 
-The beacon light is already on the roof, and the switch from Lab 1 is inside the house. A daylight sensor behind the house tells you when it's dark. You'll put up a clock to time the flashes, and you'll need to make it with the Fabricator.
+The beacon light is already on the roof, and the switch from Lab 1 is inside the house. A daylight sensor behind the house tells you when it's dark. You'll add a clock to time the flashes, which you can print at the Fabricator.
 
-Everything is already cabled to the spot in the cellar where the SOS circuit will go. Two of the cables come up to the back wall of the house, by the display board: one for the switch and one for the beacon light. Take out your wire from Lab 1 and connect each of them to its own cable:
+Everything is already cabled to the lookout on the hill, where the SOS circuit will go. To get there, take the path round the back of the house and carry on up the hill. The terminals are in the low walls on either side:
 
 ![The daylight sensor, switch and clock cabled to the SOS circuit.](sos-cabling.png)
 
@@ -65,7 +65,16 @@ For `ring40`, number the five `shift8`s 1 to 5 from the front. Each one's `in` c
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
-Once `sos` passes its test bench, place it in the cellar and wire it to the cable ends.
+## Putting It in Place
+
+Once `sos` passes its test bench:
+
+1. In the house, look at your switch and wire from Lab 1. The upper terminal is the cable for the beacon light, and the lower one is the cable for the switch. With pliers, take out the one piece of wire between the switch and the upper terminal. The switch is now connected only to its own cable, and the wire from the roof only to the light's.
+2. Take the chip and a clock up to the lookout. Stand with your back to the input terminals (`day` and `on`), facing the output (`light`) and the lake.
+3. Place the chip in the middle, in line with `light`. It's 3 blocks long and runs to your right. Its first pin is `clk`, then `day`, then `on`.
+4. The clock has no terminal. Place it right behind the `clk` pin, facing the same way as the chip.
+5. Run a straight line of crossovers from each terminal to its pin: 3 lines of 2, so print 8.
+6. Turn the switch in the house on, and wait for night.
 
 ## Demo Checklist
 

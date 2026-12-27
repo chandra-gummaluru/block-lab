@@ -1,4 +1,4 @@
-// The browser half of the circuits mod: the info panel (I), settings of what you look at (R), the chips menu (G),
+// The browser half of the circuits mod: the info panel (I), settings of what you look at (R),
 // and the small forms the server asks us to show.
 export default function setup(api) {
   const panel = api.panel('Circuit info');
@@ -27,10 +27,7 @@ export default function setup(api) {
     api.net.send('configure', { x: t.x, y: t.y, z: t.z });
   }, 'Settings of the part you look at (pin names, widths, values)');
 
-  api.key('KeyG', () => {
-    const t = api.target();
-    api.net.send('chips', { target: t ? { x: t.x, y: t.y, z: t.z } : null });
-  }, 'Chips: save a circuit as a chip, choose one to place');
+  api.net.on('give', d => api.give(d.item, d.count));
 
   api.net.on('ask', async spec => {
     const r = await api.ask(spec);

@@ -86,6 +86,10 @@ class CircuitsTest(unittest.TestCase):
         self.put((x, z, kind, facing))
         self.answer_last({'name': name, 'w': w, 'v': '0'})
 
+    def chipper(self, at, name, button='Make a chip'):
+        self.r.handle(self.p, {'t': 'set', 'list': [[*at, 'circuits:chipper', 0]]}); self.tick(); self.r.handle(self.p, {'t': 'use', 'at': list(at)})
+        return self.answer_last({'name': name}, button)
+
     # ------------------------------------------------------------------
     def test_switch_wire_lamp(self):
         self.put((0, 0, 'switch', E), (1, 0, 'wire', 0), (2, 0, 'wire', 0), (3, 0, 'lamp', E))
@@ -199,20 +203,14 @@ class CircuitsTest(unittest.TestCase):
                     c = self.board.comp_at[(7, Y, 10)]
                     got = self.board.sim.read(self.board.sim.ins[c['part']][0])[0]
                     self.assertEqual(got, b if s else a, (a, b, s, self.board.problems))
-        # save it as a chip, looking at the OR gate
-        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'chips', 'data': {'target': {'x': 6, 'y': Y, 'z': 10}}})
-        self.answer_last(button='Save a chip')
-        self.answer_last({'name': 'mux2'})
-        saved = self.inbox.mods('ask')[-1]
-        self.assertIn('Saved chip "mux2"', saved['title'], saved)
+        # a Circuit Chipper beside it makes it into a chip
+        spec = self.chipper((7, Y, 11), 'mux2'); self.assertIn('Inputs: a, b, s', spec['lines'])
+        self.assertEqual(self.inbox.mods('chip')[-1], 'circuits:schematic.mux2'); self.assertIn('circuits:schematic.mux2', self.r.registry.items)
         chip = self.r.mods.mods['circuits'].data['chips']['mux2']['netlist']
         self.assertEqual([p['name'] for p in chip['inputs']], ['a', 'b', 's'])
         self.assertEqual([p['name'] for p in chip['outputs']], ['y'])
         # choose it and place it facing east at (0, 30): 3 blocks long, going right (south)
-        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'chips', 'data': {'target': None}})
-        self.answer_last(button='Place a chip')
-        self.answer_last({'chip': 'mux2'})
-        self.put((0, 30, 'chip', E))
+        self.r.handle(self.p, {'t': 'set', 'list': [[0, Y, 30, 'circuits:chip', E, 'circuits:chip.mux2']]})
         self.tick()
         self.assertEqual([self.name(0, z) for z in (30, 31, 32)], ['circuits:chip'] * 3)
         # its inputs go into its back (west side): a at (−1, 30), b at (−1, 31), s at (−1, 32); output y out its front (1, 30)
@@ -224,7 +222,7 @@ class CircuitsTest(unittest.TestCase):
         self.assertEqual(self.name(1, 30), 'circuits:lamp_on')
         # the chip tester: put a tester under a copy and run lab2_mux
         self.put((10, 40, 'tester', 0))
-        self.r.handle(self.p, {'t': 'set', 'list': [[10, Y + 1, 40, 'circuits:chip', E]]})
+        self.r.handle(self.p, {'t': 'set', 'list': [[10, Y + 1, 40, 'circuits:chip', E, 'circuits:chip.mux2']]})
         self.tick()
         self.use(10, 40)
         self.answer_last({'bench': 'lab2_mux'})
@@ -237,7 +235,12 @@ class CircuitsTest(unittest.TestCase):
         self.assertIn('FAIL', self.inbox.mods('ask')[-1]['title'])
         # breaking one block of the placed chip removes all of it
         self.r.handle(self.p, {'t': 'set', 'list': [[0, Y, 31, 'air', 0]]}); self.tick()
-        self.assertEqual([self.name(0, z) for z in (30, 31, 32)], ['air'] * 3)
+        self.assertEqual([self.name(0, z) for z in (30, 31, 32)], ['air'] * 3); self.assertEqual(self.inbox.mods('back')[-1], {'item': 'circuits:chip.mux2'})      # and gives it back
+        self.r.save(); r2 = Room(self.dir, MODS, log=quiet); r2.open('w'); self.assertEqual(r2.registry.items['circuits:chip.mux2']['label'], 'mux2')      # still there when the world opens again
+        # a blank one is nothing, and a changed circuit under the same name asks first
+        self.put((0, 50, 'chip', E)); self.assertEqual(self.name(0, 50), 'air')
+        self.put((6, 10, 'and', E)); self.tick(); self.chipper((7, Y, 11), 'mux2', 'Make a schematic'); self.assertIn('Replace it?', self.inbox.mods('ask')[-1]['text']); n = len(self.inbox.mods('give'))
+        self.answer_last(button='Replace'); self.assertIn('and', [p['k'] for p in self.r.mods.mods['circuits'].data['chips']['mux2']['netlist']['parts']]); self.assertEqual(len(self.inbox.mods('give')), n)
 
     def bus(self, x, z): return self.board.sim.read(self.board.built['wire_net'][(x, Y, z)])
 
@@ -276,8 +279,7 @@ class CircuitsTest(unittest.TestCase):
         # x[1:0] swapped, as a chip
         self.pin(0, 12, 'pin_in', N, 'x', 2); self.put((0, 11, 'splitter', N)); self.answer_last({'n': 2}); self.put((0, 10, 'not', N), (1, 10, 'cross', 0), (0, 9, 'combiner', N)); self.answer_last({'n': 2})
         self.pin(0, 8, 'pin_out', N, 'y', 2); self.tick()
-        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'chips', 'data': {'target': {'x': 0, 'y': Y, 'z': 9}}})
-        self.answer_last(button='Save a chip'); self.answer_last({'name': 'flip'}); self.assertIn('Saved', self.inbox.mods('ask')[-1]['title'], self.inbox.mods('ask')[-1])
+        self.chipper((0, Y, 7), 'flip')
         chip = csim.ChipInstance(self.r.mods.mods['circuits'].data['chips']['flip']['netlist'], lambda n: None)
         self.assertEqual([chip.step([(v, 2)])[0] for v in range(4)], [(v ^ 2, 2) for v in range(4)])
 
@@ -285,10 +287,8 @@ class CircuitsTest(unittest.TestCase):
         self.r.mods.mods['circuits'].data['chips'] = {'k3': {'netlist': {'nets': 1, 'parts': [{'k': 'src', 'o': [0], 'p': {'w': 1}}] * 3,
                                                                           'inputs': [{'name': n, 'w': 1, 'part': i} for i, n in enumerate('abc')],
                                                                           'outputs': []}}}
-        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'chips', 'data': {}})
-        self.answer_last(button='Place a chip'); self.answer_last({'chip': 'k3'})
         self.put((0, 21, 'wire', 0))           # in the way (east-facing chip grows south: z 20, 21, 22)
-        self.put((0, 20, 'chip', E)); self.tick()
+        self.r.handle(self.p, {'t': 'set', 'list': [[0, Y, 20, 'circuits:chip', E, 'circuits:chip.k3']]}); self.tick()
         self.assertEqual(self.name(0, 20), 'air')
         self.assertTrue(any('needs 2 empty blocks' in c for c in self.inbox.chats()))
 
@@ -442,31 +442,34 @@ class FabricatorTest(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.dir)
 
-    def fab(self, part, times=1, button='Make'):
-        import fabricator
-        i = [m[0] for m in fabricator.MENU].index(part)
-        self.r.handle(self.p, {'t': 'set', 'list': [[0, Y, 0, 'outpost:fabricator', 0]]})
-        self.r.handle(self.p, {'t': 'use', 'at': [0, Y, 0]})
-        self.r.handle(self.p, {'t': 'mod', 'mod': 'outpost', 'type': 'answer', 'data': {'id': 'fab', 'button': button, 'values': {'part': str(i), 'times': times}}})
+    def fab(self, plan, times=1, **more):
+        self.r.handle(self.p, {'t': 'mod', 'mod': 'outpost', 'type': 'print', 'data': {'plan': plan, 'times': times, **more}}); return self.inbox.mods('fab')[-1]
 
     def gives(self):
         return [m['data'] for m in self.inbox.got if isinstance(m, dict) and m.get('t') == 'mod' and m.get('type') == 'give']
 
     def test_print_pay_refund_and_deposit(self):
         self.assertEqual(self.mat()['copper'], 96)            # 32 each for 3 people
-        self.fab('circuits:and', 2)
-        self.assertEqual(self.gives()[-1], {'item': 'circuits:and', 'count': 2})
+        self.fab('outpost:schematic_and', 2)
+        self.assertEqual(self.gives()[-1], {'item': 'circuits:and', 'count': 2, 'take': {}})
         self.assertEqual((self.mat()['copper'], self.mat()['clay']), (90, 44))
-        self.fab('circuits:xor', 13)                          # needs 13 quartz; there are 12
-        self.assertTrue(any('Not enough materials' in c for c in self.inbox.chats()))
+        self.assertEqual(self.fab('outpost:schematic_xor', 13)['message'], 'Not enough materials.')                          # needs 13 quartz; there are 12
         self.assertEqual(self.mat()['quartz'], 12)
         # place an AND and break it: half back
         self.r.handle(self.p, {'t': 'set', 'list': [[2, Y, 2, 'circuits:and', 1]]}); self.r.tick()
         self.r.handle(self.p, {'t': 'set', 'list': [[2, Y, 2, 'air', 0]]}); self.r.tick()
         self.assertEqual((self.mat()['copper'], self.mat()['clay']), (91, 45))
-        # put mined materials in
-        self.r.handle(self.p, {'t': 'mod', 'mod': 'outpost', 'type': 'deposit', 'data': {'copper_ingot': 10, 'iron_ingot': 3, 'stick': 5}})
-        self.assertEqual((self.mat()['copper'], self.mat()['iron']), (101, 27))
+        # what the stock is short of comes out of the player's pack: 13 quartz, and there are 12
+        self.fab('outpost:schematic_xor', 13, mine={'outpost:quartz': 1}); self.assertEqual(self.gives()[-1], {'item': 'circuits:xor', 'count': 13, 'take': {'outpost:quartz': 1}}); self.assertEqual(self.mat()['quartz'], 0)
+        n = len(self.gives()); self.fab('circuits:and') ; self.assertEqual(len(self.gives()), n, 'it prints from schematics')
+
+    def test_its_schematics_are_in_a_chest_beside_it(self):
+        import fabricator
+        self.r.handle(self.p, {'t': 'set', 'list': [[0, Y, 0, 'outpost:fabricator', 0]]})
+        for _ in range(2): self.r.handle(self.p, {'t': 'use', 'at': [0, Y, 0]})
+        chests = [k for k in self.r.world.boxes]; self.assertEqual(chests, [f'1,{Y},0'], 'one, once'); self.assertEqual(self.r.world.block_name(1, Y, 0), 'spruce_chest')
+        self.assertEqual([x['item'] for x in self.r.world.boxes[chests[0]]], list(fabricator.PLANS)); self.assertLessEqual(len(fabricator.PLANS), 27)
+        for plan, item in fabricator.PLANS.items(): self.assertEqual(self.r.registry.items[plan]['plan'], item); self.assertIn(item, self.r.registry.items)
 
     def test_chips_cost_their_parts(self):
         c = self.r.mods.mods['circuits']
@@ -474,15 +477,10 @@ class FabricatorTest(unittest.TestCase):
         c.data['chips'] = {'nand2': {'netlist': {'nets': 3, 'parts': [P('src', o=[0]), P('src', o=[1]), P('nand', [0, 1], [2])],
                                                  'inputs': [{'name': 'a', 'w': 1, 'part': 0}, {'name': 'b', 'w': 1, 'part': 1}],
                                                  'outputs': [{'name': 'y', 'w': 1, 'net': 2}]}}}
-        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'chips', 'data': {}})
-        spec = [m['data'] for m in self.inbox.got if isinstance(m, dict) and m.get('type') == 'ask'][-1]
-        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'answer', 'data': {'id': spec['id'], 'button': 'Place a chip', 'values': {}}})
-        spec = [m['data'] for m in self.inbox.got if isinstance(m, dict) and m.get('type') == 'ask'][-1]
-        self.r.handle(self.p, {'t': 'mod', 'mod': 'circuits', 'type': 'answer', 'data': {'id': spec['id'], 'button': 'Choose', 'values': {'chip': 'nand2'}}})
-        self.r.handle(self.p, {'t': 'set', 'list': [[5, Y, 5, 'circuits:chip', 1]]}); self.r.tick()
-        self.assertEqual(self.r.world.block_name(5, Y, 6), 'circuits:chip')
-        self.assertEqual((self.mat()['copper'], self.mat()['clay']), (94, 47))
-        self.mat()['copper'] = 1
-        self.r.handle(self.p, {'t': 'set', 'list': [[8, Y, 5, 'circuits:chip', 1]]}); self.r.tick()
-        self.assertEqual(self.r.world.block_name(8, Y, 5), 'air')
-        self.assertTrue(any('Not enough materials to make chip' in c for c in self.inbox.chats()))
+        self.assertEqual(self.fab('circuits:schematic.nand2', 2)['plans']['circuits:chip.nand2'], {'item': 'circuits:chip.nand2', 'n': 1, 'cost': {'copper': 2, 'clay': 1}})      # copies, from a schematic (or a chip) and the materials
+        self.assertEqual(self.gives()[-1], {'item': 'circuits:chip.nand2', 'count': 2, 'take': {}}); self.assertEqual((self.mat()['copper'], self.mat()['clay']), (92, 46))
+        # placing one costs nothing more, and it comes out whole
+        self.r.handle(self.p, {'t': 'set', 'list': [[5, Y, 5, 'circuits:chip', 1, 'circuits:chip.nand2']]}); self.r.tick(); self.assertEqual(self.r.world.block_name(5, Y, 6), 'circuits:chip')
+        self.r.handle(self.p, {'t': 'set', 'list': [[5, Y, 5, 'air', 0]]}); self.r.tick(); self.assertEqual((self.mat()['copper'], self.mat()['clay']), (92, 46)); self.assertEqual(self.inbox.mods('back')[-1], {'item': 'circuits:chip.nand2'})
+        self.mat()['copper'] = 1; self.assertEqual(self.fab('circuits:chip.nand2')['message'], 'Not enough materials.'); self.assertEqual(len(self.gives()), 1)
+        self.fab('circuits:schematic.nand2', chipper=True); self.assertEqual(self.gives()[-1]['item'], 'circuits:schematic.nand2', 'the Chipper hands over the schematic instead')

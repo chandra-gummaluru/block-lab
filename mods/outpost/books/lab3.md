@@ -2,9 +2,13 @@
 
 Winter is coming, and before you can keep the house warm and the greenhouse alive, you need to know how cold it is, inside and out. Temperature is measured in *notches*. Water freezes at 0 notches: above that, rain falls and the lake flows; below it, it snows and the lake ices over.
 
-There are three thermometers: one outside, one inside the house and one in the greenhouse. On the back wall of the house is an empty display board. On it you'll put up a dial to choose which temperature to show, a 7-segment display above the dial that says which one you're looking at, and three displays side by side for the reading itself: one for the minus sign, one for the tens and one for the ones. You'll need to make the dial and the displays with the Fabricator.
+There are three thermometers: one outside, one inside the house and one in the greenhouse. On the back wall of the house is an empty display board. Print a dial and four 7-segment displays at the Fabricator, and hang them on its terminals:
 
-Everything is already cabled to the spot in the cellar, under the display board, where the weather station will go:
+- a dial to choose which temperature to show, on the lower of the two terminals in the middle of the wall
+- a display right above the dial, to say which one you're looking at
+- three displays side by side under the plate that says Temperature, for the reading itself: from left to right, the minus sign, the tens and the ones
+
+Everything is already cabled to the weather station, a clearing behind the house, where your circuit will go. To get there, take the path round the back of the house to the mast with a white flag. The terminals are in the low walls on either side of the clearing:
 
 ![The thermometers, dial and displays cabled to the weather station.](weather-cabling.png)
 
@@ -77,7 +81,13 @@ Gates work on every bit of a wide value at once: an AND gate with two 5-bit inpu
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
-Once `station` passes its test bench, place it in the cellar and wire it to the cable ends.
+## Putting It in Place
+
+Once `station` passes its test bench, take it out to the weather station and wire it up the way you did in Lab 2:
+
+1. Stand with your back to the input terminals (`gtemp` to `sel`), facing the outputs (`d` to `ten`) and the house.
+2. Place the chip in the middle of the clearing, in line with `gtemp` and `d`. It's 4 blocks long and runs to your right.
+3. Run a straight line of crossovers from each terminal to its pin: 8 lines of 3, so print 24.
 
 ## Demo Checklist
 

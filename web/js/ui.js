@@ -25,7 +25,7 @@ export function slotBar(s) {   // freshness for food, wear for tools
   if (sp && s.age && settings.spoilage) { const f = 1 - s.age / (sp * DAY_LENGTH); return `<i class="bar" style="width:${Math.round(Math.max(0, f) * 100)}%;background:hsl(${f * 120},70%,45%)"></i>`; }
   return '';
 }
-export const slotHTML = s => s ? `<img src="${icon(s.item)}" alt="${ITEMS[s.item]?.display ?? ''}" draggable="false">${s.count > 1 ? `<span class="cnt">${s.count}</span>` : ''}${slotBar(s)}` : '';
+export const slotHTML = s => s ? `<img src="${icon(s.item)}" alt="${ITEMS[s.item]?.display ?? ''}" draggable="false">${ITEMS[s.item]?.label ? `<span class="nm">${ITEMS[s.item].label}</span>` : ''}${s.count > 1 ? `<span class="cnt">${s.count}</span>` : ''}${slotBar(s)}` : '';
 /** Put an item's picture in a slot, but only if it changed: rebuilding images is what makes a screen stutter. */
 export function setSlot(d, html) { if (d._html !== html) { d._html = html; d.innerHTML = html; } }
 export let toastTimer = 0;

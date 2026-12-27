@@ -95,11 +95,43 @@ export default function setup(api) {
     api.net.send('answer', { id: spec.id, button: r ? r.button : null, values: r ? r.values : null });
   });
   // the Fabricator printed something for us
-  api.net.on('give', d => { api.give(d.item, d.count); });
-  // put every material we carry into the Fabricator
-  api.net.on('deposit?', items => {
-    const got = {};
-    for (const it of items) { const n = api.count(it); if (n) got[it] = api.take(it, n); }
-    api.net.send('deposit', got);
-  });
+  api.net.on('give', d => { for (const [i, n] of Object.entries(d.take || {})) api.take(i, n); api.give(d.item, d.count); });
+
+  // ----- the Fabricator: it prints from the schematics you carry (and copies the chips) -----
+  const FAB_CSS = `
+.modWindow.fabWin{width:min(680px,94vw);height:auto}
+.fabWin .modPanelBody{display:grid;grid-template-columns:1fr 230px;gap:20px;min-height:300px}
+.fabWin button{font:inherit;padding:5px 14px;cursor:pointer}.fabWin button:disabled{opacity:.5;cursor:default}
+.fabRow{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}.fabRow .slot{width:60px;height:60px;cursor:pointer;padding:0;border:0}.fabRow .slot img{width:46px;height:46px}
+.fabRow .slot:hover{background:rgba(255,255,255,.16)}.fabRow .slot.on{outline:3px solid #f2c14e;outline-offset:-3px}
+.fabPick{display:flex;flex-direction:column;gap:10px}.fabPick>img{width:88px;height:88px;align-self:center}.fabPick h2{font:inherit;font-size:20px;margin:0;text-align:center}
+.fabMat{display:flex;align-items:center;gap:6px}.fabMat img{width:24px;height:24px}.fabMat i{font-style:normal;opacity:.6;margin-left:auto}.fabMat.short{color:#ff9a8a}
+.fabNum{display:flex;align-items:center;justify-content:center;gap:10px}.fabNum output{min-width:3ch;text-align:center;font-size:20px}.fabMsg{min-height:1.4em;text-align:center}
+`;
+  if (!document.getElementById('fabCss')) { const st = document.createElement('style'); st.id = 'fabCss'; st.textContent = FAB_CSS; document.head.appendChild(st); }
+  const ITEMS = ['copper_ingot', 'clay', 'iron_ingot', 'outpost:quartz', 'glass', 'gold_ingot'], ORDER = ['copper', 'clay', 'iron', 'quartz', 'glass', 'gold'], esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`), amount = v => (v % 1 ? v.toFixed(2).replace(/0+$/, '') : v);
+  let fab = null, picked = '', times = 1;
+  api.net.on('fabOpen', () => { fab = { win: api.window('Fabricator', 'fabWin') }; times = 1; picked = api.me().held || picked; });      // the schematic in your hand goes in
+  const pack = () => Object.fromEntries(ITEMS.map(i => [i, api.count(i)]));
+  api.net.on('chip', plan => api.net.send('print', { plan, times: 1, mine: pack(), chipper: true }));      // the Circuit Chipper's making one
+  api.net.on('fab', d => { if (fab?.win.open) { fab.d = d; drawFab(); } });
+  function drawFab() {
+    const { win, d } = fab, mine = [...new Set(api.me().inventory.filter(Boolean).map(s => s.item))].filter(i => d.plans[i]);
+    if (!mine.includes(picked)) picked = mine[0]; const it = d.plans[picked];
+    const have = m => d.stock[m] + api.count(d.items[m]), need = it ? ORDER.filter(m => it.cost[m]) : [], can = it && (d.free || need.every(m => it.cost[m] * times <= have(m)));
+    win.el.innerHTML = !it ? '<p>Bring a schematic. The ones for the basic parts are in the chest beside the Fabricator.</p>' : `
+<div class="fabRow">${mine.map(i => `<button class="slot${i === picked ? ' on' : ''}" data-i="${esc(i)}"><img src="${api.icon(i)}" alt="${esc(api.itemName(i))}">${i.includes('.') ? `<span class="nm">${esc(i.split('.')[1])}</span>` : ''}</button>`).join('')}</div>
+<div class="fabPick"><img src="${api.icon(it.item)}" alt=""><h2>${esc(api.itemName(it.item))}</h2>
+<div class="fabNum"><button data-a="less" aria-label="Fewer">−</button><output>${it.n * times}</output><button data-a="more" aria-label="More">+</button></div>
+${d.free ? '' : need.map(m => `<div class="fabMat${it.cost[m] * times > have(m) ? ' short' : ''}"><img src="${api.icon(d.items[m])}" alt="">${amount(it.cost[m] * times)} ${m}<i>of ${have(m)}</i></div>`).join('')}
+<button data-a="print"${can ? '' : ' disabled'}>Print</button><div class="fabMsg">${esc(d.message || (d.printed ? 'Printed.' : ''))}</div></div>`;
+    win.el.closest('.modWindow').focus();      // so that Esc still closes it: the button that was clicked is gone
+    const again = () => { d.message = ''; d.printed = false; drawFab(); };
+    win.el.onclick = e => {
+      const slot = e.target.closest('[data-i]'), a = e.target.closest('[data-a]')?.dataset.a;
+      if (slot) { if (picked !== slot.dataset.i) times = 1; picked = slot.dataset.i; again(); }
+      else if (a === 'less') { times = Math.max(1, times - 1); again(); } else if (a === 'more') { times = Math.min(64, times + 1); again(); }
+      else if (a === 'print') api.net.send('print', { plan: picked, times, mine: pack() });
+    };
+  }
 }

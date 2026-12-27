@@ -273,6 +273,12 @@ inventory: thermometers, dials and displays (Lab 3), the furnace, heater, vents 
 and the computer, screen, keyboard, bus cable and mining robot (Lab 7). Students make the parts each lab marks with a
 hammer (dials, displays, frost light, clock, radio) with the Fabricator.
 
+The **Fabricator** prints from schematics: hold one and right-click it. The ones for the basic parts are in a chest beside it (in a
+world that has none yet, the chest appears the first time the Fabricator is used). It takes materials from its own stock first, then from the
+player's pack. A **Circuit Chipper** put beside a circuit turns it into a chip, or into a schematic to print the chip from later. Chips are
+items: they stack, go in chests, and come out whole with pliers. Right-click a Chipper with no circuit beside it for the schematic of any
+design the group has saved.
+
 Staff commands, to set up situations for a demo (`/outpost help` lists them):
 
 | Command | What it does |

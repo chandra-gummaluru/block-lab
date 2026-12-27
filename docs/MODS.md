@@ -103,6 +103,7 @@ api.blocks.define('name',
 api.blocks.exists('name')
 
 api.items.define('name', display='...', stack=64, food=0, icon={'pal': {'a': '#ff0000'}, 'rows': [...]})
+#   plan='circuits:and' instead of an icon draws it as a schematic of that item
 
 api.recipes.add(('lever', 1), shape=['s', 'c'], key={'s': 'stick', 'c': 'cobblestone'})
 api.recipes.add(('wire', 8), shapeless=['coal', 'iron_ingot'])

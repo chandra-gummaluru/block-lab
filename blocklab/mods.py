@@ -297,8 +297,8 @@ class _Blocks:
 class _Items:
     def __init__(self, api): self._api = api
 
-    def define(self, name, display=None, stack=64, icon=None, food=0):
-        """Add an item. icon: {'pal': {'a': '#ff0000', ...}, 'rows': [16 rows of 16 characters]}. food: hunger restored when eaten."""
+    def define(self, name, display=None, stack=64, icon=None, food=0, plan=None):
+        """Add an item. plan: it's a schematic of this other item, drawn on blue paper. icon: {'pal': {'a': '#ff0000', ...}, 'rows': [16 rows of 16 characters]}. food: hunger restored when eaten."""
         a = self._api
         if not NAME_RE.match(name): raise ModError('Item names use lowercase letters, digits and _')
         full = a._full(name)
@@ -306,6 +306,7 @@ class _Items:
         if icon:
             o['icon'] = {'rows': icon['rows'], 'pal': {k: [int(v[1:3], 16), int(v[3:5], 16), int(v[5:7], 16)] for k, v in icon['pal'].items()}}
         if food: o['food'] = {'food': food}
+        if plan: o['plan'] = plan
         a._host.room.registry.define_item(full, **o)
         return full
 

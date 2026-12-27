@@ -11,11 +11,12 @@ async (D) => {
   const X0 = 4, Y0 = 84, Z0 = 4, N = 0, E = 1, S = 2, W = 3, canvas = document.createElement('canvas');
   const keep = En.setCause ? (await mod('engine')) : En; keep.setCause?.('net');
   const gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, preserveDrawingBuffer: true }); gl.setPixelRatio(1); gl.outputColorSpace = R.renderer.outputColorSpace;
+  const draw = () => { for (const x of [-1, 0]) for (const z of [-1, 0]) Me.dirtyQueue.add(En.getChunk(x, z)); Me.flushDirty(); };      // now, not when it's these chunks' turn
   /** blocks: [x, y, z, name, meta]. p: pixels for a sixteenth of a block. Returns the picture and at(x, y, z): where a point of the scene is in it. */
   function shoot(blocks, { p = 2, view = 'corner', yaw = 45, tilt = 30 } = {}) {
     const put = (b, id, m) => En.setBlock(X0 + b[0], Y0 + b[1], Z0 + b[2], id, m);
     for (const b of blocks) { if (En.B[b[3]] === undefined) throw Error(`no block ${b[3]}`); put(b, En.B[b[3]], b[4] || 0); }
-    Me.flushDirty();
+    draw();
     if (view === 'front') { yaw = 0; tilt = 0; }
     const a = yaw * Math.PI / 180, t = tilt * Math.PI / 180, s = view === 'front' ? 16 * p : 16 * p / Math.SQRT1_2;       // pixels for a block
     const dir = new THREE.Vector3(Math.sin(a) * Math.cos(t), Math.sin(t), Math.cos(a) * Math.cos(t)), cam = new THREE.OrthographicCamera();
@@ -37,7 +38,7 @@ async (D) => {
       for (let j = 0; j < 3; j++) out.data[i + j] = al ? Math.min(255, k.data[i + j] * 255 / al) : 0; out.data[i + 3] = al;
     }
     hid.forEach(o => { o.visible = true; }); [R.scene.fog.near, R.scene.fog.far] = fog; R.dayU.value = day; R.windAmp.value = amp; R.scene.background = bg;
-    for (const b of blocks) put(b, 0, 0); Me.flushDirty();
+    for (const b of blocks) put(b, 0, 0); draw();
     const c = document.createElement('canvas'); c.width = cw; c.height = ch; c.getContext('2d').putImageData(out, 0, 0);
     // trim the empty edges
     let x0 = cw, y0 = ch, x1 = 0, y1 = 0; for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) if (out.data[(y * cw + x) * 4 + 3]) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
@@ -87,6 +88,7 @@ async (D) => {
 
   /** Everything around one controller. ins, outs: [device, its name (| between lines), signal, bits, one you make?]. */
   function cabling(file, name, ins, outs, { pitch = 62, chipW = 124 } = {}) {
+    [ins, outs] = [ins, outs].map(l => [...l].sort((a, b) => (a[2] < b[2] ? -1 : 1)));      // the order a chip's pins are in, and the terminals
     const n = Math.max(ins.length, outs.length), any = [...ins, ...outs].some(d => d[4]), Wd = 484, top = 26, Hh = top + n * pitch + (any ? 26 : 8), q = sheet(Wd, Hh), cx = Math.round((Wd - chipW) / 2);
     const rows = list => list.map((d, i) => Math.round(top + (n * pitch) * (i + 0.5) / list.length + 6)), yi = rows(ins), yo = rows(outs), cy = 8, chH = n * pitch + 18;
     const words = (d, x0, x1, y) => { const ls = d[1].split('|'); ls.forEach((t, i) => q.text(t, (x0 + x1) / 2, y - 9 - 12 * (ls.length - i), { align: 'center' })); };

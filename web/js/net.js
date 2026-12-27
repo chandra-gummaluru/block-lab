@@ -5,7 +5,7 @@
 import './api.js';   // load order: the module before this one runs first
 import { G } from './state.js';
 import * as THREE from 'three';
-import { B, BLOCKS, PROTOCOL_VERSION, SEA, addChunk, chunks, getChunk, hooks, key, loadRegistry, receiveChunk, setBlock, setCause, setSeed, setTickCount, settings } from './engine.js';
+import { addItems, B, BLOCKS, PROTOCOL_VERSION, SEA, addChunk, chunks, getChunk, hooks, key, loadRegistry, receiveChunk, setBlock, setCause, setSeed, setTickCount, settings } from './engine.js';
 import { buildMips, modTiles, resolveTiles } from './textures.js';
 import { iconCache } from './icons.js';
 import { scene } from './render.js';
@@ -44,6 +44,13 @@ export const netModHooks = { start: async (_list) => {}, message: (_mod, _type, 
 export const serverURL = () => new URL('ws', location.href).href.replace(/^http/, 'ws');
 export const send = msg => { if (net.ws?.readyState === 1) net.ws.send(JSON.stringify(msg)); };
 
+/** After an update a page that's been open since before it still runs the old game: load it again (once: if that didn't help, carry on). */
+function freshPage(version) {
+  const mine = document.querySelector('meta[name=blocklab-version]')?.content;
+  if (!mine || mine === version) return;
+  try { if (sessionStorage.getItem('blocklab-version') === version) return; sessionStorage.setItem('blocklab-version', version); } catch { return; }
+  location.reload();
+}
 /** Connect to the server this page came from. Reconnects by itself if the connection drops. */
 export function connect() {
   const ws = new WebSocket(serverURL()); ws.binaryType = 'arraybuffer';
@@ -74,6 +81,8 @@ function placeChunk(kind, ch) {
 async function handle(data) {
   const msg = JSON.parse(data);
   switch (msg.t) {
+    case 'version': freshPage(msg.version); break;
+    case 'items': addItems(msg.items); break;
     case 'lobby':
       net.lobby = msg; net.single = msg.single;
       if (!G.online) { loadRegistry(msg.registry); applyTextures(); renderTitle(); }
@@ -160,7 +169,7 @@ async function onWelcome(msg) {
 hooks.blockChange = (x, y, z, from, to, meta, cause) => {
   if (from !== to) signChanged(x, y, z);
   emit('blockChange', { x, y, z, from: BLOCKS[from].name, to: BLOCKS[to].name, meta, cause });
-  if (G.online && cause !== 'net') net.outgoing.push([x, y, z, BLOCKS[to].name, meta]);
+  if (G.online && cause !== 'net') net.outgoing.push(to && G.placing && G.placing !== BLOCKS[to].name ? [x, y, z, BLOCKS[to].name, meta, G.placing] : [x, y, z, BLOCKS[to].name, meta]);
 };
 export function netTick(tick) {
   if (!G.online || !net.ws || net.ws.readyState !== 1) return;

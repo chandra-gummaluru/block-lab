@@ -234,8 +234,8 @@ class Board:
         self.shown = None       # wire -> does it look on? None: look at them all
         self.on_net = {}; self.lit_was = {}
         self.devices = []       # fn(board) run every tick: the story's sensors and machines
-        self.chip_placing = []  # fn(player, chip name) -> None, or a reason it can't be placed (e.g. not enough materials)
-        self.chip_removed = []  # fn(player, chip name) when a player breaks a chip
+        self.chip_price = []    # fn(netlist) -> what a chip of it is made from, in words
+        self.chip_making = None # fn(player, chip name): makes one, where chips cost something. Without it they're free
 
     @property
     def world(self): return self.api._host.room.world

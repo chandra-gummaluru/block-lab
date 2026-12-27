@@ -24,7 +24,7 @@ CONFIGURABLE = ('pin_in', 'pin_out', 'const', 'tap', 'clock')
 
 def setup(api):
     cat = Catalog()
-    selected = {}          # player name -> chip name they chose to place
+    room = api._host.room
     forms = {}             # (player id, form id) -> callback(values, button)
     counter = [0]
 
@@ -145,6 +145,20 @@ def setup(api):
         api.blocks.define(n, display='Chip tester', hardness=0.5, pliers=True, drops='tester', on_use=use_tester, light=6 if state != 'idle' else 0, shape='model', solid=True,
                           **kit.tester(state))
 
+    # ===================== the Circuit Chipper: turns a circuit that touches it into a chip, or a schematic to print one from =====================
+    def use_chipper(x, y, z, w): chipper_menu(api.actor(), (x, y, z)); return True
+    api.blocks.define('chipper', display='Circuit Chipper', hardness=0.5, pliers=True, on_use=use_chipper, shape='model', solid=True,
+                      **kit.cabinet(['.a.a..a.a.', '.a.a..a.a.', 'aaaaaaaaaa', 'a........a', 'a..bbbb..a', 'a..bbbb..a', 'a........a', 'aaaaaaaaaa', '.a.a..a.a.', '.a.a..a.a.'], '#e8b84a'))
+
+    # Every design is an item of its own, so chips stack, go in chests and get handed round like anything else
+    chip_item, plan_item = (lambda n: f'circuits:chip.{n}'), (lambda n: f'circuits:schematic.{n}')
+    def add_design(name):
+        room.new_item(chip_item(name), display=f'{name} chip', stack=16, block=room.registry.B['circuits:chip'], mod='circuits', label=name)
+        room.new_item(plan_item(name), display=f'{name} schematic', stack=16, plan='circuits:chip', mod='circuits', label=name)
+    @api.on('world_start')
+    def saved_designs():
+        for n in sorted(api.data.setdefault('chips', {})): add_design(n)
+
     # ===================== recipes (survival) =====================
     # There's one copper wire: what the anvil draws from a rod is this one
     reg = api._host.room.registry
@@ -242,10 +256,10 @@ def setup(api):
 
     def place_chip(player, pos, f):
         w = board.world
-        name = selected.get(player.name) if player else None
+        item = room.placing or ''; name = item.split('.', 1)[1] if item.startswith('circuits:chip.') else None
         if not name or not library(name):
             w.set_block(*pos, 0)
-            if player: api.chat('Choose a chip to place first: press G.', to=player)
+            if player: api.chat('This chip is blank. A Circuit Chipper makes one from a circuit.', to=player)
             return
         n = chip_len(name)
         rx, rz = DIRS4[(f + 1) & 3]
@@ -253,11 +267,8 @@ def setup(api):
         if any(w.get_block(*s) != 0 for s in segs[1:]):
             w.set_block(*pos, 0)
             api.chat(f'Chip "{name}" is {n} blocks long: it needs {n - 1} empty block{"s" if n > 2 else ""} to its right.', to=player)
+            if player: api.net.send('back', {'item': item}, to=player)
             return
-        for hook in board.chip_placing:
-            why = hook(player, name)
-            if why:
-                w.set_block(*pos, 0); api.chat(why, to=player); return
         api.data.setdefault('chipAt', {})[key(*pos)] = {'name': name, 'f': f, 'n': n}
         cid = w.reg.B['circuits:chip']
         for i, s in enumerate(segs[1:], 1): w.set_block(*s, cid, f | (i << 2))
@@ -270,8 +281,7 @@ def setup(api):
             segs = [(a[0] + rx * i, a[1], a[2] + rz * i) for i in range(rec['n'])]
             if pos in segs:
                 del recs[k]
-                if player is not None:
-                    for hook in board.chip_removed: hook(player, rec['name'])
+                if player is not None: api.net.send('back', {'item': chip_item(rec['name'])}, to=player)      # it comes out whole
                 for s in segs:
                     if s != pos and board.world.block_name(*s) == 'circuits:chip': board.world.set_block(*s, 0)
                 board.dirty = True
@@ -374,85 +384,57 @@ def setup(api):
         outs = ', '.join(f'{p["name"]}' + (f'({p["w"]})' if p['w'] > 1 else '') for p in n['outputs'])
         return f'{name}: in {ins or "-"} → out {outs or "-"}'
 
-    @api.net.on('chips')
-    def chips_menu(data, player):
-        chips = sorted(api.data.setdefault('chips', {}))
-        target = None
-        try: target = tuple(int(data['target'][k]) for k in 'xyz')
-        except (TypeError, KeyError, ValueError): pass
-        lines = [chip_summary(c) for c in chips] or ['No chips saved yet.']
-        if selected.get(player.name): lines.append(f'Placing: {selected[player.name]}')
-        def pick(v, b):
-            if b == 'Save a chip': save_dialog(player, target)
-            elif b == 'Place a chip': place_dialog(player)
-            elif b == 'Delete a chip': delete_dialog(player)
-        ask(player, {'title': 'Chips', 'lines': lines, 'buttons': ['Save a chip', 'Place a chip', 'Delete a chip', 'Close']}, pick)
-
-    def save_dialog(player, target):
-        if not target or cat.of(board.block(target)[0]) is None:
-            tell(player, 'Save a chip', ['Look at any block of the circuit you want to save (a wire, gate or pin), then press G.']); return
-        ask(player, {'title': 'Save as a chip', 'text': 'Saves every circuit block joined to the one you are looking at. '
-                                                        'Its input pins become the chip\'s inputs and its output pins its outputs, in alphabetical order.',
-                     'fields': [{'name': 'name', 'label': 'Chip name', 'placeholder': 'e.g. mux2'}], 'buttons': ['Save', 'Cancel']},
-            lambda v, b: save_chip(player, target, str(v.get('name', '')).strip().lower()))
-
-    def save_chip(player, start, name):
-        if not NAME_RE.match(name):
-            tell(player, 'Save as a chip', ['Chip names use lowercase letters, digits and _, and start with a letter.']); return
-        parts = board.parts()
-        seen, todo, blocks = {start}, [start], {}
+    def circuit_at(pos):
+        """Every circuit block joined to the ones that touch this place: {pos: (block, meta)}."""
+        parts, blocks = board.parts(), {}
+        todo = [q for d in SIX if key(*(q := tuple(a + b for a, b in zip(pos, d)))) in parts]; seen = set(todo)
         while todo and len(seen) < 6000:
-            p = todo.pop()
-            nm, meta = board.block(p)
-            fam = cat.of(nm)
+            p = todo.pop(); nm, meta = board.block(p); fam = cat.of(nm)
             if fam is None or not cat.specs[fam].get('in_chips', True): continue
             blocks[p] = (nm, meta)
             for dx, dy, dz in SIX:
                 q = (p[0] + dx, p[1] + dy, p[2] + dz)
                 if q not in seen and key(*q) in parts: seen.add(q); todo.append(q)
-        built = build(blocks, cat, board.params, library, board.chip_at, mode='chip')
-        netlist, problems = to_chip(built, cat, name)
-        used = chip_parts_used(netlist, lambda n: (library(n) or {}).get('netlist'))
-        if name in used: problems.append(f'"{name}" can\'t contain itself')
-        if not problems:
-            try: ChipInstance(netlist, lambda n: (library(n) or {}).get('netlist'))
-            except ChipError as e: problems.append(str(e))
-        if problems:
-            tell(player, f'Couldn\'t save "{name}"', problems); return
-        old = library(name)
-        api.data['chips'][name] = {'netlist': netlist, 'by': player.name if player else '', 'tick': board.world.tick_count,
-                                   'parts': count_parts(netlist, lambda n: (library(n) or {}).get('netlist'))}
-        board.dirty = True
-        lines = [chip_summary(name), f'{len(blocks)} blocks, {api.data["chips"][name]["parts"]} basic parts.']
-        if old: lines.append('This replaced the chip saved before under that name; chips already placed use the new version.')
-        lines.append('To place it: press G, choose Place a chip, then place a Chip block.')
-        tell(player, f'Saved chip "{name}"', lines)
+        return blocks
 
-    def place_dialog(player):
-        chips = sorted(api.data.setdefault('chips', {}))
-        if not chips: tell(player, 'Place a chip', ['No chips saved yet.']); return
-        def done(v, b):
-            selected[player.name] = v.get('chip')
-            n = chip_len(v.get('chip'))
-            api.chat(f'Now place a Chip block to make a "{v.get("chip")}". It is {n} block{"s" if n > 1 else ""} long, going to the right; '
-                     'inputs go into its back, outputs come out of its front.', to=player)
-        ask(player, {'title': 'Place a chip', 'fields': [{'name': 'chip', 'label': 'Chip', 'type': 'select', 'options': chips,
-                                                           'value': selected.get(player.name) or chips[0]}], 'buttons': ['Choose', 'Cancel']}, done)
+    def pins(ps): return ', '.join(p['name'] + (f' ({p["w"]} bits)' if p['w'] > 1 else '') for p in ps) or 'none'
 
-    def delete_dialog(player):
-        chips = sorted(api.data.setdefault('chips', {}))
-        if not chips: tell(player, 'Delete a chip', ['No chips saved yet.']); return
-        def done(v, b):
-            name = v.get('chip')
-            placed = [k for k, r in api.data.get('chipAt', {}).items() if r['name'] == name]
-            inside = [c for c in chips if c != name and name in chip_parts_used(library(c)['netlist'], lambda n: (library(n) or {}).get('netlist'))]
-            if placed or inside:
-                tell(player, f'Can\'t delete "{name}"', ([f'It is placed in the world {len(placed)} time{"s" if len(placed) > 1 else ""}.'] if placed else [])
-                     + ([f'These chips use it: {", ".join(inside)}'] if inside else [])); return
-            del api.data['chips'][name]
-            tell(player, 'Deleted', [f'Chip "{name}" is gone.'])
-        ask(player, {'title': 'Delete a chip', 'fields': [{'name': 'chip', 'label': 'Chip', 'type': 'select', 'options': chips}],
-                     'buttons': ['Delete', 'Cancel']}, done)
+    def chipper_menu(player, pos):
+        blocks = circuit_at(pos); saved = sorted(api.data.setdefault('chips', {}))
+        def old_design(v, b):
+            if v.get('chip') in api.data['chips']: hand_over(player, plan_item(v['chip']))
+        if not blocks:
+            ask(player, {'title': 'Circuit Chipper', 'lines': ['No circuit is touching it.'], **({'fields': [{'name': 'chip', 'label': 'Saved designs', 'type': 'select', 'options': saved}], 'buttons': ['Make a schematic', 'Cancel']} if saved else {'buttons': ['OK']})}, old_design)
+            return
+        netlist, problems = to_chip(build(blocks, cat, board.params, library, board.chip_at, mode='chip'), cat, '')
+        if problems: tell(player, 'Circuit Chipper', problems); return
+        cost = next((f(netlist) for f in board.chip_price), '')
+        def go(v, b):
+            name = str(v.get('name', '')).strip().lower(); why = check(name, netlist)
+            if why: tell(player, 'Circuit Chipper', why); return
+            if name in api.data['chips'] and api.data['chips'][name]['netlist'] != netlist:
+                ask(player, {'title': 'Circuit Chipper', 'text': f'There is already a chip called {name}. Replace it? Every {name} chip changes to this circuit.', 'buttons': ['Replace', 'Cancel']},
+                    lambda v2, b2: (keep(player, name, netlist), api.chat(f'Every {name} chip is now the new circuit.', to=player)))
+                return
+            keep(player, name, netlist)
+            if b == 'Make a chip' and board.chip_making: board.chip_making(player, name)
+            else: hand_over(player, (chip_item if b == 'Make a chip' else plan_item)(name))
+        ask(player, {'title': 'Circuit Chipper', 'lines': [f'Inputs: {pins(netlist["inputs"])}', f'Outputs: {pins(netlist["outputs"])}'] + ([f'Materials for a chip: {cost}'] if cost else []),
+                     'fields': [{'name': 'name', 'label': 'Name', 'placeholder': 'e.g. mux2'}], 'buttons': ['Make a chip', 'Make a schematic', 'Cancel']}, go)
+
+    def check(name, netlist):
+        if not NAME_RE.match(name): return ['Chip names use lowercase letters, digits and _, and start with a letter.']
+        lib = lambda n: (library(n) or {}).get('netlist')
+        if name in chip_parts_used(netlist, lib): return [f'"{name}" can\'t contain itself']
+        try: ChipInstance(netlist, lib)
+        except ChipError as e: return [str(e)]
+
+    def keep(player, name, netlist):
+        api.data['chips'][name] = {'netlist': netlist, 'by': player.name if player else '', 'tick': board.world.tick_count, 'parts': count_parts(netlist, lambda n: (library(n) or {}).get('netlist'))}
+        add_design(name); board.dirty = True
+
+    def hand_over(player, item, count=1): api.net.send('give', {'item': item, 'count': count}, to=player)
+    board.chip_item, board.plan_item = chip_item, plan_item
 
     # ----- the chip tester -----
     def set_tester(pos, state):
@@ -486,7 +468,7 @@ def setup(api):
     @api.command('chips', 'List the chips saved in this world')
     def list_chips(args, ctx):
         chips = sorted(api.data.get('chips', {}))
-        return '\n'.join(chip_summary(c) for c in chips) if chips else 'No chips saved yet. Build a circuit with pins, look at it and press G.'
+        return '\n'.join(chip_summary(c) for c in chips) if chips else 'No chips saved yet. Build a circuit with pins, and put a Circuit Chipper beside it.'
 
     @api.command('benches', 'List the chip tester\'s test benches')
     def list_benches(args, ctx):

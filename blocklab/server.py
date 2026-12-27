@@ -10,6 +10,7 @@ Playing alone, the browser picks, creates and deletes worlds. Hosting, the world
 everyone who opens the address joins it.
 """
 import asyncio
+import hashlib
 import json
 import re
 import signal
@@ -31,6 +32,15 @@ import time
 
 ROOT = Path(__file__).resolve().parent.parent
 WEB = ROOT / 'web'
+
+
+def page_version(*folders):
+    """A fingerprint of everything a browser runs. A page that was open before an update has another one, and loads itself again."""
+    h = hashlib.sha256()
+    for f in sorted(p for d in map(Path, folders) for p in [*d.glob('index.html'), *d.glob('js/*.js'), *d.glob('*/client.js')]): h.update(f.name.encode() + f.read_bytes())
+    return h.hexdigest()[:16]
+
+
 WORLD_NAME_RE = re.compile(r'^[\w -]{1,40}$')
 
 
@@ -69,7 +79,9 @@ class Server:
         app.router.add_get('/favicon.ico', lambda r: web.Response(status=204))
         app.router.add_get('/mods/{id}/client.js', self.mod_client)
         app.router.add_get('/mods/{id}/assets/{file}', self.mod_asset)
-        app.router.add_get('/', lambda r: web.FileResponse(WEB / 'index.html', headers={'Cache-Control': 'no-cache'}))
+        self.version = page_version(WEB, self.mods_dir)
+        page = lambda: (WEB / 'index.html').read_text(encoding='utf-8').replace('<head>', f'<head>\n<meta name="blocklab-version" content="{self.version}">', 1)
+        app.router.add_get('/', lambda r: web.Response(text=page(), content_type='text/html', headers={'Cache-Control': 'no-cache'}))
         app.router.add_static('/', WEB, show_index=False, append_version=False)
         app.on_response_prepare.append(self._no_stale_files)
         app.on_startup.append(self._start)
@@ -108,7 +120,7 @@ class Server:
     async def ws(self, request):
         ws = web.WebSocketResponse(heartbeat=20, max_msg_size=32 * 1024 * 1024)
         await ws.prepare(request)
-        outbox = asyncio.Queue()
+        outbox = asyncio.Queue(); outbox.put_nowait(json.dumps({'t': 'version', 'version': self.version}))
         def send(msg):
             outbox.put_nowait(msg if isinstance(msg, (bytes, str)) else json.dumps(msg, separators=(',', ':')))
         async def writer():
