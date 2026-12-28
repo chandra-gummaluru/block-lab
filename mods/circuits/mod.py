@@ -317,7 +317,7 @@ def setup(api):
         p = board.params(pos)
         if fam in ROWS: resize_ask(player, pos)
         elif fam == 'pin_in' or fam == 'pin_out':
-            fields = [{'name': 'name', 'label': 'Name', 'value': p.get('name', ''), 'placeholder': 'e.g. htlvl'},
+            fields = [{'name': 'name', 'label': 'Name', 'value': p.get('name', ''), 'placeholder': 'e.g. lvl1'},
                       {'name': 'w', 'label': 'Width (bits)', 'value': p.get('w', 1), 'type': 'number'}]
             if fam == 'pin_in': fields.append({'name': 'v', 'label': 'Value', 'value': str(p.get('v', 0)), 'placeholder': '5, 0b0101 or 0x5'})
             def done(v, b):

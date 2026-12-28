@@ -157,22 +157,22 @@ async (D) => {
     const over = (t, sig, pt, len, side = 1) => { const [u, v] = at(...pt); q.line(u, v - len, u, v - 1); label(t, sig, u + 5 * side, v - len, side > 0 ? 'left' : 'right'); };
     const under = (t, sig, pt, len) => { const [u, v] = at(...pt); q.line(u, v, u, v + len); label(t, sig, u - 5, v + len - (sig ? 22 : 9), 'right'); };
     q.img(p, x, up);
-    over('rain sensor', 'raining', [0.5, 0.95, 0.5], 82, -1); over('rain barrel', 'rblvl', [1.5, 0.95, 0.5], 58); over('barrel valve', '', [3.5, 0.9, 0.5], 40); onFloor('pump', [5.2, 0, 3.7]); over('house valve', '', [7.5, 0.9, 0.5], 92); over('house tank', 'htlvl', [8.5, 1.95, 0.5], 40, 1);
-    over('turbidity|sensor', 'muddy', [0.5, 0.95, 2.5], 46, -1); 
-    { const [u, v] = at(1.5, 0.95, 2.5); q.line(u - 0, v - 86, u, v - 1); label('ice sensor', 'frozen', u - 5, v - 86, 'right'); }
-    under('intake', '', [1.5, -1, 5], 14); under('filter', 'clogged', [2.5, -1, 5], 30); under('lake valve', '', [3.5, -1, 5], 40); under('garden valve', '', [7.5, -1, 5], 22); under('garden tank', 'gtlvl', [9.5, -1, 5], 26);
+    over('rain sensor', 'wet3', [0.5, 0.95, 0.5], 82, -1); over('rain barrel', 'lvl3', [1.5, 0.95, 0.5], 58); over('barrel valve', 'vlv3', [3.5, 0.9, 0.5], 40); onFloor('pump', [5.2, 0, 3.7]); over('house valve', 'vlv1', [7.5, 0.9, 0.5], 92); over('house tank', 'lvl1', [8.5, 1.95, 0.5], 40, 1);
+    over('turbidity|sensor', 'mud4', [0.5, 0.95, 2.5], 46, -1); 
+    { const [u, v] = at(1.5, 0.95, 2.5); q.line(u - 0, v - 86, u, v - 1); label('ice sensor', 'ice4', u - 5, v - 86, 'right'); }
+    under('intake', '', [1.5, -1, 5], 14); under('filter', 'clg4', [2.5, -1, 5], 30); under('lake valve', 'vlv4', [3.5, -1, 5], 40); under('garden valve', 'vlv2', [7.5, -1, 5], 22); under('garden tank', 'lvl2', [9.5, -1, 5], 26);
     onFloor('the cellar', [8, 0, 2.1]);
     done('water-system', q);
   }
-  const water = { ins: [['htlvl', 4], ['gtlvl', 3], ['rblvl', 3], ['muddy', 1], ['clogged', 1], ['frozen', 1], ['raining', 1]], outs: [['pump', 1], ['warning', 1], ['housevalve', 1], ['gardenvalve', 1], ['barrelvalve', 1], ['lakevalve', 1]] };
-  cabling('water-cabling', 'waterctl', [['tank_4', 'house tank', 'htlvl', 4], ['tank_2', 'garden tank', 'gtlvl', 3], ['rain_barrel_3', 'rain barrel', 'rblvl', 3], ['sensor_mud', 'turbidity|sensor', 'muddy', 1], ['filter', 'filter', 'clogged', 1], ['sensor_ice', 'ice sensor', 'frozen', 1], ['sensor_rain', 'rain sensor', 'raining', 1]],
-    [['pump_on', 'pump', 'pump', 1], ['circuits:lamp_red_on', 'warning light', 'warning', 1, 1], ['valve_on', 'house valve', 'housevalve', 1], ['valve', 'garden valve', 'gardenvalve', 1], ['valve_on', 'barrel valve', 'barrelvalve', 1], ['valve', 'lake valve', 'lakevalve', 1]], { chipW: 142 });
+  const water = { ins: [['lvl1', 4], ['lvl2', 3], ['lvl3', 3], ['mud4', 1], ['clg4', 1], ['ice4', 1], ['wet3', 1]], outs: [['pmp1', 1], ['low1', 1], ['vlv1', 1], ['vlv2', 1], ['vlv3', 1], ['vlv4', 1]] };
+  cabling('water-cabling', 'waterctl', [['tank_4', 'house tank', 'lvl1', 4], ['tank_2', 'garden tank', 'lvl2', 3], ['rain_barrel_3', 'rain barrel', 'lvl3', 3], ['sensor_mud', 'turbidity|sensor', 'mud4', 1], ['filter', 'filter', 'clg4', 1], ['sensor_ice', 'ice sensor', 'ice4', 1], ['sensor_rain', 'rain sensor', 'wet3', 1]],
+    [['pump_on', 'pump', 'pmp1', 1], ['circuits:lamp_red_on', 'warning light', 'low1', 1, 1], ['valve_on', 'house valve', 'vlv1', 1], ['valve', 'garden valve', 'vlv2', 1], ['valve_on', 'barrel valve', 'vlv3', 1], ['valve', 'lake valve', 'vlv4', 1]], { chipW: 142 });
   controller('water-controller', 'waterctl', water.ins, water.outs, 190);
 
   // ----- Lab 3 -----
-  cabling('weather-cabling', 'station', [['thermometer', 'outdoor|thermometer', 'otemp', 5], ['thermometer', 'indoor|thermometer', 'itemp', 5], ['thermometer', 'greenhouse|thermometer', 'gtemp', 5], ['dial_1', 'dial', 'sel', 2, 1]],
-    [['display_92', 'what is|shown', 'l', 7, 1], ['display_sign_on', 'sign', 'minus', 1, 1], ['display_tens_on', 'tens', 'ten', 1, 1], ['display_109', 'ones', 'd', 7, 1]], { pitch: 78 });
-  controller('station', 'station', [['sel', 2], ['otemp', 5], ['itemp', 5], ['gtemp', 5]], [['l', 7], ['minus', 1], ['ten', 1], ['d', 7]]);
+  cabling('weather-cabling', 'station', [['thermometer', 'outdoor|thermometer', 'tmp3', 5], ['thermometer', 'indoor|thermometer', 'tmp1', 5], ['thermometer', 'greenhouse|thermometer', 'tmp2', 5], ['dial_1', 'dial', 'sel1', 2, 1]],
+    [['display_92', 'what is|shown', 'lbl1', 7, 1], ['display_sign_on', 'sign', 'sgn1', 1, 1], ['display_tens_on', 'tens', 'ten1', 1, 1], ['display_109', 'ones', 'one1', 7, 1]], { pitch: 78 });
+  controller('station', 'station', [['sel1', 2], ['tmp3', 5], ['tmp1', 5], ['tmp2', 5]], [['lbl1', 7], ['sgn1', 1], ['ten1', 1], ['one1', 7]]);
   { // the display from the front, with every segment lit, and its numbers
     const p = shoot([[0, 0, 0, o('display_127'), N]], { p: 9, view: 'front' }), q = sheet(p.width + 40, p.height + 16); q.img(p, 20, 8);
     D.segments.forEach(([x0, y0, x1, y1], i) => { const [u, v] = p.at((x0 + x1) / 32, (y0 + y1) / 32, 0.3); q.rect(20 + u - 6, 8 + v - 7, 12, 14, '#fff3d6'); q.text(String(i), 20 + u + 0.5, 8 + v - 5, { align: 'center', col: INK }); }); done('seven-segment', q);
@@ -187,13 +187,13 @@ async (D) => {
   }
 
   // ----- Lab 4 -----
-  cabling('heating-cabling', 'heatctl', [['thermometer', 'indoor|thermometer', 'itemp', 5], ['dial_9', 'house dial', 'htarget', 4, 1], ['thermometer', 'greenhouse|thermometer', 'gtemp', 5], ['thermometer', 'outdoor|thermometer', 'otemp', 5], ['dial_6', 'greenhouse|dial', 'gtarget', 4, 1], ['dial_2', 'drift dial', 'gtol', 2, 1]],
-    [['furnace_on', 'furnace', 'furnace', 1], ['heater_on', 'greenhouse|heater', 'gheater', 1], ['vents', 'greenhouse|vents', 'vents', 1], ['circuits:lamp_blue_on', 'frost light', 'frost', 1, 1]]);
-  controller('heating', 'heatctl', [['itemp', 5], ['htarget', 4], ['gtemp', 5], ['otemp', 5], ['gtarget', 4], ['gtol', 2]], [['furnace', 1], ['gheater', 1], ['vents', 1], ['frost', 1]]);
+  cabling('heating-cabling', 'heatctl', [['thermometer', 'indoor|thermometer', 'tmp1', 5], ['dial_9', 'house dial', 'set1', 4, 1], ['thermometer', 'greenhouse|thermometer', 'tmp2', 5], ['thermometer', 'outdoor|thermometer', 'tmp3', 5], ['dial_6', 'greenhouse|dial', 'set2', 4, 1], ['dial_2', 'drift dial', 'dft2', 2, 1]],
+    [['furnace_on', 'furnace', 'fur1', 1], ['heater_on', 'greenhouse|heater', 'htr2', 1], ['vents', 'greenhouse|vents', 'vnt2', 1], ['circuits:lamp_blue_on', 'frost light', 'frs2', 1, 1]]);
+  controller('heating', 'heatctl', [['tmp1', 5], ['set1', 4], ['tmp2', 5], ['tmp3', 5], ['set2', 4], ['dft2', 2]], [['fur1', 1], ['htr2', 1], ['vnt2', 1], ['frs2', 1]]);
 
   // ----- Lab 5 -----
-  cabling('sos-cabling', 'sos', [['daylight', 'daylight|sensor', 'day', 1], ['circuits:switch_on', 'switch|(from Lab 1)', 'on', 1], ['circuits:clock', 'clock', 'clk', 1, 1]], [['beacon_on', 'beacon light|(from Lab 1)', 'light', 1]], { pitch: 76 });
-  controller('sos', 'sos', [['day', 1], ['on', 1], ['clk', 1]], [['light', 1]], 130);
+  cabling('sos-cabling', 'sos', [['daylight', 'daylight|sensor', 'day3', 1], ['circuits:switch_on', 'switch|(from Lab 1)', 'swt1', 1], ['circuits:clock', 'clock', 'clk', 1, 1]], [['beacon_on', 'beacon light|(from Lab 1)', 'bcn3', 1]], { pitch: 76 });
+  controller('sos', 'sos', [['day3', 1], ['swt1', 1], ['clk', 1]], [['bcn3', 1]], 130);
   { // SOS, a square for each unit
     const bits = '1010100011101110111000101010000000000000', q = sheet(476, 84), X = 18, w = 11;
     [...bits].forEach((v, i) => { const x = X + i * w; q.rect(x, 30, w - 1, 22, v === '1' ? '#8a5a10' : '#0c0e11'); q.rect(x, 30, w - 1, 21, v === '1' ? '#f0c25a' : '#2a2e35'); q.rect(x, 30, w - 1, 2, v === '1' ? '#fff0b8' : '#3b434d'); });
@@ -202,9 +202,9 @@ async (D) => {
   }
 
   // ----- Lab 6 -----
-  cabling('fishing-cabling', 'fisher', [['bait_box', 'bait box', 'bait', 1], ['fish_store', 'fish store', 'full', 1], ['sensor_ice', 'ice sensor', 'frozen', 1], ['line_out', 'line sensor|(out)', 'out', 1], ['line_in', 'line sensor|(in)', 'linein', 1], ['float_sensor', 'float sensor', 'bite', 1], ['hook_sensor', 'hook sensor', 'fish', 1], ['circuits:clock', 'clock', 'clk', 1, 1]],
-    [['arm_on', 'casting arm', 'cast', 1], ['reel_on', 'reel', 'reel', 1], ['chute', 'chute', 'store', 1], ['cutter', 'cutter', 'cut', 1], ['display_91', 'digit chip,|display', 'state', 3, 1]], { pitch: 60 });
-  controller('fisher', 'fisher', [['bait', 1], ['full', 1], ['frozen', 1], ['out', 1], ['linein', 1], ['bite', 1], ['fish', 1], ['clk', 1]], [['cast', 1], ['reel', 1], ['store', 1], ['cut', 1], ['state', 3]], 150);
+  cabling('fishing-cabling', 'fisher', [['bait_box', 'bait box', 'bai5', 1], ['fish_store', 'fish store', 'ful5', 1], ['sensor_ice', 'ice sensor', 'ice4', 1], ['line_out', 'line sensor|(out)', 'out5', 1], ['line_in', 'line sensor|(in)', 'lin5', 1], ['float_sensor', 'float sensor', 'flt5', 1], ['hook_sensor', 'hook sensor', 'fsh5', 1], ['circuits:clock', 'clock', 'clk', 1, 1]],
+    [['arm_on', 'casting arm', 'arm5', 1], ['reel_on', 'reel', 'rel5', 1], ['chute', 'chute', 'cht5', 1], ['cutter', 'cutter', 'cut5', 1], ['display_91', 'digit chip,|display', 'state', 3, 1]], { pitch: 60 });
+  controller('fisher', 'fisher', [['bai5', 1], ['ful5', 1], ['ice4', 1], ['out5', 1], ['lin5', 1], ['flt5', 1], ['fsh5', 1], ['clk', 1]], [['arm5', 1], ['rel5', 1], ['cht5', 1], ['cut5', 1], ['state', 3]], 150);
 
   // ----- Lab 7 -----
   { // the computer's devices along one ribbon

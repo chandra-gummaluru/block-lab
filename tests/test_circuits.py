@@ -117,12 +117,12 @@ class CircuitsTest(unittest.TestCase):
     def test_a_terminal_carries_one_wire_through_a_wall(self):
         """Front to back and down, but not to its sides, so that two can stand side by side. A part on the wall plugs straight into it."""
         self.put((0, 0, 'switch', E), (1, 0, 'terminal', E), (2, 0, 'wire', 0), (3, 0, 'lamp', E), (1, 1, 'terminal', E), (2, 2, 'lamp', E))
-        self.r.handle(self.p, {'t': 'sign', 'at': [1, Y, 0], 'text': 'htlvl'}); self.use(0, 0); self.tick()
+        self.r.handle(self.p, {'t': 'sign', 'at': [1, Y, 0], 'text': 'lvl1'}); self.use(0, 0); self.tick()
         self.assertEqual((self.name(3, 0), self.name(1, 0)), ('circuits:lamp_on', 'circuits:terminal')); nets = self.board.built['cross_net']
         self.assertNotEqual(nets[(1, Y, 0), 'ew'], nets[(1, Y, 1), 'ew'], 'side by side they stay apart')
-        said = self.board.describe((1, Y, 0)); self.assertEqual(said[:2], ['Terminal: htlvl', 'Value: 1']); self.assertTrue(any(l.startswith('To: Lamp') for l in said), said)
+        said = self.board.describe((1, Y, 0)); self.assertEqual(said[:2], ['Terminal: lvl1', 'Value: 1']); self.assertTrue(any(l.startswith('To: Lamp') for l in said), said)
         self.r.handle(self.p, {'t': 'set', 'list': [[1, Y - 1, 1, 'circuits:wire', 0], [0, Y - 1, 1, 'circuits:switch_on', E], [2, Y, 1, 'circuits:lamp', 4 << 2]]}); self.tick()
-        self.assertEqual(self.name(2, 1), 'circuits:lamp_on', 'up from under it, to a lamp on the wall'); self.assertEqual(self.r.world.signs['1,41,0'], 'htlvl')
+        self.assertEqual(self.name(2, 1), 'circuits:lamp_on', 'up from under it, to a lamp on the wall'); self.assertEqual(self.r.world.signs['1,41,0'], 'lvl1')
 
     def test_crossovers_side_by_side_and_against_parts(self):
         # two switches next door to each other, each straight down its own lane of crossovers to a lamp; a NOT gate's output goes into one too

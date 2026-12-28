@@ -2,7 +2,7 @@
 
 Now that you can see how cold it is, you need a way to keep the house warm and the greenhouse at the right temperature. The house is the easy part: it just has to stay warm enough to live in. The greenhouse is harder. Once the plane's food runs out, everything you eat will grow in there, and it can freeze on a clear night and overheat on a sunny afternoon. You can't watch it around the clock, so the heating has to look after itself.
 
-There is a furnace to warm the house, a heater to warm the greenhouse, and vents in the greenhouse roof to let outside air in. To set how warm each place should be, you'll put up three dials: one for the house, one for the greenhouse, and a drift dial for how far the greenhouse may stray from its setting before anything happens. You'll also put up a lamp as a frost light, to warn you whenever it's freezing in the greenhouse. Print the dials and the lamp at the Fabricator. The house dial goes on the right wall of the house, on the terminal under the plate that says House. The other two go in the greenhouse, on the far wall, either side of the water: the greenhouse dial under Temperature and the drift dial under Drift. The lamp goes outside the greenhouse, beside its door, under the plate that says Frost.
+There is a furnace to warm the house, a heater to warm the greenhouse, and vents in the greenhouse roof to let outside air in. To set how warm each place should be, you'll put up three dials: one for the house, one for the greenhouse, and a drift dial for how far the greenhouse may stray from its setting before anything happens. You'll also put up a lamp as a frost light, to warn you whenever it's freezing in the greenhouse. Print the dials and the lamp at the Fabricator. The house dial goes on `set1`, on the left wall of the house, past the stove and the thermometer. The other two go in the greenhouse, on the far wall, either side of the water: the greenhouse dial on `set2` and the drift dial on `dft2`. The lamp goes on `frs2`, outside the greenhouse, beside its door.
 
 Everything is already cabled to the paved terrace on the far side of the greenhouse, where the heating controller will go. To get there, take the path from the front door past the greenhouse, and go up the steps on the left. The terminals are in the low walls on either side:
 
@@ -12,12 +12,12 @@ Everything is already cabled to the paved terrace on the far side of the greenho
 
 | Sensor | Signal | Bits | What each value means |
 |---|---|---|---|
-| Indoor thermometer | `itemp` | 5 | the temperature inside the house in notches, in two's complement, from −15 to 15, as in Lab 3 |
-| Greenhouse thermometer | `gtemp` | 5 | the same, inside the greenhouse |
-| Outdoor thermometer | `otemp` | 5 | the same, outside |
-| House dial | `htarget` | 4 | the temperature the house should be kept at. It has 16 positions, from 0 to 15 notches. |
-| Greenhouse dial | `gtarget` | 4 | the temperature the greenhouse should be kept at. It has 16 positions, from 0 to 15 notches. |
-| Drift dial | `gtol` | 2 | how many notches the greenhouse may drift either side of its target before anything happens. It has 4 positions, from 0 to 3 notches. |
+| Indoor thermometer | `tmp1` | 5 | the temperature inside the house in notches, in two's complement, from −15 to 15, as in Lab 3 |
+| Greenhouse thermometer | `tmp2` | 5 | the same, inside the greenhouse |
+| Outdoor thermometer | `tmp3` | 5 | the same, outside |
+| House dial | `set1` | 4 | the temperature the house should be kept at. It has 16 positions, from 0 to 15 notches. |
+| Greenhouse dial | `set2` | 4 | the temperature the greenhouse should be kept at. It has 16 positions, from 0 to 15 notches. |
+| Drift dial | `dft2` | 2 | how many notches the greenhouse may drift either side of its target before anything happens. It has 4 positions, from 0 to 3 notches. |
 
 Right-click a dial to turn it to its next position. A new dial goes from 0 to 15. Press R on the drift dial and set it to go up to 3, so that its value has 2 bits.
 
@@ -50,9 +50,9 @@ Don't build the heating as one big tangle of gates. Build these smaller circuits
 | `fulladder` | `a`, `b`, `cin` | `s`, `cout` | adds three bits | `lab4_fulladder` |
 | `adder5` | `a`, `b` (5 bits each), `cin` | `s` (5 bits), `cout` | adds two 5-bit numbers | `lab4_adder5` |
 | `addsub` | `a`, `b` (5 bits each), `sub` | `y` (5 bits), `zero`, `neg`, `ovf` | `a + b` when `sub` is 0 and `a − b` when `sub` is 1, and whether the result is zero, whether it's negative (its top bit), and whether it overflowed, reading `a` and `b` as two's complement | `lab4_addsub` |
-| `househeat` | `itemp`, `htarget` | `furnace` | whether to light the furnace | `lab4_house` |
-| `greenheat` | `gtemp`, `otemp`, `gtarget`, `gtol` | `gheater`, `vents`, `frost` | what the greenhouse needs | `lab4_greenhouse` |
-| `heatctl` | all six inputs | `furnace`, `gheater`, `vents`, `frost` | the whole heating: the two chips above, wired together | `lab4_heating` |
+| `househeat` | `tmp1`, `set1` | `fur1` | whether to light the furnace | `lab4_house` |
+| `greenheat` | `tmp2`, `tmp3`, `set2`, `dft2` | `htr2`, `vnt2`, `frs2` | what the greenhouse needs | `lab4_greenhouse` |
+| `heatctl` | all six inputs | `fur1`, `htr2`, `vnt2`, `frs2` | the whole heating: the two chips above, wired together | `lab4_heating` |
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
@@ -60,8 +60,8 @@ Each chip is small enough to reason about on its own, and when something goes wr
 
 Once `heatctl` passes its test bench, take it out to the terrace and wire it up the way you did in Lab 2:
 
-1. Stand with your back to the input terminals (`gtarget` to `otemp`), facing the outputs (`frost` to `vents`).
-2. Place the chip in the middle of the terrace, in line with `gtarget` and `frost`. It's 6 blocks long and runs to your right.
+1. Stand with your back to the input terminals (`dft2` to `tmp3`), facing the outputs (`frs2` to `vnt2`).
+2. Place the chip in the middle of the terrace, in line with `dft2` and `frs2`. It's 6 blocks long and runs to your right.
 3. Run a straight line of crossovers from each terminal to its pin: 10 lines of 3, so print 32.
 
 ## Demo Checklist

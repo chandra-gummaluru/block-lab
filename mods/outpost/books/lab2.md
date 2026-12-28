@@ -6,11 +6,23 @@ There's a lake nearby, but its water has to be filtered before it's safe to drin
 
 A tank holds 8 buckets, and tanks put together make one bigger tank. In the cellar there are two, one on top of the other: that's the house tank, and it holds 16. The garden tank in the greenhouse is a single one, so it holds 8. Outside, by the front door, there's a rain barrel, which holds 8 as well. Rain doesn't come often (about once every 5 sols), but when it rains, it pours and fills the barrel quickly. Once the barrel is full, whatever isn't pumped into the tanks is lost.
 
-Pipes run from the lake and the rain barrel to both tanks, with a pump to move the water and four valves to choose where it comes from and where it goes. You can also fill a tank by hand, by right-clicking it with a pail of water. The filter sits on the lake line. The pipes are glass, so you can see the water run through them. Sensors report how much water is in each tank and the barrel, whether it's raining, whether the filter is clogged, and whether the lake is muddy or frozen. You'll put up a warning light to tell you when the house is running low and nothing can refill it. The warning light is a lamp from the Fabricator. Hang it on the terminal under the plate that says Low water, on the cellar wall beside the house tank, and right-click it to change its colour.
+Pipes run from the lake and the rain barrel to both tanks, with a pump to move the water and four valves to choose where it comes from and where it goes. You can also fill a tank by hand, by right-clicking it with a pail of water. The filter sits on the lake line. The pipes are glass, so you can see the water run through them. Sensors report how much water is in each tank and the barrel, whether it's raining, whether the filter is clogged, and whether the lake is muddy or frozen. You'll put up a warning light to tell you when the house is running low and nothing can refill it. The warning light is a lamp from the Fabricator. Hang it on the terminal named `low1`, on the cellar wall beside the house tank, and right-click it to change its colour.
 
 ![The water system. Here the rain barrel is filling the house tank.](water-system.png)
 
-Everything is already cabled to the cellar, where the water controller will go. To get there, climb down the hatch in the far right corner of the house. Each cable ends in a terminal in the wall, with its signal's name on it. What the controller reads is on one side of the room, and what it drives is on the other, in the same order as the pins of the finished chip. The pump, the valves and the house tank are through the opening at the end of the room. To see what a cable is connected to, look at its terminal and press N or the middle mouse button. Every tank, sensor and machine has just one pin: copper if a value comes out of it, silver if one goes in. If the value has several bits, they all go through that one pin and along one wire.
+Everything is already cabled to the cellar, where the water controller will go. To get there, climb down the hatch in the far right corner of the house. Each cable ends in a terminal: a box in the wall, with the signal's name on it. The first three letters of a name say what the signal is, and the number says where the thing it belongs to is:
+
+| Number | Where |
+|---|---|
+| 1 | the house and its cellar |
+| 2 | the greenhouse |
+| 3 | outdoors, around the house |
+| 4 | the lake |
+| 5 | the yard |
+
+So `lvl1` is the level of the house tank, and `lvl2` is the level of the tank in the greenhouse. A signal has the same name everywhere: on the terminal at each end of its cable, on your chip's pins, and in this book.
+
+In the cellar, what the controller reads is on one side of the room, and what it drives is on the other, in the same order as the pins of the finished chip. The pump, the valves and the house tank are through the opening at the end of the room. To see what a cable is connected to, look at its terminal and press N or the middle mouse button. Every tank, sensor and machine has just one pin: copper if a value comes out of it, silver if one goes in. If the value has several bits, they all go through that one pin and along one wire.
 
 ![The sensors and outputs cabled to the water controller.](water-cabling.png)
 
@@ -18,13 +30,13 @@ Everything is already cabled to the cellar, where the water controller will go. 
 
 | Sensor | Signal | Bits | What each value means |
 |---|---|---|---|
-| House tank | `htlvl` | 4 | how many buckets are in the tank, from 0000 (0) to 1111 (15). It holds 16, so 1111 means 15 or 16. |
-| Garden tank | `gtlvl` | 3 | how many buckets are in the tank, from 000 (0) to 111 (7). It holds 8, so 111 means 7 or 8. |
-| Rain barrel | `rblvl` | 3 | how many buckets are in the barrel, from 000 (0) to 111 (7). It holds 8, so 111 means 7 or 8. |
-| Filter | `clogged` | 1 | 0: the filter is clean enough to use. 1: it's clogged and needs cleaning. |
-| Turbidity sensor | `muddy` | 1 | 0: the lake is clear. 1: it's muddy. |
-| Ice sensor | `frozen` | 1 | 0: the intake is flowing. 1: it has iced over. |
-| Rain sensor | `raining` | 1 | 0: it's dry. 1: it's raining. |
+| House tank | `lvl1` | 4 | how many buckets are in the tank, from 0000 (0) to 1111 (15). It holds 16, so 1111 means 15 or 16. |
+| Garden tank | `lvl2` | 3 | how many buckets are in the tank, from 000 (0) to 111 (7). It holds 8, so 111 means 7 or 8. |
+| Rain barrel | `lvl3` | 3 | how many buckets are in the barrel, from 000 (0) to 111 (7). It holds 8, so 111 means 7 or 8. |
+| Filter | `clg4` | 1 | 0: the filter is clean enough to use. 1: it's clogged and needs cleaning. |
+| Turbidity sensor | `mud4` | 1 | 0: the lake is clear. 1: it's muddy. |
+| Ice sensor | `ice4` | 1 | 0: the intake is flowing. 1: it has iced over. |
+| Rain sensor | `wet3` | 1 | 0: it's dry. 1: it's raining. |
 
 The rules below use these words for how much water there is:
 
@@ -63,12 +75,12 @@ Don't build the water controller as one big tangle of gates. Build these smaller
 |---|---|---|---|---|
 | `mux2` | `a`, `b`, `s` | `y` | a 2-to-1 multiplexer: `y` is `a` when `s` is 0, and `b` when `s` is 1 | `lab2_mux` |
 | `demux2` | `x`, `s` | `y0`, `y1` | a 1-to-2 demultiplexer: `x` goes out on `y0` when `s` is 0, and on `y1` when `s` is 1; the other output stays 0 | `lab2_demux` |
-| `housestate` | `htlvl` (4 bits) | `hneeds`, `hfull` | whether the house tank needs water (low or empty), and whether it's full | `lab2_house` |
-| `gardenstate` | `gtlvl` (3 bits) | `gneeds`, `gfull` | the same for the garden tank | `lab2_garden` |
-| `sources` | `rblvl` (3 bits), `muddy`, `clogged`, `frozen`, `raining` | `barrelok`, `lakeok` | whether the barrel has water, and whether the lake can be used | `lab2_sources` |
-| `pumpctl` | `hneeds`, `hfull`, `gneeds`, `gfull`, `barrelok`, `lakeok` | `pump`, `warning`, `tohouse` | whether the pump runs, whether the warning light is on, and whether the water is for the house (1) or the garden (0) | `lab2_pump` |
-| `valvectl` | `pump`, `tohouse`, `barrelok` | `housevalve`, `gardenvalve`, `barrelvalve`, `lakevalve` | which valves to open | `lab2_valves` |
-| `waterctl` | `htlvl`, `gtlvl`, `rblvl`, `muddy`, `clogged`, `frozen`, `raining` | `pump`, `warning`, `housevalve`, `gardenvalve`, `barrelvalve`, `lakevalve` | the whole system: the chips above, wired together | `lab2_waterctl` |
+| `housestate` | `lvl1` (4 bits) | `hneeds`, `hfull` | whether the house tank needs water (low or empty), and whether it's full | `lab2_house` |
+| `gardenstate` | `lvl2` (3 bits) | `gneeds`, `gfull` | the same for the garden tank | `lab2_garden` |
+| `sources` | `lvl3` (3 bits), `mud4`, `clg4`, `ice4`, `wet3` | `barrelok`, `lakeok` | whether the barrel has water, and whether the lake can be used | `lab2_sources` |
+| `pumpctl` | `hneeds`, `hfull`, `gneeds`, `gfull`, `barrelok`, `lakeok` | `pmp1`, `low1`, `tohouse` | whether the pump runs, whether the warning light is on, and whether the water is for the house (1) or the garden (0) | `lab2_pump` |
+| `valvectl` | `pmp1`, `tohouse`, `barrelok` | `vlv1`, `vlv2`, `vlv3`, `vlv4` | which valves to open | `lab2_valves` |
+| `waterctl` | `lvl1`, `lvl2`, `lvl3`, `mud4`, `clg4`, `ice4`, `wet3` | `pmp1`, `low1`, `vlv1`, `vlv2`, `vlv3`, `vlv4` | the whole system: the chips above, wired together | `lab2_waterctl` |
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
@@ -76,8 +88,8 @@ Each chip is small enough to reason about on its own, and when something goes wr
 
 Once `waterctl` passes its test bench, take it down to the cellar:
 
-1. Stand with your back to the input terminals (`clogged` to `rblvl`), facing the outputs (`barrelvalve` to `warning`).
-2. Place the chip in the middle of the room, in line with `clogged` and `barrelvalve`. It's 7 blocks long and runs to your right, so every pin ends up straight across from its own terminal.
+1. Stand with your back to the input terminals (`clg4` to `wet3`), facing the outputs (`low1` to `vlv4`).
+2. Place the chip in the middle of the room, in line with `clg4` and `low1`. It's 7 blocks long and runs to your right, so every pin ends up straight across from its own terminal.
 3. Run a straight line of crossovers from each terminal to its pin. The lines are right beside each other, and plain wires would join, but crossovers side by side stay apart. There are 13 lines of 4, so print 52 crossovers.
 4. Look at a few of the terminals and press I, to check that the values make sense.
 

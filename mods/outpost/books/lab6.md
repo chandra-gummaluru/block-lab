@@ -16,13 +16,13 @@ Everything is already cabled to the yard, where the controller will go. The term
 
 | Sensor | Signal | Bits | What each value means |
 |---|---|---|---|
-| Bait box | `bait` | 1 | 1 when there's bait left |
-| Fish store | `full` | 1 | 1 when the store is full |
-| Ice sensor | `frozen` | 1 | 1 when the lake has iced over, as in Lab 2 |
-| Line sensor | `out` | 1 | 1 when the line has been cast and has landed in the water |
-| Line sensor | `linein` | 1 | 1 when the line is fully reeled in (the same kind of sensor: right-click one to choose which it looks for) |
-| Float sensor | `bite` | 1 | 1 while the float is pulled under |
-| Hook sensor | `fish` | 1 | 1 when there's a fish on the hook |
+| Bait box | `bai5` | 1 | 1 when there's bait left |
+| Fish store | `ful5` | 1 | 1 when the store is full |
+| Ice sensor | `ice4` | 1 | 1 when the lake has iced over, as in Lab 2 |
+| Line sensor | `out5` | 1 | 1 when the line has been cast and has landed in the water |
+| Line sensor | `lin5` | 1 | 1 when the line is fully reeled in (the same kind of sensor: right-click one to choose which it looks for) |
+| Float sensor | `flt5` | 1 | 1 while the float is pulled under |
+| Hook sensor | `fsh5` | 1 | 1 when there's a fish on the hook |
 | Clock | `clk` | 1 | ticks steadily. Everything in the controller changes on a tick. Leave it at its usual speed, one tick a second (a period of 20), or the machine will be too quick for the fish. |
 
 ## The States
@@ -63,10 +63,10 @@ Don't build the controller as one big tangle of gates. Build these smaller circu
 
 | Chip | Inputs | Outputs | What it works out | Test bench |
 |---|---|---|---|---|
-| `nextstate` | `s` (3 bits), `bait`, `full`, `frozen`, `out`, `linein`, `bite`, `fish`, `n` (4 bits) | `next` (3 bits) | which state comes after `s`, following the rules above | `lab6_next` |
-| `outputs` | `s` (3 bits) | `cast`, `reel`, `store`, `cut` | what to switch on in state `s` | `lab6_outputs` |
+| `nextstate` | `s` (3 bits), `bai5`, `ful5`, `ice4`, `out5`, `lin5`, `flt5`, `fsh5`, `n` (4 bits) | `next` (3 bits) | which state comes after `s`, following the rules above | `lab6_next` |
+| `outputs` | `s` (3 bits) | `arm5`, `rel5`, `cht5`, `cut5` | what to switch on in state `s` | `lab6_outputs` |
 | `same3` | `a`, `b` (3 bits each) | `eq` | 1 when `a` and `b` are equal, so you can tell when the state is about to change | `lab6_same` |
-| `fisher` | `bait`, `full`, `frozen`, `out`, `linein`, `bite`, `fish`, `clk` | `cast`, `reel`, `store`, `cut`, `state` (3 bits) | the whole controller: a 3-bit state register that starts at 0, a `counter4` from Lab 5 that counts the ticks in each state, and the chips above, wired together | `lab6_fisher` |
+| `fisher` | `bai5`, `ful5`, `ice4`, `out5`, `lin5`, `flt5`, `fsh5`, `clk` | `arm5`, `rel5`, `cht5`, `cut5`, `state` (3 bits) | the whole controller: a 3-bit state register that starts at 0, a `counter4` from Lab 5 that counts the ticks in each state, and the chips above, wired together | `lab6_fisher` |
 
 `s` is never 7, and `n` never gets past the values the rules above can reach in each state, so it doesn't matter what `nextstate` does then.
 
@@ -76,10 +76,10 @@ Each chip is small enough to reason about on its own, and when something goes wr
 
 Once `fisher` passes its test bench, take it to the yard and wire it up the way you did in Lab 2:
 
-1. Stand with your back to the input terminals (`bait` to `out`), facing the outputs (`cast` to `store`) and the water.
-2. Place the chip in the middle of the yard, in line with `bait` and `cast`. It's 8 blocks long and runs to your right.
+1. Stand with your back to the input terminals (`bai5` to `out5`), facing the outputs (`arm5` to `rel5`) and the water.
+2. Place the chip in the middle of the yard, in line with `bai5` and `arm5`. It's 8 blocks long and runs to your right.
 3. Run a straight line of crossovers from each terminal to its pin: 11 lines of 3, so print 36.
-4. There's a gap in each row of terminals, for the two pins that have no cable. Place the clock right behind the `clk` pin, facing the same way as the chip. In front of the `state` pin, place your `digit` chip from Lab 3. Then stand by the water, facing back toward the chips, and place the display right in front of the `digit` chip.
+4. Two of the pins have no cable. There's a gap in the input terminals for `clk`: place the clock right behind that pin, facing the same way as the chip. The other is `state`, right after `rel5`. In front of it, place your `digit` chip from Lab 3. Then stand by the water, facing back toward the chips, and place the display right in front of the `digit` chip.
 5. Right-click the bait box to fill it.
 
 ## Demo Checklist

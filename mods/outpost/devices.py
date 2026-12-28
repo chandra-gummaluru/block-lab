@@ -1,6 +1,6 @@
 """The outpost's devices for Labs 3 to 6, and the parts of the world they act on.
 
-Lab 3, the weather station: three thermometers (otemp, itemp, gtemp: 5 bits, two's complement), the dial that
+Lab 3, the weather station: three thermometers (5 bits, two's complement), the dial that
   chooses which one to show (sel: 2 bits, 3 positions), and 7-segment displays. A display faces you when you place
   it, and reads one 7-bit value from a wire behind it: bit i lights segment i. The sign display lights only the minus (segment 6) and the tens display only a
   1 (segments 1 and 2): each reads a single bit.
@@ -8,7 +8,7 @@ Lab 4, heating: the house, greenhouse and drift dials, the furnace, the greenhou
   light. The house and the greenhouse warm and cool toward the temperature outside; the furnace and the heater warm
   them, the sun warms the greenhouse by day, and open vents let outside air in.
 Lab 5, SOS: the daylight sensor (day). The beacon is Lab 1's, the clock and switch are circuit parts.
-Lab 6, fishing: the bait box, fish store, line sensors (out, linein), float sensor (bite) and hook sensor (fish),
+Lab 6, fishing: the bait box, fish store, line sensors, float sensor and hook sensor,
   and the casting arm, reel, chute and line cutter. The machine by the lake is simulated: the line flies
   out while the arm swings, fish nibble or bite at random, reeling brings the line in (unless it's snagged), and the
   chute drops a hooked fish into the store.
@@ -116,9 +116,9 @@ def setup_devices(api, board, cat, tx, ctx):
         return int(round(t)) & 31
 
     # one thermometer: it reads the place it's in (outside, unless it's in the house or the greenhouse). The other three each read one place, wherever they are; they're from before.
-    for name, disp, colour, which in (('thermometer', 'Thermometer (the place it\'s in, 5 bits)', '#c8372d', None), ('thermo_out', 'Outdoor thermometer (otemp, 5 bits)', '#3f76e4', 'out'),
-                                      ('thermo_house', 'Indoor thermometer (itemp, 5 bits)', '#c07a45', 'house'),
-                                      ('thermo_green', 'Greenhouse thermometer (gtemp, 5 bits)', '#4fbf6a', 'green')):
+    for name, disp, colour, which in (('thermometer', 'Thermometer (the place it\'s in, 5 bits)', '#c8372d', None), ('thermo_out', 'Outdoor thermometer (5 bits)', '#3f76e4', 'out'),
+                                      ('thermo_house', 'Indoor thermometer (5 bits)', '#c07a45', 'house'),
+                                      ('thermo_green', 'Greenhouse thermometer (5 bits)', '#4fbf6a', 'green')):
         face = thermo_tex(colour)
         src(name, disp, 5, (lambda w: lambda c: temp_bits(temps()[w or place_of(c['pos']) or 'out']))(which),
             dict(texture={**kit.MATERIALS, 'top': kit.portrait(thermo_parts('face')[:4], {**kit.MATERIALS, 'face': face}), 'side': kit.MATERIALS['slate'], 'face': face}, parts=thermo_parts('face'), hung=thermo_hung), listed=None if which is None else False)
@@ -148,10 +148,10 @@ def setup_devices(api, board, cat, tx, ctx):
     cat.specs['dial'].update(display='Dial', fields=lambda p: [{'name': 'max', 'label': 'Goes up to', 'value': p.get('max', 15), 'type': 'number'}],
                              save=lambda v: {'max': max(1, min(15, int(float(v.get('max') or 15))))}, about='A dial counts from 0 up to the number you choose (15 at most), and its pin has as many bits as that needs.')
     sel_names = ['outside (00)', 'inside (01)', 'the greenhouse (10)']
-    dial('dial_sel', 'Weather dial (sel, 2 bits)', 2, 3, kit.ICE, lambda k: f'showing {sel_names[k]}')
-    dial('dial_house', 'House dial (htarget, 4 bits)', 4, 16, '#ff9a4d', lambda k: f'keep the house at {k} notches')
-    dial('dial_green', 'Greenhouse dial (gtarget, 4 bits)', 4, 16, kit.GREEN, lambda k: f'keep the greenhouse at {k} notches')
-    dial('dial_drift', 'Drift dial (gtol, 2 bits)', 2, 4, kit.AMBER, lambda k: f'the greenhouse may drift {k} notch{"" if k == 1 else "es"} either way')
+    dial('dial_sel', 'Weather dial (2 bits)', 2, 3, kit.ICE, lambda k: f'showing {sel_names[k]}')
+    dial('dial_house', 'House dial (4 bits)', 4, 16, '#ff9a4d', lambda k: f'keep the house at {k} notches')
+    dial('dial_green', 'Greenhouse dial (4 bits)', 4, 16, kit.GREEN, lambda k: f'keep the greenhouse at {k} notches')
+    dial('dial_drift', 'Drift dial (2 bits)', 2, 4, kit.AMBER, lambda k: f'the greenhouse may drift {k} notch{"" if k == 1 else "es"} either way')
 
     # 7-segment displays: one block per pattern. Right-clicking one makes it light just its minus, or just its 1, for a single bit: those are
     # blocks of their own (display_sign and display_tens), but not on any list.
@@ -219,15 +219,15 @@ def setup_devices(api, board, cat, tx, ctx):
         s['houseTemp'] = max(-15.0, min(15.0, h)); s['greenTemp'] = max(-15.0, min(15.0, g))
 
     # ===================== Lab 5: daylight =====================
-    src('daylight', 'Daylight sensor (day, 1 bit)', 1, lambda c: int(room.day_time < 0.5 if 'day' not in st()['forced'] else st()['forced']['day']),
+    src('daylight', 'Daylight sensor (1 bit)', 1, lambda c: int(room.day_time < 0.5 if 'day' not in st()['forced'] else st()['forced']['day']),
         kit.photocell())
 
     # ===================== Lab 6: fishing =====================
     def line(): return st()['line']
-    src('bait_box', 'Bait box (bait, 1 bit)', 1, lambda c: int(st()['bait'] > 0),
+    src('bait_box', 'Bait box (1 bit)', 1, lambda c: int(st()['bait'] > 0),
         appliances.bait_box(),
         on_use=lambda x, y, z, w: refill_bait())
-    src('fish_store', 'Fish store (full, 1 bit)', 1, lambda c: int(st()['fish'] >= STORE_MAX),
+    src('fish_store', 'Fish store (1 bit)', 1, lambda c: int(st()['fish'] >= STORE_MAX),
         appliances.fish_store(),
         on_use=lambda x, y, z, w: take_fish())
     def swap_line(x, y, z, w):
@@ -238,9 +238,9 @@ def setup_devices(api, board, cat, tx, ctx):
         appliances.line_sensor(True), on_use=swap_line)
     src('line_in', 'Line sensor (1 when it\'s in)', 1, lambda c: int(line()['pos'] <= 0),
         appliances.line_sensor(False), on_use=swap_line, drops='line_out', listed=False)
-    src('float_sensor', 'Float sensor (bite, 1 bit)', 1, lambda c: int(line()['pos'] >= LINE_LEN and (line()['bite'] > 0 or line()['nibble'] > 0)),
+    src('float_sensor', 'Float sensor (1 bit)', 1, lambda c: int(line()['pos'] >= LINE_LEN and (line()['bite'] > 0 or line()['nibble'] > 0)),
         appliances.float_sensor())
-    src('hook_sensor', 'Hook sensor (fish, 1 bit)', 1, lambda c: int(line()['hooked']),
+    src('hook_sensor', 'Hook sensor (1 bit)', 1, lambda c: int(line()['hooked']),
         appliances.hook_sensor())
     machine('arm', 'Casting arm', appliances.arm)
     machine('reel', 'Reel', appliances.reel)

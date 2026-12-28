@@ -14,13 +14,13 @@ def bench(inputs, outputs, model=None, steps=None, about='', extra=()):
 
 
 # ----- Lab 2: Collecting Water -----
-def _house(v): return {'hneeds': int(v['htlvl'] <= 7), 'hfull': int(v['htlvl'] == 15)}
-def _garden(v): return {'gneeds': int(v['gtlvl'] <= 3), 'gfull': int(v['gtlvl'] == 7)}
+def _house(v): return {'hneeds': int(v['lvl1'] <= 7), 'hfull': int(v['lvl1'] == 15)}
+def _garden(v): return {'gneeds': int(v['lvl2'] <= 3), 'gfull': int(v['lvl2'] == 7)}
 
 
 def _sources(v):
-    barrel = int(v['rblvl'] > 0)
-    lake = int(not barrel and not v['muddy'] and not v['clogged'] and not v['frozen'] and not v['raining'])
+    barrel = int(v['lvl3'] > 0)
+    lake = int(not barrel and not v['mud4'] and not v['clg4'] and not v['ice4'] and not v['wet3'])
     return {'barrelok': barrel, 'lakeok': lake}
 
 
@@ -32,19 +32,19 @@ def _pump(v):
     elif not v['gfull']: target = 0
     else: target = None
     pump = int(bool(supply) and target is not None)
-    return {'pump': pump, 'warning': int(bool(v['hneeds']) and not supply), 'tohouse': target if pump else None}
+    return {'pmp1': pump, 'low1': int(bool(v['hneeds']) and not supply), 'tohouse': target if pump else None}
 
 
 def _valves(v):
-    p, h, b = v['pump'], v['tohouse'], v['barrelok']
-    return {'housevalve': p & h, 'gardenvalve': p & (1 - h), 'barrelvalve': p & b, 'lakevalve': p & (1 - b)}
+    p, h, b = v['pmp1'], v['tohouse'], v['barrelok']
+    return {'vlv1': p & h, 'vlv2': p & (1 - h), 'vlv3': p & b, 'vlv4': p & (1 - b)}
 
 
 def _water(v):
     s = {**_house(v), **_garden(v), **_sources(v)}
     p = _pump(s)
-    valves = _valves({'pump': p['pump'], 'tohouse': p['tohouse'] or 0, 'barrelok': s['barrelok']})
-    return {'pump': p['pump'], 'warning': p['warning'], **valves}
+    valves = _valves({'pmp1': p['pmp1'], 'tohouse': p['tohouse'] or 0, 'barrelok': s['barrelok']})
+    return {'pmp1': p['pmp1'], 'low1': p['low1'], **valves}
 
 
 BENCHES = {
@@ -52,16 +52,16 @@ BENCHES = {
                       about='a 2-to-1 multiplexer: y is a when s is 0, and b when s is 1'),
     'lab2_demux': bench({'x': 1, 's': 1}, {'y0': 1, 'y1': 1}, lambda v: {'y0': v['x'] & (1 - v['s']), 'y1': v['x'] & v['s']},
                         about='a 1-to-2 demultiplexer'),
-    'lab2_house': bench({'htlvl': 4}, {'hneeds': 1, 'hfull': 1}, _house, about='whether the house tank needs water, and whether it is full'),
-    'lab2_garden': bench({'gtlvl': 3}, {'gneeds': 1, 'gfull': 1}, _garden, about='the same for the garden tank'),
-    'lab2_sources': bench({'rblvl': 3, 'muddy': 1, 'clogged': 1, 'frozen': 1, 'raining': 1}, {'barrelok': 1, 'lakeok': 1}, _sources,
+    'lab2_house': bench({'lvl1': 4}, {'hneeds': 1, 'hfull': 1}, _house, about='whether the house tank needs water, and whether it is full'),
+    'lab2_garden': bench({'lvl2': 3}, {'gneeds': 1, 'gfull': 1}, _garden, about='the same for the garden tank'),
+    'lab2_sources': bench({'lvl3': 3, 'mud4': 1, 'clg4': 1, 'ice4': 1, 'wet3': 1}, {'barrelok': 1, 'lakeok': 1}, _sources,
                           about='whether the barrel has water, and whether the lake can be used'),
-    'lab2_pump': bench({'hneeds': 1, 'hfull': 1, 'gneeds': 1, 'gfull': 1, 'barrelok': 1, 'lakeok': 1}, {'pump': 1, 'warning': 1, 'tohouse': 1}, _pump,
+    'lab2_pump': bench({'hneeds': 1, 'hfull': 1, 'gneeds': 1, 'gfull': 1, 'barrelok': 1, 'lakeok': 1}, {'pmp1': 1, 'low1': 1, 'tohouse': 1}, _pump,
                        about='whether the pump runs, the warning light, and where the water goes'),
-    'lab2_valves': bench({'pump': 1, 'tohouse': 1, 'barrelok': 1}, {'housevalve': 1, 'gardenvalve': 1, 'barrelvalve': 1, 'lakevalve': 1}, _valves,
+    'lab2_valves': bench({'pmp1': 1, 'tohouse': 1, 'barrelok': 1}, {'vlv1': 1, 'vlv2': 1, 'vlv3': 1, 'vlv4': 1}, _valves,
                          about='which valves to open'),
-    'lab2_waterctl': bench({'htlvl': 4, 'gtlvl': 3, 'rblvl': 3, 'muddy': 1, 'clogged': 1, 'frozen': 1, 'raining': 1},
-                           {'pump': 1, 'warning': 1, 'housevalve': 1, 'gardenvalve': 1, 'barrelvalve': 1, 'lakevalve': 1}, _water,
+    'lab2_waterctl': bench({'lvl1': 4, 'lvl2': 3, 'lvl3': 3, 'mud4': 1, 'clg4': 1, 'ice4': 1, 'wet3': 1},
+                           {'pmp1': 1, 'low1': 1, 'vlv1': 1, 'vlv2': 1, 'vlv3': 1, 'vlv4': 1}, _water,
                            about='the whole water controller'),
 }
 
@@ -86,11 +86,11 @@ def _tensones(v):
 
 
 def _station(v):
-    if v['sel'] == 3: return {}
-    t = signed([v['otemp'], v['itemp'], v['gtemp']][v['sel']], 5)
+    if v['sel1'] == 3: return {}
+    t = signed([v['tmp3'], v['tmp1'], v['tmp2']][v['sel1']], 5)
     if t == -16: return {}
     m = abs(t)
-    return {'l': LABELS[v['sel']], 'minus': int(t < 0), 'ten': int(m >= 10), 'd': DIGITS[m % 10]}
+    return {'lbl1': LABELS[v['sel1']], 'sgn1': int(t < 0), 'ten1': int(m >= 10), 'one1': DIGITS[m % 10]}
 
 
 # ----- Lab 4: Heating -----
@@ -103,16 +103,16 @@ def _addsub(v):
 
 
 def _househeat(v):
-    t = signed(v['itemp'], 5)
+    t = signed(v['tmp1'], 5)
     if t == -16: return {}
-    return {'furnace': int(t < v['htarget'])}
+    return {'fur1': int(t < v['set1'])}
 
 
 def _greenheat(v):
-    g, o = signed(v['gtemp'], 5), signed(v['otemp'], 5)
+    g, o = signed(v['tmp2'], 5), signed(v['tmp3'], 5)
     if g == -16 or o == -16: return {}
-    lo, hi = v['gtarget'] - v['gtol'], v['gtarget'] + v['gtol']
-    return {'gheater': int(g < lo), 'vents': int(g > hi and o < g), 'frost': int(g < 0)}
+    lo, hi = v['set2'] - v['dft2'], v['set2'] + v['dft2']
+    return {'htr2': int(g < lo), 'vnt2': int(g > hi and o < g), 'frs2': int(g < 0)}
 
 
 def _heating(v):
@@ -127,7 +127,7 @@ def _heat_edges():
         for o in (-15, 0, 15):
             for target in (0, 1, 14, 15):
                 for tol in (0, 3):
-                    out.append({'gtemp': g & 31, 'otemp': o & 31, 'gtarget': target, 'gtol': tol, 'itemp': g & 31, 'htarget': target})
+                    out.append({'tmp2': g & 31, 'tmp3': o & 31, 'set2': target, 'dft2': tol, 'tmp1': g & 31, 'set1': target})
     return out
 
 
@@ -192,16 +192,16 @@ def _steps_ring():
 
 
 def _steps_sos():
-    out = [{'set': {'day': 1, 'on': 1}, 'clock': 3, 'expect': {'light': 0}, 'say': 'day: dark'}]
-    out.append({'set': {'day': 0, 'on': 0}, 'clock': 3, 'expect': {'light': 0}, 'say': 'night, switch off: dark'})
+    out = [{'set': {'day3': 1, 'swt1': 1}, 'clock': 3, 'expect': {'bcn3': 0}, 'say': 'day: dark'}]
+    out.append({'set': {'day3': 0, 'swt1': 0}, 'clock': 3, 'expect': {'bcn3': 0}, 'say': 'night, switch off: dark'})
     def night(ticks, say):
         for t in range(ticks):
-            out.append({'set': {'day': 0, 'on': 1}, 'clock': 0 if t == 0 else 1, 'expect': {'light': int(SOS[(t // 4) % 40])},
+            out.append({'set': {'day3': 0, 'swt1': 1}, 'clock': 0 if t == 0 else 1, 'expect': {'bcn3': int(SOS[(t // 4) % 40])},
                         'say': f'{say}, tick {t} (unit {(t // 4) % 40})'})
     night(4 * 40 + 24, 'night, switch on')
-    out.append({'set': {'day': 0, 'on': 0}, 'clock': 2, 'expect': {'light': 0}, 'say': 'switch off part way'})
+    out.append({'set': {'day3': 0, 'swt1': 0}, 'clock': 2, 'expect': {'bcn3': 0}, 'say': 'switch off part way'})
     night(30, 'switch on again: from the start')
-    out.append({'set': {'day': 1, 'on': 1}, 'clock': 2, 'expect': {'light': 0}, 'say': 'morning'})
+    out.append({'set': {'day3': 1, 'swt1': 1}, 'clock': 2, 'expect': {'bcn3': 0}, 'say': 'morning'})
     night(12, 'night again: from the start')
     return out
 
@@ -212,18 +212,18 @@ IDLE, CAST, WAIT, STRIKE, REEL, STORE, CUT = range(7)
 
 def next_state(v):
     s, n = v['s'], v['n']
-    if s == IDLE: return CAST if v['bait'] and not v['full'] and not v['frozen'] else IDLE
-    if s == CAST: return WAIT if v['out'] else CAST
+    if s == IDLE: return CAST if v['bai5'] and not v['ful5'] and not v['ice4'] else IDLE
+    if s == CAST: return WAIT if v['out5'] else CAST
     if s == WAIT:
-        if v['bite']: return STRIKE
+        if v['flt5']: return STRIKE
         if n > 14: return None
         return REEL if n == 14 else WAIT
     if s == STRIKE:
-        if not v['bite']: return WAIT
+        if not v['flt5']: return WAIT
         if n > 2: return None
         return REEL if n == 2 else STRIKE
     if s == REEL:
-        if v['linein']: return STORE if v['fish'] else IDLE
+        if v['lin5']: return STORE if v['fsh5'] else IDLE
         if n > 11: return None
         return CUT if n == 11 else REEL
     if s in (STORE, CUT): return IDLE
@@ -233,7 +233,7 @@ def next_state(v):
 def _outputs(v):
     s = v['s']
     if s == 7: return {}
-    return {'cast': int(s == CAST), 'reel': int(s == REEL), 'store': int(s == STORE), 'cut': int(s == CUT)}
+    return {'arm5': int(s == CAST), 'rel5': int(s == REEL), 'cht5': int(s == STORE), 'cut5': int(s == CUT)}
 
 
 def _steps_fisher():
@@ -241,7 +241,7 @@ def _steps_fisher():
     rng = random.Random(6)
     s, n = IDLE, 0
     out = []
-    ins = {'bait': 1, 'full': 0, 'frozen': 0, 'out': 0, 'linein': 1, 'bite': 0, 'fish': 0}
+    ins = {'bai5': 1, 'ful5': 0, 'ice4': 0, 'out5': 0, 'lin5': 1, 'flt5': 0, 'fsh5': 0}
     plan = ([('quiet', 6)] + [('catch', 1)] * 3 + [('nibble', 1), ('nobite', 1), ('snag', 1), ('nobait', 1), ('full', 1), ('frozen', 1)]
             + [('random', 1)] * 6)
     script = []
@@ -250,17 +250,17 @@ def _steps_fisher():
     for kind in script:
         for t in range(rng.randint(40, 60)):
             # what the sensors would say this tick, given the machine's state and the scenario
-            ins.update(bait=int(kind != 'nobait'), full=int(kind == 'full'), frozen=int(kind == 'frozen'))
-            if s == CAST: ins.update(out=int(t % 3 == 2), linein=0)
+            ins.update(bai5=int(kind != 'nobait'), ful5=int(kind == 'full'), ice4=int(kind == 'frozen'))
+            if s == CAST: ins.update(out5=int(t % 3 == 2), lin5=0)
             elif s in (WAIT, STRIKE):
-                ins.update(out=1, linein=0)
-                if kind == 'catch': ins['bite'] = int(s == STRIKE or n >= 4)
-                elif kind == 'nibble': ins['bite'] = int(s == WAIT and n in (2, 9)) or int(s == STRIKE and n < 1)
-                elif kind == 'random': ins['bite'] = int(rng.random() < 0.35)
-                else: ins['bite'] = 0
+                ins.update(out5=1, lin5=0)
+                if kind == 'catch': ins['flt5'] = int(s == STRIKE or n >= 4)
+                elif kind == 'nibble': ins['flt5'] = int(s == WAIT and n in (2, 9)) or int(s == STRIKE and n < 1)
+                elif kind == 'random': ins['flt5'] = int(rng.random() < 0.35)
+                else: ins['flt5'] = 0
             elif s == REEL:
-                ins.update(out=0, bite=0, linein=int(kind != 'snag' and n >= 3), fish=int(kind == 'catch' or (kind == 'random' and rng.random() < 0.6)))
-            else: ins.update(out=0, linein=1, bite=0)
+                ins.update(out5=0, flt5=0, lin5=int(kind != 'snag' and n >= 3), fsh5=int(kind == 'catch' or (kind == 'random' and rng.random() < 0.6)))
+            else: ins.update(out5=0, lin5=1, flt5=0)
             nxt = next_state({**ins, 's': s, 'n': n})
             n = 0 if nxt != s else (n + 1) & 15
             s = nxt
@@ -277,7 +277,7 @@ BENCHES.update({
                         about='the segments that show v as a digit, 0 to 9'),
     'lab3_label': bench({'s': 2}, {'l': 7}, lambda v: {'l': LABELS[v['s']]} if v['s'] < 3 else {},
                         about='the segments that show o, i or G'),
-    'lab3_station': bench({'gtemp': 5, 'itemp': 5, 'otemp': 5, 'sel': 2}, {'d': 7, 'l': 7, 'minus': 1, 'ten': 1}, _station,
+    'lab3_station': bench({'tmp2': 5, 'tmp1': 5, 'tmp3': 5, 'sel1': 2}, {'one1': 7, 'lbl1': 7, 'sgn1': 1, 'ten1': 1}, _station,
                           about='the whole weather station'),
     'lab4_fulladder': bench({'a': 1, 'b': 1, 'cin': 1}, {'cout': 1, 's': 1},
                             lambda v: {'s': (v['a'] + v['b'] + v['cin']) & 1, 'cout': (v['a'] + v['b'] + v['cin']) >> 1}, about='a full adder'),
@@ -285,24 +285,24 @@ BENCHES.update({
                          lambda v: {'s': (v['a'] + v['b'] + v['cin']) & 31, 'cout': (v['a'] + v['b'] + v['cin']) >> 5}, about='a 5-bit adder'),
     'lab4_addsub': bench({'a': 5, 'b': 5, 'sub': 1}, {'neg': 1, 'ovf': 1, 'y': 5, 'zero': 1}, _addsub,
                          about='a + b or a - b, with the zero, negative and overflow flags'),
-    'lab4_house': bench({'htarget': 4, 'itemp': 5}, {'furnace': 1}, _househeat, about='whether to light the furnace'),
-    'lab4_greenhouse': bench({'gtarget': 4, 'gtemp': 5, 'gtol': 2, 'otemp': 5}, {'frost': 1, 'gheater': 1, 'vents': 1}, _greenheat,
+    'lab4_house': bench({'set1': 4, 'tmp1': 5}, {'fur1': 1}, _househeat, about='whether to light the furnace'),
+    'lab4_greenhouse': bench({'set2': 4, 'tmp2': 5, 'dft2': 2, 'tmp3': 5}, {'frs2': 1, 'htr2': 1, 'vnt2': 1}, _greenheat,
                              about='the greenhouse heater, the vents and the frost light', extra=_heat_edges()),
-    'lab4_heating': bench({'gtarget': 4, 'gtemp': 5, 'gtol': 2, 'htarget': 4, 'itemp': 5, 'otemp': 5},
-                          {'frost': 1, 'furnace': 1, 'gheater': 1, 'vents': 1}, _heating, about='the whole heating controller',
+    'lab4_heating': bench({'set2': 4, 'tmp2': 5, 'dft2': 2, 'set1': 4, 'tmp1': 5, 'tmp3': 5},
+                          {'frs2': 1, 'fur1': 1, 'htr2': 1, 'vnt2': 1}, _heating, about='the whole heating controller',
                           extra=_heat_edges()),
     'lab5_reg': bench({'clk': 1, 'd': 8, 'load': 1}, {'q': 8}, steps=_steps_reg(), about='an 8-bit register with load'),
     'lab5_counter': bench({'clk': 1, 'clr': 1, 'inc': 1}, {'n': 4}, steps=_steps_counter(), about='a 4-bit counter with clear'),
     'lab5_divider': bench({'clk': 1, 'run': 1}, {'step': 1}, steps=_steps_divider(), about='step: 1 for one tick in every 4 while run is 1'),
     'lab5_shift': bench({'clk': 1, 'd': 8, 'in': 1, 'load': 1, 'shift': 1}, {'out': 1, 'q': 8}, steps=_steps_shift(), about='an 8-bit shift register'),
     'lab5_ring': bench({'clk': 1, 'load': 1, 'shift': 1}, {'bit': 1}, steps=_steps_ring(), about='the 40-unit SOS pattern going round a ring'),
-    'lab5_sos': bench({'clk': 1, 'day': 1, 'on': 1}, {'light': 1}, steps=_steps_sos(), about='the whole SOS circuit'),
-    'lab6_next': bench({'bait': 1, 'bite': 1, 'fish': 1, 'frozen': 1, 'full': 1, 'linein': 1, 'n': 4, 'out': 1, 's': 3}, {'next': 3},
+    'lab5_sos': bench({'clk': 1, 'day3': 1, 'swt1': 1}, {'bcn3': 1}, steps=_steps_sos(), about='the whole SOS circuit'),
+    'lab6_next': bench({'bai5': 1, 'flt5': 1, 'fsh5': 1, 'ice4': 1, 'ful5': 1, 'lin5': 1, 'n': 4, 'out5': 1, 's': 3}, {'next': 3},
                        lambda v: {'next': next_state(v)}, about='the fishing machine\'s next state'),
-    'lab6_outputs': bench({'s': 3}, {'cast': 1, 'cut': 1, 'reel': 1, 'store': 1}, _outputs, about='what to switch on in each state'),
+    'lab6_outputs': bench({'s': 3}, {'arm5': 1, 'cut5': 1, 'rel5': 1, 'cht5': 1}, _outputs, about='what to switch on in each state'),
     'lab6_same': bench({'a': 3, 'b': 3}, {'eq': 1}, lambda v: {'eq': int(v['a'] == v['b'])}, about='whether two 3-bit values are equal'),
-    'lab6_fisher': bench({'bait': 1, 'bite': 1, 'clk': 1, 'fish': 1, 'frozen': 1, 'full': 1, 'linein': 1, 'out': 1},
-                         {'cast': 1, 'cut': 1, 'reel': 1, 'state': 3, 'store': 1}, steps=_steps_fisher(), about='the whole fishing controller'),
+    'lab6_fisher': bench({'bai5': 1, 'flt5': 1, 'clk': 1, 'fsh5': 1, 'ice4': 1, 'ful5': 1, 'lin5': 1, 'out5': 1},
+                         {'arm5': 1, 'cut5': 1, 'rel5': 1, 'state': 3, 'cht5': 1}, steps=_steps_fisher(), about='the whole fishing controller'),
 })
 
 

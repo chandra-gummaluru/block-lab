@@ -15,7 +15,7 @@ function picture(text, { w, h }) {
   const W = w * 16, H = h * 16;
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), rows = text.split('\n');
   const wide = l => g.measureText(l).width > W, at = n => { g.font = `${n}px VT323, monospace`; return n; };
-  let lines = rows, size = (H < 80 ? [48, 40, 32] : [64, 56, 48, 40, 32]).find(n => at(n) && !rows.some(wide) && rows.length * n * (H < 80 ? 0.7 : 0.86) <= H);
+  let lines = rows, size = (H < 80 ? [80, 64, 48, 40, 32] : [64, 56, 48, 40, 32]).find(n => at(n) && !rows.some(wide) && rows.length * n * (H < 80 ? 0.7 : 0.86) <= H);
   if (!size) for (size of [48, 40, 32, 26, 20]) {
     at(size); lines = [];
     for (const row of rows) { let line = ''; for (const w of row.split(' ')) { const next = line ? `${line} ${w}` : w; if (line && wide(next)) { lines.push(line); line = w; } else line = next; } lines.push(line); }

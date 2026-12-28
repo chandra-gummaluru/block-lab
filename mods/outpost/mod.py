@@ -128,13 +128,13 @@ def setup(api):
             t = tank_in(place) if place else next((t for t in tanks.all() if t['kind'] == kind), None)
             return reading(t['cells'][0])[0] if t else 0
         return read
-    sensor('gauge_house', 'House tank level gauge (htlvl, 4 bits)', 4, gauge('tank', 'house'), listed=False)
-    sensor('gauge_garden', 'Garden tank level gauge (gtlvl, 3 bits)', 3, gauge('tank', 'green'), listed=False)
-    sensor('gauge_barrel', 'Rain barrel level gauge (rblvl, 3 bits)', 3, gauge('barrel'), listed=False)
-    sensor('sensor_filter', 'Filter gauge (clogged)', 1, clogged, 'pressure', listed=False)
-    sensor('sensor_mud', 'Turbidity sensor (muddy)', 1, muddy, 'turbidity')
-    sensor('sensor_ice', 'Ice sensor (frozen)', 1, frozen, 'ice')
-    sensor('sensor_rain', 'Rain sensor (raining)', 1, raining, 'rain')
+    sensor('gauge_house', 'House tank level gauge (4 bits)', 4, gauge('tank', 'house'), listed=False)
+    sensor('gauge_garden', 'Garden tank level gauge (3 bits)', 3, gauge('tank', 'green'), listed=False)
+    sensor('gauge_barrel', 'Rain barrel level gauge (3 bits)', 3, gauge('barrel'), listed=False)
+    sensor('sensor_filter', 'Filter gauge', 1, clogged, 'pressure', listed=False)
+    sensor('sensor_mud', 'Turbidity sensor', 1, muddy, 'turbidity')
+    sensor('sensor_ice', 'Ice sensor', 1, frozen, 'ice')
+    sensor('sensor_rain', 'Rain sensor', 1, raining, 'rain')
 
     for on in (False, True):
         api.blocks.define('warning_on' if on else 'warning', display='Lamp (red)', listed=False, hardness=0.6, connects=kit.JOINS['in'], facing=True, mount=True, drops='warning' if on else None, light=12 if on else 0,

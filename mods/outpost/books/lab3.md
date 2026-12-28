@@ -2,11 +2,11 @@
 
 Winter is coming, and before you can keep the house warm and the greenhouse alive, you need to know how cold it is, inside and out. Temperature is measured in *notches*. Water freezes at 0 notches: above that, rain falls and the lake flows; below it, it snows and the lake ices over.
 
-There are three thermometers: one outside, one inside the house and one in the greenhouse. On the back wall of the house is an empty display board. Print a dial and four 7-segment displays at the Fabricator, and hang them on its terminals:
+There are three thermometers: one outside, one inside the house and one in the greenhouse. On the back wall of the house, across from the door, is an empty temperature board: five terminals in a row. Print a dial and four 7-segment displays at the Fabricator, and hang them on it, from left to right:
 
-- a dial to choose which temperature to show, on the lower of the two terminals in the middle of the wall
-- a display right above the dial, to say which one you're looking at
-- three displays side by side under the plate that says Temperature, for the reading itself: from left to right, the minus sign, the tens and the ones
+- the dial on `sel1`, to choose which temperature to show
+- a display on `lbl1`, to say which one you're looking at
+- displays on `sgn1`, `ten1` and `one1`, for the reading itself: the minus sign, the tens and the ones
 
 Everything is already cabled to the weather station, a clearing behind the house, where your circuit will go. To get there, take the path round the back of the house to the mast with a white flag. The terminals are in the low walls on either side of the clearing:
 
@@ -16,10 +16,10 @@ Everything is already cabled to the weather station, a clearing behind the house
 
 | Sensor | Signal | Bits | What each value means |
 |---|---|---|---|
-| Outdoor thermometer | `otemp` | 5 | the temperature in notches, in two's complement: 00000 is 0, 01111 is 15, 11111 is −1 and 10001 is −15. It always reads between −15 and 15. |
-| Indoor thermometer | `itemp` | 5 | the same, for inside the house |
-| Greenhouse thermometer | `gtemp` | 5 | the same, for inside the greenhouse |
-| Dial | `sel` | 2 | the dial's position: 00 for outside, 01 for inside, 10 for the greenhouse. Press R on the dial and set it to go up to 2, so it has only three positions and never reads 11. Right-click it to turn it. |
+| Outdoor thermometer | `tmp3` | 5 | the temperature in notches, in two's complement: 00000 is 0, 01111 is 15, 11111 is −1 and 10001 is −15. It always reads between −15 and 15. |
+| Indoor thermometer | `tmp1` | 5 | the same, for inside the house |
+| Greenhouse thermometer | `tmp2` | 5 | the same, for inside the greenhouse |
+| Dial | `sel1` | 2 | the dial's position: 00 for outside, 01 for inside, 10 for the greenhouse. Press R on the dial and set it to go up to 2, so it has only three positions and never reads 11. Right-click it to turn it. |
 
 ## The Displays
 
@@ -52,7 +52,7 @@ Show the digits and the labels with these segments:
 Design one circuit that reads all three thermometers and the dial, and drives the displays:
 
 - Turn the dial to pick which temperature is showing.
-- The display above the dial shows which one you're looking at: o for outside, i for inside and G for the greenhouse. (A lowercase g would look just like a 9.)
+- The display beside the dial shows which one you're looking at: o for outside, i for inside and G for the greenhouse. (A lowercase g would look just like a 9.)
 - Readings are written the ordinary way, in tens and ones: 12 is a 1 and a 2. No one wants to see 07, so leave the tens display dark for anything under 10.
 - Below freezing, light the sign display's minus and show how many notches below zero it is: −15 is a minus, a 1 and a 5. Otherwise, including at 0, leave the sign display dark.
 
@@ -71,7 +71,7 @@ Don't build the station as one big tangle of gates. Build these smaller circuits
 | `tensones` | `v` (4 bits) | `ten`, `ones` (4 bits) | splits a number from 0 to 15 into its tens (`ten` is 1 for 10 and up) and its ones digit, 0 to 9 | `lab3_tensones` |
 | `digit` | `v` (4 bits) | `d` (7 bits) | which segments to light to show `v` as 0 to 9. `v` is never more than 9, so it doesn't matter what it does for 10 to 15. | `lab3_digit` |
 | `label` | `s` (2 bits) | `l` (7 bits) | which segments to light to show o, i or G. `s` is never 3, so it doesn't matter what it does then. | `lab3_label` |
-| `station` | `sel`, `otemp`, `itemp`, `gtemp` | `l` (7 bits), `minus`, `ten`, `d` (7 bits) | the whole display board: the chips above, wired together. `l` drives the display above the dial, `minus` the sign display, `ten` the tens display and `d` the ones display. | `lab3_station` |
+| `station` | `sel1`, `tmp3`, `tmp1`, `tmp2` | `lbl1` (7 bits), `sgn1`, `ten1`, `one1` (7 bits) | the whole display board: the chips above, wired together. `lbl1` drives the display beside the dial, `sgn1` the sign display, `ten1` the tens display and `one1` the ones display. | `lab3_station` |
 
 A Combiner puts single bits together into one wide value: it has an input for each bit at the back, and one wide output at the front. A Splitter does the opposite: it takes one wide value in at the back, and gives out each of its bits at the front. Both are one block long for every bit, with the highest bit on the left: the bars on top climb toward it, and the notch is at the low end. You choose how many bits when you place one, and right-clicking it changes that. As with a chip, the pins are next to each other, so use crossovers to lead the wires apart. You'll need these parts to build the 7-bit outputs from single bits, and to take the bits of a reading apart.
 
@@ -85,8 +85,8 @@ Each chip is small enough to reason about on its own, and when something goes wr
 
 Once `station` passes its test bench, take it out to the weather station and wire it up the way you did in Lab 2:
 
-1. Stand with your back to the input terminals (`gtemp` to `sel`), facing the outputs (`d` to `ten`) and the house.
-2. Place the chip in the middle of the clearing, in line with `gtemp` and `d`. It's 4 blocks long and runs to your right.
+1. Stand with your back to the input terminals (`sel1` to `tmp3`), facing the outputs (`lbl1` to `ten1`) and the house.
+2. Place the chip in the middle of the clearing, in line with `sel1` and `lbl1`. It's 4 blocks long and runs to your right.
 3. Run a straight line of crossovers from each terminal to its pin: 8 lines of 3, so print 24.
 
 ## Demo Checklist
@@ -95,7 +95,7 @@ Before your demo, make sure you can show your TA:
 
 - [ ] every chip in the table passing its test bench in the chip tester
 - [ ] `station` placed and wired to all three thermometers, the dial and all four displays
-- [ ] the dial changing the reading, with o, i or G above it to match
+- [ ] the dial changing the reading, with o, i or G beside it to match
 - [ ] a reading under 10 with the tens display dark, and one of 10 or more with a 1
 - [ ] a reading below freezing with the minus sign, such as −15 shown as a minus, a 1 and a 5
 - [ ] 0 shown with no minus sign

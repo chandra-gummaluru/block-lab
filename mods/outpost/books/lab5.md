@@ -22,8 +22,8 @@ Everything is already cabled to the lookout on the hill, where the SOS circuit w
 
 | Sensor | Signal | Bits | What each value means |
 |---|---|---|---|
-| Daylight sensor | `day` | 1 | 1 during the day, 0 at night |
-| Switch | `on` | 1 | 1 to let the beacon run, 0 to keep it off |
+| Daylight sensor | `day3` | 1 | 1 during the day, 0 at night |
+| Switch | `swt1` | 1 | 1 to let the beacon run, 0 to keep it off |
 | Clock | `clk` | 1 | ticks steadily. Everything in the circuit changes on a tick: when `clk` goes from 0 to 1. Press R while looking at the clock to set how fast it ticks. |
 
 ## The Problem
@@ -51,7 +51,7 @@ Don't build the circuit as one big tangle of gates. Build these smaller circuits
 | `divider` | `run`, `clk` | `step` | `step` is 1 for one tick in every 4 while `run` is 1, so the pattern moves on once per unit. Build it from a `counter4` that counts while `run` is 1 and goes back to 0 while it's 0. `step` is 1 when `run` is 1 and the count is 3. | `lab5_divider` |
 | `shift8` | `in`, `d` (8 bits), `load`, `shift`, `clk` | `q` (8 bits), `out` | a shift register: on each tick, it takes the value of `d` if `load` is 1. Otherwise, if `shift` is 1, every bit moves up one place, `in` comes in at the bottom (bit 0), and the top bit (bit 7) leaves through `out`. `out` is always bit 7 of `q`. | `lab5_shift` |
 | `ring40` | `load`, `shift`, `clk` | `bit` | five `shift8`s joined into a ring 40 bits long. `load` fills it with the SOS pattern, `shift` moves it on one unit, and `bit` is the unit at the front. | `lab5_ring` |
-| `sos` | `day`, `on`, `clk` | `light` | the whole circuit: a `divider` and a `ring40`, wired together | `lab5_sos` |
+| `sos` | `day3`, `swt1`, `clk` | `bcn3` | the whole circuit: a `divider` and a `ring40`, wired together | `lab5_sos` |
 
 For `ring40`, number the five `shift8`s 1 to 5 from the front. Each one's `in` comes from the `out` of the one after it, and the last one's `in` comes from the first one's `out`. Its `bit` is the first one's `out`. Loading puts unit 0 of the pattern at the front, so the first `shift8` holds units 0 to 7, with unit 0 in bit 7, the second holds units 8 to 15, and so on:
 
@@ -69,9 +69,9 @@ Each chip is small enough to reason about on its own, and when something goes wr
 
 Once `sos` passes its test bench:
 
-1. In the house, look at your switch and wire from Lab 1. The upper terminal is the cable for the beacon light, and the lower one is the cable for the switch. With pliers, take out the one piece of wire between the switch and the upper terminal. The switch is now connected only to its own cable, and the wire from the roof only to the light's.
-2. Take the chip and a clock up to the lookout. Stand with your back to the input terminals (`day` and `on`), facing the output (`light`) and the lake.
-3. Place the chip in the middle, in line with `light`. It's 3 blocks long and runs to your right. Its first pin is `clk`, then `day`, then `on`.
+1. In the house, look at your switch and wire from Lab 1. The upper terminal, `bcn3`, is the cable for the beacon light, and the lower one, `swt1`, is the cable for the switch. With pliers, take out the one piece of wire between the switch and `bcn3`. The switch is now connected only to its own cable, and the wire from the roof only to the light's.
+2. Take the chip and a clock up to the lookout. Stand with your back to the input terminals (`day3` and `swt1`), facing the output (`bcn3`) and the lake.
+3. Place the chip in the middle, in line with `bcn3`. It's 3 blocks long and runs to your right. Its first pin is `clk`, then `day3`, then `swt1`.
 4. The clock has no terminal. Place it right behind the `clk` pin, facing the same way as the chip.
 5. Run a straight line of crossovers from each terminal to its pin: 3 lines of 2, so print 8.
 6. Turn the switch in the house on, and wait for night.

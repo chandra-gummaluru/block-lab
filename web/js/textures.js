@@ -682,6 +682,7 @@ export function resolveTiles(b                               ) {
   b.tiles = typeof t === 'string' ? Array(6).fill(id(t)) : [id(t.side), id(t.side), id(t.top), id(t.bottom ?? t.top), id(t.side), id(t.side)];
   if (b.model?.paint && typeof t !== 'string') b.paint = [b.model.paint, b.model.headPaint || b.model.paint].map(l => l.map(n => id(t[n])));   // a model whose boxes wear different textures (a bed)
   if (t.join_l) b.joined = ['side', 'join_l', 'join_r', 'join_lr'].map(n => id(t[n]));      // a trapdoor with more of the same door on its left (1), its right (2) or both
+  b.log = /(^|_)log$/.test(b.name);      // can lie on its side (meshing.js)
   if (b.facing && typeof t !== 'string') {
     // rtiles[d]: the tile on each face (+x, -x, +y, -y, +z, -z) when the front points north, east, south or west (meta & 3)
     const side = n => id(t[n] ?? t.side);

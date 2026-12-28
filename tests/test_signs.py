@@ -22,8 +22,8 @@ class SignsTest(unittest.TestCase):
 
     def test_writing(self):
         self.write('nothing here'); self.assertEqual(self.r.world.signs, {})
-        self.put('sign', meta=8); self.write('  House   tank \n\u25bc htlvl  '); self.assertEqual(self.r.world.signs, {'1,41,1': 'House tank\n\u25bc htlvl'})
-        self.assertIn({'t': 'sign', 'at': [1, 41, 1], 'text': 'House tank\n\u25bc htlvl'}, self.out)
+        self.put('sign', meta=8); self.write('  House   tank \n\u25bc lvl1  '); self.assertEqual(self.r.world.signs, {'1,41,1': 'House tank\n\u25bc lvl1'})
+        self.assertIn({'t': 'sign', 'at': [1, 41, 1], 'text': 'House tank\n\u25bc lvl1'}, self.out)
         later = []; self.r.join('Bo', later.append); self.assertEqual(next(m for m in later if m['t'] == 'welcome')['signs'], self.r.world.signs)
         self.assertEqual(type(self.r.world).from_json(self.r.registry, self.r.to_json()).signs, self.r.world.signs)
         self.put('sign', meta=9); self.assertTrue(self.r.world.signs, 'turning it keeps the words')

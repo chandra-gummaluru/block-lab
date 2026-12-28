@@ -22,7 +22,7 @@ In the days after the crash, you threw together a small house by the lake from l
 
 | Place | How to get there | What's there |
 |---|---|---|
-| The house | the front door, facing the lake | The Fabricator, its chest of schematics and the computer, on your right as you come in. The stove and the book stand are on the left, and your beds are up the ladder, in the loft over the door. |
+| The house | the front door, facing the lake | On the right as you come in, a bench with the computer, the Fabricator, and its chest of schematics. On the left, the stove. The temperature board is on the back wall, the book stand is by the window, and your beds are up the ladder, in the loft over the door. |
 | The front wall | outside, by the door | A chest, a workbench, a furnace for smelting and a rain barrel. |
 | The cellar | the hatch in the floor, in the far right corner of the house | The house tank, the pump and the pipes. |
 | The greenhouse | next to the house, on the way to the cave | Where your food grows. The heating terrace is on its far side. |
@@ -94,8 +94,8 @@ Your first job is a small one: put the plane's beacon light up on the roof of th
 
 1. Take the beacon light and a pair of pliers from the chest beside the front door.
 2. Take the schematics for a switch and for copper wire from the chest beside the Fabricator, and print a switch and 8 wires.
-3. Go to the back wall of the house. By the plate that says Beacon there are two terminals, one above the other, right under the smoke hole in the roof. They're for a later lab, but this is where your switch and wire go. Hang the switch on the lower terminal.
-4. Run the wire straight up the wall from the switch and out through the smoke hole. It runs over the upper terminal, which is fine for now.
+3. Go to the left end of the back wall, behind the stove. By the plate that says Beacon there are two terminals, one above the other, right under the smoke hole in the roof: `swt1` is the lower one, and `bcn3` the upper one. They're for a later lab, but this is where your switch and wire go. Hang the switch on `swt1`.
+4. Run the wire straight up the wall from the switch and out through the smoke hole. It runs over `bcn3`, which is fine for now.
 5. Go outside and walk up the turf on the side of the roof. Stand by the smoke hole and place the beacon light on top of the wire.
 6. Go back in and flip the switch.
 
