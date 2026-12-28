@@ -146,7 +146,7 @@ class HutTest(unittest.TestCase):
             self.tick(10)
 
     def test_beds_and_places(self):
-        for x in (-3, 1, 3): self.assertEqual((self.name(x, 62, -21), self.r.world.get_meta(x, 62, -21), self.r.world.get_meta(x, 62, -22)), (self.name(x, 62, -22), 10, 2))
+        for x in (-3, -1, 1): self.assertEqual((self.name(x, 62, -21), self.r.world.get_meta(x, 62, -21), self.r.world.get_meta(x, 62, -22)), (self.name(x, 62, -22), 10, 2))
         s = self.r.mods.mods['outpost'].outpost['state'](); s['forced']['otemp'] = -7; self.tick(5); sim = self.board.sim
         read = lambda c: sim.read(self.net(CABLES[c][1][0]))[0]
         self.assertEqual(read('tmp3'), -7 & 31); self.assertNotEqual(read('tmp1'), -7 & 31); s['forced'].pop('otemp')
@@ -169,6 +169,12 @@ class HutTest(unittest.TestCase):
                     seen.add(q); todo.append(q)
         self.assertTrue((-20, 56, -7) in seen, 'the yard'); self.assertTrue((-19, 56, 11) in seen, 'the jetty'); self.assertTrue((21, self.top(21, -12) + 1, -12) in seen, 'the way to the cave'); self.assertTrue((-4, 58, -18) in seen, 'the furnace'); self.assertEqual(self.name(-4, 58, -19), 'furnace')
         r = self.r.mods.data['outpost']['robot']['pos']; self.assertTrue(any((r[0] + a, r[1], r[2] + b) in seen for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))), 'the robot')
+
+    def test_the_way_out_to_the_deck_on_the_roof(self):
+        """Along the loft, through the dormer's door and out: room to stand all the way, and something to stand on."""
+        for x in range(-2, 8):
+            for y in (62, 63): self.assertTrue(self.name(x, y, -22 if x > 1 else -23).endswith(('air', 'carpet', 'door')), (x, y))
+            self.assertTrue(self.name(x, 61, -22 if x > 1 else -23).endswith(('planks', 'ladder')), x)
 
     def test_what_the_labs_need_is_there(self):
         self.load(); w = self.r.world; found = {}

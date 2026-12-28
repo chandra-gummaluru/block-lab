@@ -307,53 +307,90 @@ def build(site):
     s.end('pipe', 'lake', (-14, 50, -24), (-15, 50, -24)); s.end('pipe', 'garden', (-9, 50, -22), (-9, 50, -21), (-9, 50, -20))
     s.end('pipe', 'barrel', (-12, 50, -26), (-12, 51, -26), (-12, 52, -26), (-12, 53, -26), (-12, 54, -26), (-12, 55, -26))
 
-    # ===================== the hut: a frame of split logs under a roof of turf that comes down to the ground =====================
+    # ===================== the hut: a frame of dark logs filled in with light boards, on a course of fieldstone, under a roof of turf that comes down to the ground =====================
     x0, x1, z0, z1 = -5, 5, -28, -20                             # the room's walls; the turf goes on behind them, and the cables run in it
     top = lambda x: 67 - abs(x)                                 # the roof's height
-    board = lambda: pick('spruce_planks', 'spruce_planks', 'spruce_planks', 'spruce_planks', 'larch_planks')
     north, south = z0 - 5, z1 + 1                               # the eaves
+    LOG, ACROSS, ALONG = ('spruce_log', 0), ('spruce_log', 4), ('spruce_log', 8)      # a post, and beams that lie east to west and north to south
+    BOARDS, STONE = ('pine_planks', 0), lambda: (pick('cobblestone', 'cobblestone', 'cobblestone', 'stone', 'andesite_rubble'), 0)
+
+    def gable(x, y, front):
+        """One of the two ends."""
+        a, t = abs(x), top(x)
+        if a > x1 or y == 58 or (y == 59 and not front): return STONE()                       # the banks on either side, and the foot of the wall
+        if y == 61: return ACROSS
+        if y == t - 1: return LOG                                                           # the rafters
+        if y < 61: return LOG if a in ((1, x1) if front else (3, x1)) else ('glass_pane', 0) if front and a in (3, 4) else BOARDS
+        return ('glass_pane', 0) if front and y > 62 else BOARDS                            # a window in the gable, lighting the loft
+    def wall_in(x, y, z):
+        """The room's own walls: the foot of stone, boards, and posts."""
+        if y == 58: return STONE()
+        if z == z0: return ACROSS if y == 62 else LOG if abs(x) == 3 and y < 62 else BOARDS      # across from the door: boards between two posts, for what plugs in
+        return ALONG if y == 61 else LOG if z in (z0, -26, -22) else BOARDS
     for x in range(-9, 10):
         for z in range(north, south + 1):
-            t = top(x); eave, room = z in (north, south), x0 < x < x1 and z0 < z < z1
+            t = top(x); eave, room = z in (north, south), x0 < x < x1 and z0 < z < z1; up = 1 if x < 0 else 3
             if not eave:
                 s.set(x, 56, z, 'cobblestone' if abs(x) <= x1 else 'dirt')
-                s.set(x, Y, z, pick('spruce_planks', 'spruce_planks', 'spruce_planks', 'larch_planks') if room else pick('cobblestone', 'stone') if abs(x) <= x1 else 'dirt'); s.top[x, z] = Y
+                s.set(x, Y, z, 'spruce_planks' if room else pick('cobblestone', 'stone') if abs(x) <= x1 else 'dirt'); s.top[x, z] = Y
             for y in range(Y + 1, 70):
-                if y > t: b = 'air'
-                elif eave: b = ('air' if rnd.random() < .06 and x else board() if x == 0 or rnd.random() < .15 else pick('spruce_stairs', 'spruce_stairs', 'spruce_stairs', 'larch_stairs')) if y == t else board() if y == t - 1 and rnd.random() < .3 else 'air'      # the ragged ends of the roof boards
-                elif y == t: b = 'grass' if x and rnd.random() < .93 else board()        # turf, slipped off here and there
-                elif z in (north + 1, z1): b = log()                                    # the two ends
-                elif y == t - 1: b = board()
-                elif room: b = 'air'
-                elif z == z0 and abs(x) < x1: b = 'spruce_log' if abs(x) == 3 else 'spruce_planks'      # boards between two posts: what plugs in goes between them
-                elif abs(x) == x1 and z > z0: b = 'spruce_planks' if z % 2 else 'spruce_log'
-                else: b = 'dirt'
-                s.set(x, y, z, b, (1 if x < 0 else 3) if b.endswith('stairs') else 0)
+                if y > t: b = ('air', 0)
+                elif y == t: b = ALONG if x == 0 else ('walnut_stairs', up) if eave else ('turf', 0) if rnd.random() < .05 else ('turf_stairs', up)
+                elif eave: b = ('air', 0)
+                elif z in (north + 1, z1): b = gable(x, y, z == z1)
+                elif y == t - 1: b = ALONG if z % 3 == 0 and room else ('larch_planks', 0)      # the ceiling: boards on rafters
+                elif room: b = ('air', 0)
+                elif (z == z0 and abs(x) < x1) or (abs(x) == x1 and z > z0): b = wall_in(x, y, z)
+                else: b = ('dirt', 0)
+                s.set(x, y, z, *b)
             for y in range(Y, 70): (s.hidden if north + 1 < z < z1 and not eave and y < min(t, 61) and (abs(x) > x1 or z < z0) else s.solid).add((x, y, z))
-            if y > t and not eave and x and s.get(x, t, z) == 'grass':
-                q = rnd.random()
-                if q < .8: s.set(x, t + 1, z, 'tall_grass' if q < .62 else 'fern' if q < .72 else pick('dandelion', 'poppy', 'shrub') if s.B.get('dandelion') and s.B.get('poppy') else 'shrub')
-    for x, y in ((3, 60), (3, 61), (4, 60)): s.set(x, y, z1, 'white_concrete')                # a scrap of the plane, where the logs ran short
-    for z in range(north, south + 1):
-        if z % 3: s.set(0, 68, z, pick('spruce_slab', 'spruce_slab', 'pine_slab'))
-    for x, h1 in ((3, 61), (-2, 62)):                           # two posts by the door, one shorter than the other
-        for h in range(58, h1): s.set(x, h, south, 'spruce_fence')
-    for y in range(59, 66): s.set(-4, y, -25, 'cobblestone_wall')                               # the stove's pipe, up through the roof
-    s.set(0, 58, z1, 'spruce_door', 2); s.set(0, 59, z1, 'spruce_door', 10)
-    s.set(2, 59, z1, 'glass_pane')
+            if s.get(x, t, z) == 'turf': s.set(x, t + 1, z, pick('flower_yellow', 'flower_red', 'flower_blue', 'tall_grass', 'fern'))
+    for z in range(north - 1, south + 2): s.set(0, 67, z, *ALONG); s.set(0, 68, z, 'walnut_slab')      # the ridge
+    # the stove's pipe, up to a chimney
+    for y in range(59, 63): s.set(-4, y, -25, 'basalt_brick_wall')
+    for y in (63, 64, 65): s.set(-4, y, -25, 'stone_bricks')
+    s.set(-4, 66, -25, 'stone_brick_wall')
+    # the front: a door under a scrap of the plane's skin, shutters by the windows, and a deck along it
+    s.set(0, 58, z1, 'mahogany_door', 2); s.set(0, 59, z1, 'mahogany_door', 10)
+    for x in (-1, 0, 1):
+        for z in (-19, -18): s.set(x, 60, z, 'white_concrete_slab', 1)
+    for x in (-5, -2, 2, 5):
+        for y in (59, 60): s.set(x, y, south, 'mahogany_trapdoor', 4 | N)
+    for x in range(-3, 2):                                      # firewood along the back
+        for y in (58, 59): s.set(x, y, north, *ALONG)
     # a hatch down to the cellar, in the far corner, facing the door: its wide trapdoor stands open against the wall. One ladder, and a step down to it.
     for y in range(50, 58): s.set(4, y, -26, 'ladder', S_)
     for y in range(50, 57): s.set(4, y, -25, 'spruce_log')
     s.set(4, 57, -27, 'air'); s.set(4, 56, -27, 'spruce_planks')
     s.solid.update((4, y, z) for z in (-26, -25) for y in range(50, 58)); s.solid.update((4, y, -27) for y in (56, 57))
     for z in (-27, -26): s.set(4, 58, z, 'spruce_trapdoor', 4 | E)
-    # a loft over the door, to sleep in, with a ladder up the front wall
+    # a loft over the door, to sleep in, with a ladder up the front wall: three beds under the window, and a corner to sit in
     for x in range(x0 + 1, x1):
-        for z in (-23, -22, -21): s.set(x, 61, z, *(('spruce_log', 4) if z == -23 else (board(),)))
+        for z in (-24, -23, -22, -21): s.set(x, 61, z, *(ACROSS if z == -24 else ('larch_planks', 0)))
     for y in range(58, 62): s.set(-2, y, -21, 'ladder', S_)
-    for x, bed in ((-3, 'brown_bed'), (1, 'bed'), (3, 'green_bed')): s.set(x, 62, -21, bed, S_ | 8); s.set(x, 62, -22, bed, S_)      # heads to the wall
-    for x in (-3, 1, 2, 3): s.set(x, 62, -23, 'spruce_fence')
-    s.set(2, 62, -21, 'lantern')
+    for x, bed in ((-3, 'red_bed'), (-1, 'blue_bed'), (1, 'green_bed')): s.set(x, 62, -21, bed, S_ | 8); s.set(x, 62, -22, bed, S_)      # heads to the wall
+    for x in range(-3, 4): s.set(x, 62, -24, 'spruce_fence')
+    for x in range(-3, 3): s.set(x, 62, -23, 'white_carpet' if x % 2 else 'light_blue_carpet')
+    s.set(2, 62, -21, 'spruce_chair', S_); s.set(3, 62, -21, 'spruce_chest', N)
+    # a dormer on the east side of it, with a door out to a deck laid on the roof
+    for x in (3, 4, 5):
+        for z in (-24, -23, -22, -21):
+            s.set(x, 65, z, 'walnut_slab')
+            if x < 5: s.set(x, 64, z, 'larch_planks')
+    for z in (-24, -21):
+        for y in (62, 63): s.set(4, y, z, *LOG)
+        s.set(3, 63, z, *BOARDS)
+    for y in (62, 63): s.set(3, y, -23, 'air'); s.set(3, y, -22, 'air'); s.set(4, y, -23, 'glass_pane')
+    s.set(4, 62, -22, 'mahogany_door', E); s.set(4, 63, -22, 'mahogany_door', E | 8)
+    dk = range(-25, -19)
+    for x in range(5, 9):
+        for z in dk:
+            for y in range(62, 65): s.set(x, y, z, 'air')
+            s.set(x, 61, z, 'spruce_planks')
+            if x == 8: s.set(x, 60, z, *(LOG if z in (-25, -20) else ('air', 0)))
+            if x == 8 or z in (-25, -20): s.set(x, 62, z, 'spruce_fence')
+    for z in (-25, -20): s.set(8, 63, z, 'lantern')
+    s.set(7, 62, -24, 'spruce_chair', N); s.set(7, 62, -23, 'spruce_table'); s.set(5, 62, -24, 'turf'); s.set(5, 63, -24, 'flower_red'); s.set(5, 62, -21, 'turf'); s.set(5, 63, -21, 'fern')
 
     # Everything with a job has its own wall. Across from the door, the temperature board (Lab 3), one row at eye level between two posts: the dial, what it's
     # showing, and the reading. At its left end, the beacon: the switch and the light from Lab 1, one over the other (for Lab 5)
@@ -364,7 +401,7 @@ def build(site):
     # the light's is two higher, so that a wire from the roof can reach it without touching the switch. The smoke hole over it is the way out for that wire (Lab 1)
     s.terminal('bcn3', N, (-4, 61, b0), (-4, 61, b1), (-4, 61, b2), (-4, 61, b3), (-4, 60, b3))
     for y in (62, 63, 64): s.set(-4, y, z0 + 1, 'air')
-    for z in (z0, z0 + 2): s.set(-4, 63, z, 'spruce_planks'); s.set(-4, 64, z, 'air')
+    for z in (z0, z0 + 2): s.set(-4, 63, z, 'walnut_planks'); s.set(-4, 64, z, 'air')
     # on the left, the heating (Lab 4): the stove, the thermometer and the dial that sets how warm it is in here. What belongs to the greenhouse or the water is there
     s.cable('fur1', (-4, 58, -25), 'outpost:furnace', E, (-4, 57, -25), (-4, 56, -25))
     s.set(-4, 59, -23, 'outpost:thermometer', 4 << 2); s.call((-4, 59, -23), 'Indoor thermometer (tmp1, 5 bits)'); s.terminal('tmp1', W, (-5, 59, -23), (-6, 59, -23), part=(-4, 59, -23)); s.solid.add((-4, 59, -23))
@@ -375,7 +412,12 @@ def build(site):
     s.set(4, 58, -23, 'outpost:fabricator', W); s.set(4, 59, -23, 'lantern')
     for z in (-22, -21): s.set(4, 58, z, 'spruce_planks')
     s.set(4, 59, -22, 'outpost:computer', W); s.set(4, 60, -22, 'outpost:screen', W); s.set(4, 59, -21, 'outpost:keyboard', W)
+    s.set(4, 60, -24, 'spruce_shelves', E)
     s.set(2, 58, -21, 'book_stand', S_)                         # and the book, by the window
+    # a table by the stove, and a rug
+    s.set(-2, 58, -23, 'spruce_table'); s.set(-2, 59, -23, 'brass_lantern'); s.set(-2, 58, -24, 'spruce_chair', N); s.set(-1, 58, -23, 'spruce_chair', E)
+    for x in (-1, 0, 1):
+        for z in (-26, -25, -24): s.set(x, 58, z, 'white_carpet' if (x, z) == (0, -25) else 'red_carpet')
     # what came off the plane, in a chest beside the front door
     s.set(2, 58, -19, 'spruce_chest', S_); s.solid.add((2, 58, -19))
     bare = {(x, z) for x in range(-1, 4) for z in range(-19, -14)} | {(x, z) for x in (-8, -7, -6) for z in (-15, -14, -13)}      # nothing grows right in front of it, or where players start
@@ -390,6 +432,17 @@ def build(site):
     s.cable('lvl3', (bx, h + 1, bz), 'outpost:rain_barrel', E, *[(bx, h - i, bz) for i in range(4)], name='Rain barrel (lvl3, 3 bits)')                       # its water goes out to the east, and down
     s.end('pipe', 'barrel', (bx + 1, h + 1, bz), (bx + 1, h, bz), (bx + 1, h - 1, bz)); s.solid.add((bx + 1, h + 1, bz))
 
+    for x in range(-5, 6):                                      # the deck, and a step down from it
+        for z in (-19, -18, -17):
+            if (x, z) in ((bx, bz), (bx + 1, bz)): continue
+            if s.H(x, z) != 57: s.ground(x, z, 57)
+            s.set(x, 57, z, 'spruce_planks')
+    for x in (-1, 0, 1, 2):
+        if s.H(x, -16) < 57: s.set(x, s.H(x, -16) + 1, -16, 'spruce_slab')
+    for x in (-2, 2): s.set(x, 58, -17, 'spruce_fence'); s.set(x, 59, -17, 'lantern')
+    for x in (4, 5): s.set(x, 58, -19, 'spruce_bench', N)
+    for x in (-8, -7, -6, 6, 7, 8): s.clear(x, -19); s.set(x, s.H(x, -19) + 1, -19, pick('flower_red', 'flower_yellow', 'flower_blue', 'fern', 'shrub'))
+
     # ===================== the greenhouse: planks, and the plane's windows =====================
     G = 58
     for x in range(10, 19):
@@ -399,10 +452,10 @@ def build(site):
             corner, edge = x in (11, 17) and z in (-23, -17), x in (11, 17) or z in (-23, -17)
             if edge:
                 s.set(x, G, z, 'cobblestone')
-                s.set(x, G + 1, z, 'spruce_log' if corner else pick('spruce_planks', 'larch_planks', 'spruce_planks', 'glass'))
-                s.set(x, G + 2, z, 'spruce_log' if corner else pick('glass', 'glass', 'glass', 'spruce_planks'))
+                s.set(x, G + 1, z, 'spruce_log' if corner else pick('pine_planks', 'pine_planks', 'glass'))
+                s.set(x, G + 2, z, 'spruce_log' if corner else 'glass')
             else: s.set(x, G, z, 'farmland_wet')
-            s.set(x, G + 3, z, 'spruce_slab' if edge or x == 14 else 'glass')
+            s.set(x, G + 3, z, *(('spruce_log', 4) if z in (-23, -17) else ('spruce_log', 8) if x in (11, 14, 17) else ('glass',)))
             s.solid.update((x, y, z) for y in range(G, G + 5))
     s.set(11, G + 1, -20, 'spruce_door', W); s.set(11, G + 2, -20, 'spruce_door', W | 8)
     for x in range(12, 17): s.set(x, G, -20, pick('gravel', 'cobblestone'))
@@ -419,8 +472,8 @@ def build(site):
 
     # its two dials (Lab 4) at the end of the path, either side of the water, and the frost light outside, by the door
     for net, z in (('set2', -21), ('dft2', -19)):
-        s.set(16, G + 1, z, 'air'); s.set(17, G + 2, z, 'spruce_planks'); s.terminal(net, E, (17, G + 1, z), (17, G, z), (17, G - 1, z))
-    s.ground(10, -21, G); s.set(11, G + 2, -21, 'spruce_planks'); [s.set(x, G + 1, z, 'air') for x in (9, 10) for z in (-22, -21, -20) if s.H(x, z) <= G]; s.terminal('frs2', E, (11, G + 1, -21), (11, G, -21), (11, G - 1, -21))
+        s.set(16, G + 1, z, 'air'); s.set(17, G + 2, z, 'pine_planks'); s.terminal(net, E, (17, G + 1, z), (17, G, z), (17, G - 1, z))
+    s.ground(10, -21, G); s.set(11, G + 1, -21, 'pine_planks'); s.set(11, G + 2, -21, 'pine_planks'); [s.set(x, G + 1, z, 'air') for x in (9, 10) for z in (-22, -21, -20) if s.H(x, z) <= G]; s.terminal('frs2', E, (11, G + 1, -21), (11, G, -21), (11, G - 1, -21))
 
     # ===================== the other controllers, each where its work is =====================
     # the weather station: a clearing dug into the slope behind the house, among the instruments, with a mast
@@ -514,18 +567,23 @@ def build(site):
 
     # ===================== the workbench along the front wall, the fire, and what's lying about =====================
     for x, b in ((-5, 'barrel'), (-4, 'furnace'), (-3, 'crafting_table')): s.set(x, s.H(x, -19) + 1, -19, b)
-    fire = (-3, -13); s.clear(*fire); s.set(fire[0], s.H(*fire) + 1, fire[1], 'campfire')
-    for x, z in ((-5, -13), (-5, -12), (-3, -15), (-2, -11)): s.clear(x, z); s.set(x, s.H(x, z) + 1, z, 'spruce_log')
-    for x, z, k in ((-11, -21, 2), (-11, -22, 2), (-11, -23, 1)):       # firewood
+    fire = (-3, -13)                                            # a place to sit by the fire: a ring of gravel, and logs round it
+    for x in range(fire[0] - 3, fire[0] + 4):
+        for z in range(fire[1] - 3, fire[1] + 4):
+            if math.dist((x, z), fire) < 2.9 and not wet(x, z): s.ground(x, z, s.H(*fire), 'gravel' if math.dist((x, z), fire) < 2.3 else 'cobblestone')
+    s.set(fire[0], s.H(*fire) + 1, fire[1], 'campfire')
+    for x, z, m in ((-4, -15, 4), (-3, -15, 4), (-1, -14, 8), (-1, -13, 8), (-5, -12, 8), (-5, -13, 8)): s.set(x, s.H(x, z) + 1, z, 'spruce_log', m)
+    for x, z, k in ():       # firewood
         s.clear(x, z)
         for y in range(k): s.set(x, s.H(x, z) + 1 + y, z, 'spruce_log')
-    for z in range(-19, -9):                                    # a worn path from the door to the lake
-        for x in (0, 1, 2, 3, 4):
-            if abs(x - (0 + 4 * max(0, (z + 18)) / 8)) < 1.3 and not wet(x, z) and s.get(x, s.H(x, z), z) == 'grass' and rnd.random() < .8:
-                if s.get(x, s.H(x, z) + 1, z) not in ('air', 'outpost:rain_barrel'): s.clear(x, z)
-                s.set(x, s.H(x, z), z, pick('dirt', 'dirt', 'gravel'))
-    if s.H(0, -19) < 57: s.set(0, 57, -19, 'cobblestone_slab')
-    for x, z in ((-9, -18), (-8, -10), (22, -20), (-17, -27), (10, -28), (18, -27), (25, -24)):      # stumps
+    for z in range(-16, -7):                                    # the path from the deck down to the lake, between stones
+        for x in range(0, 5):
+            c = 1.5 + .25 * (z + 16); d = abs(x - c)
+            if d < 1.9 and not wet(x, z):
+                if s.get(x, s.H(x, z) + 1, z) not in ('air', 'spruce_slab'): s.clear(x, z)
+                if d < 1.1: s.set(x, s.H(x, z), z, pick('gravel', 'gravel', 'cobblestone'))
+                elif s.get(x, s.H(x, z), z) in ('grass', 'sand', 'dirt', 'gravel') and rnd.random() < .45: s.set(x, s.H(x, z), z, 'andesite_rubble')
+    for x, z in ((22, -20), (-17, -27), (18, -27), (25, -24)):      # stumps
         if near(x, z) < 1 and not wet(x, z) and (x, s.H(x, z) + 1, z) not in s.solid and s.get(x, s.H(x, z) + 1, z) in ('air', 'tall_grass', 'fern', 'shrub'): s.set(x, s.H(x, z) + 1, z, 'spruce_log')
 
     # scrub growing back over the clearing
@@ -545,6 +603,64 @@ def build(site):
             elif q < .53 and near(x, z) > .75 and s.get(x + 1, h + 1, z) == 'air':
                 for a, b, c in ((0, 1, 0), (0, 2, 0), (1, 1, 0), (-1, 1, 0), (0, 1, 1), (0, 1, -1)):
                     if s.get(x + a, h + b, z + c) in ('air', 'tall_grass', 'fern', 'shrub'): s.set(x + a, h + b, z + c, 'spruce_leaves')
+
+    # ===================== the grounds: grass that slopes where it used to step, and old trees round the clearing =====================
+    plants = ('air', 'tall_grass', 'fern', 'shrub', 'flower_red', 'flower_yellow', 'flower_blue', 'dead_bush', 'berry_bush', 'mushroom_brown', 'spruce_leaves')
+    on_grass = lambda x, z: s.get(x, s.H(x, z), z) == 'grass'
+    for x in range(-30, 40):
+        for z in range(-44, 24):
+            if near(x, z) > 1.1 or wet(x, z) or not on_grass(x, z) or (x, z) in bare: continue
+            h = s.H(x, z)
+            if s.get(x, h + 1, z) not in plants or s.get(x, h + 2, z) not in ('air', 'cattail'): continue
+            up = [f for f, (a, b) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))) if not wet(x + a, z + b) and s.H(x + a, z + b) == h + 1 and on_grass(x + a, z + b)]
+            if len(up) == 1 or len(up) == 2 and (up[1] - up[0]) % 2: s.set(x, h + 1, z, 'turf_stairs', up[0])
+    def limb(p, q, r0, r1):
+        """Wood along a line, thinner toward its end."""
+        out, m = set(), max(2, int(math.dist(p, q) * 2))
+        for i in range(m + 1):
+            c = [a + (b - a) * i / m for a, b in zip(p, q)]; w_ = r0 + (r1 - r0) * i / m; e = math.ceil(w_)
+            out |= {(x, y, z) for x in range(round(c[0]) - e, round(c[0]) + e + 1) for y in range(round(c[1]) - e, round(c[1]) + e + 1) for z in range(round(c[2]) - e, round(c[2]) + e + 1) if math.dist((x, y, z), c) <= w_}
+        return out
+    def leaves(clumps, leaf):                                   # only the outside of each clump, which is all anyone sees
+        for (cx, cy, cz), (rx, ry) in clumps.items():
+            for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
+                for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
+                    for z in range(int(cz - rx) - 1, int(cz + rx) + 2):
+                        q = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rx) ** 2 + (noise(x * 1.7 + y, z * 1.7 - y * 1.3, 25) - .5) * 1.1
+                        if .45 < q < 1 and s.get(x, y, z) == 'air': s.set(x, y, z, leaf)
+    taken = [(-13, -38, 13, -8), (-15, -39, -8, -11), (-6, -50, 9, -34), (16, -29, 32, -13), (-28, -50, -11, -8), (-32, -16, -9, 20), (19, -24, 42, 2)]
+    grown = []
+    for _ in range(4000):
+        a, d = rnd.random() * math.tau, 19 + rnd.random() * 32; x, z = round(2 + d * math.cos(a)), round(-24 + d * math.sin(a)); spot = [(x + i, z + k) for i in range(-2, 3) for k in range(-2, 3)]
+        if len(grown) > 14 or any(math.dist((x, z), g) < 11 for g in grown) or any(x0_ - 2 <= x <= x1_ + 2 and z0_ - 2 <= z <= z1_ + 2 for x0_, z0_, x1_, z1_ in taken): continue
+        if any(wet(*c) or not on_grass(*c) for c in spot) or max(s.H(*c) for c in spot) - min(s.H(*c) for c in spot) > 2: continue
+        grown.append((x, z)); fell(x - 1, x + 1, z - 1, z + 1); g = s.H(x, z); h = rnd.randrange(13, 20); r0 = .75 + h / 30; fir = rnd.random() < .45
+        bark = 'spruce_log' if fir else 'log'; tall, clumps = set(), {}
+        for y in range(g - 2, g + h):
+            w_ = (r0 + .9 * math.exp(-(y - g) / 1.3)) * (1 - .5 * (y - g) / h)
+            tall |= {(x + i, y, z + k) for i in range(-2, 3) for k in range(-2, 3) if math.hypot(i, k) < w_ and y > s.H(x + i, z + k)}
+        if fir:
+            for k in range(6): clumps[(x, g + h * (.34 + .13 * k), z)] = (4.6 - .7 * k, 1.8)
+        else:
+            for k in range(3):
+                b = a + k * math.tau / 3 + rnd.random(); y = g + h * (.58 + .09 * k); q = (x + 4 * math.cos(b), y + 2, z + 4 * math.sin(b))
+                tall |= limb((x, y, z), q, .9, .5); clumps[q] = (3.3, 2.4)
+            clumps[(x, g + h, z)] = (3.9, 3)
+        for c in tall:
+            if s.get(*c) in plants or s.get(*c) == 'turf_stairs' or s.get(*c).endswith('leaves'): s.set(*c, bark, 12)
+        leaves(clumps, 'spruce_leaves' if fir else 'leaves')
+    # whatever is left hanging in the air of trees that were taken down goes too
+    woody = {(x, y, z) for x in range(-50, 60) for z in range(-62, 34) for y in range(s.H(x, z) + 1, min(127, s.H(x, z) + 30)) if s.get(x, y, z).endswith(('leaves', 'log'))}
+    todo = [c for c in woody if s.get(*c).endswith('log') and c[1] <= s.H(c[0], c[2]) + 2] + [c for c in woody if c[0] in (-50, 59) or c[2] in (-62, 33)]; held = set(todo)
+    near_ = [(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) if (a, b, c) != (0, 0, 0)]
+    while todo:
+        c = todo.pop()
+        for d in near_:
+            q = add(c, d)
+            if q in woody and q not in held: held.add(q); todo.append(q)
+    for c in woody - held:
+        if c[1] > s.H(c[0], c[2]) + 3: s.set(*c, 'air')
+    print(len(grown), 'old trees;', len(woody - held), 'loose leaves')
 
     # ===================== signs and name plates (each terminal has its own name on it) =====================
     s.plate(-14, 51, -24, 'Lake', W); s.plate(-13, 51, -27, 'Rain barrel', N); s.plate(-9, 52, -27, 'House tank', N); s.plate(-9, 51, -21, 'Garden tank', S_)

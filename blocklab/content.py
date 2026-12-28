@@ -148,6 +148,7 @@ def build(reg):
     g.stones()
     g.clay()
     g.dyes()
+    g.turf()
     g.wool_and_glass()
     g.concrete()
     g.metals()
@@ -333,6 +334,11 @@ class _Gen:
             if src: self.recipe('dye_vat', [(src, 1)], f'{name}_dye', 2)
         for out, (a, b) in DYE_MIX.items():
             self.recipe('dye_vat', [(f'{a}_dye', 1), (f'{b}_dye', 1)], f'{out}_dye', 2)
+
+    # ----- turf: grass on every side, for roofs -----
+    def turf(self):
+        tex = {'top': 'tile:grass_top', 'side': 'tile:grass_top'}; kw = dict(hardness=0.6, tool='shovel', tint='grass', drops='dirt')
+        self.block('turf', 'Turf', tex, **kw); self.block('turf_slab', 'Turf Slab', tex, shape='slab', **kw); self.block('turf_stairs', 'Turf Stairs', tex, shape='stairs', **kw)
 
     # ----- wool and carpets, glass and panes, dyed in the vat or coloured in the furnace -----
     def wool_and_glass(self):

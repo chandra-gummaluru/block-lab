@@ -328,7 +328,7 @@ export function buildMesh(ch) {
             if (ua !== along) [ua, us, va, vs] = [va, vs, ua, us];
             tile = def.joined[us > 0 ? joins : (joins & 1 ? 2 : 0) | (joins & 2 ? 1 : 0)];
           }
-          const [u0, v0, u1, v1] = tileUV(tile), fc = F.c;
+          const [u0, v0, u1, v1] = tileUV(tile), to = def.tint[f] ? col9 + TINT_OFS[def.tint[f]] : -1, fc = to < 0 ? F.c : [F.c[0] * tint[to], F.c[1] * tint[to + 1], F.c[2] * tint[to + 2]];
           const base = out.n;
           for (let i = 0; i < 4; i++) {
             const c = [0, 0, 0];
@@ -354,10 +354,10 @@ export function buildMesh(ch) {
         else if (def.liquid && !BLOCKS[nid].transparent) continue;
       }
       const fm = def.rtiles ? getM(x, y, z) & 3 : 0;
-      const lies = def.log ? getM(x, y, z) >> 2 & 3 : 0, along = lies === 1 ? 0 : 2;      // a log on its side: 1 east and west, 2 north and south
-      const tid = def.rtiles ? def.rtiles[fm][f] : lies ? def.tiles[n[along] ? 2 : 0] : def.tiles[f];
+      const lies = def.log ? getM(x, y, z) >> 2 & 3 : 0, along = lies === 1 ? 0 : 2;      // a log on its side: 1 east and west, 2 north and south; 3: bark all round
+      const tid = def.rtiles ? def.rtiles[fm][f] : lies ? def.tiles[lies < 3 && n[along] ? 2 : 0] : def.tiles[f];
       const [u0, v0, u1, v1] = tileUV(tid), fc = F.c;
-      const rot = def.rtiles && f === 2 ? fm : def.rtiles && f === 3 ? (4 - fm) & 3 : lies && F.u[along] ? 1 : 0;   // the grain of a log runs along it; a facing block's top turns so its upper edge points to the front
+      const rot = def.rtiles && f === 2 ? fm : def.rtiles && f === 3 ? (4 - fm) & 3 : lies && lies < 3 && F.u[along] ? 1 : 0;   // the grain of a log runs along it; a facing block's top turns so its upper edge points to the front
       const px = x + n[0], py = y + n[1], pz = z + n[2];
       const fs = skyAt(px, py, pz);
       for (let i = 0; i < 4; i++) {
