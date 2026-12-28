@@ -247,18 +247,21 @@ def setup_fabricator(api, board, S, tx, room):
 
     def unpack(at):
         """The first time it's used in a world without them: a chest with its schematics beside it, and one with the scrapped parts from the plane."""
-        w = room.world; x, y, z = at
-        for key, what in (('schematics', CHEST), ('unpacked', scrap(S().get('materials', {})))):
-            if S().get(key): continue
-            for dx, dy, dz in ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (2, 0, 0), (-2, 0, 0), (0, 0, 2), (0, 0, -2), (2, -1, 0), (-2, -1, 0), (0, -1, 2), (0, -1, -2), (2, -1, 1), (-2, -1, 1), (2, -1, -1), (-2, -1, -1)):
+        w = room.world; x, y, z = at; fresh = not S().get('schematics')
+        def chest(what):
+            for dx, dy, dz in ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (2, 0, 0), (-2, 0, 0), (0, 0, 2), (0, 0, -2)):
                 p = (x + dx, y + dy, z + dz)
                 if w.get_block(*p) == 0 and reg.blocks[w.get_block(p[0], p[1] - 1, p[2])].solid:
-                    w.set_block(*p, reg.B['spruce_chest']); w.boxes[','.join(map(str, p))] = [dict(s) for s in what]; S()[key] = True; S().pop('materials' if key == 'unpacked' else '', None); break
-            else:
-                if key == 'unpacked':                # no room for a chest: they go in its own slots
-                    have = slots(at)
-                    for i, s in zip([i for i in STUFF if not have[i]], what): have[i] = dict(s)
-                    api.boxes.set(at, have); S()[key] = True; S().pop('materials', None)
+                    w.set_block(*p, reg.B['spruce_chest']); w.boxes[','.join(map(str, p))] = [dict(s) for s in what]; return True
+        if fresh and chest(CHEST): S()['schematics'] = True
+        if S().get('unpacked'): return
+        what = scrap(S().get('materials', {}))
+        if not (fresh and chest(what)):         # a world that began before they had a shelf, or no room for a chest: they go in its own slots
+            have = slots(at); room_for = [i for i in STUFF if not have[i]]
+            if len(room_for) < len(what): return
+            for i, s in zip(room_for, what): have[i] = dict(s)
+            api.boxes.set(at, have)
+        S()['unpacked'] = True; S().pop('materials', None)
 
     # ----- the Circuit Chipper makes one from what's in the player's pack, which their side knows: it asks for it -----
     @api.net.on('make')

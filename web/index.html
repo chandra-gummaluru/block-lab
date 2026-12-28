@@ -791,6 +791,9 @@ button.sideItem[aria-current]{background:#55556a var(--dsl) 0 0/48px 48px;box-sh
 /* what the server says, on the staff pages */
 .mainCol{position:relative}#staffMsg{position:absolute;z-index:3;left:50%;bottom:84px;transform:translateX(-50%);width:max-content;max-width:min(560px,86%);box-sizing:border-box;padding:11px 18px;background:#17161c;color:#fffaee;font-size:16px;text-shadow:none;box-shadow:0 0 0 3px #0c0b10,0 0 0 5px #e3b448;opacity:0;visibility:hidden;transition:opacity .2s}#staffMsg.on{opacity:1;visibility:visible}
 .addLine{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 12px}.addLine>.cfield:first-child{flex:1 1 260px}.addLine>.cfield{flex:0 0 220px}.addLine>.cfield.field{margin-bottom:0}.cform .addLine>button{flex:none;width:auto;margin:3px}
+/* figures people have to read off (a wire's value, a dial, the chat): in the game's own letters a 2 looks like an 8 and a 5 like an S */
+@font-face{font-family:Digits;src:url(vendor/fonts/vt323-latin-400-normal.woff2) format('woff2');unicode-range:U+30-39;size-adjust:128%}
+#toast,#chatLog,#staffMsg,.modPanel,.modPanel :is(p,label,span,button,input,select),.modDialog,.modDialog :is(p,label,span,button,input,select){font-family:Digits,"Pixelify Sans",ui-monospace,monospace}
 /* the inventory in creative: a tab for each kind of item, on a card that stays the same size whichever is open */
 .invCard:not(.creative) .inv-tabs [data-page],.invCard:not(.showPalette) #paletteWrap,.invCard.showPalette .invTop{display:none!important}
 input[type=number]{appearance:textfield;-moz-appearance:textfield}input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{appearance:none;-webkit-appearance:none;margin:0}

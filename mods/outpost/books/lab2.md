@@ -22,7 +22,7 @@ Everything is already cabled to the cellar, where the water controller will go. 
 
 So `lvl1` is the level of the house tank, and `lvl2` is the level of the tank in the greenhouse. A signal has the same name everywhere: on the plate at each end of its cable, on your chip's pins, and in this book.
 
-In the cellar, what the controller reads is on one side of the room, and what it drives is on the other, in the same order as the pins of the finished chip. The pump, the valves and the house tank are through the opening at the end of the room. To see what a cable is connected to, look at its plate and press N or the middle mouse button. Every tank, sensor and machine has just one pin: copper if a value comes out of it, silver if one goes in. If the value has several bits, they all go through that one pin and along one wire.
+In the cellar, what the controller reads is on one side of the room, and what it drives is on the other, in the same order as the pins of the finished chip. The furnaces are at one end of the room. The pump, the valves and the house tank are through the opening at the other end. To see what a cable is connected to, look at its plate and press N or the middle mouse button. Every tank, sensor and machine has just one pin: copper if a value comes out of it, silver if one goes in. If the value has several bits, they all go through that one pin and along one wire.
 
 ![The sensors and outputs cabled to the water controller.](water-cabling.png)
 
