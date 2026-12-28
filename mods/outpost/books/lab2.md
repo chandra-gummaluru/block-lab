@@ -6,11 +6,11 @@ There's a lake nearby, but its water has to be filtered before it's safe to drin
 
 A tank holds 8 buckets, and tanks put together make one bigger tank. In the cellar there are two, one on top of the other: that's the house tank, and it holds 16. The garden tank in the greenhouse is a single one, so it holds 8. Outside, by the front door, there's a rain barrel, which holds 8 as well. Rain doesn't come often (about once every 5 sols), but when it rains, it pours and fills the barrel quickly. Once the barrel is full, whatever isn't pumped into the tanks is lost.
 
-Pipes run from the lake and the rain barrel to both tanks, with a pump to move the water and four valves to choose where it comes from and where it goes. You can also fill a tank by hand, by right-clicking it with a pail of water. The filter sits on the lake line. The pipes are glass, so you can see the water run through them. Sensors report how much water is in each tank and the barrel, whether it's raining, whether the filter is clogged, and whether the lake is muddy or frozen. You'll put up a warning light to tell you when the house is running low and nothing can refill it. The warning light is a lamp from the Fabricator. Hang it on the terminal named `low1`, on the cellar wall beside the house tank, and right-click it to change its colour.
+Pipes run from the lake and the rain barrel to both tanks, with a pump to move the water and four valves to choose where it comes from and where it goes. You can also fill a tank by hand, by right-clicking it with a pail of water. The filter sits on the lake line. The pipes are glass, so you can see the water run through them. Sensors report how much water is in each tank and the barrel, whether it's raining, whether the filter is clogged, and whether the lake is muddy or frozen. You'll put up a warning light to tell you when the house is running low and nothing can refill it. The warning light is a lamp from the Fabricator. Hang it on the cover plate named `low1`, on the cellar wall beside the house tank, and right-click it to change its colour.
 
 ![The water system. Here the rain barrel is filling the house tank.](water-system.png)
 
-Everything is already cabled to the cellar, where the water controller will go. To get there, climb down the hatch in the far right corner of the house. Each cable ends in a terminal: a box in the wall, with the signal's name on it. The first three letters of a name say what the signal is, and the number says where the thing it belongs to is:
+Everything is already cabled to the cellar, where the water controller will go. To get there, climb down the hatch along the right wall of the house. Each cable ends in a cover plate on the wall, with the signal's name on it. The first three letters of a name say what the signal is, and the number says where the thing it belongs to is:
 
 | Number | Where |
 |---|---|
@@ -20,9 +20,9 @@ Everything is already cabled to the cellar, where the water controller will go. 
 | 4 | the lake |
 | 5 | the yard |
 
-So `lvl1` is the level of the house tank, and `lvl2` is the level of the tank in the greenhouse. A signal has the same name everywhere: on the terminal at each end of its cable, on your chip's pins, and in this book.
+So `lvl1` is the level of the house tank, and `lvl2` is the level of the tank in the greenhouse. A signal has the same name everywhere: on the plate at each end of its cable, on your chip's pins, and in this book.
 
-In the cellar, what the controller reads is on one side of the room, and what it drives is on the other, in the same order as the pins of the finished chip. The pump, the valves and the house tank are through the opening at the end of the room. To see what a cable is connected to, look at its terminal and press N or the middle mouse button. Every tank, sensor and machine has just one pin: copper if a value comes out of it, silver if one goes in. If the value has several bits, they all go through that one pin and along one wire.
+In the cellar, what the controller reads is on one side of the room, and what it drives is on the other, in the same order as the pins of the finished chip. The pump, the valves and the house tank are through the opening at the end of the room. To see what a cable is connected to, look at its plate and press N or the middle mouse button. Every tank, sensor and machine has just one pin: copper if a value comes out of it, silver if one goes in. If the value has several bits, they all go through that one pin and along one wire.
 
 ![The sensors and outputs cabled to the water controller.](water-cabling.png)
 
@@ -88,10 +88,10 @@ Each chip is small enough to reason about on its own, and when something goes wr
 
 Once `waterctl` passes its test bench, take it down to the cellar:
 
-1. Stand with your back to the input terminals (`clg4` to `wet3`), facing the outputs (`low1` to `vlv4`).
-2. Place the chip in the middle of the room, in line with `clg4` and `low1`. It's 7 blocks long and runs to your right, so every pin ends up straight across from its own terminal.
-3. Run a straight line of crossovers from each terminal to its pin. The lines are right beside each other, and plain wires would join, but crossovers side by side stay apart. There are 13 lines of 4, so print 52 crossovers.
-4. Look at a few of the terminals and press I, to check that the values make sense.
+1. Stand with your back to the input plates (`clg4` to `wet3`), facing the outputs (`low1` to `vlv4`).
+2. Place the chip in the middle of the room, in line with `clg4` and `low1`. It's 7 blocks long and runs to your right, so every pin ends up straight across from its own plate.
+3. Run a straight line of crossovers from each plate to its pin. The lines are right beside each other, and plain wires would join, but crossovers side by side stay apart. There are 13 lines of 4, so print 52 crossovers.
+4. Look at a few of the plates and press I, to check that the values make sense.
 
 ## Demo Checklist
 

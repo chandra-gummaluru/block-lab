@@ -14,7 +14,7 @@ export default function setup(api) {
 .modWindow.pcWin{width:min(860px,94vw);height:min(680px,92vh)}.pcWin .modPanelBody{padding:0;display:flex;min-height:0;overflow:hidden}
 .pcTerm,.pcEd,.pcRun{flex:1;min-width:0;display:none;background:#0a120e;margin:12px;box-shadow:0 0 0 3px #0c0b10;font:22px/1.18 VT323,ui-monospace,monospace;color:#5fe08a;text-shadow:none}
 .pcTerm{overflow-y:auto;padding:10px 16px;cursor:text}.pcTerm div{white-space:pre-wrap;overflow-wrap:anywhere}.pcTerm .bit{color:#e3b448}.pcTerm .err{color:#ff8f7a}.pcTerm .dim{color:#4f9e6d;font-size:inherit}.pcTerm .in,.pcLine{color:#d9f7e3}
-.pcLine{display:flex;gap:9px}.pcLine input{flex:1;min-width:0;background:none;border:0;outline:0;padding:0;margin:0;font:inherit;color:inherit;box-shadow:none;caret-color:#5fe08a}
+.pcLine{display:flex;gap:9px}.pcLine>*{height:26px;line-height:26px;min-height:0}.pcLine input{flex:1;min-width:0;background:none;border:0;outline:0;padding:0;margin:0;font:inherit;color:inherit;box-shadow:none;caret-color:#5fe08a}
 .pcWin .pcLine input:focus,.pcWin textarea:focus,.pcWin canvas:focus{outline:0!important;border:0!important;box-shadow:none!important;background:none}
 .pcEd,.pcRun{flex-direction:column}.pcEd textarea{flex:1;min-height:0;background:none;border:0;outline:0;margin:0;padding:10px 16px;font:21px/1.2 VT323,ui-monospace,monospace;color:#d9f7e3;resize:none;white-space:pre;tab-size:8;box-shadow:none;border-radius:0}
 .pcBar{background:#5fe08a;color:#0a120e;padding:0 14px;display:flex;justify-content:space-between;gap:18px;font-size:20px;line-height:1.4}.pcBar button{all:unset;cursor:pointer}
@@ -88,12 +88,13 @@ export default function setup(api) {
   });
 
   // ----- the tutorial's part about the workshop: print something, from a schematic, with the computer -----
-  const lesson = api.lessonTools(); let started = false, made = false;
+  const lesson = api.lessonTools(); let started = false, made = false, fed = false;
   const fabBox = () => { const b = api.box(); return b?.block === 'outpost:fabricator' ? b.slots : null; };
   api.lesson({
-    id: 'workshop', title: 'The workshop', when: looking => { if (!looking) started = made = false; return api.mode() === 'survival' && !!lesson.nearest('outpost:computer', 'outpost:fabricator'); }, steps: [
+    id: 'workshop', title: 'The workshop', when: looking => { if (!looking) started = made = fed = false; return api.mode() === 'survival' && !!lesson.nearest('outpost:computer', 'outpost:fabricator'); }, steps: [
       { text: 'Take a schematic', keys: ['right'], more: 'There\'s a chest of them by the Fabricator. Hold Shift and click one to take it.', mark: () => lesson.nearest(/_chest$/, 'outpost:fabricator'), done: () => lesson.has(n => /schematic/.test(n)) || !!fabBox()?.[0] },
       { text: 'Put it in the Fabricator', keys: ['right'], more: 'It goes in the slot on the left.', mark: () => lesson.nearest('outpost:fabricator'), done: () => !!fabBox()?.[0] },
+      { text: 'Give it some materials', keys: ['right'], more: 'They\'re on the shelf over it. What it needs is written under its slots.', mark: () => (lesson.has(n => /^(copper|iron)_ingot$/.test(n)) ? null : lesson.nearest(/_shelves$/, 'outpost:fabricator')) || lesson.nearest('outpost:fabricator'), done: () => { const b = fabBox(); if (b?.slice(1, 10).some(Boolean)) fed = true; return fed || started; } },
       { text: 'Tell it to print', keys: ['right'], window: '.pcWin', more: 'Right-click the computer, type `dev -# 1 run` and press Enter.', mark: () => lesson.nearest('outpost:computer'), done: () => started },
       { text: 'Take out what it made', keys: ['right'], more: 'It\'s in the slot on the right.', mark: () => lesson.nearest('outpost:fabricator'), done: () => { const b = fabBox(); if (b?.[10]) made = true; return started && made && !!b && !b[10]; } },
     ],

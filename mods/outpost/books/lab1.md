@@ -14,7 +14,7 @@ From the plane, you've salvaged:
 - the plane's beacon light, which still works
 - the plane's emergency rations of water and food
 
-The beacon light, the tools, the rations and some torches are in the chest beside the front door. The Fabricator, the computer, its screen and its keyboard are set up inside, and the scrapped parts are already in the Fabricator.
+The beacon light, the tools and some torches are in the chest beside the front door. The Fabricator, the computer, its screen and its keyboard are set up inside, with the scrapped parts on the shelf over the Fabricator. The rations are in the kitchen.
 
 ## Your Outpost
 
@@ -22,9 +22,11 @@ In the days after the crash, you threw together a small house by the lake from l
 
 | Place | How to get there | What's there |
 |---|---|---|
-| The house | the front door, facing the lake | On the right as you come in, a long bench with the computer, the disk drive, the Fabricator and the chip tester, and a chest of schematics at the window end. On the left, the stove. The temperature board is on the back wall, the book stand is by the door, and your beds are up the ladder, in the loft over the door. From up there, a door leads out to a small deck on the roof. |
-| The deck | outside, along the front of the house | A chest, a workbench, a furnace for smelting and a rain barrel. |
-| The cellar | the hatch in the floor, in the far right corner of the house | The house tank, the pump and the pipes. |
+| The house | the front door, facing the lake | On the right as you come in, a long bench with the computer, the disk drive, the Fabricator and the chip tester, and a chest of schematics at the window end. On the left, the kitchen: two counters, a chest of food, a stove to cook on, and next to it the heating stove with the chimney. The temperature board is on the back wall, with a crafting table in the corner to the right of it. The book stand is by the door. |
+| The loft | the ladder beside the front door | Your beds, and a row of chests to keep things in. |
+| The beacon deck | the door at the end of the loft | A deck on the side of the roof, where the beacon light goes. |
+| The porch | outside, along the front of the house | The chest from the plane, and a rain barrel. |
+| The cellar | the hatch in the floor, along the right wall of the house | Two furnaces for smelting, an anvil, and a chest for ore and coal. At the other end, the house tank, the pump and the pipes. |
 | The greenhouse | next to the house, on the way to the cave | Where your food grows. The heating terrace is on its far side. |
 | The weather station | the path round the back of the house, to the mast with a white flag | A clearing among the weather instruments. |
 | The lookout | the same path, on up the hill | High ground, with a view of the lake. |
@@ -45,7 +47,7 @@ Every part has to be printed by the Fabricator from materials you've gathered, s
 
 The Fabricator has a slot for a schematic, nine slots for materials, and one where the finished parts come out. It has no buttons: the computer tells it when to start. To print a part:
 
-1. Right-click the Fabricator and put the schematic in the slot on the left. Under the slots you'll see what one printing takes.
+1. Right-click the Fabricator and put the schematic in the slot on the left. Under the slots you'll see what one printing takes. Put at least that much in the slots in the middle.
 2. Right-click the computer. You get a line to type commands on. Type `dev` and press Enter to list the devices plugged into the computer. Each has a number, and the Fabricator is number 1.
 3. Type `dev -# 1 run` to print once, or `dev -# 1 run 3` to print three times.
 4. Go back to the Fabricator and take the parts out of the slot on the right. The schematic isn't used up, so take it out too when you're done.
@@ -63,27 +65,31 @@ The computer and the Fabricator talk to each other in 4-bit numbers, and the com
 
 Type `help` to see every command the computer knows.
 
-The scrapped parts from the plane are already in the Fabricator, for your whole group to use. When those run out, put more in its slots:
+The scrapped parts from the plane are on the shelf over the Fabricator, for your whole group to use. When those run out, you'll have to gather more:
 
 | Material | Where it comes from |
 |---|---|
-| Copper, iron | Mine the ore in the cave, then smelt it in the furnace. |
+| Copper, iron | Mine the ore in the cave, then smelt it in a furnace. |
 | Quartz | Mine the ore in the cave. It doesn't need smelting. |
 | Gold | Mine the ore in the deepest parts of the cave, then smelt it. |
 | Glass | Smelt sand from the lake shore. |
 | Clay | Dig it out of the cave floor, near the water at the bottom. |
 
-The furnace burns coal, which is also in the cave.
+The furnaces are in the cellar. They burn coal, which is also in the cave.
 
 ![What the Fabricator needs to print each part.](parts.png)
 
-To take out a wire, a part or a pipe, hold a pair of pliers and break it as usual. Nothing else will do it, so you can't knock one loose by accident. You get back only half of the materials in a part or a pipe, rounded down, so a wire gives you nothing. Plan on paper first and keep your circuits small.
+To take out a wire or a part, hold a pair of pliers and break it as usual. Nothing else will do it, so you can't knock one loose by accident, and pliers are no use on anything else. Pipes come out like any other block. You get back only half of the materials in a part or a pipe, rounded down, so a wire gives you nothing. Plan on paper first and keep your circuits small.
 
 Every part has inputs, where signals come in, and outputs, where its result goes out. Inputs have silver terminals and outputs have copper ones, both on the parts and in the pictures in this book. An AND gate, for example, takes one input on its left side and one on its right, and sends its output out the front:
 
 ![An AND gate, with a wire on each terminal.](and-gate.png)
 
 Wires and parts can go on the floor, on a wall or on a ceiling: click where you want them. Wires join any wire they touch, so leave a gap between two wires that carry different signals. Where two wires have to cross, use a crossover: one wire goes straight over the other without touching it. Crossovers can also sit side by side, which keeps signals apart where they come out of a chip right next to each other. The Fabricator prints 4 crossovers for 1 copper.
+
+A wire can also go through a wall, a floor or any other solid block, in a conduit. Right-click a side of a block with a conduit in your hand: the wire goes in on that side and comes out on the one across from it. To turn a corner, right-click another side to open it, and right-click an open side to close it. A conduit joins whatever touches its open sides and nothing else, so two of them can go through blocks right next to each other. While you hold a conduit or pliers, you can see the wires inside the blocks around you.
+
+Where a wire comes out of a block, you can put a cover plate over it and give it a name. Wires and parts go straight onto the plate. All the cables at the outpost run through its walls and the ground like this, and each one ends in cover plates with the signal's name on them. To take out a plate or a conduit, use pliers. You get it back whole.
 
 These keys help while you build:
 
@@ -112,22 +118,22 @@ When you place a chip, its inputs face you and its outputs point away from you. 
 
 ## Your Task
 
-Your first job is a small one: put the plane's beacon light up on the roof of the house and wire it to a switch inside, so you can flash the light on and off by hand. It's not much of a signal yet, but in a later lab you'll connect it to a circuit that flashes SOS on its own.
+Your first job is a small one: set the plane's beacon light up on the deck on the roof and wire it to a switch inside the house, so you can flash the light on and off by hand. It's not much of a signal yet, but in a later lab you'll connect it to a circuit that flashes SOS on its own.
 
 1. Take the beacon light and a pair of pliers from the chest beside the front door.
-2. Take the schematics for a switch and for copper wire from the chest at the end of the bench. Put the switch's in the Fabricator, type `dev -# 1 run` on the computer, and take the switch out. Then do the same with the wire's, which prints 8 wires at a time. You don't have to gather anything for this: the switch takes 1 copper and 1 iron and the wires take 1 copper, and the scrapped parts already in the Fabricator cover it.
-3. Go to the left end of the back wall, behind the stove. By the plate that says Beacon there are two terminals, one above the other, right under the smoke hole in the roof: `swt1` is the lower one, and `bcn3` the upper one. They're for a later lab, but this is where your switch and wire go. Hang the switch on `swt1`.
-4. Run the wire straight up the wall from the switch and out through the smoke hole. It runs over `bcn3`, which is fine for now.
-5. Go outside and walk up the turf on the side of the roof. Stand by the smoke hole and place the beacon light on top of the wire.
+2. Take the schematics for a switch and for copper wire from the chest at the end of the bench. Put the switch's in the Fabricator, with 1 copper and 1 iron from the shelf over it. Then type `dev -# 1 run` on the computer, and take the switch out. Do the same with the wire's, which takes 1 copper and prints 8 wires.
+3. On the right wall of the house, past the hatch, there's a sign that says Beacon. Next to it are two cover plates, one above the other. The lower one, `swt1`, is for the switch: put your switch on it. The upper one, `bcn3`, is one end of the beacon's cable.
+4. Join the two: put a wire on the wall right above the switch, and another on the `bcn3` plate.
+5. Go up to the loft and out onto the deck. The other end of the beacon's cable is a cover plate in the floor, also called `bcn3`. Place the beacon light on it.
 6. Go back in and flip the switch.
 
-![The beacon light on the roof, wired to a switch inside the house.](beacon.png)
+![The beacon light on the deck, wired to a switch inside the house.](beacon.png)
 
 ## Demo Checklist
 
 Before your demo, make sure you can show your TA:
 
-- [ ] the beacon light placed on the roof of the house
+- [ ] the beacon light placed on the deck on the roof
 - [ ] a switch inside the house, wired to the light
 - [ ] the light turning on and off as you flip the switch
 

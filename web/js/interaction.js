@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './inventory.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { hingeAxis, B, BLOCKS, CROSS, ITEMS, MODEL, REACH, SHAPE, SITS, SOLID, sunk, TOOL_DUR, toolDur, biomeAtPos, blockAtPos, dropsOf, formBox, getBlock, getMeta, hooks, mountOf, mountTurn, placeMeta, rand, setBlock, setCause, settings, shapeBoxes } from './engine.js';
+import { DIRS6, opens, hingeAxis, B, BLOCKS, CROSS, ITEMS, MODEL, REACH, SHAPE, SITS, SOLID, sunk, TOOL_DUR, toolDur, biomeAtPos, blockAtPos, dropsOf, formBox, getBlock, getMeta, hooks, mountOf, mountTurn, placeMeta, rand, setBlock, setCause, settings, shapeBoxes } from './engine.js';
 import { CRACKS, camera, crack, crackMat, dayU, highlight, scene, shaderTime, solidMat } from './render.js';
 import { splash } from './weather.js';
 import { EYE, player } from './player.js';
@@ -12,6 +12,7 @@ import { icon } from './icons.js';
 import { bodyGeometry } from './bodies.js';
 import { openInventory, toast } from './ui.js';
 import { emit, logError } from './scripting.js';
+import { breakFitting, useFitting } from './fittings.js';
 export function raycast(o, d, max, hitWater = false) {
   let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z);
   const sx = Math.sign(d.x), sy = Math.sign(d.y), sz = Math.sign(d.z);
@@ -61,8 +62,8 @@ export function handTool() {
 }
 export const heldTool = () => { const [s] = handTool(); return s ? ITEMS[s.item].tool : null; };
 export function canHarvest(b) { const tool = heldTool(); return !b.tier || (tool && tool.type === b.tool && tool.tier >= b.tier); }
-/** Whether what's in hand can take this block out at all: some need a tool of their own (only: 'pliers'). */
-export const rightTool = b => !b.only || heldTool()?.type === b.only;
+/** Whether what's in hand can take this block out at all: some need a tool of their own (only: 'pliers'), and pliers are no use on anything else. */
+export const rightTool = b => { const held = heldTool()?.type; return b.only ? held === b.only : held !== 'pliers'; };
 export function breakTime(id) {
   const b = BLOCKS[id]; if (b.hardness < 0) return Infinity;
   if (b.hardness === 0) return 0.05;
@@ -128,6 +129,7 @@ export function useItem() {
     if (def.container && !G.control) { hooks.openBox?.([tx, ty, tz], def); return; }   // a chest, barrel or shelves (ui.js)
     if (def.sleep) { trySleep(tx, ty, tz); return; }
   }
+  if (useFitting(G.inv[G.selected], buildingOff)) { mouse.right = false; return; }      // a conduit or a cover plate goes into the block
   if (G.inv[G.selected]?.item === 'book') { hooks.readBook(G.inv[G.selected].book); mouse.right = false; return; }
   // an item a mod does something with
   const modUse = G.inv[G.selected] && G.itemUse?.get(G.inv[G.selected].item);
@@ -220,7 +222,8 @@ function lineUp(def, x, y, z, meta) {
   if (!def.facing || (pins.length !== 1 && !taps.length)) return meta;
   const OUT = { front: [0, 0, -1], right: [1, 0, 0], back: [0, 0, 1], left: [-1, 0, 0] }, m = mountOf(def, meta);
   const at = (side, f) => { let [a, b, c] = OUT[side]; for (let i = 0; i < f; i++) [a, c] = [-c, a]; const d = mountTurn(m, [a, b, c]); return BLOCKS[getBlock(x + d[0], y + d[1], z + d[2])]; };
-  const fits = f => (pins.length === 1 && at(pins[0], f).form === 'wire' ? 1 : 0) + taps.reduce((n, s) => n + (at(s, f).form === 'pipe' || at(s, f).plumb ? 1 : 0), 0);
+  const plug = f => { let [a, b, c] = OUT[pins[0]]; for (let i = 0; i < f; i++) [a, c] = [-c, a]; const d = mountTurn(m, [a, b, c]); return opens(x + d[0], y + d[1], z + d[2], DIRS6.findIndex(e => e.every((v, i) => v === -d[i]))); };
+  const fits = f => (pins.length === 1 && (at(pins[0], f).form === 'wire' || plug(f)) ? 1 : 0) + taps.reduce((n, s) => n + (at(s, f).form === 'pipe' || at(s, f).plumb ? 1 : 0), 0);
   let best = meta & 3, most = fits(best);
   for (const f of [0, 1, 2, 3]) if (fits(f) > most) { best = f; most = fits(f); }
   return meta & ~3 | best;
@@ -417,8 +420,9 @@ export function updateInteraction(dt) {
   if (G.targetAnimal) {
     G.mining = null;
     if (mouse.clicked && mouse.attackCd <= 0) { attackAnimal(G.targetAnimal); mouse.attackCd = 0.4; }
-  } else if (mouse.left && G.target && !rightTool(BLOCKS[G.target.id])) {      // a wire or a part: safe from a stray click
-    G.mining = null; if (mouse.clicked) toast(`Use pliers to take this out`);
+  } else if (mouse.left && breakFitting(heldTool()?.type, mouse.clicked, buildingOff)) G.mining = null;      // there's a conduit or a plate in the way
+  else if (mouse.left && G.target && !rightTool(BLOCKS[G.target.id])) {      // a wire or a part: safe from a stray click
+    G.mining = null; if (mouse.clicked) toast(BLOCKS[G.target.id].only ? 'Use pliers to take this out' : 'Pliers only take out electrical parts');
   } else if (mouse.left && G.target) {
     if (G.mode === 'creative') { if (mouse.breakCd <= 0) { breakBlock(G.target.x, G.target.y, G.target.z); mouse.breakCd = 0.22; } G.mining = null; }
     else {
@@ -532,4 +536,5 @@ export function throwHeld(all) {
     new THREE.Vector3(dir.x * 6, dir.y * 6 + 2, dir.z * 6), 1.5, lit);
 }
 /** Items that don't fit anywhere land at your feet instead of being lost. */
+hooks.dropAtFeet = (item, count) => dropAtFeet(item, count);
 export function dropAtFeet(item, count) { if (count) spawnDrop(item, count, player.pos.x, player.pos.y + 1.2, player.pos.z, null, 1.5); }

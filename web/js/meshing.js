@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './icons.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { doorJoins, B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SITS, SKY_PASS, sunk, chunks, getChunk, isHung, key, mountBack, mountOf, mountPoints, mountTurn, shapeBoxes } from './engine.js';
+import { DIRS6 as SIDES, conduitsIn, mountOf as fixedTo, opens, plateAxes, doorJoins, B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SITS, SKY_PASS, sunk, chunks, getChunk, isHung, key, mountBack, mountOf, mountPoints, mountTurn, shapeBoxes } from './engine.js';
 import { R, S, px, tileUV } from './textures.js';
 import { lights, scene, solidMat, waterMat } from './render.js';
 import { player } from './player.js';
@@ -84,6 +84,7 @@ export function buildMesh(ch) {
   };
   blur(sky0, sky1, 2, SW - 2, 0, SW, 1); sky2.set(sky1.subarray(0, SS * SH)); blur(sky1, sky2, 0, SW, 2, SW - 2, SW);
   const skyAt = (x, y, z) => { if (y >= SH) return 1; if (y < 0) return 0; const i = y * SS + (z + M) * SW + x + M; return Math.max(sky0[i], sky2[i] * 0.9); };
+  const X0 = ch.cx * CHUNK, Z0 = ch.cz * CHUNK;
   const push = (out, x, y, z, u, v, b, tr, tg, tb, sw = 0, sk = 1) => {
     if (out.n === out.room) grow(out);
     const n = out.n++, p = n * 3, t = n * 2;
@@ -135,6 +136,7 @@ export function buildMesh(ch) {
   const joins = (def, x, y, z, dx, dy, dz, attr = 'connects') => {
     const nx = x + dx, ny = y + dy, nz = z + dz, n = BLOCKS[get(nx, ny, nz)];
     if (!n || !n.id) return false;
+    if (attr === 'connects' && n.opaque) return opens(nx + X0, ny, nz + Z0, SIDES.findIndex(d => d[0] === -dx && d[1] === -dy && d[2] === -dz));      // the end of a conduit
     if (def.group && n.group === def.group) return true;
     if (attr === 'plumb' && def.plumb && !allows(def.plumb, sideOf(def, x, y, z, dx, dy, dz))) return false;
     if (attr === 'plumb' && n.group === 'pipe') return true;
@@ -389,6 +391,32 @@ export function buildMesh(ch) {
       }
       if (ao[0] + ao[2] < ao[1] + ao[3]) out.idx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
       else out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    }
+  }
+  // cover plates, and the bare holes of conduits: laid on the sides of the blocks they're in
+  const looks = BLOCKS[B['circuits:fittings']]?.tiles, copper = [B['circuits:wire'], B['circuits:wire_on']].map(i => BLOCKS[i]?.tiles[2]);
+  if (looks) for (const c of conduitsIn.get(key(ch.cx, ch.cz)) || []) {
+    const x = c.x - X0, y = c.y, z = c.z - Z0;
+    for (let f = 0; f < 6; f++) {
+      const plate = c.p[f], open = c.o >> f & 1; if (!plate && !open) continue;
+      const [dx, dy, dz] = SIDES[f], fx = x + dx, fy = y + dy, fz = z + dz, front = get(fx, fy, fz); if (OPAQUE[front]) continue;
+      const { n, r, u } = plateAxes(f, plate?.[1]), sk = skyAt(fx, fy, fz), b = [0.86, 0.8, 1, 0.55, 0.78, 0.84][f], P = 1 / 16;
+      const at = (a, v, o) => [0, 1, 2].map(k => [x, y, z][k] + 0.5 + n[k] * (0.5 + o * P) + r[k] * a * P + u[k] * v * P);
+      const lay = (tile, a0, v0, a1, v1, o, turn = false) => {      // a rectangle on that side, in sixteenths from its middle, showing that part of the tile
+        const [p0, q0, p1, q1] = tileUV(tile), uv = (a, v) => { if (turn) [a, v] = [v, a]; return [p0 + (p1 - p0) * (a + 8) * P, q0 + (q1 - q0) * (v + 8) * P]; };
+        quad(S, [at(a0, v0, o), at(a1, v0, o), at(a1, v1, o), at(a0, v1, o)], [uv(a0, v0), uv(a1, v0), uv(a1, v1), uv(a0, v1)], b, sk);
+      };
+      if (plate) {
+        lay(looks[open ? (c.lit ? 3 : 2) : 4], -8, -8, 8, 8, 0.5);
+        const [p0, q0, p1, q1] = tileUV(looks[5]), e = [[p0, q0], [p1, q0], [p1, q1], [p0, q1]];
+        for (const [a0, v0, a1, v1] of [[-8, 8, 8, 8], [8, 8, 8, -8], [8, -8, -8, -8], [-8, -8, -8, 8]]) quad(S, [at(a0, v0, 0.5), at(a1, v1, 0.5), at(a1, v1, 0), at(a0, v0, 0)], e, b * 0.8, sk);
+      } else lay(looks[c.lit ? 0 : 1], -3, -3, 3, 3, 0.1);
+      // what's in front is on the floor, or on another wall: a bit of wire down to it
+      const def = BLOCKS[front]; if (!open || !def?.connects && def?.form !== 'wire') continue;
+      const to = mountTurn(def.mount ? fixedTo(def, getM(fx, fy, fz)) : 0, [0, -1, 0]), a = r[0] * to[0] + r[1] * to[1] + r[2] * to[2], v = u[0] * to[0] + u[1] * to[1] + u[2] * to[2];
+      if (!a && !v || copper[0] === undefined) continue;
+      const [e0, w0, e1, w1] = a ? [Math.min(0, 8 * a), -2, Math.max(0, 8 * a), 2] : [-2, Math.min(0, 8 * v), 2, Math.max(0, 8 * v)];
+      lay(copper[c.lit ? 1 : 0], e0, w0, e1, w1, 1, !a);
     }
   }
   for (const k of ['mesh', 'water']) if (ch[k]) { scene.remove(ch[k]); ch[k].geometry.dispose(); ch[k] = null; }

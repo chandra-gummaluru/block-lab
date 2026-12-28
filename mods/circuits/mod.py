@@ -66,8 +66,14 @@ def setup(api):
                                   {'box': [6, 4, 4, 10, 5, 12], 'tex': 'ns'}])
     cat.add('cross', {'kind': 'cross', 'display': 'Crossover', 'ports': [], 'looks': looks}, list(looks.values()))
 
-    # A terminal: where a cable comes out of a wall, with its name on it
-    api.blocks.define('terminal', display='Terminal (a cable comes out here)', hardness=0.5, facing=True, label=True, connects=['front', 'back', 'down'], texture=tx.terminal())
+    # A conduit carries a wire through a block, and a cover plate makes a plug point of a side of one, with a name (see World.fit). They're items, not
+    # blocks of their own; this one is only here for its pictures: the plate with its contact, off and on, a blank one, its edge, and a bare hole
+    api.blocks.define('fittings', facing=True, listed=False, texture=tx.fittings())
+    api.items.define('conduit', display='Conduit (a wire through a block)', fitting='conduit', icon=tx.CONDUIT_ICON)
+    api.items.define('cover_plate', display='Cover plate', fitting='plate', icon=tx.PLATE_ICON)
+
+    # A terminal: what cables came out of a wall through before that. Only here for worlds that have them
+    api.blocks.define('terminal', display='Terminal (a cable comes out here)', listed=False, hardness=0.5, facing=True, label=True, connects=['front', 'back', 'down'], texture=tx.terminal())
     cat.add('terminal', {'kind': 'through', 'display': 'Terminal', 'ports': []}, ['circuits:terminal'])
 
     for g, label in GATES.items():
@@ -185,7 +191,8 @@ def setup(api):
             if rec.get('out', [None])[0] == 'copper_wire': rec['out'][0] = 'circuits:wire'
     api.recipes.add(('wire', 8), shapeless=['iron_ingot', 'stick'])
     api.recipes.add(('cross', 1), shapeless=['wire', 'wire'])
-    api.recipes.add(('terminal', 1), shapeless=['wire', 'iron_ingot'])
+    api.recipes.add(('conduit', 2), shapeless=['wire', 'iron_ingot'])
+    api.recipes.add(('cover_plate', 2), shapeless=['iron_ingot', 'stick'])
     api.recipes.add(('switch', 1), shape=['s', 'c'], key={'s': 'stick', 'c': 'cobblestone'})
     api.recipes.add(('lamp', 2), shape=['g', 'c', 'g'], key={'g': 'glass', 'c': 'coal'})
 
@@ -207,6 +214,9 @@ def setup(api):
         elif fa in ROWS and fa != fb and not busy: remove_row(pos)
         if fb in CONFIGURABLE and fa != fb and e.get('player') is not None:
             configure(e['player'], pos)
+
+    @api.on('conduit_change')
+    def fitted(e): board.dirty = True
 
     # ----- splitters and combiners: a row of blocks. Where each one is: data['rows'], first block -> [family, meta, how many bits] -----
     busy = []
@@ -414,27 +424,31 @@ def setup(api):
 
     def circuit_at(pos):
         """Every circuit block joined to the ones that touch this place: {pos: (block, meta)}."""
-        parts, blocks = board.parts(), {}
-        todo = [q for d in SIX if key(*(q := tuple(a + b for a, b in zip(pos, d)))) in parts]; seen = set(todo)
+        parts, blocks, through = board.parts(), {}, board.world.conduits
+        beside = lambda p: [(tuple(a + b for a, b in zip(p, d)), i) for i, d in enumerate(SIX)]
+        here = lambda q, i: key(*q) in parts or q in through and through[q]['o'] >> (i ^ 1) & 1      # what there is of a circuit on that side
+        todo = [q for q, i in beside(pos) if key(*q) in parts]; seen = set(todo); held = {}
         while todo and len(seen) < 6000:
-            p = todo.pop(); nm, meta = board.block(p); fam = cat.of(nm)
+            p = todo.pop()
+            if p in through and key(*p) not in parts:
+                held[p] = through[p]['o']; new = [q for q, i in beside(p) if held[p] >> i & 1 and q not in seen and here(q, i)]; seen.update(new); todo += new; continue
+            nm, meta = board.block(p); fam = cat.of(nm)
             if fam is None or not cat.specs[fam].get('in_chips', True): continue
             blocks[p] = (nm, meta)
-            for dx, dy, dz in SIX:
-                q = (p[0] + dx, p[1] + dy, p[2] + dz)
-                if q not in seen and key(*q) in parts: seen.add(q); todo.append(q)
-        return blocks
+            for q, i in beside(p):
+                if q not in seen and here(q, i): seen.add(q); todo.append(q)
+        return blocks, held
 
     def pins(ps): return ', '.join(p['name'] + (f' ({p["w"]} bits)' if p['w'] > 1 else '') for p in ps) or 'none'
 
     def chipper_menu(player, pos):
-        blocks = circuit_at(pos); saved = sorted(api.data.setdefault('chips', {}))
+        blocks, held = circuit_at(pos); saved = sorted(api.data.setdefault('chips', {}))
         def old_design(v, b):
             if v.get('chip') in api.data['chips']: hand_over(player, plan_item(v['chip']))
         if not blocks:
             ask(player, {'title': 'Circuit Chipper', 'lines': ['No circuit is touching it.'], **({'fields': [{'name': 'chip', 'label': 'Saved designs', 'type': 'select', 'options': saved}], 'buttons': ['Make a schematic', 'Cancel']} if saved else {'buttons': ['OK']})}, old_design)
             return
-        netlist, problems = to_chip(build(blocks, cat, board.params, library, board.chip_at, mode='chip'), cat, '')
+        netlist, problems = to_chip(build(blocks, cat, board.params, library, board.chip_at, mode='chip', conduits=held), cat, '')
         if problems: tell(player, 'Circuit Chipper', problems); return
         cost = next((f(netlist) for f in board.chip_price), '')
         def go(v, b):

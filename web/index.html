@@ -270,6 +270,7 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
 </div>
 <div id="invScreen" class="screen hidden">
   <div class="card invCard" id="invCard">
+    <div id="boxHead"><h2 id="boxTitle">Chest</h2><button id="boxRecipes" type="button" aria-pressed="false">Recipes</button><button id="boxClose" type="button" class="modWindowX" title="Close (Esc)" aria-label="Close">×</button></div>
     <div class="guide-tabs inv-tabs" role="tablist"><button class="gtab" data-inv="items" aria-pressed="true">Inventory</button><button class="gtab" data-inv="recipes" aria-pressed="false">Recipes</button></div>
     <div class="invTop">
       <div id="equipWrap" class="panel">
@@ -297,8 +298,8 @@ input{font:inherit;font-size:16px;min-height:40px;padding:0 10px;border-radius:6
           <div class="eqCol"><div class="eqCell"><div class="slot eq" data-c="eq" data-k="back"></div><span>Back</span></div><div class="eqCell"><div class="slot eq" data-c="eq" data-k="left"></div><span>Left hand</span></div><div class="eqCell"><div class="slot eq ro" id="rightHand" title="Your right hand holds the selected hotbar slot"></div><span>Right hand</span></div></div>
         </div>
       </div>
-      <div id="boxWrap" class="panel hidden"><div class="inv-h" id="boxTitle">Chest</div><div class="grid" id="boxGrid"></div><p class="small" id="boxNote"></p></div>
-      <div id="craftWrap" class="panel"><div class="inv-h" id="craftTitle">Crafting table</div>
+      <div id="boxWrap" class="panel hidden"><div class="grid" id="boxGrid"></div><p class="small" id="boxNote"></p></div>
+      <div id="craftWrap" class="panel">
         <div class="craftRow"><div class="grid" id="craftGrid"></div><div class="arrow">→</div><div class="slot" id="craftOut" data-c="out"></div></div></div>
       <div id="packWrap" class="panel pack">
         <div class="inv-h" id="packTitle">Backpack</div>
@@ -562,7 +563,7 @@ kbd{display:inline-block;font:600 12px/1 "Pixelify Sans",ui-monospace,monospace;
 .signIn p.small{margin:0 3px 4px;font-size:14px;line-height:1.45}#course .signIn p.formMsg{min-height:21px;line-height:21px;margin:0 0 -6px;text-align:center;color:#ff8a7a}.signIn .withButton{flex:1;min-width:0;display:flex;align-items:stretch;gap:9px}.signIn .withButton input{flex:1;min-width:0;width:auto}.signIn .withButton button{flex:none;width:auto}#course .signIn p.formMsg.good{color:#9fe08a}
 
 .roleMenu{display:flex;align-items:center;flex:none}:is(#course,#coursePage) .roleMenu select{width:150px;flex:none;margin:6px}
-#invRecipes{display:none}.invCard.showRecipes>:not(.inv-tabs):not(#invRecipes){display:none!important}.invCard.showRecipes #invRecipes{display:block;width:min(820px,88vw)}
+#invRecipes{display:none}.invCard.showRecipes>:not(.inv-tabs):not(#boxHead):not(#invRecipes){display:none!important}.invCard.showRecipes #invRecipes{display:block;width:min(820px,88vw)}
 
 #invRecipes .rtop{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin:4px 0 8px;text-align:left}#invRecipes .rtop input{flex:0 1 300px;margin:4px 0}
 #recipeList .rsec{grid-column:1/-1;margin:8px 0 0;text-align:left}#recipeList .rsec h3{margin:0;font-size:16px;color:#e3b448;text-shadow:var(--shadow)}#recipeList .rsec p{margin:2px 0 0}
@@ -802,6 +803,16 @@ input[type=number]{appearance:textfield;-moz-appearance:textfield}input[type=num
 #boxNote .need{display:flex;align-items:center;gap:5px}#boxNote .need img{width:22px;height:22px;image-rendering:pixelated}#boxNote .short{color:#ff9a8a}
 #boxNote .lamp{width:12px;height:12px;background:#6b6a78;box-shadow:0 0 0 3px #0c0b10}#boxNote .green{background:#5fe08a}#boxNote .yellow{background:#e3b448}#boxNote .red{background:#e0584a}#boxNote button{font:inherit}
 #invScreen .card.invCard.creative{width:min(1220px,calc(100vw - 72px));height:min(660px,calc(100vh - 64px));box-sizing:border-box}
+/* a chest, a machine with slots or the crafting table: a window with its name across the top, like the computer's, its slots in the middle, and under a line what you carry */
+body:has(#invScreen:not(.hidden)) #hotbar{visibility:hidden}
+#boxHead{display:none}.invCard.boxed .inv-tabs,.invCard.boxed .hot .inv-h,.invCard.boxed #packTitle,.invCard.boxed #packEmpty{display:none}
+#invScreen .card.invCard.boxed{padding:0 0 20px;gap:0;width:max-content;min-width:calc(9*var(--slot) + 16px + 88px)}
+.boxed #boxHead{display:flex;align-items:center;gap:12px;background:rgba(0,0,0,.35);box-shadow:inset 0 -2px 0 rgba(227,180,72,.45);padding:9px 10px 11px 18px}
+#boxHead h2{flex:1;margin:0;font-size:20px;line-height:1.2;color:var(--gold);text-align:left}#boxHead button{margin:0}#boxHead #boxRecipes{min-height:0;height:32px;padding:0 14px;font-size:15px}
+.boxed .invTop{flex-direction:column;align-items:center;gap:0}.boxed .invTop>.panel{padding:22px 24px;min-width:0;display:flex;flex-direction:column;align-items:center}.boxed .invTop>.panel.hidden{display:none}
+.boxed #packWrap{align-self:stretch;border-top:2px solid rgba(227,180,72,.45);padding:18px 24px 0!important}.boxed .panel.hot{align-self:center;border:0;padding:18px 0 0}.boxed .invTop:not(.packed)~.hot{align-self:stretch;border-top:2px solid rgba(227,180,72,.45);display:flex;justify-content:center}.boxed .invTop:not(.packed) #packWrap{display:none}
+.boxed.showRecipes #invRecipes{padding:16px 22px 0;box-sizing:border-box}
+#boxNote:empty{display:none}#boxNote.says{margin-top:16px}
 /* the inventory's tabs look like every other choice of one (.pick) */
 .inv-tabs{flex-wrap:wrap;gap:0;box-sizing:border-box;margin:3px 3px 6px;padding:4px;background:#17161c;box-shadow:0 0 0 3px #0c0b10,inset 3px 3px 0 #000}
 .inv-tabs .gtab{flex:1 1 auto;width:auto;min-width:0;height:40px;min-height:0;margin:0;padding:0 14px;font-size:18px;text-align:center;color:var(--muted);background:none;box-shadow:none}.inv-tabs .gtab:hover{color:#fffaee;background:none;box-shadow:none;filter:none}

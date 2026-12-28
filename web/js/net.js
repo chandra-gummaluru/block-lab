@@ -5,7 +5,7 @@
 import './api.js';   // load order: the module before this one runs first
 import { G } from './state.js';
 import * as THREE from 'three';
-import { addItems, B, BLOCKS, PROTOCOL_VERSION, SEA, addChunk, chunks, getChunk, hooks, key, loadRegistry, receiveChunk, setBlock, setCause, setSeed, setTickCount, settings } from './engine.js';
+import { addItems, lightConduits, setConduit, setConduits, B, BLOCKS, PROTOCOL_VERSION, SEA, addChunk, chunks, getChunk, hooks, key, loadRegistry, receiveChunk, setBlock, setCause, setSeed, setTickCount, settings } from './engine.js';
 import { buildMips, modTiles, resolveTiles } from './textures.js';
 import { iconCache } from './icons.js';
 import { carried, scene } from './render.js';
@@ -92,6 +92,8 @@ async function handle(data) {
     case 'error': if (G.state === 'title' && formError(msg.message)) break; toast(msg.message); if (G.state === 'title') $('titleMsg').textContent = msg.message; break;
     case 'chapter': case 'bookPicture': bookEvent(msg); break;
     case 'sign': setSign(msg.at, msg.text); break;
+    case 'conduit': setConduit(msg.at, msg.v); break;
+    case 'lit': lightConduits(msg.on, msg.off); break;
     case 'toast': toast(msg.message); break;
     case 'book': showBook(msg); break;
     case 'bookChanged': bookChanged(); break;
@@ -152,7 +154,7 @@ function applyServerSettings(s) {
 
 async function onWelcome(msg) {
   clearWorld(); clearOthers(); net.requested.clear();
-  loadRegistry(msg.registry); applyTextures(); setSigns(msg.signs);
+  loadRegistry(msg.registry); applyTextures(); setSigns(msg.signs); setConduits(msg.conduits, msg.lit);
   net.id = msg.id; net.name = msg.name; net.single = msg.single; G.online = true;
   const w = msg.world;
   setSeed(w.seed); setTickCount(w.tick); applyServerSettings(w.settings);

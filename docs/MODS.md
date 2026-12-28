@@ -91,7 +91,7 @@ api.blocks.define('name',
     hardness=1, tool='pickaxe',        # how long it takes to break, and which tool is fast
     drops='other_item',                # or [('item', count), ...]; default: the block itself
     transparent=False, cross=False, solid=True, light=0,
-    pliers=True,                       # only pliers take it out (wires, pipes and anything with pins are like that unless you say False)
+    pliers=True,                       # only pliers take it out (wires and anything with pins are like that unless you say False)
     on_update=fn,                      # this block or a neighbour changed
     on_tick=fn,                        # a tick asked for with world.schedule_tick came due
     on_random_tick=fn,                 # now and then, at random (growth, decay)

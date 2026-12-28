@@ -298,6 +298,7 @@ export function matchRecipe(grid, size) {
 // ----- the game tells the rest of the browser about changes through these -----
 export const hooks = {
   chunkDirty(_ch) {},                       // a chunk's blocks changed and it needs redrawing
+  conduit(_x, _y, _z) {},                   // a conduit or a cover plate changed
   light(_x, _y, _z, _id) {},                // a light-giving block appeared or disappeared
   blockChange(_x, _y, _z, _from, _to, _meta, _cause) {},   // cause: 'player' | 'script' | 'net'
   chunkReady(_ch) {},                       // a chunk arrived from the server
@@ -367,6 +368,37 @@ export function addChunk(ch) {
   hooks.chunkReady(ch);
 }
 
+// ----- conduits (a wire through a solid block) and cover plates (a plug point with a name, on a side of one). The block itself stays what it is -----
+export const conduits = new Map();            // 'x,y,z' -> { x, y, z, o: the sides a wire comes out of, a bit for each of DIRS6, p: { side: [name, turn] } }
+export const conduitsIn = new Map();          // chunk key -> the ones in it
+export const cell = (x, y, z) => `${x},${y},${z}`;
+/** Whether a wire can go through this kind of block (as World.takes_conduit). */
+export const takesConduit = id => { const b = BLOCKS[id]; return !!id && !!OPAQUE[id] && !!SOLID[id] && !b.usable && !b.station && !b.container && b.name !== 'crafting_table' && b.name !== 'bedrock'; };
+/** Is there a wire coming out of this side of the block? */
+export const opens = (x, y, z, side) => { const c = conduits.size && conduits.get(cell(x, y, z)); return !!c && !!(c.o >> side & 1); };
+function redraw(x, y, z) { const lx = x & 15, lz = z & 15; for (const [dx, dz] of [[0, 0], [lx === 0 ? -1 : lx === 15 ? 1 : 0, 0], [0, lz === 0 ? -1 : lz === 15 ? 1 : 0]]) { const n = getChunk((x >> 4) + dx, (z >> 4) + dz); if (n && !n.dirty) { n.dirty = true; hooks.chunkDirty(n); } } }
+export function setConduit([x, y, z], v) {
+  const k = cell(x, y, z), ck = key(x >> 4, z >> 4), old = conduits.get(k), there = conduitsIn.get(ck) || conduitsIn.set(ck, new Set()).get(ck);
+  if (old) { conduits.delete(k); there.delete(old); }
+  if (v && (v[0] || v[1])) { const c = { x, y, z, o: v[0], p: v[1] || {}, lit: old?.lit || false }; conduits.set(k, c); there.add(c); }
+  redraw(x, y, z); hooks.conduit(x, y, z);
+}
+export function setConduits(all, lit) { conduits.clear(); conduitsIn.clear(); for (const [k, v] of Object.entries(all || {})) setConduit(k.split(',').map(Number), v); lightConduits(lit || [], []); }
+export function lightConduits(on, off) { for (const [list, v] of [[on, true], [off, false]]) for (const at of list) { const c = conduits.get(cell(...at)); if (c && c.lit !== v) { c.lit = v; redraw(...at); } } }
+/** What a player does to one side of a block, as World.fit: the new [open sides, plates]. */
+export function fitted(c, side, op, turn = 0) {
+  let o = c?.o || 0; const p = { ...(c?.p || {}) };
+  if (op === 'open') o = o ? o ^ 1 << side : 1 << side | 1 << (side ^ 1);
+  else if (op === 'plate') p[side] ??= ['', turn];
+  else if (p[side]) delete p[side]; else if (o >> side & 1) o ^= 1 << side; else o = 0;
+  return [o, ...(Object.keys(p).length ? [p] : [])];
+}
+/** Which way a plate's own right and top point, and out from the block. turn: for the ones on a floor or a ceiling, the way the player looked (0 north, 1 east...). */
+export function plateAxes(side, turn = 0) {
+  const n = DIRS6[side], [a, b] = [[0, -1], [1, 0], [0, 1], [-1, 0]][turn & 3], u = n[1] ? [a * n[1], 0, b * n[1]] : [0, 1, 0];
+  return { n, u, r: [u[1] * n[2] - u[2] * n[1], u[2] * n[0] - u[0] * n[2], u[0] * n[1] - u[1] * n[0]] };
+}
+
 // ----- changing blocks -----
 export let currentCause = 'script';
 export function setCause(c) { currentCause = c; }   // who is changing blocks right now: 'player' | 'script' | 'net'
@@ -386,6 +418,7 @@ export function setBlock(x, y, z, id, meta = 0) {
     const n = getChunk(cx + dx, cz + dz); if (n) { n.dirty = true; hooks.chunkDirty(n); }
   }
   if (BLOCKS[old].light || BLOCKS[id].light) hooks.light(x, y, z, id);
+  if (old !== id && conduits.size && conduits.has(cell(x, y, z)) && !takesConduit(id)) setConduit([x, y, z], null);
   hooks.blockChange(x, y, z, old, id, meta, currentCause);
   return true;
 }

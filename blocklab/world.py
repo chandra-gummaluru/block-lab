@@ -50,6 +50,9 @@ class World:
         self.seed = int(seed)
         self.settings = {**DEFAULT_SETTINGS, **(settings or {})}
         self.signs = {}  # 'x,y,z' -> what's written on the sign there
+        self.conduits = {}  # (x, y, z) -> {'o': the sides of that block a wire comes out of, a bit for each of DIRS6, 'p': {side: [name, turn]}, its cover plates}
+        self.lit = set()    # the ones of those that carry a 1 now (see circuits)
+        self.on_conduit = lambda at, v: None
         self.boxes = {}  # 'x,y,z' -> what a chest, barrel or shelves there holds: a list of slots, None or {item, count}
         self.jobs = {}   # 'x,y,z' -> what a furnace or kiln there is making: {out: [item, n], start: tick, dur: ticks}
         self.gen = Generator(registry, self.seed, self.settings['worldType'], self.settings.get('geology', True), self.settings.get('land'))
@@ -123,8 +126,39 @@ class World:
         self.updates.append((x, y, z))
         for dx, dy, dz in DIRS6: self.updates.append((x + dx, y + dy, z + dz))
         if self.signs and old != id: self.signs.pop(f'{x},{y},{z}', None)
+        if self.conduits and (x, y, z) in self.conduits and not self.takes_conduit(id): self.set_conduit((x, y, z), None)
         for fn in self.listeners: fn(x, y, z, old, id, meta, self.cause)
         return True
+
+    # ----- conduits and cover plates: a wire through a block, and a named plug point on a side of it. The block itself stays what it is -----
+    def takes_conduit(self, id):
+        """Whether a wire can go through this kind of block: a full, solid one that does nothing of its own."""
+        b = self.reg.blocks[id]
+        return bool(id and b.opaque and b.solid and not b.on_use and not b.station and not b.extra.get('container') and b.name not in ('crafting_table', 'bedrock'))
+
+    def set_conduit(self, at, v):
+        """v: {'o': open sides, 'p': plates}, or None. With nothing open and no plate there's nothing left of it."""
+        at = tuple(at); v = {'o': int(v.get('o', 0)) & 63, 'p': dict(v.get('p') or {})} if v and (v.get('o') or v.get('p')) else None
+        if v: self.conduits[at] = v
+        elif self.conduits.pop(at, None) is None: return
+        if not v: self.lit.discard(at)
+        self.on_conduit(at, v)
+
+    def fit(self, at, side, op, name='', turn=0):
+        """What a player does to one side of a block: 'open' (with a conduit in hand: the side opens and so does the one across from it, or on one that
+        has a wire already the side opens or closes), 'plate', 'name' or 'out' (with pliers). As fitted() in web/js/engine.js."""
+        old = self.conduits.get(at); v = {'o': old['o'], 'p': dict(old['p'])} if old else {'o': 0, 'p': {}}
+        if op == 'open': v['o'] = v['o'] ^ 1 << side if v['o'] else 1 << side | 1 << (side ^ 1)
+        elif op == 'plate': v['p'].setdefault(side, ['', turn & 3])
+        elif op == 'name' and side in v['p']: v['p'][side] = [' '.join(str(name).split())[:24], v['p'][side][1]]
+        elif op == 'out':
+            if side in v['p']: del v['p'][side]
+            elif v['o'] >> side & 1: v['o'] ^= 1 << side
+            else: v['o'] = 0
+        self.set_conduit(at, v)
+
+    @staticmethod
+    def conduit_json(v): return [v['o'], *([{str(k): p for k, p in v['p'].items()}] if v['p'] else [])]
 
     def schedule_tick(self, x, y, z, delay=1):
         t = self.tick_count + max(1, int(delay))
@@ -203,7 +237,8 @@ class World:
 
     def to_json(self):
         return {'format': 'blocklab-world', 'version': 4, 'seed': self.seed, 'settings': self.settings, 'tick': self.tick_count,
-                'rng': self.rng.get_state(), 'edits': self.edits_to_json(), 'blockNames': self.reg.names(), 'jobs': self.jobs, 'boxes': self.boxes, 'signs': self.signs}
+                'rng': self.rng.get_state(), 'edits': self.edits_to_json(), 'blockNames': self.reg.names(), 'jobs': self.jobs, 'boxes': self.boxes, 'signs': self.signs,
+                'conduits': {','.join(map(str, at)): self.conduit_json(v) for at, v in self.conduits.items()}}
 
     @classmethod
     def from_json(cls, registry, d):
@@ -215,6 +250,8 @@ class World:
         w.edits_from_json(d.get('edits'), d.get('blockNames'), int(d.get('version', 3)))
         w.boxes = {k: v for k, v in (d.get('boxes') or {}).items() if isinstance(v, list)}
         w.signs = {k: v for k, v in (d.get('signs') or {}).items() if isinstance(v, str)}
+        for k, v in (d.get('conduits') or {}).items():
+            w.conduits[tuple(map(int, k.split(',')))] = {'o': int(v[0]), 'p': {int(s): [str(p[0]), int(p[1])] for s, p in (v[1] if len(v) > 1 else {}).items()}}
         w.jobs = {k: j for k, j in (d.get('jobs') or {}).items() if isinstance(j, dict) and 'out' in j}
         return w
 

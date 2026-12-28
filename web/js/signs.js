@@ -1,6 +1,6 @@
 // What's written on signs, name plates and other blocks that take a name (sign: true, 'plate' or 'label'). The words are kept by the server with the world; here each sign near you gets a small picture of them on its board.
 import * as THREE from 'three';
-import { BLOCKS, MODEL, getBlock, getMeta, hooks } from './engine.js';
+import { BLOCKS, MODEL, conduits, getBlock, getMeta, hooks, plateAxes } from './engine.js';
 import { scene } from './render.js';
 import { player } from './player.js';
 import { ask } from './mods.js';
@@ -8,7 +8,7 @@ import { send } from './net.js';
 
 const words = new Map(), shown = new Map(), FAR = 40;      // 'x,y,z' -> text; and -> the mesh that shows it
 // where the words go: how wide and high (in 16ths), how high their middle is, and how far out from the back of the block
-const KINDS = { true: { w: 14, h: 9, up: 8, out: 1 }, plate: { w: 14, h: 4, up: 3, out: 1 }, label: { w: 14, h: 4, up: 13, out: 16 } };
+const KINDS = { cover: { w: 12, h: 4 }, true: { w: 14, h: 9, up: 8, out: 1 }, plate: { w: 14, h: 4, up: 3, out: 1 }, label: { w: 14, h: 4, up: 13, out: 16 } };
 let font = null;
 /** The words as large as they fit, in the middle: on the lines they were written on if that's large enough to read, and otherwise wrapped. */
 function picture(text, { w, h }) {
@@ -38,11 +38,31 @@ export function setSigns(all) { for (const k of [...shown.keys()]) hide(k); word
 export function setSign([x, y, z], text) { const k = `${x},${y},${z}`; hide(k); if (text) words.set(k, text); else words.delete(k); }
 /** A block changed: the words on a sign that's gone go too. */
 export const signChanged = (x, y, z) => { if (words.size) { const k = `${x},${y},${z}`; if (words.has(k) && !BLOCKS[getBlock(x, y, z)].sign) { hide(k); words.delete(k); } } };
+// The names on cover plates, which belong to a side of a block: 'x,y,z/side' -> its mesh
+const names = new Map(), drop = (k, m) => { scene.remove(m); m.material.map.dispose(); m.material.dispose(); names.delete(k); };
+let platesAt = 0; hooks.conduit = () => { platesAt = 0; };
+function updatePlates() {
+  if (platesAt-- > 0 || !(conduits.size || names.size)) return; platesAt = 4;
+  const now = new Set();
+  for (const [k, c] of conduits) if (Math.abs(c.x - player.pos.x) < FAR && Math.abs(c.z - player.pos.z) < FAR) for (const [side, [name, turn]] of Object.entries(c.p)) {
+    if (!name) continue; const id = `${k}/${side}`, was = `${name}/${turn}`; now.add(id); if (names.get(id)?.userData.was === was) continue;
+    if (names.has(id)) drop(id, names.get(id));
+    const { n, r, u } = plateAxes(+side, turn), m = new THREE.Mesh(boards.cover, new THREE.MeshBasicMaterial({ map: picture(name, KINDS.cover), transparent: true, alphaTest: 0.35, polygonOffset: true, polygonOffsetFactor: -1 }));
+    const at = i => [c.x, c.y, c.z][i] + 0.5 + n[i] * (0.5 + 0.55 / 16) + u[i] * 4.5 / 16;
+    m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...r), new THREE.Vector3(...u), new THREE.Vector3(...n))); m.position.set(at(0), at(1), at(2)); m.userData.was = was; scene.add(m); names.set(id, m);
+  }
+  for (const [k, m] of names) if (!now.has(k)) drop(k, m);
+}
+hooks.editPlate = async (at, side) => {
+  const got = await ask('sign', { title: 'Cover plate', fields: [{ name: 'text', label: '', max: 24, value: conduits.get(at.join())?.p[side]?.[0] || '' }] });
+  if (got) send({ t: 'fit', at, side, op: 'name', name: got.values.text });
+};
 /** Every few frames: show the ones that are near. */
 export function updateSigns() {
-  if (!words.size) return;
+  if (!words.size && !conduits.size && !names.size) return;
   if (!font) { font = document.fonts?.load('32px VT323').catch(() => {}) || Promise.resolve(); font.then(() => { font.ready = true; }); }
   if (!font.ready) return;
+  updatePlates();
   for (const k of words.keys()) {
     const [x, y, z] = k.split(',').map(Number), near = Math.abs(x - player.pos.x) < FAR && Math.abs(z - player.pos.z) < FAR && BLOCKS[getBlock(x, y, z)]?.sign, m = shown.get(k), meta = near ? getMeta(x, y, z) : 0;
     if (m && (!near || m.userData.meta !== meta)) hide(k);

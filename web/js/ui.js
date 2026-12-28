@@ -164,14 +164,15 @@ export function openInventory(size, box = false) {
   G.craftSize = size; G.craft = new Array(size * size).fill(null);
   G.state = 'inventory'; mouse.left = mouse.right = false; keys.clear();
   if (document.pointerLockElement) document.exitPointerLock();
+  const win = !!size || box; $('invCard').classList.toggle('boxed', win); $('boxRecipes').classList.toggle('hidden', !size); if (size) $('boxTitle').textContent = 'Crafting table';
   $('craftWrap').classList.toggle('hidden', !size);   // the inventory (E) has no crafting: that happens at a crafting table
   $('equipWrap').classList.toggle('hidden', !!size || box);
   const cg = $('craftGrid'); cg.style.gridTemplateColumns = `repeat(${size},var(--slot))`; makeSlots(cg, size * size, 'craft');
   layoutPack(); makeSlots($('hotInv'), 9, 'inv', 0);
-  const creative = G.mode === 'creative'; $('invCard').classList.toggle('creative', creative);
+  const creative = G.mode === 'creative' && !win; $('invCard').classList.toggle('creative', creative);
   if (creative && !$('palette').children.length) buildPalette();
   $('palSearch').value = '';
-  invTab(creative && !size && !box ? 'palette' : 'items'); $('invScreen').classList.remove('hidden'); renderInv();
+  invTab(creative ? 'palette' : 'items'); $('invScreen').classList.remove('hidden'); renderInv();
 }
 export function closeInventory() {
   for (const s of G.craft) if (s) dropAtFeet(s.item, addItem(s.item, s.count, s.out));   // what doesn't fit lands at your feet
@@ -185,7 +186,7 @@ const EQ_LABEL = { head: 'head', body: 'body', legs: 'legs', feet: 'feet', back:
 export function layoutPack() {
   const n = packSlots(), b = G.equip.back;
   makeSlots($('mainInv'), n, 'inv', 9);
-  $('mainInv').classList.toggle('hidden', !n); $('packEmpty').classList.toggle('hidden', !!n);
+  $('mainInv').classList.toggle('hidden', !n); $('packEmpty').classList.toggle('hidden', !!n); document.querySelector('.invTop').classList.toggle('packed', !!n);
   $('packTitle').textContent = b ? `${ITEMS[b.item].display} · ${n} slots` : 'Backpack';
 }
 const packEmptyFrom = n => G.inv.slice(9 + n, 36).every(x => !x);   // nothing kept beyond the first n backpack slots
@@ -410,10 +411,12 @@ function markTabs() {
 export function invTab(which) {
   tab = which; $('tip')?.classList.add('hidden');
   $('invCard').classList.toggle('showRecipes', which === 'recipes'); $('invCard').classList.toggle('showPalette', which === 'palette');
+  $('boxRecipes').setAttribute('aria-pressed', String(which === 'recipes')); $('boxRecipes').textContent = which === 'recipes' ? 'Back' : 'Recipes';
   if (which === 'palette') filterPalette(); else markTabs();
   if (which === 'recipes') { if (!recipesBuilt) buildRecipes(); $('recipeSearch').focus(); }
 }
 document.querySelectorAll('.inv-tabs [data-inv]').forEach(b => { b.onclick = () => invTab(b.dataset.inv); });
+$('boxRecipes').onclick = () => invTab(tab === 'recipes' ? 'items' : 'recipes'); $('boxClose').onclick = () => closeInventory();
 $('recipeSearch').oninput = filterRecipes;
 setInterval(() => {   // ingredients that come in kinds take turns, once a second
   if ((!$('invCard').classList.contains('showRecipes') || $('invScreen').classList.contains('hidden')) && !station) return;

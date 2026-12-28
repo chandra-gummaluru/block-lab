@@ -1,6 +1,6 @@
 # Lab 5: SOS
 
-Planes sometimes pass high over the valley at night, and the beacon you put on the roof in Lab 1 is the only way they'll know you're here. You could flash SOS on it by hand, but nobody can stay up all night, every night, in case a plane goes by. The beacon has to signal by itself.
+Planes sometimes pass high over the valley at night, and the beacon you set up on the deck in Lab 1 is the only way they'll know you're here. You could flash SOS on it by hand, but nobody can stay up all night, every night, in case a plane goes by. The beacon has to signal by itself.
 
 SOS in Morse code is three short flashes, three long flashes, then three short flashes again. Time is measured in *units*. A short flash lasts 1 unit and a long flash lasts 3, with 1 unit of dark between flashes in the same letter and 3 units of dark between letters. After each SOS, the beacon stays dark for a while before it starts again. That makes a pattern 40 units long, which repeats all night:
 
@@ -12,9 +12,9 @@ Written as bits, 1 for light and 0 for dark, from unit 0 to unit 39:
 1010100011101110111000101010000000000000
 ```
 
-The beacon light is already on the roof, and the switch from Lab 1 is inside the house. A daylight sensor behind the house tells you when it's dark. You'll add a clock to time the flashes, which you can print at the Fabricator.
+The beacon light is already on the deck, and the switch from Lab 1 is inside the house. A daylight sensor behind the house tells you when it's dark. You'll add a clock to time the flashes, which you can print at the Fabricator.
 
-Everything is already cabled to the lookout on the hill, where the SOS circuit will go. To get there, take the path round the back of the house and carry on up the hill. The terminals are in the low walls on either side:
+Everything is already cabled to the lookout on the hill, where the SOS circuit will go. To get there, take the path round the back of the house and carry on up the hill. The cover plates are on the low walls on either side:
 
 ![The daylight sensor, switch and clock cabled to the SOS circuit.](sos-cabling.png)
 
@@ -69,11 +69,11 @@ Each chip is small enough to reason about on its own, and when something goes wr
 
 Once `sos` passes its test bench:
 
-1. In the house, look at your switch and wire from Lab 1. The upper terminal, `bcn3`, is the cable for the beacon light, and the lower one, `swt1`, is the cable for the switch. With pliers, take out the one piece of wire between the switch and `bcn3`. The switch is now connected only to its own cable, and the wire from the roof only to the light's.
-2. Take the chip and a clock up to the lookout. Stand with your back to the input terminals (`day3` and `swt1`), facing the output (`bcn3`) and the lake.
+1. In the house, look at your switch and wire from Lab 1. The switch is on the plate for its own cable, `swt1`, and the wire joins it to `bcn3`, the cable for the beacon light. With pliers, take out the wire right above the switch. The switch is now connected only to its own cable, and the light only to its own.
+2. Take the chip and a clock up to the lookout. Stand with your back to the input plates (`day3` and `swt1`), facing the output (`bcn3`) and the lake.
 3. Place the chip in the middle, in line with `bcn3`. It's 3 blocks long and runs to your right. Its first pin is `clk`, then `day3`, then `swt1`.
-4. The clock has no terminal. Place it right behind the `clk` pin, facing the same way as the chip.
-5. Run a straight line of crossovers from each terminal to its pin: 3 lines of 2, so print 8.
+4. The clock has no cable. Place it right behind the `clk` pin, facing the same way as the chip.
+5. Run a straight line of crossovers from each plate to its pin: 3 lines of 2, so print 8.
 6. Turn the switch in the house on, and wait for night.
 
 ## Demo Checklist

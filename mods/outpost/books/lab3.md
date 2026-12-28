@@ -2,13 +2,13 @@
 
 Winter is coming, and before you can keep the house warm and the greenhouse alive, you need to know how cold it is, inside and out. Temperature is measured in *notches*. Water freezes at 0 notches: above that, rain falls and the lake flows; below it, it snows and the lake ices over.
 
-There are three thermometers: one outside, one inside the house and one in the greenhouse. On the back wall of the house, across from the door, is an empty temperature board: five terminals in a row. Print a dial and four 7-segment displays at the Fabricator, and hang them on it, from left to right:
+There are three thermometers: one outside, one inside the house and one in the greenhouse. On the back wall of the house, across from the door, is an empty temperature board: five cover plates in a row. Print a dial and four 7-segment displays at the Fabricator, and hang them on it, from left to right:
 
 - the dial on `sel1`, to choose which temperature to show
 - a display on `lbl1`, to say which one you're looking at
 - displays on `sgn1`, `ten1` and `one1`, for the reading itself: the minus sign, the tens and the ones
 
-Everything is already cabled to the weather station, a clearing behind the house, where your circuit will go. To get there, take the path round the back of the house to the mast with a white flag. The terminals are in the low walls on either side of the clearing:
+Everything is already cabled to the weather station, a clearing behind the house, where your circuit will go. To get there, take the path round the back of the house to the mast with a white flag. The cover plates are on the low walls on either side of the clearing:
 
 ![The thermometers, dial and displays cabled to the weather station.](weather-cabling.png)
 
@@ -85,9 +85,9 @@ Each chip is small enough to reason about on its own, and when something goes wr
 
 Once `station` passes its test bench, take it out to the weather station and wire it up the way you did in Lab 2:
 
-1. Stand with your back to the input terminals (`sel1` to `tmp3`), facing the outputs (`lbl1` to `ten1`) and the house.
+1. Stand with your back to the input plates (`sel1` to `tmp3`), facing the outputs (`lbl1` to `ten1`) and the house.
 2. Place the chip in the middle of the clearing, in line with `sel1` and `lbl1`. It's 4 blocks long and runs to your right.
-3. Run a straight line of crossovers from each terminal to its pin: 8 lines of 3, so print 24.
+3. Run a straight line of crossovers from each plate to its pin: 8 lines of 3, so print 24.
 
 ## Demo Checklist
 

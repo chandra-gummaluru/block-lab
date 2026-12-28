@@ -137,3 +137,35 @@ def icon(kind, label=None):
     draw = {'house_tank': tank, 'garden_tank': lambda t: tank(t, 'g'), 'rain_barrel': lambda t: (tank(t), t.rect(4, 3, 11, 3, 'M')),
             'pump': pump, 'valve': valve, 'gauge': gauge, 'rain': rain, 'ice': ice, 'mud': mud, 'filter': filt, 'warning': warn, 'fabricator': fab}[kind]
     return _machine(draw, label)
+
+
+def fittings():
+    """A cover plate (its contact off, on, and none), its edge, and the hole a bare conduit leaves, off and on."""
+    pal = {'s': '#7d8590', 'h': '#9aa2ad', 'd': '#525963', 'b': '#434a54', 'w': '#ece2c8', 'v': '#cfc3a4', 'k': '#2a2f37', 'x': '#17120f'}
+    def plate(on):
+        t = Grid('s'); t.frame('d'); t.rect(1, 1, 14, 1, 'h'); t.rect(2, 2, 13, 5, 'w'); t.rect(2, 5, 13, 5, 'v')
+        for x in (2, 13): t.px(x, 13, 'b')
+        if on is None: t.rect(5, 10, 10, 10, 'd'); return t.tex(pal)
+        t.rect(5, 7, 10, 12, 'k'); t.rect(6, 8, 9, 11, 'm'); t.rect(6, 8, 9, 8, 'c'); t.rect(6, 11, 9, 11, 'e')
+        return t.tex({**pal, 'm': _copper(on)['m'], 'c': _copper(on)['h'], 'e': _copper(on)['e']})
+    def hole(on):
+        t = Grid('x'); t.rect(6, 6, 9, 9, 'm'); t.rect(6, 6, 9, 6, 'c'); t.rect(6, 9, 9, 9, 'e')
+        return t.tex({**pal, 'm': _copper(on)['m'], 'c': _copper(on)['h'], 'e': _copper(on)['e']})
+    return {'top': plate(False), 'bottom': plate(True), 'back': plate(None), 'front': Grid('s').tex(pal), 'left': hole(False), 'right': hole(True)}
+
+
+def _icon(pal, draw):
+    t = Grid('.'); draw(t); return {'pal': pal, 'rows': [''.join(r) for r in t.g]}
+
+
+def _conduit(t):
+    t.rect(0, 6, 15, 9, 'a'); t.rect(0, 6, 15, 6, 'b'); t.rect(0, 9, 15, 9, 'c')
+    t.rect(4, 2, 11, 13, 'd'); t.rect(4, 2, 11, 2, 'e'); t.rect(4, 13, 11, 13, 'f'); t.rect(5, 3, 5, 12, 'e'); t.rect(10, 3, 10, 12, 'f')
+
+
+def _plate(t):
+    t.rect(2, 2, 13, 13, 'd'); t.rect(2, 2, 13, 2, 'e'); t.rect(2, 13, 13, 13, 'f'); t.rect(3, 3, 12, 5, 'w'); t.rect(4, 4, 9, 4, 'i'); t.rect(6, 7, 10, 11, 'k'); t.rect(7, 8, 9, 10, 'a')
+
+
+CONDUIT_ICON = _icon({'a': '#c9743b', 'b': '#eda36b', 'c': '#8a4a22', 'd': '#8d96a0', 'e': '#c4ccd4', 'f': '#646c76'}, _conduit)
+PLATE_ICON = _icon({'a': '#c9743b', 'd': '#8d96a0', 'e': '#c4ccd4', 'f': '#525963', 'w': '#ece2c8', 'i': '#6a5a44', 'k': '#2a2f37'}, _plate)

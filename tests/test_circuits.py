@@ -1,4 +1,5 @@
 """The circuits mod in a real world: wiring, gates, pins, saving and placing chips, and the chip tester."""
+import json
 import shutil
 import sys
 import tempfile
@@ -39,14 +40,14 @@ class BooksTest(unittest.TestCase):
 
 class PliersTest(unittest.TestCase):
     def test_what_only_pliers_take_out(self):
-        """Wires, parts, machines with pins, pipes and the computer's things: everything a stray click could ruin. Nothing else."""
+        """Wires, parts, machines with pins and the computer's things. Nothing else: a pipe isn't electrical."""
         d = Path(tempfile.mkdtemp())
         try:
             r = Room(d, MODS, log=quiet); r.open('w', create={'seed': 7, 'settings': {'worldType': 'flat'}, 'mods': ['circuits', 'outpost', 'machines']})
             only = {b['name'] for b in r.registry.to_client()['blocks'] if b.get('only') == 'pliers'}
-            for n in ('circuits:wire', 'circuits:wire_red_on', 'circuits:and', 'circuits:chip', 'circuits:tester', 'outpost:pump', 'outpost:tank', 'outpost:pipe', 'outpost:pipe_wet', 'outpost:sensor_rain', 'outpost:display_7',
-                      'outpost:intake', 'outpost:bus', 'outpost:computer', 'outpost:fabricator', 'machines:motor'): self.assertIn(n, only)
-            for n in ('grass', 'spruce_planks', 'spruce_chest', 'sign', 'outpost:quartz_ore', 'machines:seat', 'machines:trough'): self.assertNotIn(n, only)
+            for n in ('circuits:wire', 'circuits:wire_red_on', 'circuits:and', 'circuits:chip', 'circuits:tester', 'outpost:pump', 'outpost:tank', 'outpost:sensor_rain', 'outpost:display_7',
+                      'outpost:bus', 'outpost:computer', 'outpost:fabricator', 'machines:motor'): self.assertIn(n, only)
+            for n in ('grass', 'spruce_planks', 'spruce_chest', 'sign', 'outpost:quartz_ore', 'outpost:pipe', 'outpost:pipe_wet', 'outpost:intake', 'machines:seat', 'machines:trough'): self.assertNotIn(n, only)
             self.assertEqual(r.registry.items['pliers']['tool']['type'], 'pliers'); self.assertTrue(any(x.get('out') == ['pliers', 1] for x in r.registry.recipes))
         finally: shutil.rmtree(d)
 
@@ -124,6 +125,27 @@ class CircuitsTest(unittest.TestCase):
         said = self.board.describe((1, Y, 0)); self.assertEqual(said[:2], ['Terminal: lvl1', 'Value: 1']); self.assertTrue(any(l.startswith('To: Lamp') for l in said), said)
         self.r.handle(self.p, {'t': 'set', 'list': [[1, Y - 1, 1, 'circuits:wire', 0], [0, Y - 1, 1, 'circuits:switch_on', E], [2, Y, 1, 'circuits:lamp', 4 << 2]]}); self.tick()
         self.assertEqual(self.name(2, 1), 'circuits:lamp_on', 'up from under it, to a lamp on the wall'); self.assertEqual(self.r.world.signs['1,41,0'], 'lvl1')
+
+    def fit(self, x, y, z, side, op, **kw): self.r.handle(self.p, {'t': 'fit', 'at': [x, Y + y, z], 'side': side, 'op': op, **kw})
+
+    def test_a_conduit_goes_through_a_block(self):
+        """In on the side you click and out across from it; more sides open and close. Two can go through blocks side by side, and the blocks stay what they are."""
+        w = self.r.world; blocks = [[1, Y, z, 'spruce_planks', 0] for z in (0, 1)] + [[1, Y + 1, 0, 'stone', 0]]; self.r.handle(self.p, {'t': 'set', 'list': blocks})
+        self.put((0, 0, 'switch_on', E), (2, 0, 'lamp', E), (0, 1, 'switch', E), (2, 1, 'lamp', E))
+        for z in (0, 1): self.fit(1, 0, z, 1, 'open')
+        self.tick(); self.assertEqual(w.conduits[1, Y, 0], {'o': 3, 'p': {}}); self.assertEqual((self.name(1, 0), self.name(2, 0), self.name(2, 1)), ('spruce_planks', 'circuits:lamp_on', 'circuits:lamp')); self.assertEqual(w.lit, {(1, Y, 0)})
+        self.fit(1, 0, 0, 2, 'open'); self.fit(1, 1, 0, 3, 'open'); self.r.handle(self.p, {'t': 'set', 'list': [[1, Y + 2, 0, 'circuits:lamp', 0]]}); self.tick(); self.assertEqual(w.block_name(1, Y + 2, 0), 'circuits:lamp_on', 'and up through the block on top')
+        self.fit(1, 0, 0, 0, 'open'); self.tick(); self.assertEqual(self.name(2, 0), 'circuits:lamp', 'closed again')
+        # a plate, with a name
+        self.fit(1, 0, 0, 1, 'plate', turn=2); self.fit(1, 0, 0, 1, 'name', name='  lvl1 '); self.tick(); self.assertEqual(w.conduits[1, Y, 0]['p'], {1: ['lvl1', 2]}); said = self.board.describe((1, Y, 0)); self.assertEqual(said[:2], ['lvl1', 'Value: 1']); self.assertTrue(any(l.startswith('To: Lamp') for l in said), said)
+        again = type(w).from_json(self.r.registry, json.loads(json.dumps(w.to_json()))); self.assertEqual(again.conduits, w.conduits)
+        # pliers take off the plate, close an open side, and take out what's left from any other; a block that's gone takes its conduit with it
+        self.fit(1, 0, 0, 1, 'out'); self.assertEqual(w.conduits[1, Y, 0], {'o': 6, 'p': {}}); self.fit(1, 0, 0, 1, 'out'); self.assertEqual(w.conduits[1, Y, 0]['o'], 4); self.fit(1, 0, 0, 5, 'out'); self.assertNotIn((1, Y, 0), w.conduits)
+        self.r.handle(self.p, {'t': 'set', 'list': [[1, Y, 1, 'air', 0]]}); self.assertNotIn((1, Y, 1), w.conduits); self.fit(0, 0, 0, 1, 'open'); self.assertNotIn((0, Y, 0), w.conduits, 'not in a part'); self.assertEqual(set(w.conduits), {(1, Y + 1, 0)})
+
+    def test_a_circuit_can_go_through_a_conduit_into_a_chip(self):
+        self.r.handle(self.p, {'t': 'set', 'list': [[1, Y, 0, 'stone', 0]]}); self.put((0, 0, 'pin_in', E), (2, 0, 'pin_out', E), (3, 0, 'chipper', 0)); self.fit(1, 0, 0, 0, 'open')
+        self.board.set_params((0, Y, 0), name='a', w=1); self.board.set_params((2, Y, 0), name='y', w=1); self.use(3, 0); asked = self.inbox.mods('ask')[-1]; self.assertIn('Inputs: a', asked['lines'])
 
     def test_crossovers_side_by_side_and_against_parts(self):
         # two switches next door to each other, each straight down its own lane of crossovers to a lamp; a NOT gate's output goes into one too
@@ -483,6 +505,10 @@ class FabricatorTest(unittest.TestCase):
     def gives(self):
         return [m['data'] for m in self.inbox.got if isinstance(m, dict) and m.get('t') == 'mod' and m.get('type') == 'give']
 
+    def fill(self):
+        """The scrapped parts, out of the chest that turns up near the Fabricator and into its slots."""
+        self.open(2, -1); chest = next(b for b in self.r.world.boxes.values() if any(s and s['item'] == 'copper_ingot' for s in b)); return self.box(2, -1, [None] + [dict(s) for s in chest] + [None] * (10 - len(chest)))
+
     def stock(self):
         out = {}
         for s in self.box(2, -1)[1:10]:
@@ -499,7 +525,7 @@ class FabricatorTest(unittest.TestCase):
         self.assertIn('dev -# 4 link 42', '\n'.join(self.type('help')))
 
     def test_printing(self):
-        self.sit(); got = self.open(2, -1)['slots']; self.assertEqual(len(got), 11); self.assertEqual(self.stock(), {'copper_ingot': 96, 'clay': 48, 'iron_ingot': 24, 'outpost:quartz': 12, 'glass': 6})      # what the plane carried, for 3 people
+        self.sit(); self.assertEqual(self.open(2, -1)['slots'], [None] * 11, 'it starts out empty'); got = self.fill(); self.assertEqual(self.stock(), {'copper_ingot': 96, 'clay': 48, 'iron_ingot': 24, 'outpost:quartz': 12, 'glass': 6})      # what the plane carried, for 3 people
         self.assertEqual(self.type('dev -# 1 run')[1:], ['to   dev 1  0001  start printing', 'from dev 1  0011  no schematic in it'])
         got[0] = {'item': 'outpost:schematic_and', 'count': 4}; self.box(2, -1, got); self.assertEqual(self.type('dev -# 1')[1], 'from dev 1  0000  ready')
         self.assertEqual(self.type('dev -# 1 run 2')[1:], ['to   dev 1  0001  start printing', 'from dev 1  0001  printing 1 of 2'])
@@ -522,8 +548,8 @@ class FabricatorTest(unittest.TestCase):
         import fabricator
         self.place((20, 0, 'outpost:fabricator', 0))
         for _ in range(2): self.open(20, 0)
-        chests = [k for k in self.r.world.boxes if self.r.world.block_name(*map(int, k.split(','))) == 'spruce_chest']; self.assertEqual(chests, [f'21,{Y},0'], 'one, once')
-        plans = [x['item'] for x in self.r.world.boxes[chests[0]]]; self.assertLessEqual(len(plans), 27); self.assertEqual(set(fabricator.PLANS) - set(plans), {'outpost:schematic_disk', 'outpost:schematic_transmitter', 'outpost:schematic_receiver'})
+        chests = [k for k in self.r.world.boxes if self.r.world.block_name(*map(int, k.split(','))) == 'spruce_chest']; self.assertEqual(chests, [f'21,{Y},0', f'19,{Y},0'], 'one of schematics and one of materials, once')
+        plans = [x['item'] for x in self.r.world.boxes[chests[0]]]; self.assertLessEqual(len(plans), 27); self.assertEqual(set(fabricator.PLANS) - set(plans), {'outpost:schematic_terminal', 'outpost:schematic_tester', 'outpost:schematic_disk', 'outpost:schematic_transmitter', 'outpost:schematic_receiver'})
         for plan, item in fabricator.PLANS.items(): self.assertEqual(self.r.registry.items[plan]['plan'], item); self.assertIn(item, self.r.registry.items)
 
     def chip(self):
@@ -533,7 +559,7 @@ class FabricatorTest(unittest.TestCase):
         for n in ('chip', 'schematic'): self.r.new_item(f'circuits:{n}.nand2', display='nand2', stack=16)
 
     def test_chips_cost_their_parts(self):
-        self.chip(); self.sit(); box = self.open(2, -1)['slots']
+        self.chip(); self.sit(); self.fill()
         for plan in ('circuits:schematic.nand2', 'circuits:chip.nand2'):      # copies, from a schematic or a chip
             box = self.box(2, -1); box[0] = {'item': plan, 'count': 1}; self.box(2, -1, box); self.type('dev -# 1 run'); self.tick(41)
         self.assertEqual(self.box(2, -1)[10], {'item': 'circuits:chip.nand2', 'count': 2}); self.assertEqual((self.stock()['copper_ingot'], self.stock()['clay']), (92, 46))

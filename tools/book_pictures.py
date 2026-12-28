@@ -39,10 +39,10 @@ KINDS = [('air', '#101018'), ('stone', '#808080'), ('dirt', '#866043'), ('coal',
 def data():
     from fabricator import ITEM_OF, COSTS, MENU
     from devices import SEGMENTS
-    names = {'display': '7-segment display', 'pipe': '8 pipes', 'wire': '8 wires', 'cross': '4 crossovers', 'const': 'constant', 'intake': 'lake intake'}
+    names = {'display': '7-segment display', 'pipe': '8 pipes', 'wire': '8 wires', 'cross': '4 crossovers', 'conduit': '4 conduits', 'cover_plate': '4 cover plates', 'const': 'constant', 'intake': 'lake intake'}
     parts = []
     for item, count, key, shown in MENU.values():
-        if key in (None, 'terminal', 'wireless', 'disk'): continue      # (the terminals are already there, the wireless parts aren't in the labs, and a disk isn't a block)
+        if key in (None, 'terminal', 'wireless', 'disk'): continue      # (terminals aren't used any more, the wireless parts aren't in the labs, and a disk isn't a block)
         cost = {m: round(n * count) for m, n in COSTS[key].items()}
         name = names.get(item.split(':')[1]) or (shown if shown.split()[0].isupper() else shown[0].lower() + shown[1:]).replace('d flip', 'D flip').replace(' (LED)', '')
         parts.append({'block': item, 'name': name, 'cost': cost})

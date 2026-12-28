@@ -7,7 +7,9 @@ How blocks connect:
   - Wire joins wire with the same colour of band on all six sides. Different bands can run side by side without touching.
   - A crossover is two wires that don't touch, one running north-south and one east-west. Each goes straight through to whatever is on that
     side: a wire, a port, or the next crossover. So a row of crossovers side by side carries that many signals without joining them.
-  - A terminal is a block that a cable comes out of a wall through: one wire, from its front to its back, and down.
+  - A conduit is a wire through a solid block. It joins whatever is in front of each of its open sides, and nothing else, so conduits can run
+    side by side. They're kept with the world (World.conduits), not as blocks.
+  - A terminal is what cables ended in before there were conduits: one wire, from its front to its back, and down.
   - A part's port connects to whatever is right next to that side: a wire of any colour, or another part's port
     on the side facing back.
   - Parts that face a direction (gates, pins, chips) have their ports on named sides; switches, clocks and lamps
@@ -80,9 +82,9 @@ class _UF:
         if a != b: self.p[b] = a
 
 
-def build(blocks, cat, params, chips, chip_at, mode='world'):
+def build(blocks, cat, params, chips, chip_at, mode='world', conduits=None):
     """blocks: {pos: (block name, meta)}. params(pos) -> that block's settings. chips(name) -> a saved chip's record.
-    chip_at(pos) -> (anchor pos, record) for chip body blocks.
+    chip_at(pos) -> (anchor pos, record) for chip body blocks. conduits: {pos: its open sides, a bit for each of SIX}.
     Returns a Netlist: parts and nets for the simulator, plus where each part and net is in the world."""
     uf = _UF()
     wire_node = {}             # pos -> node
@@ -159,13 +161,19 @@ def build(blocks, cat, params, chips, chip_at, mode='world'):
             c['names'].append(pname)
         comps.append(c)
 
+    conduit_node = {}
+    for pos, sides in (conduits or {}).items():
+        node = conduit_node[pos] = uf.new()
+        for i, d in enumerate(SIX):
+            if sides >> i & 1: end_at[(pos, d)] = node
+
     # wires join same-colour wires
     for pos, node in wire_node.items():
         fam = cat.of(blocks[pos][0])
         for dx, dy, dz in SIX:
             n = (pos[0] + dx, pos[1] + dy, pos[2] + dz)
             if n in wire_node and cat.of(blocks[n][0]) == fam: uf.union(node, wire_node[n])
-    # a crossover's ends join the wire or crossover next to them
+    # the ends of a crossover or a conduit join what's next to them
     for (pos, dv), node in end_at.items():
         n = (pos[0] + dv[0], pos[1] + dv[1], pos[2] + dv[2])
         other = wire_node.get(n, end_at.get((n, (-dv[0], -dv[1], -dv[2]))))
@@ -195,7 +203,7 @@ def build(blocks, cat, params, chips, chip_at, mode='world'):
         parts.append(part)
     wire_net = {pos: net(node) for pos, node in wire_node.items()}
     cross_net = {at: net(node) for at, node in cross_node.items()}
-    return {'nets': len(net_of_root), 'parts': parts, 'comps': comps, 'wire_net': wire_net, 'cross_net': cross_net, 'problems': problems}
+    return {'nets': len(net_of_root), 'parts': parts, 'comps': comps, 'wire_net': wire_net, 'cross_net': cross_net, 'conduit_net': {pos: net(node) for pos, node in conduit_node.items()}, 'problems': problems}
 
 
 def to_chip(built, cat, name):
@@ -232,7 +240,7 @@ class Board:
         self.pending = {}       # pos -> (block, meta): visual changes to make this tick
         self.power = None      # fn() -> is there electricity? None: circuits don't need any (see the machines mod's generator)
         self.shown = None       # wire -> does it look on? None: look at them all
-        self.on_net = {}; self.lit_was = {}
+        self.on_net = {}; self.lit_was = {}; self.seen = []
         self.devices = []       # fn(board) run every tick: the story's sensors and machines
         self.chip_price = []    # fn(netlist) -> what a chip of it is made from, in words
         self.wired = None       # fn(pos) -> is this machine plugged into a computer? (outpost mod)
@@ -288,7 +296,7 @@ class Board:
         # forget positions whose blocks have gone
         for k in [k for k in self.parts() if unkey(k) not in blocks]: del self.parts()[k]
         old = {c['key']: (c['kind'], self.sim.state[c['part']]) for c in self.built['comps']} if self.built and self.sim else {}
-        built = build(blocks, self.cat, self.params, self.library, self.chip_at)
+        built = build(blocks, self.cat, self.params, self.library, self.chip_at, conduits={p: v['o'] for p, v in self.world.conduits.items() if v['o']})
         try:
             sim = Sim(built['nets'], built['parts'], lambda n: (self.library(n) or {}).get('netlist'))
         except ChipError as e:
@@ -302,6 +310,9 @@ class Board:
         self.comp_at = {}; self.shown = None; self.lit_was = {}      # look at every wire again
         for c in built['comps']:
             for s in c.get('segs', [c['pos']]): self.comp_at[s] = c
+        # the conduits you can see something of
+        w = self.world; clear = lambda p, i: not w.reg.blocks[w.get_block(*(a + b for a, b in zip(p, SIX[i])))].opaque
+        self.seen = [(p, n) for p, n in built['conduit_net'].items() for v in [w.conduits[p]] if v['p'] or any(v['o'] >> i & 1 and clear(p, i) for i in range(6))]
         self.refresh_sources()
 
     def refresh_sources(self):
@@ -349,6 +360,7 @@ class Board:
             for (pos, _), n in b['cross_net'].items():
                 if cat.of(self.block(pos)[0]) == 'cross': self.on_net.setdefault(n, []).append((pos, 'cross'))
             self.shown = {}
+        if self.seen or self.world.lit: self.api._host.room.light_conduits(p for p, n in self.seen if s.read(n)[0])
         want = {}
         for n, there in self.on_net.items():
             on = s.read(n)[0] != 0
@@ -387,7 +399,15 @@ class Board:
         """Lines for the info panel about the block at pos."""
         name, meta = self.block(pos)
         fam = self.cat.of(name)
-        if fam is None: return None
+        if fam is None:
+            v = self.world.conduits.get(tuple(pos))
+            if not v: return None
+            word = next((n for n, _ in v['p'].values() if n), ''); lines = [word or ('Conduit' if v['o'] else 'Cover plate')]
+            n = self.built['conduit_net'].get(tuple(pos)) if self.built and not self.dirty else None
+            if n is None: return lines if not v['o'] else lines + ['(working out the circuit...)']
+            if self.sim.off: return lines + ['No power: the generator isn\'t turning.']
+            lines.append('Value: ' + self.value_text(self.sim.read(n))); lines += self.ends(n)
+            return lines + (['Problem: more than one output drives this wire'] if self.sim.conflict[n] else [])
         spec = self.cat.specs[fam]
         lines = [spec.get('display', fam)]
         if spec['kind'] in ('src', 'sink') and fam not in ('pin_in', 'pin_out') and self.params(pos).get('name'): lines[0] = self.params(pos)['name']

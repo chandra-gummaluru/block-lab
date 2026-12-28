@@ -207,7 +207,7 @@ class _Blocks:
                solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None, facing=False,
                shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False, pliers=None, hung=None, label=False, container=0, layout=None):
         """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or {'top':..,'side':..,'bottom':..}.
-        pliers: only pliers take it out, so that nobody breaks it by accident. Wires, pipes and anything with pins are like that unless you say False.
+        pliers: only pliers take it out, so that nobody breaks it by accident. Wires and anything with pins are like that unless you say False.
         facing=True: the block turns to face the way the player looks when placing it (meta & 3: 0 north, 1 east, 2 south,
         3 west; the rest of meta is free), and texture can also name 'front', 'back', 'left' and 'right'. The top is
         drawn turned so that its upper edge points to the front.
@@ -281,7 +281,7 @@ class _Blocks:
                              **({'form': 'parts' if shape == 'model' else shape, 'height': max(1, min(16, int(height))), 'group': group} if shape and not builtin else {'shape': shape} if builtin else {}),
                              **({'parts': parts} if shape == 'model' else {}), **({'hung': hung} if shape == 'model' and hung else {}), **({'sign': 'label'} if label else {}),
                              **({'connects': list(connects) if isinstance(connects, (list, tuple)) else True} if connects else {}),
-                             **({'only': 'pliers'} if (pliers if pliers is not None else bool(connects or plumb or shape in ('wire', 'pipe'))) else {}),
+                             **({'only': 'pliers'} if (pliers if pliers is not None else bool(connects or shape == 'wire')) else {}),
                              **({'container': int(container)} if container else {}), **({'layout': layout} if layout else {}),
                              **({'wet': True} if wet else {}), **({'mount': True} if mount else {}), **({'upright': upright} if upright else {}), **({'ghost': True} if ghost else {}),
                              **({'fills': a._full(fills) if ':' in fills or fills not in reg.B else fills} if fills else {}),
@@ -302,8 +302,8 @@ class _Blocks:
 class _Items:
     def __init__(self, api): self._api = api
 
-    def define(self, name, display=None, stack=64, icon=None, food=0, plan=None):
-        """Add an item. plan: it's a schematic of this other item, drawn on blue paper. icon: {'pal': {'a': '#ff0000', ...}, 'rows': [16 rows of 16 characters]}. food: hunger restored when eaten."""
+    def define(self, name, display=None, stack=64, icon=None, food=0, plan=None, fitting=None):
+        """Add an item. fitting: 'conduit' or 'plate', for one that goes into a block instead of beside it (see World.fit). plan: it's a schematic of this other item, drawn on blue paper. icon: {'pal': {'a': '#ff0000', ...}, 'rows': [16 rows of 16 characters]}. food: hunger restored when eaten."""
         a = self._api
         if not NAME_RE.match(name): raise ModError('Item names use lowercase letters, digits and _')
         full = a._full(name)
@@ -312,6 +312,7 @@ class _Items:
             o['icon'] = {'rows': icon['rows'], 'pal': {k: [int(v[1:3], 16), int(v[3:5], 16), int(v[5:7], 16)] for k, v in icon['pal'].items()}}
         if food: o['food'] = {'food': food}
         if plan: o['plan'] = plan
+        if fitting: o['fitting'] = fitting
         a._host.room.registry.define_item(full, **o)
         return full
 

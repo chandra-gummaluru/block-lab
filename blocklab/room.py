@@ -144,7 +144,7 @@ class Room:
             self.mods.data = d.get('modData', {})
             self.events_done = list(d.get('eventsDone', []))
         self.name = name
-        self.world.listeners.append(self._on_block)
+        self.world.listeners.append(self._on_block); self.world.on_conduit = self._on_conduit
         self.world.on_error = lambda m: self.log_error(f'rule {m}')
         self.weather_left = 300
         self.pending, self.dirty = [], create is not None
@@ -205,7 +205,7 @@ class Room:
         if self.world.settings.get('torchMinutes'):      # light is something you carry here: no lamps that burn for ever
             reg = {**reg, 'recipes': [r for r in reg['recipes'] if not r['out'][0].endswith('lantern')]}
         p.send({'t': 'welcome', 'id': p.id, 'name': p.name, 'single': self.single, 'world': info, 'rules': p.rules,
-                'signs': self.world.signs, 'registry': reg, 'players': [self.info(q) for q in self.players.values() if q is not p],
+                'signs': self.world.signs, 'conduits': {','.join(map(str, at)): self.world.conduit_json(v) for at, v in self.world.conduits.items()}, 'lit': [list(at) for at in self.world.lit], 'registry': reg, 'players': [self.info(q) for q in self.players.values() if q is not p],
                 'motd': self.motd or (f'Welcome to {self.name}' if not self.single else ''), 'spawn': [x, y, z], 'you': saved,
                 # someone new to this world, or to what it was reset to, is shown the basics; not staff who drop in on a group
                 'tutorial': (saved or {}).get('tutorial') != 'done' and not (self.group and p.local),
@@ -287,6 +287,13 @@ class Room:
             if not 0 <= y < HEIGHT or abs(x) > 1e6 or abs(z) > 1e6: return
             self.world.chunk(x >> 4, z >> 4)
             if self.registry.blocks[self.world.get_block(x, y, z)].extra.get('sign'): self.write_sign(x, y, z, msg.get('text'))
+        elif t == 'fit':       # a conduit through a block, or a cover plate on one of its sides
+            if p.rules and not p.rules.get('build', True): return
+            try: at = tuple(int(v) for v in msg.get('at')); side, turn = int(msg.get('side')), int(msg.get('turn') or 0)
+            except (TypeError, ValueError): return
+            if len(at) != 3 or not 0 <= side < 6 or not 0 < at[1] < HEIGHT or abs(at[0]) > 1e6 or abs(at[2]) > 1e6: return
+            self.world.chunk(at[0] >> 4, at[2] >> 4)
+            if self.world.takes_conduit(self.world.get_block(*at)): self.world.fit(at, side, msg.get('op'), msg.get('name') or '', turn)
         elif t in ('boxGet', 'boxSet'):
             self.box_msg(p, t, msg)
         elif t == 'chat':
@@ -511,6 +518,15 @@ class Room:
         if self.mods.events.get('block_change'):
             self.mods.emit('block_change', {'x': x, 'y': y, 'z': z, 'from': reg.blocks[old].name, 'to': reg.blocks[new].name, 'meta': meta, 'cause': cause,
                                             'player': self.world.actor})
+
+    def _on_conduit(self, at, v):
+        self.dirty = True; self.broadcast({'t': 'conduit', 'at': list(at), 'v': self.world.conduit_json(v) if v else None})
+        self.mods.emit('conduit_change', {'x': at[0], 'y': at[1], 'z': at[2]})
+
+    def light_conduits(self, lit):
+        """Which of the conduits that show carry a 1 now."""
+        lit = set(lit); on, off = lit - self.world.lit, self.world.lit - lit
+        if on or off: self.world.lit = lit; self.broadcast({'t': 'lit', 'on': [list(a) for a in on], 'off': [list(a) for a in off]})
 
     def new_item(self, name, **o):
         """Add an item to a world that's already open (a chip that was just designed), for everyone in it."""

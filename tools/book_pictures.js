@@ -13,9 +13,10 @@ async (D) => {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, preserveDrawingBuffer: true }); gl.setPixelRatio(1); gl.outputColorSpace = R.renderer.outputColorSpace;
   const draw = () => { for (const x of [-1, 0]) for (const z of [-1, 0]) Me.dirtyQueue.add(En.getChunk(x, z)); Me.flushDirty(); };      // now, not when it's these chunks' turn
   /** blocks: [x, y, z, name, meta]. p: pixels for a sixteenth of a block. Returns the picture and at(x, y, z): where a point of the scene is in it. */
-  function shoot(blocks, { p = 2, view = 'corner', yaw = 45, tilt = 30 } = {}) {
+  function shoot(blocks, { p = 2, view = 'corner', yaw = 45, tilt = 30, conduits = [] } = {}) {      // conduits: [x, y, z, open sides, { side: [name, turn] }]
     const put = (b, id, m) => En.setBlock(X0 + b[0], Y0 + b[1], Z0 + b[2], id, m);
     for (const b of blocks) { if (En.B[b[3]] === undefined) throw Error(`no block ${b[3]}`); put(b, En.B[b[3]], b[4] || 0); }
+    for (const [x, y, z, ...v] of conduits) En.setConduit([X0 + x, Y0 + y, Z0 + z], v);
     draw();
     if (view === 'front') { yaw = 0; tilt = 0; }
     const a = yaw * Math.PI / 180, t = tilt * Math.PI / 180, s = view === 'front' ? 16 * p : 16 * p / Math.SQRT1_2;       // pixels for a block
@@ -113,13 +114,14 @@ async (D) => {
     const list = D.parts, rowsN = Math.ceil(list.length / 2), pitch = 40, colW = 238, q = sheet(484, rowsN * pitch + 32);
     const mats = [...new Set(list.flatMap(p => Object.keys(p.cost)))], art = {};
     for (const m of mats) { const im = new Image(); im.src = Ic.icon(D.items[m]); await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 0, 16, 16); art[m] = c; }
-    list.forEach((it, i) => {
+    const picture = async n => { const im = new Image(); im.src = Ic.icon(n); await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 0, 32, 32); return c; };      // an item that isn't a block
+    for (const [i, it] of list.entries()) {
       const x = 8 + (i / rowsN | 0) * colW, y = 4 + (i % rowsN) * pitch;
-      const row = it.block === 'circuits:splitter' || it.block === 'circuits:combiner', p = it.block === 'circuits:wire' ? shoot([[-1, 0, 0, chip3d('wire')], [0, 0, 0, chip3d('wire')]], { p: 1.4 }) : it.block === 'outpost:pipe' ? shoot([[-1, 0, 0, o('pipe_wet'), 19], [0, 0, 0, o('pipe_wet'), 19]], { p: 1.4 })
+      const row = it.block === 'circuits:splitter' || it.block === 'circuits:combiner', p = En.B[it.block] === undefined ? await picture(it.block) : it.block === 'circuits:wire' ? shoot([[-1, 0, 0, chip3d('wire')], [0, 0, 0, chip3d('wire')]], { p: 1.4 }) : it.block === 'outpost:pipe' ? shoot([[-1, 0, 0, o('pipe_wet'), 19], [0, 0, 0, o('pipe_wet'), 19]], { p: 1.4 })
         : row ? shoot([[0, 0, 0, it.block, S], [-1, 0, 0, `${it.block}_2_0`, S]], { p: 1.1 }) : shoot([[0, 0, 0, it.block, it.block.includes('display') ? W : E]], { p: p2(it.block) });
       q.img(p, x + 30 - p.width / 2, y + 20 - p.height / 2); q.text(it.name, x + 68, y + 5);
       let xx = x + 68; for (const [m, n] of Object.entries(it.cost)) { q.img(art[m], xx, y + 18); q.text(String(n), xx + 17, y + 22, { col: SOFT }); xx += 17 + q.width(String(n)) + 9; }
-    });
+    }
     const y = rowsN * pitch + 14; let x = 14; q.rect(8, y - 9, 468, 1, LINE);
     for (const m of mats) { q.img(art[m], x, y - 3); q.text(m, x + 19, y, { col: SOFT }); x += 19 + q.width(m) + 14; }
     done('parts', q);
@@ -133,13 +135,13 @@ async (D) => {
     const fy = p.height + 38; q.leg(136, fy + 5, 'left', 'in'); q.text('silver: input', 142, fy, { col: SOFT }); q.leg(262, fy + 5, 'left', 'out'); q.text('copper: output', 268, fy, { col: SOFT }); done('and-gate', q);
   }
 
-  { // the beacon, a wire through the roof, and the switch on the back wall
-    const b = []; for (let x = 0; x < 6; x++) { for (let y = 0; y < 5; y++) b.push([x, y, 0, x === 0 || x === 5 ? 'spruce_log' : 'spruce_planks']); for (let z = 1; z < 4; z++) b.push([x, -1, z, 'spruce_planks']); b.push([x, -1, 0, 'cobblestone']); }
-    for (let x = -1; x < 7; x++) for (const z of [-1, 0, 1]) if (!(x === 3 && z === 1)) b.push([x, 5, z, 'grass']);
-    b.push([3, 6, 1, o('beacon_on'), S], [3, 5, 1, 'circuits:wire_on', 4], [3, 4, 1, 'circuits:wire_on', 4], [3, 3, 1, 'circuits:wire_on', 4], [3, 2, 1, 'circuits:wire_on', 4], [3, 1, 1, 'circuits:switch_on', N | 4], [1, 0, 1, 'crafting_table'], [5, 0, 1, 'spruce_chest', S]);
-    const p = shoot(b, { p: 1.5 }), q = sheet(484, p.height + 16), x = 230 - p.width / 2; q.img(p, x, 8); const at = (...a) => { const [u, v] = p.at(...a); return [x + u, 8 + v]; };
+  { // the beacon on its plate in the deck, and the switch on the wall inside, joined to the plate over it. Cut open
+    const b = []; for (let x = 0; x < 6; x++) { for (let y = 0; y < 4; y++) b.push([x, y, 0, x === 0 || x === 5 ? 'spruce_log' : 'spruce_planks']); for (let z = 1; z < 4; z++) b.push([x, -1, z, 'spruce_planks']); b.push([x, -1, 0, 'cobblestone']); }
+    for (let x = -1; x < 7; x++) for (const z of [-3, -2, -1, 0]) { b.push([x, 4, z, 'spruce_planks']); if (z === -3) b.push([x, 5, z, 'spruce_fence']); }
+    b.push([4, 5, -1, o('beacon_on'), S], [2, 3, 1, 'circuits:wire_on', 4], [2, 2, 1, 'circuits:wire_on', 4], [2, 1, 1, 'circuits:switch_on', N | 4], [4, 0, 1, 'spruce_chest', S]);
+    const p = shoot(b, { p: 1.5, conduits: [[2, 1, 0, 16, { 4: ['', 0] }], [2, 3, 0, 16, { 4: ['', 0] }], [4, 4, -1, 4, { 2: ['', 0] }]] }), q = sheet(484, p.height + 16), x = 230 - p.width / 2; q.img(p, x, 8); const at = (...a) => { const [u, v] = p.at(...a); return [x + u, 8 + v]; };
     const call = (t, pt, tx, right) => { const [u, v] = at(...pt); q.line(right ? u + 6 : tx + 4, v, right ? tx - 4 : u - 6, v); q.text(t, tx, v - 5, { align: right ? 'left' : 'right' }); };
-    call('beacon light', [3.9, 6.6, 1.5], 352, true); call('wire', [3.6, 2.5, 1.1], 408, true); call('switch', [3.8, 1.5, 1.3], 408, true); done('beacon', q);
+    call('beacon light', [4.9, 5.6, -.5], 402, true); call('bcn3, and a wire', [2.9, 3.3, 1], 372, true); call('swt1, and the switch', [2.9, 1.5, 1.3], 350, true); done('beacon', q);
   }
 
   // ----- Lab 2 -----

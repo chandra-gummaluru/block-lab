@@ -298,6 +298,10 @@ Fabricator, a chip tester or a radio plugs in by touching its socket, or through
 A program lives on a disk, and a disk with a name is an item of its own. No two disks in a world can have the same name.
 
 A **transmitter** sends what's on its wire to every **receiver** on the same channel (right-click either to set it). A channel has one transmitter.
+
+A **conduit** takes a wire through a solid block. Right-click a side of a block with one: the wire goes in there and out of the side across from it, and
+right-clicking other sides opens and closes them. A **cover plate** goes on any side of a block and has a name; wires and parts go straight onto it.
+Pliers take both out again. All the cables in *Wired to Survive* are conduits, and they show through the walls while you hold a conduit, a plate or pliers.
 None of the labs use them, and their schematics aren't in the chest: give them out from the creative inventory if you want students to have them.
 
 Staff commands, to set up situations for a demo (`/outpost help` lists them):

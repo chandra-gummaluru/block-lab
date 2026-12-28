@@ -8,7 +8,7 @@ To get to the fishing machine, take the path along the shore from the front door
 
 Right-click the bait box to dig up worms and fill it. Right-click the fish store to clean the fish in it and put them in the food store as meals.
 
-Everything is already cabled to the yard, where the controller will go. The terminals are in its low walls, with the inputs at the back and the outputs by the water, in the order of the chip's pins:
+Everything is already cabled to the yard, where the controller will go. The cover plates are on its low walls, with the inputs at the back and the outputs by the water, in the order of the chip's pins:
 
 ![Everything cabled to the fishing controller in the yard.](fishing-cabling.png)
 
@@ -76,10 +76,10 @@ Each chip is small enough to reason about on its own, and when something goes wr
 
 Once `fisher` passes its test bench, take it to the yard and wire it up the way you did in Lab 2:
 
-1. Stand with your back to the input terminals (`bai5` to `out5`), facing the outputs (`arm5` to `rel5`) and the water.
+1. Stand with your back to the input plates (`bai5` to `out5`), facing the outputs (`arm5` to `rel5`) and the water.
 2. Place the chip in the middle of the yard, in line with `bai5` and `arm5`. It's 8 blocks long and runs to your right.
-3. Run a straight line of crossovers from each terminal to its pin: 11 lines of 3, so print 36.
-4. Two of the pins have no cable. There's a gap in the input terminals for `clk`: place the clock right behind that pin, facing the same way as the chip. The other is `state`, right after `rel5`. In front of it, place your `digit` chip from Lab 3. Then stand by the water, facing back toward the chips, and place the display right in front of the `digit` chip.
+3. Run a straight line of crossovers from each plate to its pin: 11 lines of 3, so print 36.
+4. Two of the pins have no cable. There's a gap in the input plates for `clk`: place the clock right behind that pin, facing the same way as the chip. The other is `state`, right after `rel5`. In front of it, place your `digit` chip from Lab 3. Then stand by the water, facing back toward the chips, and place the display right in front of the `digit` chip.
 5. Right-click the bait box to fill it.
 
 ## Demo Checklist

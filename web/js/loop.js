@@ -13,6 +13,7 @@ import { updateSurvival } from './survival.js';
 import { $, renderHUD } from './ui.js';
 import { emit } from './scripting.js';
 import { updateSigns } from './signs.js';
+import { showInside } from './fittings.js';
 import { netTick, renderOthers } from './net.js';
 let signTick = 0;
 export let last = performance.now(), fps = 0, fpsAcc = 0, fpsN = 0;
@@ -56,7 +57,7 @@ export function frame(now) {
     }
   }
   const alpha = G.simFrozen || !simActive() ? 1 : Math.min(1, G.acc / TICK);
-  updateChunks(); flushDirty(); if (++signTick % 12 === 0) updateSigns();
+  updateChunks(); flushDirty(); if (++signTick % 12 === 0) updateSigns(); if (signTick % 6 === 0) showInside();
   camera.position.lerpVectors(player.prev, player.pos, alpha); camera.position.y += EYE;
   camera.rotation.set(player.pitch, player.yaw, 0);
   renderAnimals(alpha); updateFloaters(dt); hooks.machinesFrame?.(alpha, dt); renderFishing(); renderOthers(dt);

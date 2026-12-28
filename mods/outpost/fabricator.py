@@ -1,6 +1,6 @@
 """The Fabricator: every circuit part is printed from materials, and taking a part out gives back only half.
 
-It has a slot for a schematic, nine for materials and one for what it made. The built-in schematics come in a chest; the Circuit Chipper makes
+It has a slot for a schematic, nine for materials and one for what it made. The built-in schematics come in a chest, and the first materials in another; the Circuit Chipper makes
 one for any circuit, and a chip works as its own. It has no buttons: a computer it's plugged into (computer.py) tells it to start, with 4 bits,
 and it answers with 4 bits that say what it's doing. A chip takes the materials for every part inside it, once, when it's made (by the Circuit
 Chipper, or here); it comes out whole. Breaking a part gives half its materials back, rounded down (so a wire, an eighth of a copper, gives
@@ -21,7 +21,7 @@ MATERIAL_OF = {v: k for k, v in ITEM_OF.items()}
 
 # From Lab 1's table of parts. Wire is printed 8 at a time for 1 copper, crossovers 4 at a time.
 COSTS = {
-    'wire': {'copper': 1 / 8}, 'cross': {'copper': 1 / 4}, 'const': {'copper': 1}, 'terminal': {'copper': 1, 'iron': 1},
+    'wire': {'copper': 1 / 8}, 'cross': {'copper': 1 / 4}, 'const': {'copper': 1}, 'conduit': {'copper': 1 / 4, 'iron': 1 / 4}, 'cover_plate': {'iron': 1 / 4}, 'terminal': {'copper': 1, 'iron': 1},
     'not': {'copper': 1, 'clay': 1}, 'nand': {'copper': 2, 'clay': 1}, 'nor': {'copper': 2, 'clay': 1},
     'and': {'copper': 3, 'clay': 2}, 'or': {'copper': 3, 'clay': 2},
     'xor': {'copper': 4, 'clay': 2, 'quartz': 1}, 'xnor': {'copper': 5, 'clay': 3, 'quartz': 1},
@@ -35,7 +35,7 @@ COSTS = {
 }
 # What the Fabricator can print: (item, how many, cost key, shown as), in groups
 GROUPS = [
-    ('Wires', [('circuits:wire', 8, 'wire', 'Copper wire'), ('circuits:cross', 4, 'cross', 'Crossover'), ('circuits:splitter', 1, 'split', 'Splitter'), ('circuits:combiner', 1, 'merge', 'Combiner'), ('circuits:terminal', 1, 'terminal', 'Terminal')]),
+    ('Wires', [('circuits:wire', 8, 'wire', 'Copper wire'), ('circuits:cross', 4, 'cross', 'Crossover'), ('circuits:conduit', 4, 'conduit', 'Conduit'), ('circuits:cover_plate', 4, 'cover_plate', 'Cover plate'), ('circuits:splitter', 1, 'split', 'Splitter'), ('circuits:combiner', 1, 'merge', 'Combiner')]),
     ('Gates', [('circuits:not', 1, 'not', 'NOT gate'), ('circuits:and', 1, 'and', 'AND gate'), ('circuits:or', 1, 'or', 'OR gate'), ('circuits:nand', 1, 'nand', 'NAND gate'), ('circuits:nor', 1, 'nor', 'NOR gate'),
                ('circuits:xor', 1, 'xor', 'XOR gate'), ('circuits:xnor', 1, 'xnor', 'XNOR gate')]),
     ('Inputs and outputs', [('circuits:switch', 1, 'switch', 'Switch'), ('circuits:const', 1, 'const', 'Constant'), ('circuits:lamp', 1, 'lamp', 'Lamp'), ('circuits:pin_in', 1, 'pin_in', 'Input pin'), ('circuits:pin_out', 1, 'pin_out', 'Output pin'),
@@ -45,10 +45,16 @@ GROUPS = [
     ('Extras', [('outpost:disk', 1, 'disk', 'Blank disk'), ('circuits:transmitter', 1, 'wireless', 'Transmitter'), ('circuits:receiver', 1, 'wireless', 'Receiver')]),
     ('Water', [('outpost:pipe', 8, 'pipe', 'Pipe'), ('outpost:valve', 1, 'valve', 'Valve'), ('outpost:tank', 1, 'tank', 'Tank')])]
 MENU = {item: (item, count, key, shown) for _, group in GROUPS for item, count, key, shown in group}
+MENU['circuits:terminal'] = ('circuits:terminal', 1, 'terminal', 'Terminal')      # from before there were conduits: worlds that began with one have its schematic
 plan_of = lambda item: f'outpost:schematic_{item.split(":")[1]}'                      # a part -> its schematic
 PLANS = {plan_of(item): item for item in MENU}
-CHEST = [{'item': plan, 'count': 4} for plan, item in PLANS.items() if item not in {x[0] for x in dict(GROUPS)['Extras']}]      # what's in the chest beside it: a few of each, to share
+CHEST = [{'item': plan, 'count': 4} for plan, item in PLANS.items() if item not in {'circuits:terminal', 'circuits:tester', *(x[0] for x in dict(GROUPS)['Extras'])}]      # what's in the chest beside it: a few of each, to share
 STARTING = {'copper': 32, 'clay': 16, 'iron': 8, 'quartz': 4, 'glass': 2, 'gold': 0}   # one person's share, from the plane
+def scrap(stock):
+    """Materials, {name: how many}, as slots in a chest."""
+    return [{'item': ITEM_OF[m], 'count': min(64, n - i)} for m in MATERIALS for n in [int(stock.get(m, 0))] for i in range(0, n, 64)]
+
+
 # What the 4 bits on its socket mean
 START, STOP = 0b0001, 0b0010
 READY, PRINTING, DONE, NO_PLAN, SHORT, FULL = range(6)
@@ -161,16 +167,7 @@ def setup_fabricator(api, board, S, tx, room):
     def is_fab(at): return api.world.get_block(*at) == 'outpost:fabricator'
 
     def slots(at):
-        """Its slots. The first time, the scrapped parts from the plane go in, and its schematics in a chest beside it."""
-        have = api.boxes.get(at)
-        if not S().get('unpacked'):
-            stock = S().pop('materials', {}); S()['unpacked'] = True
-            free = [i for i in STUFF if not have[i]]
-            for m in MATERIALS:
-                n = int(stock.get(m, 0))
-                while n > 0 and free: have[free.pop(0)] = {'item': ITEM_OF[m], 'count': min(64, n)}; n -= 64
-            api.boxes.set(at, have)
-        return have
+        return api.boxes.get(at)
 
     def count(have, m): return sum(s['count'] for i in STUFF for s in [have[i]] if s and s['item'] == ITEM_OF[m])
 
@@ -249,13 +246,19 @@ def setup_fabricator(api, board, S, tx, room):
         if is_fab(at): show(at)
 
     def unpack(at):
-        """The first time it's used in a world without them: a chest with its schematics, beside it."""
-        if S().get('schematics'): return
+        """The first time it's used in a world without them: a chest with its schematics beside it, and one with the scrapped parts from the plane."""
         w = room.world; x, y, z = at
-        for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            at = (x + dx, y, z + dz)
-            if w.get_block(*at) == 0 and reg.blocks[w.get_block(at[0], y - 1, at[2])].solid:
-                w.set_block(*at, reg.B['spruce_chest']); w.boxes[','.join(map(str, at))] = [dict(s) for s in CHEST]; S()['schematics'] = True; return
+        for key, what in (('schematics', CHEST), ('unpacked', scrap(S().get('materials', {})))):
+            if S().get(key): continue
+            for dx, dy, dz in ((1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (2, 0, 0), (-2, 0, 0), (0, 0, 2), (0, 0, -2), (2, -1, 0), (-2, -1, 0), (0, -1, 2), (0, -1, -2), (2, -1, 1), (-2, -1, 1), (2, -1, -1), (-2, -1, -1)):
+                p = (x + dx, y + dy, z + dz)
+                if w.get_block(*p) == 0 and reg.blocks[w.get_block(p[0], p[1] - 1, p[2])].solid:
+                    w.set_block(*p, reg.B['spruce_chest']); w.boxes[','.join(map(str, p))] = [dict(s) for s in what]; S()[key] = True; S().pop('materials' if key == 'unpacked' else '', None); break
+            else:
+                if key == 'unpacked':                # no room for a chest: they go in its own slots
+                    have = slots(at)
+                    for i, s in zip([i for i in STUFF if not have[i]], what): have[i] = dict(s)
+                    api.boxes.set(at, have); S()[key] = True; S().pop('materials', None)
 
     # ----- the Circuit Chipper makes one from what's in the player's pack, which their side knows: it asks for it -----
     @api.net.on('make')

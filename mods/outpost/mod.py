@@ -50,7 +50,7 @@ def setup(api):
         s.setdefault('grit', 0); s.setdefault('mudUntil', 0.0); s.setdefault('lakeCups', 0.0)
         s.setdefault('forced', {})          # staff overrides: name -> value, for demos
         s.setdefault('lastSol', None); s.setdefault('log', [])
-        if not s.get('unpacked'): s.setdefault('materials', {m: n * s['people'] for m, n in STARTING.items()})   # what the plane carried: in the Fabricator, from the first time it's opened
+        if not s.get('unpacked'): s.setdefault('materials', {m: n * s['people'] for m, n in STARTING.items()})   # what the plane carried: in a chest by the Fabricator, from the first time it's opened
         return s
 
     # ===================== time and weather =====================
