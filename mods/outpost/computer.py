@@ -1,8 +1,12 @@
-"""Lab 7: the computer from the cockpit, its screen, keyboard and radio, and the mining robot.
+"""The computer from the cockpit, what plugs into it, and the mining robot (Lab 7).
 
-The computer runs MIPS (mips.py). Devices on its bus are found automatically: the screen, the keyboard and a radio,
-joined to the computer by bus cable (or touching it). Programs are pasted into the computer's window (right-click
-the computer) and run there, about INSTR_PER_TICK instructions every game tick.
+Right-clicking the computer opens a small shell. Its screen and keyboard touch it (or join it by bus cable). Everything else plugs into a serial
+bus: a row of blocks that starts against the computer and makes one long chip, with a socket on each block for the device that touches it (or
+that bus cable joins to it). The computer knows a device by its socket's number, counting from 0 at the computer: `dev` lists them, and
+`dev -# 1 run` tells number 1 to run. The disk drive, the Fabricator (fabricator.py), a chip tester (circuits mod) and a radio plug in.
+
+The computer runs MIPS (mips.py), about INSTR_PER_TICK instructions every game tick. A program is written in the shell's editor and lives on a
+disk; every disk with a name is an item of its own.
 
 Memory-mapped I/O (the addresses in Lab 7's book):
     RXREADY 0xFFFF0000  RXDATA 0xFFFF0004  TXREADY 0xFFFF0008  TXDATA 0xFFFF000C
@@ -13,6 +17,7 @@ the 16 x 16 blocks around it (0xFF, then 256 block codes) every few seconds, one
 instructions, and follows the one-byte commands it's sent: 1 forward, 2 back, 3 turn left, 4 turn right, 5 dig.
 """
 import base64
+import re
 import random
 from mips import Program, CPU, AsmError, CpuError
 from blocklab import kit
@@ -22,6 +27,8 @@ INSTR_PER_TICK = 10000
 BYTE_EVERY = 2500             # instructions between bytes from the robot
 GAP = 200000                  # instructions between the end of one picture and the start of the next
 TX_BUSY = 1000                # instructions the radio takes to send a byte
+DISK_NAME = re.compile(r'^[a-zA-Z0-9_-]{1,16}$')
+MAX_SOCKETS = 16
 RX, RXD, TXR, TXD, KB, KBD = 0xFFFF0000, 0xFFFF0004, 0xFFFF0008, 0xFFFF000C, 0xFFFF0010, 0xFFFF0014
 SCREEN, SCREEN_END = 0xFFFF8000, 0xFFFF8000 + 64 * 64 * 4
 COLOURS = [0x101018, 0x808080, 0x866043, 0x262626, 0xD8AF93, 0xE0744A, 0x3F76E4, 0xF2D02C]
@@ -347,15 +354,15 @@ BENCHES7 = {'lab7_colour': ('colour', bench_colour), 'lab7_fill': ('fill_block',
 # ===================== in the world =====================
 def setup_computer(api, board, tx, ctx):
     room = api._host.room
-    note, ask = ctx['note'], ctx['ask']
-    live = {}            # computer key -> {'cpu', 'dev', 'tx', 'error', 'watch': set of player ids, 'sent': n handled}
+    note, fab = ctx['note'], ctx['fab']; ask = fab['ask']
+    live = {}            # computer key -> {'cpu', 'dev', 'tx', 'log': [[text, kind]], 'watch': set of player ids, 'sent': n handled}
     SIX = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
     k_ = lambda p: f'{p[0]},{p[1]},{p[2]}'
     unk = lambda k: tuple(int(v) for v in k.split(','))
 
     def D():
         d = api.data
-        d.setdefault('computers', {}); d.setdefault('radios', {})
+        d.setdefault('computers', {}); d.setdefault('radios', {}); d.setdefault('programs', {})      # a disk's name -> the program on it
         d.setdefault('robot', {'pos': None, 'link': random.randint(10, 99), 'broken': False, 'coal': 0, 'iron': 0, 'copper': 0})
         return d
 
@@ -380,10 +387,21 @@ def setup_computer(api, board, tx, ctx):
             D()['radios'][key] = n
             api.chat(f'The radio\'s link address is now {n}.' + (' It can hear the robot.' if n == D()['robot']['link'] else ''), to=p)
         ask(p, {'title': 'Radio', 'text': 'Two radios with the same link address can talk to each other.',
-                'fields': [{'name': 'link', 'label': 'Link address', 'value': str(cur), 'type': 'number'}], 'buttons': ['Save', 'Cancel']}, done)
+                'fields': [{'name': 'link', 'label': 'Link address', 'value': str(cur), 'type': 'number', 'min': 0, 'max': 255}], 'buttons': ['Save', 'Cancel']}, done)
         return True
     api.blocks.define('radio', pliers=True, display='Radio', hardness=0.8, on_use=use_radio, shape='model', solid=True, facing=True, **appliances.radio())
     api.blocks.define('bus', display='Bus cable', hardness=0.1, shape='wire', group='bus', texture=kit.ribbon())
+
+    for on in (False, True):
+        api.blocks.define('serial_bus_on' if on else 'serial_bus', pliers=True, display='Serial bus', hardness=0.5, shape='model', facing=True, connects=['front', 'back'], group='bus',
+                          drops='serial_bus' if on else None, **appliances.serial_bus(on))
+        api.blocks.define('disk_drive_in' if on else 'disk_drive', pliers=True, display='Disk drive', hardness=0.8, shape='model', solid=True, facing=True, drops='disk_drive' if on else None,
+                          container=1, layout=[{'slots': 1, 'only': r'^outpost:disk(\\.|$)', 'big': True, 'ghost': 'outpost:disk'}], **appliances.disk_drive(on))
+    api.items.define('disk', display='Blank disk', stack=1, icon=appliances.disk())
+    def add_disk(name): room.new_item(f'outpost:disk.{name}', display=f'Disk: {name}', stack=1, mod='outpost', label=name, icon=room.registry.items['outpost:disk']['icon'])
+    @api.on('world_start')
+    def saved_disks():
+        for n in sorted(D()['programs']): add_disk(n)
 
     def use_robot(x, y, z, w):
         p = api.actor(); r = D()['robot']
@@ -415,6 +433,8 @@ def setup_computer(api, board, tx, ctx):
         if e['to'] in ('outpost:computer',) or e['from'] in ('outpost:computer',):
             k = k_((e['x'], e['y'], e['z']))
             if e['from'] == 'outpost:computer': live.pop(k, None); D()['computers'].pop(k, None)
+            if e['to'] == 'outpost:computer': D()['computers'].setdefault(k, {'source': '', 'running': False})
+        if e['to'] == 'outpost:serial_bus' and e['cause'] == 'player': line_up((e['x'], e['y'], e['z']))
 
     def robot_facing():
         r = D()['robot']
@@ -456,60 +476,123 @@ def setup_computer(api, board, tx, ctx):
         finally:
             moving['on'] = False
 
-    # ----- the bus -----
-    def bus_devices(pos):
-        """What's on the computer's bus: {'screen', 'keyboard', 'radio' (its position)}."""
-        w = room.world
-        seen, todo, found = {pos}, [pos], {}
+    # ----- what's plugged in -----
+    PLUGS = {'outpost:disk_drive': 'disk', 'outpost:disk_drive_in': 'disk', 'outpost:fabricator': 'fab', 'outpost:radio': 'radio',
+             **{f'circuits:tester{s}': 'test' for s in ('', '_pass', '_fail')}}
+    SHOWN = {'disk': 'Disk drive', 'fab': 'Fabricator', 'radio': 'Radio', 'test': 'Chip tester'}
+    BUS = ('outpost:serial_bus', 'outpost:serial_bus_on')
+    FLAT = ((1, 0, 0), (0, 0, 1), (-1, 0, 0), (0, 0, -1))
+    at_ = lambda p, d, n=1: (p[0] + d[0] * n, p[1] + d[1] * n, p[2] + d[2] * n)
+
+    def name_at(p): room.world.chunk(p[0] >> 4, p[2] >> 4); return room.world.block_name(*p)
+
+    def reached(starts, want):
+        """What the blocks at `starts` are, or what bus cable from them leads to: the first one want(name, pos) likes."""
+        seen, todo = set(starts), list(starts)
         while todo and len(seen) < 400:
-            p = todo.pop()
-            for d in SIX:
-                q = (p[0] + d[0], p[1] + d[1], p[2] + d[2])
-                if q in seen: continue
-                seen.add(q)
-                n = w.block_name(*q)
-                if n == 'outpost:bus': todo.append(q)
-                elif n == 'outpost:screen': found.setdefault('screen', q)
-                elif n == 'outpost:keyboard': found.setdefault('keyboard', q)
-                elif n == 'outpost:radio': found.setdefault('radio', q)
+            p = todo.pop(0); n = name_at(p)
+            if want(n, p): return p
+            if n == 'outpost:bus':
+                for q in (at_(p, d) for d in SIX):
+                    if q not in seen: seen.add(q); todo.append(q)
+        return None
+
+    def bus_blocks(pos):
+        """The row of bus blocks that starts against the computer: (its direction, the blocks)."""
+        for d in FLAT:
+            row = []
+            while len(row) < MAX_SOCKETS and name_at(at_(pos, d, len(row) + 1)) in BUS: row.append(at_(pos, d, len(row) + 1))
+            if row: return d, row
+        return None, []
+
+    def sockets(pos):
+        """What's in each socket of a computer's bus, in order: (kind, where it is) or None."""
+        d, row = bus_blocks(pos); out = []; taken = set()
+        for p in row:
+            sides = [at_(p, q) for q in ((d[2], 0, d[0]), (-d[2], 0, -d[0]), (0, 1, 0), (0, -1, 0))]
+            got = reached(sides, lambda n, q: n in PLUGS and q not in taken)
+            if got: taken.add(got)
+            out.append((PLUGS[name_at(got)], got) if got else None)
+        return out
+
+    def bus_devices(pos):
+        """What the computer has: its screen and keyboard, and the first radio on its bus."""
+        found = {}
+        for k in ('screen', 'keyboard'):
+            p = reached([at_(pos, d) for d in SIX], lambda n, q: n == f'outpost:{k}')
+            if p: found[k] = p
+        found['sockets'] = sockets(pos)
+        for s in found['sockets']:
+            if s and s[0] == 'radio': found.setdefault('radio', s[1])
         return found
+
+    def computers(): return [unk(k) for k in D()['computers']]
+    board.wired = lambda pos: any(s and s[1] == tuple(pos) for c in computers() for s in sockets(c))
+
+    def line_up(p):
+        """A bus block just put down turns to run the way its row does."""
+        for d in FLAT:
+            if name_at(at_(p, d)) in (*BUS, 'outpost:computer'): room.world.set_block(*p, room.world.get_block(*p), 0 if d[0] else 1); return
+
+    def show_bus(pos, c):
+        """The light on each block of the bus is on when there's something in its socket."""
+        for p, s in zip(bus_blocks(pos)[1], c['bus'].get('sockets', ())):
+            want = BUS[1 if s else 0]
+            if name_at(p) != want: room.world.set_block(*p, room.registry.B[want], room.world.get_meta(*p))
+
+    @api.on('box_change')
+    @api.on('box_open')
+    def disk_moved(e):
+        p = (e['x'], e['y'], e['z']); n = name_at(p)
+        if PLUGS.get(n) != 'disk': return
+        item = disk_in(p); want = 'outpost:disk_drive' + ('_in' if item else '')
+        if n != want: room.world.set_block(*p, room.registry.B[want], room.world.get_meta(*p))
+        api.boxes.note(p, text=room.registry.items[item]['display'] if item else 'No disk', light='green' if item else '')
+
+    def disk_in(p):
+        """The disk in a drive: its item, or None."""
+        s = api.boxes.get(p)[0]; return s['item'] if s and str(s['item']).split('.')[0] == 'outpost:disk' else None
 
     # ----- running programs -----
     def comp(key):
         c = live.get(key)
         if c is None:
-            c = live[key] = {'cpu': None, 'dev': Devices(), 'tx': Transmitter(robot_picture), 'error': '', 'watch': set(), 'sent': 0, 'bus': {}, 'bus_t': -999}
+            c = live[key] = {'cpu': None, 'dev': Devices(), 'tx': Transmitter(robot_picture), 'log': [], 'watch': set(), 'sent': 0, 'bus': {}, 'bus_t': -999}
             saved = D()['computers'].get(key)
-            if saved and saved.get('running') and saved.get('source'): load(key, saved['source'], quiet=True)
+            if saved and saved.get('running') and saved.get('source'): load(key, saved['source'], saved.get('name', ''))
         return c
 
-    def load(key, source, quiet=False):
-        c = comp(key) if key in live else None
-        c = live.get(key) or comp(key)
-        D()['computers'][key] = {'source': source[:200000], 'running': False}
-        c['error'] = ''; c['cpu'] = None
-        dev = Devices(); c['dev'] = dev; c['sent'] = 0
-        try:
-            p = Program(source)
-            cpu = CPU(p, dev); dev.cpu = cpu
-            if 'main' not in p.labels: c['error'] = 'There is no label "main": the computer starts there.'; return
-            c['cpu'] = cpu
-            D()['computers'][key]['running'] = True
-        except AsmError as e:
-            c['error'] = f'It doesn\'t assemble. {e}'
+    def load(key, source, name='', quiet=False):
+        """Start a program. Returns why it can't, or None."""
+        c = live[key]; rec = D()['computers'][key]; rec.update(source=source, running=False, name=name)
+        dev = Devices(); c.update(cpu=None, dev=dev, sent=0)
+        try: p = Program(source)
+        except AsmError as e: return f'It doesn\'t assemble. {e}'
+        if 'main' not in p.labels: return 'There\'s no label "main": the computer starts there.'
+        c['cpu'] = dev.cpu = CPU(p, dev); rec['running'] = True
 
-    def stop(key, why=''):
+    def stop(key, why='', kind=''):
         c = live.get(key)
-        if c and c['cpu']: c['cpu'] = None
+        if c and c['cpu']:
+            out = ''.join(c['cpu'].out)[-2000:]; c['cpu'] = None
+            if out: say(key, out)
+            if why: say(key, why, kind)
         if key in D()['computers']: D()['computers'][key]['running'] = False
-        if c and why: c['error'] = why
+        if c: push(key, c, force=True)
+
+    def say(key, text, kind=''):
+        """A line (or several) in the computer's shell, for everybody who has it open. kind: 'in' typed, 'bit' a signal, 'err' or 'dim'."""
+        c = live[key]; new = [[t[:300], kind] for t in str(text).split('\n')]
+        c['log'] = (c['log'] + new)[-300:]
+        for pid in list(c['watch']):
+            if pid in room.players: api.net.send('pcLog', {'pos': key, 'lines': new}, to=pid)
 
     def tick(b):
         t = room.world.tick_count
         for key in list(D()['computers']):
             c = comp(key)
             if t - c['bus_t'] >= 20:
-                c['bus'] = bus_devices(unk(key)); c['bus_t'] = t
+                c['bus'] = bus_devices(unk(key)); c['bus_t'] = t; show_bus(unk(key), c)
                 if room.world.block_name(*unk(key)) != 'outpost:computer':
                     live.pop(key, None); D()['computers'].pop(key, None); continue
             dev, cpu = c['dev'], c['cpu']
@@ -526,10 +609,10 @@ def setup_computer(api, board, tx, ctx):
                         for byte in c['tx'].due(max(ran, 1)):
                             if linked: dev.receive(byte)
                         if cpu.halted: break
-                    if cpu.halted: stop(key, 'The program ended (syscall 10). The computer is stopped.')
+                    if cpu.halted: stop(key, 'The program ended.')
                 except CpuError as e:
                     line = cpu.where()
-                    stop(key, f'The program stopped with an error{f" at line {line}" if line else ""}: {e}')
+                    stop(key, f'The program stopped with an error{f" at line {line}" if line else ""}: {e}', 'err')
                 new, c['sent'] = dev.sent[c['sent']:], len(dev.sent)
                 for _, byte in new:
                     if linked: robot_do(byte)
@@ -539,9 +622,8 @@ def setup_computer(api, board, tx, ctx):
     board.devices.append(tick)
 
     def state_of(key, c):
-        cpu = c['cpu']
-        return {'running': bool(cpu and not cpu.halted), 'error': c['error'], 'out': ''.join(cpu.out)[-2000:] if cpu else '',
-                'bus': sorted(c['bus']), 'linked': bool(c['bus'].get('radio') and D()['radios'].get(k_(c['bus']['radio']), 0) == D()['robot']['link'])}
+        cpu = c['cpu']; on = bool(cpu and not cpu.halted)
+        return {'running': on, 'name': D()['computers'][key].get('name', '') if on else '', 'out': ''.join(cpu.out)[-2000:] if cpu else ''}
 
     def push(key, c, force=False):
         dev = c['dev']
@@ -558,7 +640,9 @@ def setup_computer(api, board, tx, ctx):
         c = comp(key)
         c['bus'] = bus_devices(pos); c['bus_t'] = room.world.tick_count
         c['watch'].add(player.id)
-        api.net.send('pcOpen', {'pos': key, 'source': D()['computers'][key].get('source', ''), 'benches': list(BENCHES7)}, to=player)
+        show_bus(pos, c)
+        if not c['log']: say(key, f'{sum(1 for x in c["bus"]["sockets"] if x)} devices on the bus. Type help for the commands.' if c['bus']['sockets'] else 'There\'s no serial bus on this computer. Type help for the commands.')
+        api.net.send('pcOpen', {'pos': key, 'log': c['log'], 'words': [w for w, _ in commands(c)]}, to=player)
         push(key, c, force=True)
 
     def use_screen(x, y, z):
@@ -577,26 +661,153 @@ def setup_computer(api, board, tx, ctx):
                     return True
                 if n == 'outpost:bus': todo.append(q)
         pl = api.actor()
-        if pl is not None: api.chat('This isn\'t on a computer\'s bus.', to=pl)
+        if pl is not None: api.chat('This isn\'t plugged into a computer.', to=pl)
         return True
 
     def key_of(data):
         k = str((data or {}).get('pos', ''))
         return k if k in D()['computers'] else None
 
-    @api.net.on('pcLoad')
-    def pc_load(data, player):
+    # ----- the shell -----
+    def commands(c):
+        """What can be typed: [(command, what it does)], for what's plugged in now."""
+        out = [('dev', 'list the devices')]
+        for i, s in enumerate(c['bus'].get('sockets', ())):
+            me = f'dev -# {i}'
+            if s: out += [(f'{me} {w}'.strip(), does) for w, does in {
+                'disk': [('open', 'open the program on the disk to edit it'), ('save hello', 'write it to the disk under that name'), ('run', 'run it (Ctrl+C stops it)'),
+                         ('test', 'list the test benches for programs'), ('test lab7_colour', 'run one'), ('eject', 'take the disk out')],
+                'fab': [('', 'what the Fabricator is doing'), ('run', 'print once'), ('run 3', 'print three times'), ('stop', 'stop printing')],
+                'test': [('test', 'list the test benches for chips'), ('test lab2_mux', 'run one on the chip in the tester')],
+                'radio': [('link 42', 'set its link address'), ('send 5', 'send a byte'), ('read', 'show the next picture it hears')]}[s[0]]]
+        return out + [('help', 'show this list'), ('clear', 'clear the screen')]
+
+    def table(rows): w = max(len(a) for a, _ in rows) + 2; return '\n'.join(a.ljust(w) + b for a, b in rows)
+
+    def bits(key, i, way, code, words): say(key, f'{"to  " if way == "to" else "from"} dev {i}  {code:04b}  {words}', 'bit')
+
+    def byte_of(text):
+        try: n = int(text, 0)
+        except ValueError: return None
+        return n if 0 <= n < 256 else None
+
+    def shell(key, player, line):
+        c = comp(key); c['bus'] = bus_devices(unk(key)); show_bus(unk(key), c); line = ' '.join(line.split())[:200]
+        if line == 'clear':
+            c['log'] = []
+            for pid in c['watch']: api.net.send('pcLog', {'pos': key, 'lines': [], 'clear': True}, to=pid)
+            return
+        say(key, '> ' + line, 'in'); w = line.split(' ')
+        err = lambda t: say(key, t, 'err')
+        if not line: return
+        if c['cpu']: return err('A program is running. Ctrl+C stops it.')
+        if w[0] == 'help': return say(key, table(commands(c)))
+        if w[0] != 'dev': return err(f'I don\'t know "{line}". Type help for the commands.')
+        plugged = c['bus']['sockets']
+        if len(w) == 1:
+            if not plugged: return err('There\'s no serial bus on this computer. Put one against it.')
+            for i, s in enumerate(plugged): say(key, f'{i}  {SHOWN[s[0]] if s else "empty"}', '' if s else 'dim')
+            return
+        w = w[2:] if w[1] == '-#' else w[1:]
+        if not w or not w[0].isdigit(): return err('Say which device by its number: dev -# 0. Type dev for the list.')
+        i = int(w[0]); s = plugged[i] if i < len(plugged) else None; me = f'dev -# {i}'
+        if not s: return err(f'Nothing is plugged in at {i}. Type dev for the list.')
+        verb, rest = (w[1] if len(w) > 1 else ''), ' '.join(w[2:])
+        done = {'disk': disk_cmd, 'fab': fab_cmd, 'test': test_cmd, 'radio': radio_cmd}[s[0]](key, player, s[1], i, me, verb, rest, err)
+        if done == 'what?': err(f'The {SHOWN[s[0]] if s[0] == "fab" else SHOWN[s[0]].lower()} doesn\'t know "{" ".join(w[1:])}". Type help for the commands.')
+
+    def disk_cmd(key, player, at, i, me, verb, rest, err):
+        item = disk_in(at); rec = D()['computers'][key]; progs = D()['programs']
+        if not item: return err('There\'s no disk in the drive.')
+        name = item.partition('.')[2]; src = progs.get(name, ''); buf = rec.get('buf') if rec.get('of') == item else None      # what's in the editor, if it's this disk's
+        unsaved = buf is not None and buf != src
+        if not verb: return say(key, (f'The disk is {name}.' if name else 'The disk is blank.') + (' Your changes aren\'t saved.' if unsaved else ''))
+        if verb == 'open':
+            rec.update(buf=src if buf is None else buf, of=item); return api.net.send('pcEdit', {'pos': key, 'source': rec['buf'], 'name': name, 'save': f'{me} save'}, to=player)
+        if verb == 'save':
+            to = rest or name
+            if not to: return err(f'Give it a name: {me} save hello')
+            if not DISK_NAME.match(to): return err('A disk\'s name is up to 16 letters, digits, - or _, with no spaces.')
+            if buf is None: return err(f'There\'s nothing to save. Open the disk first: {me} open')
+            if to != name and to in progs: return err(f'There\'s another disk called {to}. Pick another name.')
+            if name and to != name: progs.pop(name, None)
+            progs[to] = buf; add_disk(to); rec.update(of=f'outpost:disk.{to}')
+            api.boxes.set(at, [{'item': f'outpost:disk.{to}', 'count': 1}]); disk_moved({'x': at[0], 'y': at[1], 'z': at[2]})
+            return say(key, f'Saved {to}: {len(buf.splitlines())} lines.')
+        if verb == 'eject':
+            if unsaved and rec.get('sure') != buf: rec['sure'] = buf; return err(f'Your changes aren\'t saved. Save them with {me} save, or type {me} eject again to lose them.')
+            rec.pop('buf', None); rec.pop('sure', None); api.boxes.set(at, [None]); disk_moved({'x': at[0], 'y': at[1], 'z': at[2]})
+            api.net.send('give', {'item': item, 'count': 1}, to=player); return say(key, f'{room.registry.items[item]["display"]} is out of the drive.')
+        if verb == 'run':
+            if not name: return err(f'The disk is blank. Write a program first: {me} open')
+            if unsaved: say(key, 'This runs the saved version, without your latest changes.', 'dim')
+            why = load(key, src, name)
+            if why: return err(why)
+            c = live[key]; missing = [k for k in ('screen', 'keyboard') if k not in c['bus']]
+            if missing: say(key, f'There\'s no {" or ".join(missing)} on this computer.', 'dim')
+            return push(key, c, force=True)
+        if verb == 'test':
+            if not rest: return say(key, table([(b, f'tests {label}') for b, (label, _) in BENCHES7.items()]))
+            if rest not in BENCHES7: return err(f'There\'s no test bench called {rest} here. Type {me} test for the list.')
+            if unsaved: say(key, 'This tests the saved version, without your latest changes.', 'dim')
+            ok, lines = run_bench7(rest, src); api.data.setdefault('benchResults7', {})[rest] = {'ok': ok, 'tick': room.world.tick_count, 'by': player.name}
+            return say(key, '\n'.join(lines), '' if ok else 'err')
+        return 'what?'
+
+    def fab_cmd(key, player, at, i, me, verb, rest, err):
+        if not verb: code, words = fab['status'](at); return bits(key, i, 'from', code, words)
+        if verb == 'run':
+            n = int(rest) if rest.isdigit() else 1 if not rest else 0
+            if not 1 <= n <= 64: return err(f'Say how many times, from 1 to 64: {me} run 3')
+            if fab['busy'](at): return err(f'It\'s already printing. {me} stop stops it.')
+            bits(key, i, 'to', *fab['START'])
+            return fab['start'](at, n, player, lambda code, words: key in live and bits(key, i, 'from', code, words))
+        if verb == 'stop': fab['stop'](at); bits(key, i, 'to', *fab['STOP']); return bits(key, i, 'from', *fab['status'](at))
+        return 'what?'
+
+    def test_cmd(key, player, at, i, me, verb, rest, err):
+        chip = board.tested(at)
+        if not verb: return say(key, f'The chip in it is {chip}.' if chip else 'There\'s no chip in the tester.')
+        if verb != 'test': return 'what?'
+        names = sorted(board.benches)
+        if rest not in board.benches:
+            some = [b for b in names if rest and b.startswith(rest)] or ([] if rest else names)
+            return say(key, table([(b, board.benches[b].get('about', '')) for b in some])) if some else err(f'There\'s no test bench called {rest} here. Type {me} test for the list.')
+        if not chip: return err('There\'s no chip in the tester.')
+        ok, lines = board.bench(player, at, chip, rest); say(key, f'{chip}: ' + '\n'.join(lines), '' if ok else 'err')
+
+    def radio_cmd(key, player, at, i, me, verb, rest, err):
+        r = D()['robot']; link = D()['radios'].get(k_(at), 0); hears = link == r['link'] and robot_picture() is not None
+        if not verb: return say(key, f'The radio is on link {link}.' + (' It can hear the robot.' if hears else ' It hears nothing.'))
+        if verb == 'link':
+            n = byte_of(rest)
+            if n is None: return err(f'A link address is a number from 0 to 255: {me} link 42')
+            D()['radios'][k_(at)] = n; return radio_cmd(key, player, at, i, me, '', '', err)
+        if verb == 'send':
+            n = byte_of(rest)
+            if n is None: return err(f'A byte is a number from 0 to 255: {me} send 5')
+            if hears: robot_do(n)
+            return say(key, f'Sent {n:02X} on link {link}.')
+        if verb == 'read':
+            if not hears: return say(key, 'It hears nothing.')
+            pic = robot_picture(); return say(key, 'FF\n' + '\n'.join(' '.join(f'{b:02X}' for b in pic[y * 16:y * 16 + 16]) for y in range(16)))
+        return 'what?'
+
+    @api.net.on('pcCmd')
+    def pc_cmd(data, player):
         key = key_of(data)
-        if key is None: return
-        load(key, str(data.get('source', '')))
-        push(key, live[key], force=True)
+        if key is not None: comp(key); shell(key, player, str(data.get('text', '')))
+
+    @api.net.on('pcBuf')
+    def pc_buf(data, player):
+        """What's in the editor, when they leave it."""
+        key = key_of(data)
+        if key is not None and D()['computers'][key].get('of'): D()['computers'][key]['buf'] = str(data.get('source', '')).replace('\r\n', '\n')[:200000]
 
     @api.net.on('pcStop')
     def pc_stop(data, player):
         key = key_of(data)
-        if key is None: return
-        stop(key, 'Stopped.')
-        push(key, comp(key), force=True)
+        if key is not None: stop(key, 'Stopped.')
 
     @api.net.on('pcKey')
     def pc_key(data, player):
@@ -611,16 +822,6 @@ def setup_computer(api, board, tx, ctx):
     def pc_close(data, player):
         key = key_of(data)
         if key and key in live: live[key]['watch'].discard(player.id)
-
-    @api.net.on('pcTest')
-    def pc_test(data, player):
-        key = key_of(data)
-        name = str((data or {}).get('bench', ''))
-        if key is None or name not in BENCHES7: return
-        source = str(data.get('source', '')) or D()['computers'][key].get('source', '')
-        ok, lines = run_bench7(name, source)
-        api.data.setdefault('benchResults7', {})[name] = {'ok': ok, 'tick': room.world.tick_count, 'by': player.name}
-        api.net.send('pcTest', {'pos': key, 'bench': name, 'ok': ok, 'lines': lines}, to=player)
 
     def status_lines():
         r = D()['robot']

@@ -295,3 +295,25 @@ def fabricator():
                  B(5, 13, 6, 6, 16, 10, 'reel'), B(10, 13, 6, 11, 16, 10, 'reel'), B(6, 13, 7, 10, 15, 9, 'part')],
                 panel=p.tex({'k': '#2c2f35', 's': '#12281f', 'g': '#5fe08a', 'y': kit.AMBER, 'r': kit.RED}), bed=bed.tex({'m': '#3a4a5a', 'l': '#5a6d80'}),
                 part=metal('#e08a3a', '#f5ab62', '#c06f26'), head=metal('#b3352c', '#cf5046', '#8a2620'), reel=WHITE)
+
+def serial_bus(on):
+    """One block of the bus: a black chip on silver legs, with a socket for one device and a light that's on when there's one
+    in it. Blocks side by side make one long chip."""
+    f = Grid('k'); f.rect(4, 11, 11, 13, 's'); f.rect(5, 12, 10, 12, 'd')
+    for x in (5, 7, 9): f.px(x, 12, 'g')
+    t = Grid('k'); t.rect(0, 7, 15, 8, 'l')
+    return look([B(0, 1, 3, 16, 6, 13, {'side': 'black', 'z': 'sock', 'top': 'lid'}), *[B(x, 0, z, x + 2, 3, z + 1, 'chrome') for x in (1, 5, 9, 13) for z in (2, 13)], B(7, 6, 10, 9, 7, 12, 'led')],
+                sock=f.tex({'k': '#2c2f35', 's': '#aab2bc', 'd': '#12161c', 'g': '#e3b448'}), lid=t.tex({'k': '#2c2f35', 'l': '#3b3f47'}), led=lit(kit.GREEN, on))
+
+
+def disk_drive(full):
+    """A floppy disk drive: a slot, with a disk half in it when there is one, an eject button and a light."""
+    f = Grid('a'); f.rect(2, 9, 13, 10, 'k'); f.rect(3, 9, 12, 9, 'b'); f.rect(11, 12, 13, 13, 'd'); f.px(3, 12, 'g')
+    return look([B(1, 0, 2, 15, 9, 15, {'side': 'beige', 'z': 'front'}), *([B(4, 6, 0, 12, 7, 2, 'disk')] if full else [])],
+                front=f.tex({'a': '#cbc5b4', 'k': '#2a2f37', 'b': '#12161c', 'd': '#8f8a7b', 'g': kit.GREEN if full else '#2f5a47'}), beige=BEIGE, disk=metal('#2f5fa8', '#4c7cc6', '#234a86'))
+
+
+def disk():
+    """A floppy disk: a blue case, a metal shutter and a paper label."""
+    t = Grid('.'); t.rect(2, 1, 13, 14, 'k'); t.rect(3, 2, 12, 13, 'b'); t.rect(5, 2, 10, 6, 's'); t.rect(8, 3, 9, 5, 'k'); t.rect(4, 9, 11, 13, 'w'); t.rect(5, 10, 10, 10, 'l'); t.rect(5, 12, 8, 12, 'l')
+    return {'pal': {'k': '#12161c', 'b': '#2f5fa8', 's': '#aab2bc', 'w': '#eceff1', 'l': '#8d959f'}, 'rows': [''.join(r) for r in t.g]}

@@ -39,6 +39,18 @@ class RoomTest(unittest.TestCase):
     def settle(self, room, n=40):
         for _ in range(n): room.tick()
 
+    def test_torches_you_carry(self):
+        r = self.room(); r.open('w', create={'seed': 7, 'mode': 'survival', 'settings': {'worldType': 'flat', 'torchMinutes': 5}})
+        a, b, c = Inbox(), Inbox(), Inbox(); pa = r.join('Ada', a); r.join('Ben', b)
+        self.assertEqual([x for x in a.last('welcome')['registry']['recipes'] if x['out'][0].endswith('lantern')], [])
+        r.handle(pa, {'t': 'move', 'p': [1, 41, 1], 'yaw': 0, 'pitch': 0, 'torch': True}); self.settle(r, 2)
+        self.assertEqual(b.last('poses')['list'][0][6], 1)
+        r.join('Cy', c); self.assertEqual(c.last('welcome')['players'][0]['pose'][6], 1)      # somebody who comes later sees it too
+        r.handle(pa, {'t': 'move', 'p': [1, 41, 1], 'yaw': 0, 'pitch': 0, 'torch': False}); self.settle(r, 2)
+        self.assertEqual(b.last('poses')['list'][0][6], 0)
+        r.world.set_block(3, 41, 3, r.registry.B['spruce_chest'])      # one put away keeps burning
+        r.handle(pa, {'t': 'boxSet', 'at': [3, 41, 3], 'slots': [{'item': 'torch', 'count': 2, 'out': 6000}]}); self.assertEqual(r.world.boxes['3,41,3'][0]['out'], 6000)
+
     def test_welcome_chunks_and_block_changes(self):
         r = self.room(); r.open('w', create={'seed': 7, 'mode': 'creative', 'settings': {'worldType': 'flat'}})
         a, b = Inbox(), Inbox()

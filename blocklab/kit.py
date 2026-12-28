@@ -340,6 +340,18 @@ def tester(state):
     m['texture']['top'] = t.tex({**PAL, 'p': PCB, 'q': GOLD}); return m
 
 
+def aerial(kind):
+    """A wireless transmitter ('out') or receiver ('in'): a small white box on a board, with a mast that sends or a dish of rods that listens."""
+    colour = '#e0744a' if kind == 'out' else '#4c9ad6'
+    f = Grid('w'); f.rect(3, 6, 12, 11, 'k'); f.px(4, 7, 'g')
+    for i, h in enumerate((1, 2, 3, 2, 1, 2, 3)): f.rect(5 + i, 11 - h, 5 + i, 10, 'c')
+    top = [{'box': [7, 7, 8, 9, 14, 9], 'tex': 'silver'}, {'box': [6, 13, 7, 10, 16, 10], 'tex': 'wave'}] if kind == 'out' else [
+        {'box': [7, 7, 8, 9, 15, 9], 'tex': 'silver'}, {'box': [3, 10, 8, 13, 11, 9], 'tex': 'wave'}, {'box': [4, 13, 8, 12, 14, 9], 'tex': 'wave'}]
+    parts = [{'box': [2, 1, 5, 14, 7, 12], 'tex': {'side': 'case', 'z': 'face'}}, *top]
+    tex = {**MATERIALS, 'case': metal('#d9dde1', '#eceff1', '#c3c8ce'), 'face': f.tex({'w': '#d9dde1', 'k': '#12281f', 'g': GREEN, 'c': colour}), 'wave': Grid('a').tex({'a': colour})}
+    return base({'back': 'in'} if kind == 'out' else {'front': 'out'}, parts, portrait(parts, tex), **{k: tex[k] for k in ('case', 'face', 'wave')})
+
+
 def photocell():
     """A light sensor: a round cell with a dark track winding across it."""
     t = Grid('.')

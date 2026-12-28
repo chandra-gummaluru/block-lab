@@ -7,7 +7,7 @@ import { buildSpiral } from './meshing.js';
 import { canvas, shaderTime } from './render.js';
 import { initAudio, setWeather, weather, uiClick } from './weather.js';
 import { FRESH_STATS, keys, player } from './player.js';
-import { addItem, canAdd, packSlots, roomOn, selectSlot, stackMax, usableSlots } from './inventory.js';
+import { addItem, canAdd, packSlots, pour, roomOn, selectSlot, stackMax, usableSlots } from './inventory.js';
 import { dropAtFeet, mouse, nameTarget, pickBlock, spawnDrop, throwHeld } from './interaction.js';
 import { tempLabel } from './survival.js';
 import { quitToTitle, renderTitle, renderToggles, save } from './save.js';
@@ -21,6 +21,7 @@ export function slotBar(s) {   // freshness for food, wear for tools
   const it = ITEMS[s.item];
   const maxDur = it.tool ? toolDur(it.tool) : it.maxDur;
   if (maxDur && s.dur !== undefined && settings.durability) { const f = s.dur / maxDur; return `<i class="bar" style="width:${Math.round(f * 100)}%;background:hsl(${f * 120},70%,45%)"></i>`; }
+  if (s.out !== undefined && settings.torchMinutes) { const f = Math.max(0, (s.out - tickCount) / (settings.torchMinutes * 1200)); return `<i class="bar" style="width:${Math.round(f * 100)}%;background:hsl(${f * 40},85%,50%)"></i>`; }      // a torch that's lit
   const sp = it.info?.spoil;
   if (sp && s.age && settings.spoilage) { const f = 1 - s.age / (sp * DAY_LENGTH); return `<i class="bar" style="width:${Math.round(Math.max(0, f) * 100)}%;background:hsl(${f * 120},70%,45%)"></i>`; }
   return '';
@@ -122,17 +123,39 @@ function filterPalette() {   // the page that's open; a search looks through all
   $('palTitle').textContent = q ? 'All items' : page; markTabs();
 }
 $('palSearch').oninput = filterPalette;
-// A chest, barrel or shelves: G.box holds its slots while it's open, and every change goes to the server.
-let boxAt = null;
+// A chest, barrel or shelves: G.box holds its slots while it's open, and every change goes to the server. A machine with slots says how to set them
+// out (layout, see blocks.define in mods.py): boxRules has what each slot takes, and boxNote is the line under them, which the server writes.
+let boxAt = null, boxRules = null;
+const boxTakes = (i, item) => { const r = boxRules?.[i]; return !r || (!r.out && (!r.only || new RegExp(r.only).test(item))); };
+function layBox(def) {
+  const grid = $('boxGrid'); boxRules = null; grid.classList.toggle('laid', !!def.layout);
+  if (!def.layout) { makeSlots(grid, def.container, 'box'); return; }
+  grid.innerHTML = ''; boxRules = [];
+  for (const g of def.layout) {
+    const d = document.createElement('div'); grid.appendChild(d);
+    if (g === 'arrow') { d.className = 'boxArrow'; d.appendChild(document.createElement('i')); continue; }
+    d.className = `grid${g.big ? ' big' : ''}`; d.style.gridTemplateColumns = `repeat(${g.cols || g.slots},auto)`; makeSlots(d, g.slots, 'box', boxRules.length);
+    for (let i = 0; i < g.slots; i++) boxRules.push(g);
+  }
+}
+function boxSays(n) {
+  const el = $('boxNote'); el.innerHTML = ''; el.classList.toggle('says', !!n); if (!n) return;
+  const add = (tag, cls, text = '') => { const e = document.createElement(tag); e.className = cls; e.textContent = text; el.appendChild(e); return e; };
+  for (const [item, count, short] of n.need || []) { const s = add('span', `need${short ? ' short' : ''}`), im = document.createElement('img'); im.src = icon(item); im.alt = ''; s.append(im, `${count} ${ITEMS[item]?.display ?? item}`); }
+  if (n.need?.length) add('b', 'br');
+  if (n.light !== undefined) add('i', `lamp ${n.light}`);
+  if (n.text) add('span', '', n.text);
+  if (n.button) add('button', '', n.button).onclick = () => { const at = boxAt; closeInventory(); hooks.use(...at); };
+  const bar = document.querySelector('#boxGrid .boxArrow i'); if (bar) bar.style.width = `${Math.round((n.bar || 0) * 100)}%`;
+}
 export function openBox(at, def) {
-  boxAt = at; G.box = new Array(def.container).fill(null);
-  $('boxTitle').textContent = def.display; $('boxNote').textContent = '';
-  makeSlots($('boxGrid'), def.container, 'box');
+  boxAt = at; G.box = new Array(def.container).fill(null); G.boxName = def.name;
+  $('boxTitle').textContent = def.display; boxSays(null); layBox(def);
   send({ t: 'boxGet', at });
   openInventory(0, true);
 }
 hooks.openBox = openBox;
-hooks.boxSlots = msg => { if (boxAt && msg.at.join() === boxAt.join()) { G.box = msg.slots.map(s => s && { ...s }); renderInv(); } };
+hooks.boxSlots = msg => { if (boxAt && msg.at.join() === boxAt.join()) { if (msg.slots) G.box = msg.slots.map(s => s && { ...s }); if (msg.note !== undefined) boxSays(msg.note); renderInv(); } };
 hooks.spill = msg => { for (const s of msg.slots) spawnDrop(s.item, s.count, msg.at[0] + 0.5, msg.at[1] + 0.4, msg.at[2] + 0.5); };
 const boxSave = () => { if (boxAt) send({ t: 'boxSet', at: boxAt, slots: G.box }); };
 export function openInventory(size, box = false) {
@@ -151,8 +174,8 @@ export function openInventory(size, box = false) {
   invTab(creative && !size && !box ? 'palette' : 'items'); $('invScreen').classList.remove('hidden'); renderInv();
 }
 export function closeInventory() {
-  for (const s of G.craft) if (s) dropAtFeet(s.item, addItem(s.item, s.count));   // what doesn't fit lands at your feet
-  if (G.cursor) dropAtFeet(G.cursor.item, addItem(G.cursor.item, G.cursor.count));
+  for (const s of G.craft) if (s) dropAtFeet(s.item, addItem(s.item, s.count, s.out));   // what doesn't fit lands at your feet
+  if (G.cursor) dropAtFeet(G.cursor.item, addItem(G.cursor.item, G.cursor.count, G.cursor.out));
   G.cursor = null; G.craft = []; $('invScreen').classList.add('hidden'); $('cursorStack').innerHTML = '';
   if (boxAt) { boxSave(); boxAt = null; G.box = null; }
   $('tip').classList.add('hidden'); G.state = 'playing'; G.invDirty = true; lockPointer();
@@ -173,14 +196,14 @@ export function clickEquip(k, shift) {
   if (shift || !cursor) {   // take it off: to the cursor, or with shift straight into the hotbar or backpack
     if (!cur) return;
     if (k === 'back' && !packEmptyFrom(0)) { toast('Empty your backpack before taking it off'); return; }
-    if (shift) { const left = addItem(cur.item, cur.count); if (left) cur.count = left; else G.equip[k] = null; }
+    if (shift) { const left = addItem(cur.item, cur.count, cur.out); if (left) cur.count = left; else G.equip[k] = null; }
     else { G.cursor = cur; G.equip[k] = null; }
   } else {
     const it = ITEMS[cursor.item];
     if (k !== 'left' && it.wear !== k) { toast(`${it.display} doesn't go on your ${EQ_LABEL[k]}`); return; }
     if (k === 'back' && !packEmptyFrom(it.slots || 0)) { toast('Empty the backpack slots that would be lost first'); return; }
     if (k === 'left') {   // the left hand holds a stack of anything, like a hotbar slot
-      if (cur && cur.item === cursor.item) { const mv = Math.min(cursor.count, roomOn(cur)); cur.count += mv; cursor.count -= mv; if (!cursor.count) G.cursor = null; }
+      if (cur && cur.item === cursor.item) { pour(cursor, cur, Math.min(cursor.count, roomOn(cur))); if (!cursor.count) G.cursor = null; }
       else { G.equip[k] = cursor; G.cursor = cur; }
     } else if (!cur) { G.equip[k] = { ...cursor, count: 1 }; if (!--cursor.count) G.cursor = null; }
     else if (cursor.count === 1) { G.equip[k] = cursor; G.cursor = cur; }
@@ -199,7 +222,7 @@ export function renderInv() {
   for (const f of ['fgFeetR', 'fgFeetL']) $(f).setAttribute('fill', col('feet') || '#5a3a22');
   document.querySelectorAll     ('#invScreen .slot[data-c="inv"]').forEach(d => { const s = G.inv[+d.dataset.i]; setSlot(d, slotHTML(s)); });
   document.querySelectorAll     ('#invScreen .slot[data-c="craft"]').forEach(d => setSlot(d, slotHTML(G.craft[+d.dataset.i])));
-  if (G.box) document.querySelectorAll('#invScreen .slot[data-c="box"]').forEach(d => { const s = G.box[+d.dataset.i]; setSlot(d, slotHTML(s)); });
+  if (G.box) document.querySelectorAll('#invScreen .slot[data-c="box"]').forEach(d => { const s = G.box[+d.dataset.i], ghost = !s && boxRules?.[+d.dataset.i]?.ghost; setSlot(d, ghost ? `<img class="ghost" src="${icon(ghost)}" alt="">` : slotHTML(s)); });
   const r = G.craftSize ? matchRecipe(G.craft, G.craftSize) : null;
   setSlot($('craftOut'), r ? slotHTML({ item: r.out[0], count: r.out[1] }) : '');
   setSlot($('cursorStack'), slotHTML(G.cursor));
@@ -220,27 +243,31 @@ export function clickSlot(arr, i, button, shift) {
   if (shift && s) {
     if (arr === G.inv && G.box) {   // shift-click moves things between you and an open chest
       const max = stackMax(s.item);
-      for (let j = 0; j < G.box.length && s.count; j++) { const t = G.box[j]; if (t && t.item === s.item && t.count < max) { const mv = Math.min(s.count, max - t.count); t.count += mv; s.count -= mv; } }
-      for (let j = 0; j < G.box.length && s.count; j++) if (!G.box[j]) { G.box[j] = { ...s }; s.count = 0; }
+      for (let j = 0; j < G.box.length && s.count; j++) { const t = G.box[j]; if (t && t.item === s.item && t.count < max && boxTakes(j, s.item)) { pour(s, t, Math.min(s.count, max - t.count)); } }
+      for (let j = 0; j < G.box.length && s.count; j++) if (!G.box[j] && boxTakes(j, s.item)) { G.box[j] = { ...s }; s.count = 0; }
       if (!s.count) G.inv[i] = null;
     } else if (arr === G.inv) {
       const w = ITEMS[s.item].wear;
       if (w && !G.equip[w] && s.count === 1 && !(w === 'back' && i >= 9)) { G.equip[w] = s; G.inv[i] = null; if (w === 'back') layoutPack(); return; }
       const range = i < 9 ? [9, 9 + packSlots()] : [0, 9]; const max = stackMax(s.item);
-      for (let j = range[0]; j < range[1] && s.count; j++) { const t = G.inv[j]; if (t && t.item === s.item && t.count < max) { const mv = Math.min(s.count, max - t.count); t.count += mv; s.count -= mv; } }
-      for (let j = range[0]; j < range[1] && s.count; j++) if (!G.inv[j]) { G.inv[j] = { item: s.item, count: s.count }; s.count = 0; }
+      for (let j = range[0]; j < range[1] && s.count; j++) { const t = G.inv[j]; if (t && t.item === s.item && t.count < max) { pour(s, t, Math.min(s.count, max - t.count)); } }
+      for (let j = range[0]; j < range[1] && s.count; j++) if (!G.inv[j]) { G.inv[j] = { ...s }; s.count = 0; }
       if (!s.count) G.inv[i] = null;
-    } else { const left = addItem(s.item, s.count); if (left) s.count = left; else arr[i] = null; }
+    } else { const left = addItem(s.item, s.count, s.out); if (left) { s.count = left; delete s.out; } else arr[i] = null; }
+    return;
+  }
+  if (arr === G.box && G.cursor && !boxTakes(i, G.cursor.item)) {      // it doesn't go there. What a machine made goes on top of the same thing in your hand
+    if (boxRules[i].out && s?.item === G.cursor.item && s.count <= roomOn(G.cursor)) { pour(s, G.cursor, s.count); arr[i] = null; }
     return;
   }
   if (button === 0) {
     if (!G.cursor) { G.cursor = s; arr[i] = null; }
     else if (!s) { arr[i] = G.cursor; G.cursor = null; }
-    else if (s.item === G.cursor.item) { const mv = Math.min(G.cursor.count, roomOn(s)); s.count += mv; G.cursor.count -= mv; if (!G.cursor.count) G.cursor = null; }
+    else if (s.item === G.cursor.item) { pour(G.cursor, s, Math.min(G.cursor.count, roomOn(s))); if (!G.cursor.count) G.cursor = null; }
     else { arr[i] = G.cursor; G.cursor = s; }
   } else if (button === 2) {
-    if (!G.cursor && s) { const h = Math.ceil(s.count / 2); G.cursor = { item: s.item, count: h }; s.count -= h; if (!s.count) arr[i] = null; }
-    else if (G.cursor && (!s || (s.item === G.cursor.item && s.count < stackMax(s.item)))) { if (!s) arr[i] = { item: G.cursor.item, count: 1 }; else s.count++; if (!--G.cursor.count) G.cursor = null; }
+    if (!G.cursor && s) { const h = Math.ceil(s.count / 2); G.cursor = h === s.count ? { ...s } : { item: s.item, count: h }; s.count -= h; if (!s.count) arr[i] = null; }
+    else if (G.cursor && (!s || (s.item === G.cursor.item && s.count < stackMax(s.item)))) { if (!s) arr[i] = G.cursor.count === 1 ? { ...G.cursor } : { item: G.cursor.item, count: 1 }; else if (G.cursor.count === 1) { pour(G.cursor, s, 1); G.cursor.count = 1; } else s.count++; if (!--G.cursor.count) G.cursor = null; }
   }
 }
 $('invScreen').addEventListener('mousedown', e => {

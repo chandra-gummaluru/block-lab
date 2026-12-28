@@ -235,6 +235,7 @@ class Board:
         self.on_net = {}; self.lit_was = {}
         self.devices = []       # fn(board) run every tick: the story's sensors and machines
         self.chip_price = []    # fn(netlist) -> what a chip of it is made from, in words
+        self.wired = None       # fn(pos) -> is this machine plugged into a computer? (outpost mod)
         self.chip_making = None # fn(player, chip name): makes one, where chips cost something. Without it they're free
 
     @property

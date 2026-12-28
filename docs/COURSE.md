@@ -275,14 +275,30 @@ them again.
 The devices each lab needs are in the creative
 inventory: thermometers, dials and displays (Lab 3), the furnace, heater, vents and frost light
 (Lab 4), the daylight sensor (Lab 5), the bait box, fish store, sensors, arm, reel, chute and cutter (Lab 6),
-and the computer, screen, keyboard, bus cable and mining robot (Lab 7). Students make the parts each lab marks with a
+and the computer, screen, keyboard, serial bus, disk drive, bus cable and mining robot (Lab 7). Students make the parts each lab marks with a
 hammer (dials, displays, frost light, clock, radio) with the Fabricator.
 
-The **Fabricator** prints from schematics: hold one and right-click it. The ones for the basic parts are in a chest beside it (in a
-world that has none yet, the chest appears the first time the Fabricator is used). It takes materials from its own stock first, then from the
-player's pack. A **Circuit Chipper** put beside a circuit turns it into a chip, or into a schematic to print the chip from later. Chips are
-items: they stack, go in chests, and come out whole with pliers. Right-click a Chipper with no circuit beside it for the schematic of any
-design the group has saved.
+The **Fabricator** has a slot for a schematic, nine for materials and one for what it made. The schematics for the basic parts are in a chest
+beside the bench (in a world that has none yet, the chest appears beside it the first time it's opened). It has no buttons: a computer it's plugged into
+starts it. A **Circuit Chipper** put beside a circuit turns it into a chip, if the player carries the materials, or into a schematic to print the
+chip from. Chips are items: they stack, go in chests, and come out whole with pliers. Right-click a Chipper with no circuit beside it for the
+schematic of any design the group has saved. Breaking a part gives half its materials to the player who broke it.
+
+The **computer** opens a small command line. Put a **serial bus** block against it, and more beside that one, for a socket each: a disk drive, a
+Fabricator, a chip tester or a radio plugs in by touching its socket, or through bus cable. Devices are numbered by socket, from 0 at the computer:
+
+| Command | What it does |
+|---|---|
+| `dev` | lists the devices (`help` lists every command for them) |
+| `dev -# 0 open`, `save NAME`, `run`, `test BENCH`, `eject` | the program on the disk in a disk drive |
+| `dev -# 1`, `run N`, `stop` | the Fabricator: what it's doing, print N times, stop |
+| `dev -# 2 test BENCH` | runs a test bench on the chip in the tester |
+| `dev -# 3 link N`, `send N`, `read` | a radio: its link address, send a byte, show the next picture |
+
+A program lives on a disk, and a disk with a name is an item of its own. No two disks in a world can have the same name.
+
+A **transmitter** sends what's on its wire to every **receiver** on the same channel (right-click either to set it). A channel has one transmitter.
+None of the labs use them, and their schematics aren't in the chest: give them out from the creative inventory if you want students to have them.
 
 Staff commands, to set up situations for a demo (`/outpost help` lists them):
 
@@ -296,5 +312,5 @@ Staff commands, to set up situations for a demo (`/outpost help` lists them):
 | `/outpost robot glitch` | cuts the robot's next picture short |
 | `/outpost robot fix` | resets the robot after it drove into water |
 
-The chip tester has every lab's test benches (`/benches` lists them). Lab 7's test benches run in the computer's
-window (right-click the computer), on the program pasted there.
+The chip tester has every lab's test benches (`/benches` lists them). They run from the computer, or from the tester's own window. Lab 7's
+test benches run from the computer, on the program on the disk.

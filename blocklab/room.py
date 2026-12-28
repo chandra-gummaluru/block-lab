@@ -42,7 +42,8 @@ class Player:
         self.id, self.name, self.send, self.local = id, name, send, local
         self.color = COLORS[id % len(COLORS)]
         self.pos, self.yaw, self.pitch = (0.5, 80.0, 0.5), 0.0, 0.0
-        self.moved = False
+        self.box = None        # the last chest or machine whose slots they looked in
+        self.moved = self.torch = False      # torch: they're carrying one that burns
         self.set_budget = 400
         self.wanted = []            # chunks the player asked for, nearest first
         self.sent = set()           # chunks the player has
@@ -72,6 +73,7 @@ class Room:
         self.world = None
         self.name = None
         self.placing = None
+        self.box_notes = {}         # (x, y, z) -> what the window of a machine with slots says (api.boxes.note)
         self.books = Books(self)
         self.group = None           # whose copy of a course's world this is (None: the template, or no course)
         self.world_rules = None     # a course world's settings, the same for every group's copy (None outside a course)
@@ -199,8 +201,11 @@ class Room:
         p.pos, p.wanted, p.sent = (x, y, z), [], set()
         info = self.world_info()
         if p.rules and p.rules.get('mode'): info['mode'] = p.rules['mode']   # students play in the mode staff chose
+        reg = self.registry.to_client()
+        if self.world.settings.get('torchMinutes'):      # light is something you carry here: no lamps that burn for ever
+            reg = {**reg, 'recipes': [r for r in reg['recipes'] if not r['out'][0].endswith('lantern')]}
         p.send({'t': 'welcome', 'id': p.id, 'name': p.name, 'single': self.single, 'world': info, 'rules': p.rules,
-                'signs': self.world.signs, 'registry': self.registry.to_client(), 'players': [self.info(q) for q in self.players.values() if q is not p],
+                'signs': self.world.signs, 'registry': reg, 'players': [self.info(q) for q in self.players.values() if q is not p],
                 'motd': self.motd or (f'Welcome to {self.name}' if not self.single else ''), 'spawn': [x, y, z], 'you': saved,
                 # someone new to this world, or to what it was reset to, is shown the basics; not staff who drop in on a group
                 'tutorial': (saved or {}).get('tutorial') != 'done' and not (self.group and p.local),
@@ -221,7 +226,10 @@ class Room:
         self.log(f'- {p.name} ({len(self.players)} here)')
 
     def info(self, p):
-        return {'id': p.id, 'name': p.name, 'color': p.color, 'pose': [p.id, *p.pos, p.yaw, p.pitch]}
+        return {'id': p.id, 'name': p.name, 'color': p.color, 'pose': self.pose(p)}
+
+    def pose(self, p):
+        return [p.id, *p.pos, p.yaw, p.pitch, int(p.torch)]
 
     def player_refs(self):
         return [p.ref() for p in self.players.values()]
@@ -233,7 +241,7 @@ class Room:
         if t == 'move':
             v = msg.get('p', [])
             if len(v) == 3 and all(isinstance(a, (int, float)) and math.isfinite(a) for a in (*v, msg.get('yaw', 0), msg.get('pitch', 0))):
-                p.pos, p.yaw, p.pitch, p.moved = tuple(v), msg.get('yaw', 0), msg.get('pitch', 0), True
+                p.pos, p.yaw, p.pitch, p.torch, p.moved = tuple(v), msg.get('yaw', 0), msg.get('pitch', 0), msg.get('torch') is True, True
         elif t == 'chunks':
             want = [(int(c[0]), int(c[1])) for c in msg.get('want', [])[:400] if isinstance(c, list) and len(c) == 2]
             p.wanted = [c for c in want if c not in p.sent]
@@ -387,7 +395,7 @@ class Room:
         if w.tick_count % 2 == 0:
             moved = [p for p in self.players.values() if p.moved]
             if moved:
-                self.broadcast({'t': 'poses', 'list': [[p.id, *p.pos, p.yaw, p.pitch] for p in moved]})
+                self.broadcast({'t': 'poses', 'list': [self.pose(p) for p in moved]})
                 for p in moved: p.moved = False
         if w.tick_count % 40 == 0: self.clock()
         if w.tick_count % CHECK_TICKS == 0: self.books.check()
@@ -449,11 +457,23 @@ class Room:
             slots = []
             for s in got:
                 ok = isinstance(s, dict) and s.get('item') in self.registry.items and isinstance(s.get('count'), int) and 0 < s['count'] <= 999
-                slots.append({'item': s['item'], 'count': s['count'], **{k: s[k] for k in ('dur', 'age') if isinstance(s.get(k), (int, float))}, **{k: s[k][:80] for k in ('book', 'title') if isinstance(s.get(k), str)}} if ok else None)
+                slots.append({'item': s['item'], 'count': s['count'], **{k: s[k] for k in ('dur', 'age', 'out') if isinstance(s.get(k), (int, float))}, **{k: s[k][:80] for k in ('book', 'title') if isinstance(s.get(k), str)}} if ok else None)
             w.boxes[key] = slots + [None] * (size - len(slots)); self.dirty = True
             self.broadcast({'t': 'box', 'at': [x, y, z], 'slots': w.boxes[key]}, except_=p)
+            self.mods.emit('box_change', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
         else:
-            p.send({'t': 'box', 'at': [x, y, z], 'slots': w.boxes.get(key) or [None] * size})
+            p.box = (x, y, z); self.mods.emit('box_open', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
+            p.send({'t': 'box', 'at': [x, y, z], 'slots': w.boxes.get(key) or [None] * size, 'note': self.box_notes.get((x, y, z))})
+
+    def set_box(self, at, slots=None, note=None):
+        """A mod changes what's in a box, or what its window says under the slots."""
+        at = tuple(at); msg = {'t': 'box', 'at': list(at)}
+        if slots is not None: self.world.boxes[','.join(map(str, at))] = slots; self.dirty = True; msg['slots'] = slots
+        if note is not None:
+            if self.box_notes.get(at) == note and slots is None: return
+            self.box_notes[at] = note; msg['note'] = note
+        for p in self.players.values():
+            if p.box == at: p.send(msg)
 
     # ----- furnaces and kilns: jobs that take time and go on while nobody is watching -----
     def station_msg(self, p, t, msg):

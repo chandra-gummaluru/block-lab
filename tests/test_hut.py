@@ -176,6 +176,18 @@ class HutTest(unittest.TestCase):
             for y in (62, 63): self.assertTrue(self.name(x, y, -22 if x > 1 else -23).endswith(('air', 'carpet', 'door')), (x, y))
             self.assertTrue(self.name(x, 61, -22 if x > 1 else -23).endswith(('planks', 'ladder')), x)
 
+    def test_the_workshop(self):
+        """Lab 1's printing and Lab 7's radio, as the books tell it: by number, on the bench as it stands."""
+        got = []; p = self.r.join('Ada', got.append); say = lambda text: self.r.handle(p, {'t': 'mod', 'mod': 'outpost', 'type': 'pcCmd', 'data': {'pos': '3,59,-25', 'text': text}})
+        lines = lambda: [t for m in got if isinstance(m, dict) and m.get('type') == 'pcLog' for t, _ in m['data']['lines']]
+        self.r.handle(p, {'t': 'use', 'at': [3, 59, -25]}); say('dev'); self.assertEqual(lines()[-4:], ['0  Disk drive', '1  Fabricator', '2  Chip tester', '3  empty'])
+        self.r.handle(p, {'t': 'boxGet', 'at': [4, 59, -23]}); slots = [dict(s) if s else None for s in self.r.world.boxes['4,59,-23']]; self.assertEqual(slots[1], {'item': 'copper_ingot', 'count': 64})
+        slots[0] = {'item': 'outpost:schematic_wire', 'count': 1}; self.r.handle(p, {'t': 'boxSet', 'at': [4, 59, -23], 'slots': slots}); say('dev -# 1 run'); self.tick(42)
+        self.assertEqual(lines()[-1], 'from dev 1  0010  done'); self.assertEqual(self.r.world.boxes['4,59,-23'][10], {'item': 'circuits:wire', 'count': 8})
+        self.r.handle(p, {'t': 'set', 'list': [[4, 59, -21, 'outpost:radio', 3]]}); self.tick(25); self.assertEqual(self.name(3, 59, -21), 'outpost:serial_bus_on')
+        link = self.r.mods.mods['outpost'].data['robot']['link']; say(f'dev -# 3 link {link}'); self.assertEqual(lines()[-1], f'The radio is on link {link}. It can hear the robot.')
+        self.r.handle(p, {'t': 'set', 'list': [[4, 59, -21, 'air', 0]]}); self.tick(25); self.r.leave(p)
+
     def test_what_the_labs_need_is_there(self):
         self.load(); w = self.r.world; found = {}
         for (cx, cz), ch in w.chunks.items():
@@ -185,12 +197,15 @@ class HutTest(unittest.TestCase):
                     if b: found[w.reg.blocks[b].name] = found.get(w.reg.blocks[b].name, 0) + 1
         for n in ('fabricator', 'computer', 'screen', 'keyboard', 'robot', 'intake', 'filter', 'pump'): self.assertEqual(found.get(f'outpost:{n}'), 1, n)
         self.assertEqual(found.get('book_stand'), 1)
+        self.assertEqual([n for n in found if n == 'torch' or n.endswith('lantern')], [], 'light is something you carry here'); self.assertEqual(w.settings['torchMinutes'], 5)
         self.assertEqual({w.reg.blocks[w.get_block(*p)].name for p in ((4, y, -26) for y in range(50, 58))}, {'ladder'})
         self.assertGreater(sum(v for k, v in found.items() if k.endswith('leaves')), 15000)
         chest = {i['item'] for i in w.boxes['2,58,-19']}; self.assertEqual(self.name(2, 58, -19), 'spruce_chest')
         self.assertLessEqual({'outpost:beacon', 'iron_axe', 'iron_pickaxe', 'iron_shovel', 'pliers', 'ration', 'flask_clean'}, chest); self.assertLessEqual(len(w.boxes['2,58,-19']), 27)
+        self.assertIn('torch', chest)
         self.assertLessEqual({i for i in chest if ':' not in i}, set(w.reg.items))
-        self.assertEqual((self.name(4, 58, -24), self.name(4, 58, -23)), ('spruce_chest', 'outpost:fabricator')); self.assertTrue({'outpost:schematic_and', 'outpost:schematic_chipper', 'outpost:schematic_wire'} <= {i['item'] for i in w.boxes['4,58,-24']})
+        self.assertEqual([self.name(4, 59, z) for z in (-24, -23, -22, -21)], ['outpost:disk_drive', 'outpost:fabricator', 'circuits:tester', 'air']); self.assertEqual([self.name(3, 59, z) for z in (-25, -24, -21)], ['outpost:computer', 'outpost:serial_bus_on', 'outpost:serial_bus'])
+        self.assertEqual(self.name(2, 58, -21), 'spruce_chest'); self.assertEqual([s['item'] for s in w.boxes['4,60,-24']].count('outpost:disk'), 4); self.assertTrue({'outpost:schematic_and', 'outpost:schematic_chipper', 'outpost:schematic_wire'} <= {i['item'] for i in w.boxes['2,58,-21']})
         x, y, z = (int(v // 1) for v in w.spawn_point()); self.assertEqual((self.name(x, y, z) in ('air', 'tall_grass', 'fern', 'shrub'), self.name(x, y + 1, z), self.name(x, y - 1, z) != 'air'), (True, 'air', True), (x, y, z))
         self.assertEqual(w.settings['land'], 'wilds')
         self.assertGreater(sum(w.get_block(-8 + i, 19, -14 + k) == 0 for i in range(-6, 7) for k in range(-6, 7)), 150, 'the big cave is still under it')

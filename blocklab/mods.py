@@ -205,7 +205,7 @@ class _Blocks:
 
     def define(self, name, display=None, texture='#b07ce0', hardness=1, tool=None, drops=None, transparent=False, cross=False,
                solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None, facing=False,
-               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False, pliers=None, hung=None, label=False):
+               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False, pliers=None, hung=None, label=False, container=0, layout=None):
         """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or {'top':..,'side':..,'bottom':..}.
         pliers: only pliers take it out, so that nobody breaks it by accident. Wires, pipes and anything with pins are like that unless you say False.
         facing=True: the block turns to face the way the player looks when placing it (meta & 3: 0 north, 1 east, 2 south,
@@ -238,6 +238,10 @@ class _Blocks:
         mount=True: it can also be put on a wall or a ceiling (models and wires). meta >> 2 & 7 says on what: 0 the floor, 1 to 4 the wall to its
         north, east, south or west, 5 the ceiling. On a wall its front points up; a quarter turn is still meta & 3.
         hung: other parts to show instead of a model's own when it's on a wall (written as if it lay on the floor), so that it hangs flat.
+        container=N: it holds N stacks, like a chest: right-clicking it shows its slots. See api.boxes for reading and changing them.
+        layout: how the window sets out the slots, left to right: a list of groups {'slots': how many, 'cols': in columns of, 'only': a pattern the
+        names of the items it takes match, 'out': True to only take things out of it, 'big': True, 'ghost': an item shown faintly while it's empty},
+        and the word 'arrow'.
         label=True: a name can be written on it, near the top of its back side, the one toward the player who places it.
         wet: there's water in it: soil near it is watered, and players can drink and fill flasks and pails from it.
         listed: whether creative's item list shows it. By default a block that drops another block of this mod isn't shown: it's
@@ -278,6 +282,7 @@ class _Blocks:
                              **({'parts': parts} if shape == 'model' else {}), **({'hung': hung} if shape == 'model' and hung else {}), **({'sign': 'label'} if label else {}),
                              **({'connects': list(connects) if isinstance(connects, (list, tuple)) else True} if connects else {}),
                              **({'only': 'pliers'} if (pliers if pliers is not None else bool(connects or plumb or shape in ('wire', 'pipe'))) else {}),
+                             **({'container': int(container)} if container else {}), **({'layout': layout} if layout else {}),
                              **({'wet': True} if wet else {}), **({'mount': True} if mount else {}), **({'upright': upright} if upright else {}), **({'ghost': True} if ghost else {}),
                              **({'fills': a._full(fills) if ':' in fills or fills not in reg.B else fills} if fills else {}),
                              **({'plumb': list(plumb) if isinstance(plumb, (list, tuple)) else True} if plumb else {}))
@@ -339,6 +344,27 @@ class _Commands:
         a._host.commands[name] = (a.id, help, fn, shared, staff)
 
 
+class _Boxes:
+    """What chests and machines with slots hold. A slot is None or {'item', 'count'}.
+    Events: box_open and box_change, with {'x', 'y', 'z', 'player'}, when a player opens one or moves something in it."""
+
+    def __init__(self, api): self._api = api
+
+    def get(self, pos):
+        """A copy of the slots of the box at (x, y, z)."""
+        w = self._api._host.room.world; x, y, z = pos; w.chunk(x >> 4, z >> 4)
+        size = w.reg.blocks[w.get_block(x, y, z)].extra.get('container') or 0
+        slots = [dict(s) if s else None for s in w.boxes.get(f'{x},{y},{z}') or []]
+        return (slots + [None] * size)[:size]
+
+    def set(self, pos, slots): self._api._host.room.set_box(pos, slots)
+
+    def note(self, pos, **note):
+        """What the window says under the slots: text, light ('green', 'yellow', 'red' or ''), bar (how full its arrow is, 0 to 1),
+        need (a list of [item, count, is it short]) and button (words; pressing it is like right-clicking the block: on_use)."""
+        self._api._host.room.set_box(pos, None, note)
+
+
 class _Net:
     def __init__(self, api): self._api = api
 
@@ -359,7 +385,7 @@ class ModAPI:
         self._host, self.manifest, self.id = host, manifest, manifest['id']
         self.world = ModWorld(self)
         self.blocks, self.items, self.recipes = _Blocks(self), _Items(self), _Recipes(self)
-        self.commands, self.net = _Commands(self), _Net(self)
+        self.commands, self.net, self.boxes = _Commands(self), _Net(self), _Boxes(self)
 
     def log(self, *args):
         print(f'[{self.id}]', *args)

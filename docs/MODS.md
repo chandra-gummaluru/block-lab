@@ -111,6 +111,22 @@ api.recipes.add(('wire', 8), shapeless=['coal', 'iron_ingot'])
 
 Every block is also an item.
 
+### Machines with slots
+
+`container=N` makes a block hold N stacks, like a chest: right-clicking it shows them. `layout` sets out the window, left to right:
+
+```python
+api.blocks.define('press', container=3, layout=[
+    {'slots': 1, 'only': '^(clay|iron_ingot)$', 'ghost': 'clay'}, 'arrow', {'slots': 2, 'cols': 1, 'out': True, 'big': True}])
+
+@api.on('box_change')          # somebody moved something in it (box_open: somebody looked)
+def changed(e):
+    at = (e['x'], e['y'], e['z'])
+    slots = api.boxes.get(at)                  # a list: None, or {'item', 'count'}
+    api.boxes.set(at, slots)                   # everybody who has it open sees it
+    api.boxes.note(at, text='Ready', light='green', bar=0.5, need=[['clay', 2, False]])      # the lines under the slots
+```
+
 ### The world
 
 ```python
@@ -180,6 +196,23 @@ export default function setup(api) {
 `api` here has: `panel(title)` (with `el`, `show()`, `hide()`, `toggle()`, `visible`, `setTitle()`),
 `key(code, fn, help)`, `toast(text)`, `net.on(type, fn)` / `net.send(type, data)` (to and from your mod.py),
 `book()` (an open pixel-art book with pages that turn: `api.book().show({ id, title, html })`, see `web/js/book.js`), `me()` (position, view, inventory), `target()` (the block being looked at), `give(item, count)`.
+
+### A part of the tutorial
+
+New players are shown the basics in short parts, each a list to tick off. A mod can add a part about its own world, just before the last one:
+
+```js
+const lesson = api.lessonTools();
+api.lesson({
+  id: 'press', title: 'The press', when: () => !!lesson.nearest('mymod:press'),      // does it make sense in this world?
+  steps: [
+    { text: 'Find some clay', more: 'There\'s some by the river.', done: () => lesson.has(n => n === 'clay') },
+    { text: 'Put it in the press', keys: ['right'], mark: () => lesson.nearest('mymod:press'), done: () => !!api.box()?.slots[0] },
+  ],
+});
+```
+
+`keys` are drawn beside the step: letters, `'Shift'`, or `'left'`, `'right'` and `'mouse'`. `mark` says where the arrow points.
 
 ## Moving machines (client.js)
 

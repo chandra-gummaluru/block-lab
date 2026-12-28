@@ -2,12 +2,12 @@
 import { G } from './state.js';
 import './inventory.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { hingeAxis, B, BLOCKS, CROSS, ITEMS, MODEL, REACH, SHAPE, SOLID, TOOL_DUR, toolDur, biomeAtPos, blockAtPos, dropsOf, formBox, getBlock, getMeta, hooks, mountOf, mountTurn, placeMeta, rand, setBlock, setCause, settings, shapeBoxes } from './engine.js';
+import { hingeAxis, B, BLOCKS, CROSS, ITEMS, MODEL, REACH, SHAPE, SITS, SOLID, sunk, TOOL_DUR, toolDur, biomeAtPos, blockAtPos, dropsOf, formBox, getBlock, getMeta, hooks, mountOf, mountTurn, placeMeta, rand, setBlock, setCause, settings, shapeBoxes } from './engine.js';
 import { CRACKS, camera, crack, crackMat, dayU, highlight, scene, shaderTime, solidMat } from './render.js';
 import { splash } from './weather.js';
 import { EYE, player } from './player.js';
 import { animals, attackAnimal, feedAnimal, rayBox } from './animals.js';
-import { addItem, canAdd, consumeSelected, selectSlot, stackMax } from './inventory.js';
+import { addItem, canAdd, consumeSelected, selectSlot, stackMax, torchesBurn } from './inventory.js';
 import { icon } from './icons.js';
 import { bodyGeometry } from './bodies.js';
 import { openInventory, toast } from './ui.js';
@@ -21,24 +21,32 @@ export function raycast(o, d, max, hitWater = false) {
   let tz = sz > 0 ? (z + 1 - o.z) * tdz : sz < 0 ? (o.z - z) * tdz : Infinity;
   let normal = [0, 0, 0], t = 0;
   const hit = (x, y, z, id, normal, t) => ({ x, y, z, id, normal, t, point: { x: o.x + d.x * t, y: o.y + d.y * t, z: o.z + d.z * t } });
-  while (t <= max) {
-    const id = getBlock(x, y, z);
-    const ghost = id && !hitWater && BLOCKS[id].ghost, form = id && !SHAPE[id] ? BLOCKS[id].form : null;      // running water: aim through it
-    if (id && (SHAPE[id] || form) && !ghost) {   // a shaped block: the ray has to hit one of its boxes, not just enter the cell
-      let best = null;
-      for (const b of form ? [formBox(BLOCKS[id], getMeta(x, y, z))] : shapeBoxes(id, getMeta(x, y, z), x, y, z)) {
-        let t0 = -Infinity, t1 = Infinity, n0 = null;
-        for (let k = 0; k < 3; k++) {
-          const oc = [o.x, o.y, o.z][k], dc = [d.x, d.y, d.z][k], lo = [x, y, z][k] + b[k], hi = [x, y, z][k] + b[k + 3];
-          if (Math.abs(dc) < 1e-9) { if (oc < lo || oc > hi) { t0 = Infinity; break; } continue; }
-          let a = (lo - oc) / dc, c = (hi - oc) / dc, nn = [0, 0, 0]; nn[k] = -Math.sign(dc);
-          if (a > c) [a, c] = [c, a];
-          if (a > t0) { t0 = a; n0 = nn; } if (c < t1) t1 = c;
-        }
-        if (t0 <= t1 && t0 >= 0 && t0 <= max && (!best || t0 < best.t)) best = { t: t0, normal: n0 || normal };
+  // the ray against the block's own boxes, moved down by `down`
+  const boxed = (x, y, z, id, down) => {
+    let best = null;
+    for (const b of SHAPE[id] ? shapeBoxes(id, getMeta(x, y, z), x, y, z) : BLOCKS[id].form ? [formBox(BLOCKS[id], getMeta(x, y, z))] : [[0.1, 0, 0.1, 0.9, 0.9, 0.9]]) {
+      let t0 = -Infinity, t1 = Infinity, n0 = null;
+      for (let k = 0; k < 3; k++) {
+        const oc = [o.x, o.y, o.z][k], dc = [d.x, d.y, d.z][k], at = [x, y - down, z][k], lo = at + b[k], hi = at + b[k + 3];
+        if (Math.abs(dc) < 1e-9) { if (oc < lo || oc > hi) { t0 = Infinity; break; } continue; }
+        let a = (lo - oc) / dc, c = (hi - oc) / dc, nn = [0, 0, 0]; nn[k] = -Math.sign(dc);
+        if (a > c) [a, c] = [c, a];
+        if (a > t0) { t0 = a; n0 = nn; } if (c < t1) t1 = c;
       }
-      if (best) return hit(x, y, z, id, best.normal, best.t);
+      if (t0 <= t1 && t0 >= 0 && t0 <= max && (!best || t0 < best.t)) best = hit(x, y, z, id, n0 || normal, t0);
+    }
+    return best;
+  };
+  while (t <= max) {
+    const id = getBlock(x, y, z), over = getBlock(x, y + 1, z);
+    const ghost = id && !hitWater && BLOCKS[id].ghost, form = id && !SHAPE[id] ? BLOCKS[id].form : null;      // running water: aim through it
+    const down = SITS[id] ? sunk(x, y, z) : 0, low = SITS[over] ? sunk(x, y + 1, z) : 0;      // what stands on a half slab reaches down into the slab's own block
+    const above = low ? boxed(x, y + 1, z, over, low) : null;
+    if (id && (SHAPE[id] || form || down) && !ghost) {   // a shaped block: the ray has to hit one of its boxes, not just enter the cell
+      const best = boxed(x, y, z, id, down);
+      if (best && !(above && above.t < best.t)) return best;
     } else if (id && !ghost && (id !== B.water || hitWater)) return hit(x, y, z, id, normal, t);
+    if (above) return above;
     if (tx < ty && tx < tz) { x += sx; t = tx; tx += tdx; normal = [-sx, 0, 0]; }
     else if (ty < tz) { y += sy; t = ty; ty += tdy; normal = [0, -sy, 0]; }
     else { z += sz; t = tz; tz += tdz; normal = [0, 0, -sz]; }
@@ -100,7 +108,7 @@ export function useItem() {
     if (emit('use', { x: G.target.x, y: G.target.y, z: G.target.z, block: def.name, item: G.inv[G.selected]?.item ?? null })) return;
     const use = USE[def.name];
     if (use) { let r; setCause('player'); try { r = use(G.target.x, G.target.y, G.target.z); } catch (e) { logError(e.message); } setCause('script'); if (r) return; }
-    else if (def.usable) { hooks.use(G.target.x, G.target.y, G.target.z); return; }   // a mod block: its on_use runs on the server
+    else if (def.usable && !def.container) { hooks.use(G.target.x, G.target.y, G.target.z); return; }   // a mod block: its on_use runs on the server
     if (G.target.id === B.crafting_table && !G.control) { openInventory(3); return; }
     if (def.station && !G.control) { hooks.openStation?.(def.station, [G.target.x, G.target.y, G.target.z]); return; }   // a workstation: its screen (ui.js)
     const { x: tx, y: ty, z: tz } = G.target;
@@ -136,6 +144,7 @@ export function useItem() {
     }
   }
   const s = held; if (!s) return;
+  if (s.item === 'torch' && torchesBurn()) return;      // carried, not left standing
   let it = ITEMS[s.item];
   if (it.block !== undefined && G.target?.normal[1] && BLOCKS[it.block].upright) it = ITEMS[BLOCKS[it.block].upright];   // on a floor or a ceiling it stands the other way
   if (s.item === 'bandage') {
@@ -402,7 +411,7 @@ export function updateInteraction(dt) {
   if (G.target) {   // round the whole block, or just round a mod's part
     const def = BLOCKS[G.target.id], b = def.form && !SHAPE[G.target.id] ? formBox(def, getMeta(G.target.x, G.target.y, G.target.z))
       : def.sign ? shapeBoxes(G.target.id, getMeta(G.target.x, G.target.y, G.target.z)).reduce((a, c) => a.map((v, i) => (i < 3 ? Math.min : Math.max)(v, c[i]))) : [0, 0, 0, 1, 1, 1];
-    highlight.position.set(G.target.x + (b[0] + b[3]) / 2, G.target.y + (b[1] + b[4]) / 2, G.target.z + (b[2] + b[5]) / 2); highlight.scale.set(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
+    highlight.position.set(G.target.x + (b[0] + b[3]) / 2, G.target.y - sunk(G.target.x, G.target.y, G.target.z) + (b[1] + b[4]) / 2, G.target.z + (b[2] + b[5]) / 2); highlight.scale.set(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
   }
   mouse.placeCd -= dt; mouse.breakCd -= dt; mouse.attackCd -= dt;
   if (G.targetAnimal) {
@@ -421,7 +430,7 @@ export function updateInteraction(dt) {
   } else G.mining = null;
   mouse.clicked = false;
   crack.visible = !!(G.mining && G.mining.progress > 0);
-  if (crack.visible) { crack.position.set(G.mining.x + 0.5, G.mining.y + 0.5, G.mining.z + 0.5); crackMat.map = CRACKS[Math.min(CRACKS.length - 1, Math.floor(G.mining.progress * CRACKS.length))]; }
+  if (crack.visible) { crack.position.set(G.mining.x + 0.5, G.mining.y + 0.5 - sunk(G.mining.x, G.mining.y, G.mining.z), G.mining.z + 0.5); crackMat.map = CRACKS[Math.min(CRACKS.length - 1, Math.floor(G.mining.progress * CRACKS.length))]; }
   const holding = G.inv[G.selected]?.item;
   if (holding === 'fishing_rod') { if (mouse.rightEdge) castOrReel(); }
   else if (G.targetAnimal && mouse.rightEdge && holding === 'wooden_pail') milk(G.targetAnimal);
@@ -475,12 +484,12 @@ function dropLook(item) {
   return look;
 }
 /** Put an item on the ground at (x, y, z). It pops up a little, falls, and can be picked up after `delay` seconds. */
-export function spawnDrop(item, count, x, y, z, vel = null, delay = 0.4) {
+export function spawnDrop(item, count, x, y, z, vel = null, delay = 0.4, out) {      // out: see addItem
   if (!count || !ITEMS[item]) return;
   const look = dropLook(item), sprite = new THREE.Group(), n = count > 32 ? 4 : count > 16 ? 3 : count > 1 ? 2 : 1;      // a stack shows as a few of them
   for (let i = 0; i < n; i++) { const m = new THREE.Mesh(look.geo, look.mat); m.scale.setScalar(look.size); if (i) m.position.set(look.flat ? 0 : [0, .09, -.08, .05][i], look.flat ? 0 : [0, .06, .1, .15][i], look.flat ? i * .035 : [0, -.07, .06, .1][i]); sprite.add(m); }
   sprite.position.set(x, y, z); sprite.rotation.y = rand() * 6.28; scene.add(sprite);
-  DROPS.push({ item, count, sprite, look, spin: sprite.rotation.y, vel: vel || new THREE.Vector3((rand() - 0.5) * 2.2, 3.2, (rand() - 0.5) * 2.2), age: -delay, ground: false });
+  DROPS.push({ item, count, out, sprite, look, spin: sprite.rotation.y, vel: vel || new THREE.Vector3((rand() - 0.5) * 2.2, 3.2, (rand() - 0.5) * 2.2), age: -delay, ground: false });
   if (DROPS.length > 400) removeDrop(DROPS[0]);
 }
 function removeDrop(d) { scene.remove(d.sprite); DROPS.splice(DROPS.indexOf(d), 1); }
@@ -494,8 +503,8 @@ export function updateDrops(dt) {
     const dx = feet.x - p.x, dy = feet.y + 0.6 - p.y, dz = feet.z - p.z, dist = Math.hypot(dx, dy, dz);
     const room = d.age > 0 && canAdd(d.item, 1);
     if (room && dist < PICKUP_DIST) {
-      const left = addItem(d.item, d.count); hooks.did?.('pickup');
-      if (!left) { removeDrop(d); continue; } else d.count = left;
+      const left = addItem(d.item, d.count, d.out); hooks.did?.('pickup');
+      if (!left) { removeDrop(d); continue; } else { d.count = left; d.out = undefined; }
     }
     if (room && dist < PULL_DIST) {   // pulled toward you
       d.vel.set(dx / dist * 7, dy / dist * 7 + 1, dz / dist * 7); d.ground = false;
@@ -518,9 +527,9 @@ export function updateDrops(dt) {
 export function throwHeld(all) {
   const s = G.inv[G.selected]; if (!s) return;
   const n = all ? s.count : 1, dir = new THREE.Vector3(); camera.getWorldDirection(dir);
-  s.count -= n; if (!s.count) G.inv[G.selected] = null; G.invDirty = true;
+  const lit = s.out; delete s.out; s.count -= n; if (!s.count) G.inv[G.selected] = null; G.invDirty = true;      // the lit torch of a stack goes first
   spawnDrop(s.item, n, camera.position.x + dir.x * 0.5, camera.position.y - 0.3 + dir.y * 0.5, camera.position.z + dir.z * 0.5,
-    new THREE.Vector3(dir.x * 6, dir.y * 6 + 2, dir.z * 6), 1.5);
+    new THREE.Vector3(dir.x * 6, dir.y * 6 + 2, dir.z * 6), 1.5, lit);
 }
 /** Items that don't fit anywhere land at your feet instead of being lost. */
 export function dropAtFeet(item, count) { if (count) spawnDrop(item, count, player.pos.x, player.pos.y + 1.2, player.pos.z, null, 1.5); }

@@ -4,19 +4,27 @@ Deep winter has set in, and it's too cold to spend more than a few seconds outsi
 
 The robot has a camera, and every few seconds it sends back a picture of the blocks around it. The mountains block any signal out of the valley, but the caves are inside the valley, so the robot can reach the house. All that's missing is a way for the computer to hear it, and a program that shows the robot's pictures on the screen and turns your key presses into commands it can follow.
 
-There's the computer you salvaged from the cockpit, with its screen and keyboard. The robot has a radio built in, and you'll attach another radio to the computer, so the two can talk. Every radio has a link address: set the computer's radio to the same link address as the robot's, and they're connected. Someone has to go down to the robot once to read its link address: follow the mine from its timbered opening past the greenhouse, all the way to the bottom, and right-click the robot. Take torches, food and warm clothes. Then print a radio at the Fabricator, plug it into the computer's bus, and right-click it to set the same address.
+There's the computer you salvaged from the cockpit, with its screen and keyboard. The robot has a radio built in, and you'll attach another radio to the computer, so the two can talk. Every radio has a link address: set the computer's radio to the same link address as the robot's, and they're connected. Someone has to go down to the robot once to read its link address: follow the cave from its opening in the rocky hill, past the greenhouse, all the way to the bottom, and right-click the robot. Take torches, food and warm clothes. Then print a radio at the Fabricator and plug it into the computer.
 
-The computer's devices all share one bus cable. Anything plugged into the bus (touching the cable, or the computer itself) is found by the computer automatically, at its own addresses, so there's no wiring pin by pin. The screen and keyboard are already on the bus; plug the radio in too:
+The long black chip beside the computer is its serial bus. Each block of it is a socket for one device, with a light that's on when something is plugged in, so there's no wiring pin by pin. The disk drive, the Fabricator and the chip tester are in sockets 0 to 2, and socket 3, at the window end of the bench, is empty. Put the radio on the bench right behind that socket, and its light comes on:
 
-![The screen, keyboard and radio on the computer's bus.](computer-bus.png)
+![The computer and its serial bus, with the radio in socket 3.](computer-bus.png)
+
+A device also works from further away if a bus cable runs from it to its socket. Type `dev` on the computer to check that number 3 is the radio, then set its link address with `dev -# 3 link`, followed by the robot's number. `dev -# 3` tells you whether it can hear the robot.
 
 ## The Computer
 
-Right-click the computer, its screen or its keyboard to open the computer's window:
+Your program lives on a disk. There are blank ones on the shelf over the bench, and the Fabricator prints more. Right-click the disk drive and put one in, then right-click the computer. The disk drive is number 0:
 
-- Program: paste your program in (the same `.asm` file you write in MARS) and choose Load and run. If it doesn't assemble, or stops with an error, the window says which line.
-- Screen: what the program draws. Click the screen and type: your keys go to the computer's keyboard.
-- Test benches: runs a test bench on the program in the Program tab.
+| Command | What it does |
+|---|---|
+| `dev -# 0 open` | Opens the program on the disk so you can write it, or paste in the `.asm` file you wrote in MARS. Press Esc to go back. |
+| `dev -# 0 save robot` | Writes it to the disk and names the disk `robot`. |
+| `dev -# 0 run` | Runs the program. The screen shows what it draws, and your keys go to the computer's keyboard. Ctrl+C stops it. |
+| `dev -# 0 test lab7_colour` | Runs a test bench on the program. Without a name, `dev -# 0 test` lists them. |
+| `dev -# 0 eject` | Takes the disk out, so you can keep it or give it to someone else. |
+
+If the program doesn't assemble, or stops with an error, the computer says which line. The program isn't on the disk until you save it, and the computer always runs the saved version.
 
 The computer runs MIPS the way MARS does, with code at `0x00400000`, data at `0x10010000` and no delay slots, and it starts at `main`. It runs about 200,000 instructions a second. MARS doesn't have the robot's radio, so write and test your subroutines in MARS where you can, then try them here.
 
@@ -87,14 +95,14 @@ Don't write the whole program as one long stretch of code. Write these subroutin
 
 Each subroutine is small enough to test on its own, and when something goes wrong you'll know which one to look in.
 
-Once `main` passes its test bench, load your program onto the computer and go mining.
+Once `main` passes its test bench, run your program and go mining.
 
 ## Demo Checklist
 
 Before your demo, make sure you can show your TA:
 
 - [ ] every subroutine in the table passing its test bench
-- [ ] the computer's radio plugged into the bus, with its link address set to match the robot's
+- [ ] the radio plugged into the computer's bus, with its link address set to match the robot's
 - [ ] the robot's pictures appearing on the screen in the right colours, and updating every few seconds
 - [ ] driving the robot forward and back, and turning it left and right
 - [ ] digging out a block of coal

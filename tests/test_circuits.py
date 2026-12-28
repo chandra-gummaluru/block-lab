@@ -22,6 +22,7 @@ class Inbox:
     def __init__(self): self.got = []
     def __call__(self, m): self.got.append(m)
     def mods(self, type): return [m['data'] for m in self.got if isinstance(m, dict) and m.get('t') == 'mod' and m.get('type') == type]
+    def last(self, t): return [m for m in self.got if isinstance(m, dict) and m.get('t') == t][-1]
     def chats(self): return [m['text'] for m in self.got if isinstance(m, dict) and m.get('t') == 'chat']
 
 
@@ -297,6 +298,20 @@ if __name__ == '__main__':
     unittest.main()
 
 
+class WirelessTest(CircuitsTest):
+    def test_wireless(self):
+        """A transmitter's value comes out of every receiver on its channel, whatever its width, and a channel has one transmitter."""
+        c = self.r.mods.mods['circuits']; ch = lambda x, z: c.circuits.params((x, Y, z)).get('ch')
+        self.put((0, 60, 'switch', E), (1, 60, 'transmitter', E), (0, 64, 'const', E), (1, 64, 'transmitter', E)); self.assertEqual((ch(1, 60), ch(1, 64)), (1, 2), 'each starts on a free channel')
+        self.answer_last({'ch': 1}); self.assertIn('already has a transmitter', self.inbox.mods('ask')[-1]['lines'][0]); self.assertEqual(ch(1, 64), 2)
+        c.circuits.set_params((0, Y, 64), w=5, v=19)
+        self.put((20, 60, 'receiver', E), (21, 60, 'wire', 0), (20, 64, 'receiver', E), (21, 64, 'lamp', E)); self.assertEqual(ch(20, 64), 2)
+        for z in (60, 64): self.use(20, z); self.answer_last({'ch': 1})
+        self.tick(3); self.assertEqual(self.name(21, 64), 'circuits:lamp'); self.use(0, 60); self.tick(3); self.assertEqual((self.name(21, 64), self.name(21, 60)), ('circuits:lamp_on', 'circuits:wire_on'))      # both hear it
+        self.use(20, 60); self.answer_last({'ch': 2}); self.tick(3); self.assertEqual(c.circuits.sim.read(c.circuits.built['wire_net'][21, Y, 60]), (19, 5))
+        self.r.handle(self.p, {'t': 'set', 'list': [[1, Y, 64, 'air', 0]]}); self.tick(3); self.assertEqual(self.name(21, 60), 'circuits:wire'); self.assertIn('Channel 2', c.circuits.describe((20, Y, 60)))
+
+
 class OutpostTest(CircuitsTest):
     def plumb_barrel_to_house(self, z=60):
         """barrel - valve - pipe - pump (facing east) - pipe - valve - tank, along x; a rain sensor wired to the pump, and a switch wired to
@@ -436,51 +451,127 @@ class FabricatorTest(unittest.TestCase):
         for cx in range(-2, 3):
             for cz in range(-2, 3): self.r.world.chunk(cx, cz)
         self.o = self.r.mods.mods['outpost']
-        self.mat = lambda: self.o.data['materials']
+        # a computer at (0, 0), its bus going east from it, and a disk drive, a Fabricator, a tester and (round a corner, by cable) a radio on the north side of it
+        self.place((0, 0, 'outpost:computer', 0), *[(x, 0, 'outpost:serial_bus', 1) for x in range(1, 6)], (1, -1, 'outpost:disk_drive', 0), (2, -1, 'outpost:fabricator', 0), (3, -1, 'circuits:tester', 0),
+                   (5, -1, 'outpost:bus', 0), (5, -2, 'outpost:bus', 0), (6, -2, 'outpost:radio', 0), (0, 1, 'outpost:keyboard', 0), (-1, 0, 'outpost:screen', 0))
         self.r.tick()
 
     def tearDown(self):
         shutil.rmtree(self.dir)
 
-    def fab(self, plan, times=1, **more):
-        self.r.handle(self.p, {'t': 'mod', 'mod': 'outpost', 'type': 'print', 'data': {'plan': plan, 'times': times, **more}}); return self.inbox.mods('fab')[-1]
+    def place(self, *blocks): self.r.handle(self.p, {'t': 'set', 'list': [[x, Y, z, b, m] for x, z, b, m in blocks]})
+
+    def box(self, x, z, slots=None):
+        if slots is not None: self.r.handle(self.p, {'t': 'boxSet', 'at': [x, Y, z], 'slots': slots})
+        return self.r.world.boxes.get(f'{x},{Y},{z}')
+
+    def open(self, x, z): self.r.handle(self.p, {'t': 'boxGet', 'at': [x, Y, z]}); return self.inbox.last('box')
+
+    def tick(self, n=1):
+        for _ in range(n): self.r.tick()
+
+    def msg(self, type, **data): self.r.handle(self.p, {'t': 'mod', 'mod': 'outpost', 'type': type, 'data': {'pos': f'0,{Y},0', **data}})
+
+    def type(self, text):
+        """Type a command, and return the lines it answers with."""
+        n = len(self.lines()); self.msg('pcCmd', text=text); return self.lines()[n:]
+
+    def lines(self): return [t for m in self.inbox.mods('pcLog') for t, _ in m['lines']]
+
+    def sit(self): self.r.handle(self.p, {'t': 'use', 'at': [0, Y, 0]})
 
     def gives(self):
         return [m['data'] for m in self.inbox.got if isinstance(m, dict) and m.get('t') == 'mod' and m.get('type') == 'give']
 
-    def test_print_pay_refund_and_deposit(self):
-        self.assertEqual(self.mat()['copper'], 96)            # 32 each for 3 people
-        self.fab('outpost:schematic_and', 2)
-        self.assertEqual(self.gives()[-1], {'item': 'circuits:and', 'count': 2, 'take': {}})
-        self.assertEqual((self.mat()['copper'], self.mat()['clay']), (90, 44))
-        self.assertEqual(self.fab('outpost:schematic_xor', 13)['message'], 'Not enough materials.')                          # needs 13 quartz; there are 12
-        self.assertEqual(self.mat()['quartz'], 12)
-        # place an AND and break it: half back
-        self.r.handle(self.p, {'t': 'set', 'list': [[2, Y, 2, 'circuits:and', 1]]}); self.r.tick()
-        self.r.handle(self.p, {'t': 'set', 'list': [[2, Y, 2, 'air', 0]]}); self.r.tick()
-        self.assertEqual((self.mat()['copper'], self.mat()['clay']), (91, 45))
-        # what the stock is short of comes out of the player's pack: 13 quartz, and there are 12
-        self.fab('outpost:schematic_xor', 13, mine={'outpost:quartz': 1}); self.assertEqual(self.gives()[-1], {'item': 'circuits:xor', 'count': 13, 'take': {'outpost:quartz': 1}}); self.assertEqual(self.mat()['quartz'], 0)
-        n = len(self.gives()); self.fab('circuits:and') ; self.assertEqual(len(self.gives()), n, 'it prints from schematics')
+    def stock(self):
+        out = {}
+        for s in self.box(2, -1)[1:10]:
+            if s: out[s['item']] = out.get(s['item'], 0) + s['count']
+        return out
+
+    def test_devices_are_numbered_by_socket(self):
+        self.sit(); self.assertEqual(self.type('dev'), ['> dev', '0  Disk drive', '1  Fabricator', '2  Chip tester', '3  empty', '4  Radio'])
+        name = lambda x: self.r.world.block_name(x, Y, 0).split(':')[1]
+        self.assertEqual([name(x) for x in range(1, 6)], ['serial_bus_on'] * 3 + ['serial_bus', 'serial_bus_on']); self.assertEqual(self.r.world.get_meta(1, Y, 0) & 1, 0, 'it turns to run along its row')
+        self.assertIn('Nothing is plugged in at 3', self.type('dev -# 3 run')[1]); self.assertIn('Nothing is plugged in at 12', self.type('dev -# 12')[1])
+        self.assertIn("I don't know", self.type('fab run')[1]); self.assertIn("The Fabricator doesn't know \"dance\"", self.type('dev -# 1 dance')[1])
+        self.place((2, -1, 'air', 0)); self.assertEqual(self.type('dev')[2], '1  empty')
+        self.assertIn('dev -# 4 link 42', '\n'.join(self.type('help')))
+
+    def test_printing(self):
+        self.sit(); got = self.open(2, -1)['slots']; self.assertEqual(len(got), 11); self.assertEqual(self.stock(), {'copper_ingot': 96, 'clay': 48, 'iron_ingot': 24, 'outpost:quartz': 12, 'glass': 6})      # what the plane carried, for 3 people
+        self.assertEqual(self.type('dev -# 1 run')[1:], ['to   dev 1  0001  start printing', 'from dev 1  0011  no schematic in it'])
+        got[0] = {'item': 'outpost:schematic_and', 'count': 4}; self.box(2, -1, got); self.assertEqual(self.type('dev -# 1')[1], 'from dev 1  0000  ready')
+        self.assertEqual(self.type('dev -# 1 run 2')[1:], ['to   dev 1  0001  start printing', 'from dev 1  0001  printing 1 of 2'])
+        self.assertIn('already printing', self.type('dev -# 1 run')[1]); n = len(self.lines()); self.tick(85); self.assertEqual(self.lines()[n:], ['from dev 1  0001  printing 2 of 2', 'from dev 1  0010  done'])
+        box = self.box(2, -1); self.assertEqual((box[10], box[0]['count']), ({'item': 'circuits:and', 'count': 2}, 4), 'the schematic isn\'t used up'); self.assertEqual((self.stock()['copper_ingot'], self.stock()['clay']), (90, 44))
+        # something else in the way of what it makes: it waits for room, and carries on
+        box = [dict(s) if s else None for s in box]; box[0] = {'item': 'outpost:schematic_xor', 'count': 1}; self.box(2, -1, box); self.assertEqual(self.type('dev -# 1 run 13')[2], 'from dev 1  0101  no room for what it made')
+        box[10] = None; self.box(2, -1, box); self.type('dev -# 1 run 13'); n = len(self.lines()); self.tick(41 * 14); self.assertEqual(self.lines()[-1], 'from dev 1  0100  not enough material')      # there's quartz for 12
+        self.assertEqual(self.box(2, -1)[10], {'item': 'circuits:xor', 'count': 12}); self.assertNotIn('outpost:quartz', self.stock())
+        # stop, and unplugged
+        box = self.box(2, -1); box[0] = {'item': 'outpost:schematic_wire', 'count': 1}; box[10] = None; self.box(2, -1, box); self.type('dev -# 1 run 9'); self.tick(41); self.assertEqual(self.type('dev -# 1 stop')[1:], ['to   dev 1  0010  stop', 'from dev 1  0000  ready'])
+        self.tick(100); self.assertEqual(self.box(2, -1)[10], {'item': 'circuits:wire', 'count': 8})
+        self.place((1, 0, 'air', 0)); self.assertEqual(self.open(2, -1)['note']['text'], 'Not plugged into a computer'); self.assertIn('no serial bus', self.type('dev')[1])
+
+    def test_a_part_taken_out_gives_back_half(self):
+        self.place((12, 2, 'circuits:and', 1)); self.r.tick(); self.place((12, 2, 'air', 0)); self.r.tick()
+        self.assertEqual(self.gives()[-2:], [{'item': 'copper_ingot', 'count': 1}, {'item': 'clay', 'count': 1}])
 
     def test_its_schematics_are_in_a_chest_beside_it(self):
         import fabricator
-        self.r.handle(self.p, {'t': 'set', 'list': [[0, Y, 0, 'outpost:fabricator', 0]]})
-        for _ in range(2): self.r.handle(self.p, {'t': 'use', 'at': [0, Y, 0]})
-        chests = [k for k in self.r.world.boxes]; self.assertEqual(chests, [f'1,{Y},0'], 'one, once'); self.assertEqual(self.r.world.block_name(1, Y, 0), 'spruce_chest')
-        self.assertEqual([x['item'] for x in self.r.world.boxes[chests[0]]], list(fabricator.PLANS)); self.assertLessEqual(len(fabricator.PLANS), 27)
+        self.place((20, 0, 'outpost:fabricator', 0))
+        for _ in range(2): self.open(20, 0)
+        chests = [k for k in self.r.world.boxes if self.r.world.block_name(*map(int, k.split(','))) == 'spruce_chest']; self.assertEqual(chests, [f'21,{Y},0'], 'one, once')
+        plans = [x['item'] for x in self.r.world.boxes[chests[0]]]; self.assertLessEqual(len(plans), 27); self.assertEqual(set(fabricator.PLANS) - set(plans), {'outpost:schematic_disk', 'outpost:schematic_transmitter', 'outpost:schematic_receiver'})
         for plan, item in fabricator.PLANS.items(): self.assertEqual(self.r.registry.items[plan]['plan'], item); self.assertIn(item, self.r.registry.items)
 
-    def test_chips_cost_their_parts(self):
-        c = self.r.mods.mods['circuits']
+    def chip(self):
         P = lambda k, i=(), o=(), **p: {'k': k, 'i': list(i), 'o': list(o), 'p': p}
-        c.data['chips'] = {'nand2': {'netlist': {'nets': 3, 'parts': [P('src', o=[0]), P('src', o=[1]), P('nand', [0, 1], [2])],
-                                                 'inputs': [{'name': 'a', 'w': 1, 'part': 0}, {'name': 'b', 'w': 1, 'part': 1}],
-                                                 'outputs': [{'name': 'y', 'w': 1, 'net': 2}]}}}
-        self.assertEqual(self.fab('circuits:schematic.nand2', 2)['plans']['circuits:chip.nand2'], {'item': 'circuits:chip.nand2', 'n': 1, 'cost': {'copper': 2, 'clay': 1}})      # copies, from a schematic (or a chip) and the materials
-        self.assertEqual(self.gives()[-1], {'item': 'circuits:chip.nand2', 'count': 2, 'take': {}}); self.assertEqual((self.mat()['copper'], self.mat()['clay']), (92, 46))
+        self.r.mods.mods['circuits'].data['chips'] = {'nand2': {'netlist': {'nets': 3, 'parts': [P('src', o=[0]), P('src', o=[1]), P('nand', [0, 1], [2])],
+                                                                'inputs': [{'name': 'a', 'w': 1, 'part': 0}, {'name': 'b', 'w': 1, 'part': 1}], 'outputs': [{'name': 'y', 'w': 1, 'net': 2}]}}}
+        for n in ('chip', 'schematic'): self.r.new_item(f'circuits:{n}.nand2', display='nand2', stack=16)
+
+    def test_chips_cost_their_parts(self):
+        self.chip(); self.sit(); box = self.open(2, -1)['slots']
+        for plan in ('circuits:schematic.nand2', 'circuits:chip.nand2'):      # copies, from a schematic or a chip
+            box = self.box(2, -1); box[0] = {'item': plan, 'count': 1}; self.box(2, -1, box); self.type('dev -# 1 run'); self.tick(41)
+        self.assertEqual(self.box(2, -1)[10], {'item': 'circuits:chip.nand2', 'count': 2}); self.assertEqual((self.stock()['copper_ingot'], self.stock()['clay']), (92, 46))
         # placing one costs nothing more, and it comes out whole
-        self.r.handle(self.p, {'t': 'set', 'list': [[5, Y, 5, 'circuits:chip', 1, 'circuits:chip.nand2']]}); self.r.tick(); self.assertEqual(self.r.world.block_name(5, Y, 6), 'circuits:chip')
-        self.r.handle(self.p, {'t': 'set', 'list': [[5, Y, 5, 'air', 0]]}); self.r.tick(); self.assertEqual((self.mat()['copper'], self.mat()['clay']), (92, 46)); self.assertEqual(self.inbox.mods('back')[-1], {'item': 'circuits:chip.nand2'})
-        self.mat()['copper'] = 1; self.assertEqual(self.fab('circuits:chip.nand2')['message'], 'Not enough materials.'); self.assertEqual(len(self.gives()), 1)
-        self.fab('circuits:schematic.nand2', chipper=True); self.assertEqual(self.gives()[-1]['item'], 'circuits:schematic.nand2', 'the Chipper hands over the schematic instead')
+        self.r.handle(self.p, {'t': 'set', 'list': [[12, Y, 5, 'circuits:chip', 1, 'circuits:chip.nand2']]}); self.r.tick(); self.assertEqual(self.r.world.block_name(12, Y, 6), 'circuits:chip')
+        self.place((12, 5, 'air', 0)); self.r.tick(); self.assertEqual(self.gives(), []); self.assertEqual(self.inbox.mods('back')[-1], {'item': 'circuits:chip.nand2'})
+        # the Circuit Chipper makes one from the pack, or hands over the schematic
+        self.msg('make', plan='circuits:schematic.nand2', mine={'copper_ingot': 5, 'clay': 1}); self.assertEqual(self.gives()[-1], {'item': 'circuits:chip.nand2', 'count': 1, 'take': {'copper_ingot': 2, 'clay': 1}})
+        self.msg('make', plan='circuits:schematic.nand2', mine={'copper_ingot': 1}); self.assertEqual(self.gives()[-1]['item'], 'circuits:schematic.nand2')
+
+    def test_a_chip_in_the_tester(self):
+        self.chip(); self.sit(); self.assertIn('no chip', self.type('dev -# 2 test lab2_mux')[1])
+        self.box(3, -1, [{'item': 'circuits:chip.nand2', 'count': 1}]); self.assertEqual(self.type('dev -# 2')[1], 'The chip in it is nand2.')
+        self.assertTrue(any('no input named s' in t for t in self.type('dev -# 2 test lab2_mux'))); self.assertEqual(self.r.world.block_name(3, Y, -1), 'circuits:tester_fail')
+        self.assertEqual(self.box(3, -1)[0]['item'], 'circuits:chip.nand2', 'it stays in'); self.assertTrue(any(t.startswith('lab4_adder5') for t in self.type('dev -# 2 test')))
+        self.assertEqual(len(self.type('dev -# 2 test lab4')), 7); self.assertIn('no test bench', self.type('dev -# 2 test lab9')[1])
+        self.box(3, -1, [None]); self.assertEqual(self.r.world.block_name(3, Y, -1), 'circuits:tester')
+
+    def test_disks(self):
+        self.sit(); self.assertIn('no disk', self.type('dev -# 0 open')[1])
+        self.box(1, -1, [{'item': 'outpost:disk', 'count': 1}]); self.assertEqual(self.r.world.block_name(1, Y, -1), 'outpost:disk_drive_in')
+        self.assertIn('blank', self.type('dev -# 0 run')[1]); self.assertIn('nothing to save', self.type('dev -# 0 save x')[1])
+        self.type('dev -# 0 open'); self.assertEqual(self.inbox.mods('pcEdit')[-1], {'pos': f'0,{Y},0', 'source': '', 'name': '', 'save': 'dev -# 0 save'})
+        src = 'main: li $t0, 0xFFFF8000\n li $t1, 0xFF0000\n sw $t1, 0($t0)\nloop: j loop\n'; self.msg('pcBuf', source=src)
+        self.assertIn("aren't saved", self.type('dev -# 0 eject')[1]); self.assertIn('Give it a name', self.type('dev -# 0 save')[1]); self.assertEqual(self.type('dev -# 0 save red')[1], 'Saved red: 4 lines.')
+        self.assertEqual(self.box(1, -1)[0]['item'], 'outpost:disk.red'); self.type('dev -# 0 run'); self.tick(4)
+        now = self.inbox.mods('pc')[-1]; self.assertEqual((now['running'], now['name']), (True, 'red')); self.assertIn('Ctrl+C', self.type('dev')[1])
+        shown = [m for m in self.inbox.mods('pc') if m.get('screen')][-1]; self.assertEqual(__import__('base64').b64decode(shown['screen'])[:3], b'\xff\0\0')
+        self.msg('pcStop'); self.assertEqual((self.lines()[-1], self.inbox.mods('pc')[-1]['running']), ('Stopped.', False))
+        self.assertIn('no label "colour"', '\n'.join(self.type('dev -# 0 test lab7_colour')))
+        self.type('dev -# 0 eject'); self.assertEqual(self.gives()[-1], {'item': 'outpost:disk.red', 'count': 1}); self.assertEqual(self.r.world.block_name(1, Y, -1), 'outpost:disk_drive')
+        self.box(1, -1, [{'item': 'outpost:disk', 'count': 1}]); self.type('dev -# 0 open'); self.assertEqual(self.inbox.mods('pcEdit')[-1]['source'], ''); self.msg('pcBuf', source='main: bad'); self.assertIn('another disk called red', self.type('dev -# 0 save red')[1])
+        self.type('dev -# 0 save b'); self.assertIn("doesn't assemble", self.type('dev -# 0 run')[1])
+        self.r.save(); r2 = Room(self.dir, MODS, log=quiet); r2.open('w'); self.assertEqual(r2.registry.items['outpost:disk.red']['label'], 'red'); self.assertEqual(r2.mods.mods['outpost'].data['programs']['red'], src)
+
+    def test_radio(self):
+        self.sit(); self.place((10, 10, 'outpost:robot', 0)); link = self.o.data['robot']['link']
+        self.assertEqual(self.type('dev -# 4')[1], 'The radio is on link 0. It hears nothing.'); self.assertEqual(self.type(f'dev -# 4 link {link}')[1], f'The radio is on link {link}. It can hear the robot.')
+        self.type('dev -# 4 send 4'); self.assertEqual(self.r.world.get_meta(10, Y, 10) & 3, 1); got = self.type('dev -# 4 read'); self.assertEqual((got[1], len(got)), ('FF', 18)); self.assertIn('07', got[2 + 8].split())
+        self.assertIn('0 to 255', self.type('dev -# 4 link 300')[1])
+

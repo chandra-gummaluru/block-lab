@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './icons.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { doorJoins, B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SKY_PASS, chunks, getChunk, isHung, key, mountBack, mountOf, mountPoints, mountTurn, shapeBoxes } from './engine.js';
+import { doorJoins, B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SITS, SKY_PASS, sunk, chunks, getChunk, isHung, key, mountBack, mountOf, mountPoints, mountTurn, shapeBoxes } from './engine.js';
 import { R, S, px, tileUV } from './textures.js';
 import { lights, scene, solidMat, waterMat } from './render.js';
 import { player } from './player.js';
@@ -277,6 +277,7 @@ export function buildMesh(ch) {
     if (up) box(x, y, z, 7 / 16, h, 7 / 16, 9 / 16, 1, 9 / 16, t, 0, sk);
     if (climb) { const [cx, , cz] = climb; box(x, y, z, cx ? (cx > 0 ? 1 - h : 0) : a, h, cz ? (cz > 0 ? 1 - h : 0) : a, cx ? (cx > 0 ? 1 : h) : b, 1, cz ? (cz > 0 ? 1 : h) : b, t, 0, sk); }
   };
+  const settle = (from, down) => { if (down) for (let i = from * 3 + 1; i < S.n * 3; i += 3) S.pos[i] -= down; };
   for (let y = 0; y <= maxY; y++) for (let z = 0; z < CHUNK; z++) for (let x = 0; x < CHUNK; x++) {
     const at = y * SS + (z + M) * SW + x + M, id = P[at]; if (!id) continue;
     // buried: nothing of it shows (blocks deep in the ground, which is most of them)
@@ -290,7 +291,8 @@ export function buildMesh(ch) {
       out.idx.push(base, base + 2, base + 1, base, base + 3, base + 2, base, base + 1, base + 2, base, base + 2, base + 3);
       continue;
     }
-    if (def.form) { const from = S.n * 3; meshShape(def, x, y, z); if (def.mount) mountPoints(mountOf(def, getM(x, y, z)), S.pos, from, x, y, z, S.n * 3); continue; }
+    const down = SITS[id] ? sunk(x, y, z, get, getM) : 0, was = S.n;      // on a half slab
+    if (def.form) { const from = S.n * 3; meshShape(def, x, y, z); if (def.mount) mountPoints(mountOf(def, getM(x, y, z)), S.pos, from, x, y, z, S.n * 3); settle(was, down); continue; }
     if (def.cross) {
       const [u0, v0, u1, v1] = tileUV(def.tiles[0]);
       const to = def.tint[0] ? col9 + TINT_OFS[def.tint[0]] : -1;
@@ -304,7 +306,7 @@ export function buildMesh(ch) {
         push(out, x + a[0], y + 1, z + a[1], u0, v1, 1.0, tr, tg, tb, 1, skTop);
         out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
-      continue;
+      settle(was, down); continue;
     }
     if (SHAPE[id]) {   // slabs, stairs, walls, panes, carpets: each box's faces, with the texture cut to fit
       const boxes = shapeBoxes(id, getM(x, y, z), x, y, z, get), lo = [0, 0, 0], hi = [0, 0, 0], paint = def.paint?.[getM(x, y, z) & 8 ? 1 : 0];
@@ -339,7 +341,7 @@ export function buildMesh(ch) {
           out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
         }
       }
-      continue;
+      settle(was, down); continue;
     }
     for (let f = 0; f < 6; f++) {
       const F = FACES[f], n = F.n;

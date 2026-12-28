@@ -19,7 +19,7 @@ GATES = {'and': 'AND', 'or': 'OR', 'xor': 'XOR', 'nand': 'NAND', 'nor': 'NOR', '
 NAME_RE = re.compile(r'^[a-z][a-z0-9_]{0,31}$')
 ROWS = {'splitter': 'split', 'combiner': 'merge'}      # parts that are a row of blocks, one for each bit, and what the simulator calls them
 MAX_BITS = 16
-CONFIGURABLE = ('pin_in', 'pin_out', 'const', 'tap', 'clock')
+CONFIGURABLE = ('pin_in', 'pin_out', 'const', 'tap', 'clock', 'transmitter', 'receiver')
 
 
 def setup(api):
@@ -135,14 +135,31 @@ def setup(api):
     plate('dff', 'D flip-flop', 'dff', {'back': 'in', 'left': 'in', 'front': 'out'})
     cat.add('dff', {'kind': 'dff', 'display': 'D flip-flop', 'ports': [('back', 'in', 'd'), ('left', 'in', 'clk'), ('front', 'out', 'q')]}, ['circuits:dff'])
 
+    # Wireless: what's on a transmitter's wire comes out of every receiver set to the same channel, a tick later. A channel has one transmitter.
+    air = {}                                    # channel -> (value, bits), as sent this tick
+    def tune(x, y, z, w): configure(api.actor(), (x, y, z)); return True
+    for n, d, k, kind in (('transmitter', 'Transmitter', 'out', 'sink'), ('receiver', 'Receiver', 'in', 'src')):
+        way = 'in' if kind == 'sink' else 'out'
+        api.blocks.define(n, display=d, hardness=0.3, mount=True, shape='model', facing=True, connects=kit.JOINS[way], on_use=tune, **kit.aerial(k))
+        cat.add(n, {'kind': kind, 'display': d, 'ports': kit.PORT[way], 'in_chips': False, 'says': lambda c: f'Channel {c["p"].get("ch", 1)}',
+                    **({'read': lambda b, c: air.get(c['p'].get('ch', 1), (0, 1))} if kind == 'src' else {})}, [f'circuits:{n}'])
+    def send_all(b):
+        air.clear()
+        if not b.sim or not b.built or b.sim.off: return
+        for c in b.built['comps']:
+            if c['family'] == 'transmitter': air[c['p'].get('ch', 1)] = max((b.sim.read(n) for n in b.sim.ins[c['part']]), default=(0, 1))
+    board.devices.append(send_all)
+    def channels(fam):
+        """The channels in use by every transmitter (or receiver): where it is -> its channel."""
+        return {k: board.params(unkey(k)).get('ch') for k in board.parts() if cat.of(board.block(unkey(k))[0]) == fam and board.params(unkey(k)).get('ch')}
+
     api.blocks.define('chip', display='Chip', facing=True, hardness=0.5, drops=[], shape='model', connects=['front', 'back'], **kit.chip())
     cat.add('chip', {'kind': 'chipbody', 'display': 'Chip', 'ports': []}, ['circuits:chip'])
 
-    def use_tester(x, y, z, w):
-        tester_menu(api.actor(), (x, y, z)); return True
     for state in ('idle', 'pass', 'fail'):
         n = 'tester' if state == 'idle' else f'tester_{state}'
-        api.blocks.define(n, display='Chip tester', hardness=0.5, pliers=True, drops='tester', on_use=use_tester, light=6 if state != 'idle' else 0, shape='model', solid=True,
+        api.blocks.define(n, display='Chip tester', hardness=0.5, pliers=True, drops='tester', on_use=lambda x, y, z, w: tester_menu(api.actor(), (x, y, z)) or True, container=1,
+                          layout=[{'slots': 1, 'only': r'^circuits:chip\.', 'big': True, 'ghost': 'circuits:chip'}], light=6 if state != 'idle' else 0, shape='model', solid=True,
                           **kit.tester(state))
 
     # ===================== the Circuit Chipper: turns a circuit that touches it into a chip, or a schematic to print one from =====================
@@ -244,7 +261,7 @@ def setup(api):
             if why: tell(player, fam.capitalize(), [why])
         ask(player, {'title': fam.capitalize(), 'text': ('Takes one value apart into its bits: one wide input at the back, and an output for each bit at the front.' if split else
                                                          'Puts single bits together into one value: an input for each bit at the back, and one wide output at the front.')
-                     + ' It\'s one block long for each bit, with the highest bit on the left.', 'fields': [{'name': 'n', 'label': f'Bits (2 to {MAX_BITS})', 'value': n, 'type': 'number'}],
+                     + ' It\'s one block long for each bit, with the highest bit on the left.', 'fields': [{'name': 'n', 'label': f'Bits (2 to {MAX_BITS})', 'value': n, 'type': 'number', 'min': 2, 'max': MAX_BITS}],
                      'buttons': ['Save', 'Cancel']}, done)
         return True
 
@@ -318,7 +335,7 @@ def setup(api):
         if fam in ROWS: resize_ask(player, pos)
         elif fam == 'pin_in' or fam == 'pin_out':
             fields = [{'name': 'name', 'label': 'Name', 'value': p.get('name', ''), 'placeholder': 'e.g. lvl1'},
-                      {'name': 'w', 'label': 'Width (bits)', 'value': p.get('w', 1), 'type': 'number'}]
+                      {'name': 'w', 'label': 'Width (bits)', 'value': p.get('w', 1), 'type': 'number', 'min': 1, 'max': 32}]
             if fam == 'pin_in': fields.append({'name': 'v', 'label': 'Value', 'value': str(p.get('v', 0)), 'placeholder': '5, 0b0101 or 0x5'})
             def done(v, b):
                 nm = str(v.get('name', '')).strip().lower()
@@ -333,17 +350,28 @@ def setup(api):
                          'fields': fields, 'buttons': ['Save', 'Cancel']}, done)
         elif fam == 'const':
             ask(player, {'title': 'Constant', 'fields': [{'name': 'v', 'label': 'Value', 'value': str(p.get('v', 0))},
-                                                          {'name': 'w', 'label': 'Width (bits)', 'value': p.get('w', 1), 'type': 'number'}],
+                                                          {'name': 'w', 'label': 'Width (bits)', 'value': p.get('w', 1), 'type': 'number', 'min': 1, 'max': 32}],
                          'buttons': ['Save', 'Cancel']},
                 lambda v, b: (lambda w: board.set_params(pos, w=w, v=num(v.get('v'), 0, (1 << w) - 1, 0)))(num(v.get('w'), 1, 32, 1)))
         elif fam == 'tap':
             ask(player, {'title': 'Splitter', 'text': 'Takes bits lo to hi of the value coming in at the back (bit 0 is the lowest).',
-                         'fields': [{'name': 'lo', 'label': 'Lowest bit', 'value': p.get('lo', 0), 'type': 'number'},
-                                    {'name': 'hi', 'label': 'Highest bit', 'value': p.get('hi', 0), 'type': 'number'}], 'buttons': ['Save', 'Cancel']},
+                         'fields': [{'name': 'lo', 'label': 'Lowest bit', 'value': p.get('lo', 0), 'type': 'number', 'min': 0, 'max': 63},
+                                    {'name': 'hi', 'label': 'Highest bit', 'value': p.get('hi', 0), 'type': 'number', 'min': 0, 'max': 63}], 'buttons': ['Save', 'Cancel']},
                 lambda v, b: board.set_params(pos, lo=num(v.get('lo'), 0, 63, 0), hi=num(v.get('hi'), 0, 63, 0)))
+        elif fam in ('transmitter', 'receiver'):
+            sends = fam == 'transmitter'; used = {c: k for k, c in channels('transmitter').items() if k != key(*pos)}
+            free = next(c for c in range(1, 1000) if c not in used)
+            now = p.get('ch') or (free if sends else max(used, default=1))
+            if p.get('ch') is None: board.set_params(pos, ch=now)
+            def done(v, b):
+                c = num(v.get('ch'), 1, 999, now)
+                if sends and c in {c for k, c in channels('transmitter').items() if k != key(*pos)}: tell(player, 'Transmitter', [f'Channel {c} already has a transmitter.']); return
+                board.set_params(pos, ch=c)
+            ask(player, {'title': fam.capitalize(), 'text': 'Sends what\'s on its wire to every receiver on the same channel.' if sends else 'Puts out what the transmitter on the same channel sends.',
+                         'fields': [{'name': 'ch', 'label': 'Channel (1 to 999)', 'value': now, 'type': 'number', 'min': 1, 'max': 999}], 'buttons': ['Save', 'Cancel']}, done)
         elif fam == 'clock':
             ask(player, {'title': 'Clock', 'text': 'How many ticks one whole cycle takes (20 ticks = 1 second). It is 1 for the first half of each cycle.',
-                         'fields': [{'name': 'period', 'label': 'Period (ticks)', 'value': p.get('period', 20), 'type': 'number'}], 'buttons': ['Save', 'Cancel']},
+                         'fields': [{'name': 'period', 'label': 'Period (ticks)', 'value': p.get('period', 20), 'type': 'number', 'min': 2, 'max': 72000}], 'buttons': ['Save', 'Cancel']},
                 lambda v, b: board.set_params(pos, period=num(v.get('period'), 2, 72000, 20)))
         elif fam is not None and cat.specs[fam]['kind'] in ('src', 'sink'):     # a device: what to call it, and any settings of its own
             spec = cat.specs[fam]
@@ -441,27 +469,47 @@ def setup(api):
         n = {'idle': 'tester', 'pass': 'tester_pass', 'fail': 'tester_fail'}[state]
         board.world.set_block(*pos, board.world.reg.B[f'circuits:{n}'])
 
+    def tested(pos):
+        """The name of the chip in the tester (or standing on top of it), or None."""
+        item = ((api.boxes.get(pos) or [None])[0] or {}).get('item', '')
+        if item.startswith('circuits:chip.') and library(item[14:]): return item[14:]
+        got = board.chip_at((pos[0], pos[1] + 1, pos[2])); return got[1]['name'] if got else None
+
+    answered = {}      # tester -> the chip its answer is about
+
+    @api.on('box_open')
+    @api.on('box_change')
+    def tester_box(e):
+        pos = (e['x'], e['y'], e['z']); state = board.block(pos)[0]
+        if not state.startswith('circuits:tester'): return
+        chip = tested(pos)
+        if state != 'circuits:tester' and answered.get(pos) != chip: set_tester(pos, 'idle')      # another chip: the last answer isn't about it
+        api.boxes.note(pos, text=f'Chip: {chip}' if chip else 'Put a chip in', **({'button': 'Choose a test bench'} if chip else {}))
+
     def tester_menu(player, pos):
-        above = (pos[0], pos[1] + 1, pos[2])
-        got = board.chip_at(above)
-        if not got:
-            tell(player, 'Chip tester', ['Put a chip on top of the tester, then right-click the tester.']); return
-        name = got[1]['name']
+        name = tested(pos)
+        if not name: tell(player, 'Chip tester', ['Put a chip in the tester first.']); return
         benches = sorted(testbenches.BENCHES)
         guess = next((b for b in benches if b.endswith('_' + name) or b.split('_', 1)[-1] == name), benches[0])
         ask(player, {'title': f'Test "{name}"', 'fields': [{'name': 'bench', 'label': 'Test bench', 'type': 'select', 'options': benches, 'value': guess}],
                      'buttons': ['Run', 'Cancel']}, lambda v, b: run_bench(player, pos, name, v.get('bench')))
 
-    def run_bench(player, pos, chip, bname):
-        b = testbenches.BENCHES.get(bname)
-        rec = library(chip)
-        if not b or not rec: return
+    def bench(player, pos, chip, bname):
+        """Run a test bench on a chip, and show the answer on the tester. Returns (passed, lines)."""
+        b, rec = testbenches.BENCHES[bname], library(chip)
         lib = lambda n: (library(n) or {}).get('netlist')
         try: ok, lines = testbenches.run(b, lambda: ChipInstance(rec['netlist'], lib))
         except ChipError as e: ok, lines = False, [str(e)]
-        set_tester(pos, 'pass' if ok else 'fail')
+        set_tester(pos, 'pass' if ok else 'fail'); answered[pos] = chip
         results = api.data.setdefault('benchResults', {})
         results[f'{chip}:{bname}'] = {'ok': ok, 'tick': board.world.tick_count, 'by': player.name if player else ''}
+        return ok, lines
+    board.tested, board.bench, board.benches = tested, bench, testbenches.BENCHES      # for a computer the tester is plugged into (outpost mod)
+
+    def run_bench(player, pos, chip, bname):
+        b = testbenches.BENCHES.get(bname)
+        if not b or not library(chip): return
+        ok, lines = bench(player, pos, chip, bname)
         tell(player, f'{bname} on "{chip}": {"PASS" if ok else "FAIL"}', [b['about']] + lines if b.get('about') else lines)
 
     # ===================== commands =====================

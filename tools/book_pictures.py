@@ -42,7 +42,7 @@ def data():
     names = {'display': '7-segment display', 'pipe': '8 pipes', 'wire': '8 wires', 'cross': '4 crossovers', 'const': 'constant', 'intake': 'lake intake'}
     parts = []
     for item, count, key, shown in MENU.values():
-        if key in (None, 'terminal'): continue      # (the terminals are already there)
+        if key in (None, 'terminal', 'wireless', 'disk'): continue      # (the terminals are already there, the wireless parts aren't in the labs, and a disk isn't a block)
         cost = {m: round(n * count) for m, n in COSTS[key].items()}
         name = names.get(item.split(':')[1]) or (shown if shown.split()[0].isupper() else shown[0].lower() + shown[1:]).replace('d flip', 'D flip').replace(' (LED)', '')
         parts.append({'block': item, 'name': name, 'cost': cost})

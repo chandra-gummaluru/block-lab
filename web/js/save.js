@@ -37,7 +37,7 @@ export function renderToggles(el, obj, live) {
 // ----- your own things, saved with the world on the server -----
 export function playerState() {
   const p = player;
-  return { tutorial: G.tutorial, pos: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], inv: G.inv, equip: G.equip, spawn: G.spawn,
+  return { tutorial: G.tutorial, told: G.told || [], pos: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], inv: G.inv, equip: G.equip, spawn: G.spawn,
     p: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch, health: p.health, hunger: p.hunger, flying: p.flying,
       thirst: p.thirst, energy: p.energy, bodyTemp: p.bodyTemp, poison: p.poison, bleed: p.bleed } };
 }
@@ -82,6 +82,7 @@ export function enterWorld(you, spawn, world, teach = false) {
   buildSpiral(); G.invDirty = true; G.lastBars = ''; G.acc = 0;
   $('palette').innerHTML = '';
   showScreen(null); G.state = consoleOpen ? 'console' : 'playing'; initAudio(); if (!consoleOpen) lockPointer();
+  G.told = you?.told || [];
   hooks.tutorial?.(teach, you?.tutorial);      // a new player learns the basics first (tutorial.js)
   if (!teach) toast(G.mode === 'creative' ? 'Creative mode: press E for every item, F to fly' : settings.worldType === 'normal' ? 'Punch a tree to get started' : `${cap(settings.worldType)} world`);
 }

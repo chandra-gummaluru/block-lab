@@ -3,6 +3,7 @@ import { G } from './state.js';
 import './scripting.js';   // load order: the module before this one runs first
 import { BLOCKS, DAY_LENGTH, SEA, SEED, TICK, biomeAtPos, chunks, columnInfo, hooks, setTickCount, settings, tickCount } from './engine.js';
 import { buildSpiral, flushDirty, updateChunks } from './meshing.js';
+import { burnTorches } from './inventory.js';
 import { camera, crack, highlight, renderer, scene, shaderTime, updateLightUniforms, updateSky } from './render.js';
 import { updateWeather, weatherLabel } from './weather.js';
 import { EYE, keys, player, readInput, updatePlayer } from './player.js';
@@ -24,7 +25,7 @@ export function tick() {   // one fixed step of the whole world
   if (!hooks.ride?.(TICK, readInput())) updatePlayer(TICK, readInput());   // unless a machine is carrying them in a seat
   if (G.state === 'playing' || G.control) updateInteraction(TICK); else { highlight.visible = false; crack.visible = false; }
   if (G.state === 'playing' || G.control || G.state === 'title') updateDrops(TICK);
-  updateSurvival(TICK);
+  updateSurvival(TICK); burnTorches();
   if (settings.animals) { updateAnimals(TICK); nightSpawns(TICK); }
   // block rules, weather and the clock run on the server; between its clock messages the day moves on here too
   if (settings.daylight) G.dayTime = (G.dayTime + TICK / (settings.dayLength || DAY_LENGTH)) % 1;   // a world (or mod) can set its own day length in seconds

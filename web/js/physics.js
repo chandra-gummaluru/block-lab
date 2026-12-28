@@ -1,6 +1,6 @@
 // An entity has pos (feet, centre), vel, hw (half width), h (height).
 import './weather.js';   // load order: the module before this one runs first
-import { SHAPE, SOLID, getBlock, getMeta, shapeBoxes } from './engine.js';
+import { SHAPE, SITS, SOLID, getBlock, getMeta, shapeBoxes, sunk } from './engine.js';
 /** Solid boxes that aren't blocks: moving machines (bodies.js). Each is [x0, y0, z0, x1, y1, z1] in the world. */
 export const colliders = [];
 export function moveAxis(e, axis, d) {
@@ -21,10 +21,12 @@ export function moveAxis(e, axis, d) {
     else if (axis === 1) take(d > 0 ? by0 - H - 1e-6 : by1);
     else take(d > 0 ? bz0 - hw - 1e-6 : bz1 + hw + 1e-6);
   };
-  for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
+  for (let y = y0; y <= y1 + 1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
     const id = getBlock(x, y, z);
     if (!SOLID[id]) continue;
-    if (SHAPE[id]) { for (const b of shapeBoxes(id, getMeta(x, y, z), x, y, z)) box(x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]); }
+    const s = SITS[id] ? sunk(x, y, z) : 0; if (y > y1 && !s) continue;      // on a half slab: it reaches down into the block below
+    if (s) { for (const b of SHAPE[id] ? shapeBoxes(id, getMeta(x, y, z), x, y, z) : [[0, 0, 0, 1, 1, 1]]) box(x + b[0], y - s + b[1], z + b[2], x + b[3], y - s + b[4], z + b[5]); }
+    else if (SHAPE[id]) { for (const b of shapeBoxes(id, getMeta(x, y, z), x, y, z)) box(x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]); }
     else box(x, y, z, x + 1, y + 1, z + 1);
   }
   for (const b of colliders) box(b[0], b[1], b[2], b[3], b[4], b[5]);

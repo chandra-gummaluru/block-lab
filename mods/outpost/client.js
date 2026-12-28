@@ -1,4 +1,4 @@
-// The outpost's status board (press O), and the Fabricator's dialogs.
+// The outpost's status board (press O), the computer's window, and small dialogs.
 
 export default function setup(api) {
   // ----- filling a tank or a barrel by hand, or taking water out of it -----
@@ -8,76 +8,95 @@ export default function setup(api) {
   });
   api.net.on('dipped', d => { if (d.item && !api.swap(d.item, d.becomes) && api.take(d.item, 1)) api.give(d.becomes, 1); api.toast(d.text, 3000); });
 
-  // ----- the computer (Lab 7) -----
-  let pc = null;   // { win, pos, canvas, ctx, ... }
+  // ----- the computer: a small shell. The server runs the commands (computer.py) and sends back the lines; here are the screen, the keys and the editor -----
+  let pc = null;   // { win, pos, ctx, img, q, mode }
   const PC_CSS = `
-.pcWin .modPanelBody{display:flex;flex-direction:column;gap:6px;font:14px/1.4 system-ui,sans-serif;text-shadow:none}
-.pcTabs{display:flex;gap:4px}.pcTabs button{font:inherit;padding:2px 10px;cursor:pointer}.pcTabs button.on{font-weight:700;outline:2px solid #5fe08a}
-.pcPane{flex:1;min-height:0;display:flex;flex-direction:column;gap:6px}.pcPane[hidden]{display:none}
-.pcScreen{display:flex;gap:14px;align-items:flex-start}
-.pcScreen canvas{flex:none;width:384px;height:384px;image-rendering:pixelated;background:#000;outline:3px solid #2b2f37;cursor:text}
-.pcScreen canvas:focus{outline-color:#5fe08a}
-.pcSrc{flex:1;min-height:260px;font:13px/1.35 ui-monospace,Menlo,Consolas,monospace;white-space:pre;tab-size:8;resize:none}
-.pcRow{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.pcRow button,.pcRow select{font:inherit;padding:3px 10px;cursor:pointer}
-.pcStatus{font-size:13px;white-space:pre-wrap}.pcStatus.err{color:#ff8a7a}
-.pcOut,.pcRes{font:12px/1.35 ui-monospace,monospace;white-space:pre-wrap;max-height:140px;overflow:auto;background:rgba(0,0,0,.2);padding:4px 6px;margin:0}
+.modWindow.pcWin{width:min(860px,94vw);height:min(680px,92vh)}.pcWin .modPanelBody{padding:0;display:flex;min-height:0;overflow:hidden}
+.pcTerm,.pcEd,.pcRun{flex:1;min-width:0;display:none;background:#0a120e;margin:12px;box-shadow:0 0 0 3px #0c0b10;font:22px/1.18 VT323,ui-monospace,monospace;color:#5fe08a;text-shadow:none}
+.pcTerm{overflow-y:auto;padding:10px 16px;cursor:text}.pcTerm div{white-space:pre-wrap;overflow-wrap:anywhere}.pcTerm .bit{color:#e3b448}.pcTerm .err{color:#ff8f7a}.pcTerm .dim{color:#4f9e6d;font-size:inherit}.pcTerm .in,.pcLine{color:#d9f7e3}
+.pcLine{display:flex;gap:9px}.pcLine input{flex:1;min-width:0;background:none;border:0;outline:0;padding:0;margin:0;font:inherit;color:inherit;box-shadow:none;caret-color:#5fe08a}
+.pcWin .pcLine input:focus,.pcWin textarea:focus,.pcWin canvas:focus{outline:0!important;border:0!important;box-shadow:none!important;background:none}
+.pcEd,.pcRun{flex-direction:column}.pcEd textarea{flex:1;min-height:0;background:none;border:0;outline:0;margin:0;padding:10px 16px;font:21px/1.2 VT323,ui-monospace,monospace;color:#d9f7e3;resize:none;white-space:pre;tab-size:8;box-shadow:none;border-radius:0}
+.pcBar{background:#5fe08a;color:#0a120e;padding:0 14px;display:flex;justify-content:space-between;gap:18px;font-size:20px;line-height:1.4}.pcBar button{all:unset;cursor:pointer}
+.pcShow{flex:1;min-height:0;display:flex;background:#000}.pcShow canvas{flex:1;min-width:0;height:100%;object-fit:contain;image-rendering:pixelated;outline:0}.pcOut{flex:0 1 38%;margin:0;padding:10px 14px;overflow:auto;white-space:pre-wrap;font:inherit;background:#0a120e}.pcOut:empty{display:none}
+.pcWin[data-m=term] .pcTerm{display:block}.pcWin[data-m=ed] .pcEd,.pcWin[data-m=run] .pcRun{display:flex}
 `;
-  if (!document.getElementById('pcCss')) { const st = document.createElement('style'); st.id = 'pcCss'; st.textContent = PC_CSS; document.head.appendChild(st); }
+  const css = (id, text) => { if (!document.getElementById(id)) { const st = document.createElement('style'); st.id = id; st.textContent = text; document.head.appendChild(st); } };
+  css('pcCss', PC_CSS);
+  const typed = [];      // the commands typed here before, for the up arrow
+  function pcMode(m) { pc.mode = m; pc.box.dataset.m = m; ({ term: pc.q('input'), ed: pc.q('textarea'), run: pc.q('canvas') })[m].focus({ preventScroll: true }); }
+  function pcLines(lines) {
+    const log = pc.q('.pcLog');
+    for (const [text, kind] of lines) { const d = document.createElement('div'); d.className = kind; d.textContent = text || ' '; log.append(d); }
+    while (log.children.length > 300) log.firstChild.remove();
+    pc.q('.pcTerm').scrollTop = 1e6;
+  }
+  const pcKeep = () => api.net.send('pcBuf', { pos: pc.pos, source: pc.q('textarea').value });      // the editor's text stays with the computer until it's saved on the disk
   api.net.on('pcOpen', d => {
-    if (pc && pc.win.open) pc.win.close();
+    if (pc?.win.open) pc.win.close();
     const win = api.window('Computer', 'pcWin');
-    win.el.innerHTML = `
-<div class="pcTabs"><button data-t="screen" class="on">Screen</button><button data-t="prog">Program</button><button data-t="test">Test benches</button></div>
-<div class="pcPane" data-p="screen"><div class="pcScreen"><canvas width="64" height="64" tabindex="0" title="Click here, then type: keys go to the keyboard"></canvas>
-<div><p class="pcStatus"></p><p class="small">Click the screen, then type: your keys go to the computer's keyboard (KBREADY, KBDATA). Esc closes this window.</p><pre class="pcOut"></pre></div></div></div>
-<div class="pcPane" data-p="prog" hidden><textarea class="pcSrc" spellcheck="false" placeholder="Paste your MIPS program here (the same .asm you run in MARS), then Load and run."></textarea>
-<div class="pcRow"><button data-a="load">Load and run</button><button data-a="stop">Stop</button><span class="pcStatus"></span></div></div>
-<div class="pcPane" data-p="test" hidden><p>Runs a test bench on the program in the Program tab (what's typed there now, even if you haven't loaded it).</p>
-<div class="pcRow"><select class="pcBench"></select><button data-a="test">Run</button></div><pre class="pcRes">Choose a test bench and press Run.</pre></div>`;
-    const q = sel => win.el.querySelector(sel), qa = sel => [...win.el.querySelectorAll(sel)];
-    const canvas = q('canvas'), ctx = canvas.getContext('2d'), src = q('.pcSrc');
-    src.value = d.source || '';
-    for (const b of d.benches || []) { const o = document.createElement('option'); o.value = o.textContent = b; q('.pcBench').appendChild(o); }
-    for (const b of qa('.pcTabs button')) b.onclick = () => {
-      for (const x of qa('.pcTabs button')) x.classList.toggle('on', x === b);
-      for (const p of qa('.pcPane')) p.hidden = p.dataset.p !== b.dataset.t;
-      if (b.dataset.t === 'screen') canvas.focus();
+    win.el.innerHTML = `<div class="pcTerm"><div class="pcLog"></div><div class="pcLine"><span>&gt;</span><input aria-label="Type a command" autocomplete="off" autocapitalize="off" spellcheck="false"></div></div>
+<div class="pcEd"><textarea spellcheck="false" aria-label="The program on the disk"></textarea><div class="pcBar"><span></span><button data-a="save">Ctrl+S: save</button><button data-a="back">Esc: back to the shell</button></div></div>
+<div class="pcRun"><div class="pcShow"><canvas width="64" height="64" tabindex="0" aria-label="The computer's screen"></canvas><pre class="pcOut"></pre></div><div class="pcBar"><span></span><button data-a="stop">Ctrl+C: stop</button></div></div>`;
+    const box = win.el.closest('.modWindow'), q = sel => win.el.querySelector(sel), ctx = q('canvas').getContext('2d');
+    pc = { win, box, pos: d.pos, ctx, img: ctx.createImageData(64, 64), q, mode: 'term', save: '' }; const me = pc, words = d.words || []; let back = typed.length;
+    const run = text => api.net.send('pcCmd', { pos: d.pos, text }), save = () => { pcKeep(); run(me.save); };
+    const leave = () => { pcKeep(); pcMode('term'); };
+    win.el.onclick = e => {
+      const a = e.target.closest('[data-a]')?.dataset.a;
+      if (a === 'back') leave(); else if (a === 'save') { save(); leave(); } else if (a === 'stop') api.net.send('pcStop', { pos: d.pos });
+      else if (me.mode === 'term' && !String(getSelection())) q('input').focus({ preventScroll: true }); else if (me.mode === 'run') q('canvas').focus({ preventScroll: true });
     };
-    src.addEventListener('keydown', e => { if (e.key === 'Tab') { e.preventDefault(); src.setRangeText('\t', src.selectionStart, src.selectionEnd, 'end'); } });
-    q('[data-a=load]').onclick = () => api.net.send('pcLoad', { pos: d.pos, source: src.value });
-    q('[data-a=stop]').onclick = () => api.net.send('pcStop', { pos: d.pos });
-    q('[data-a=test]').onclick = () => { q('.pcRes').textContent = 'Running…'; api.net.send('pcTest', { pos: d.pos, bench: q('.pcBench').value, source: src.value }); };
-    canvas.addEventListener('keydown', e => {
-      if (e.key === 'Escape') return;
+    q('input').addEventListener('keydown', e => {
+      const f = e.target;
+      if (e.key === 'Enter') { const t = f.value.trim(); f.value = ''; if (t) { if (typed.at(-1) !== t) typed.push(t); back = typed.length; run(t); } }
+      else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); back = Math.max(0, Math.min(typed.length, back + (e.key === 'ArrowUp' ? -1 : 1))); f.value = typed[back] || ''; f.setSelectionRange(99, 99); }
+      else if (e.key === 'Tab') {      // the rest of the word, when only one command starts like this
+        e.preventDefault(); const more = words.filter(w => w.startsWith(f.value) && w !== f.value); if (!f.value || !more.length) return;
+        let same = more[0]; for (const w of more) while (!w.startsWith(same)) same = same.slice(0, -1); if (same.length > f.value.length) f.value = same;
+      } else return;
+      e.stopPropagation();
+    });
+    q('textarea').addEventListener('keydown', e => {
+      if (e.key === 'Tab') { e.preventDefault(); e.target.setRangeText('\t', e.target.selectionStart, e.target.selectionEnd, 'end'); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); leave(); }
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); leave(); }
+    });
+    q('canvas').addEventListener('keydown', e => {
+      if (e.ctrlKey && e.key.toLowerCase() === 'c') { e.preventDefault(); api.net.send('pcStop', { pos: d.pos }); return; }
+      if (e.key === 'Escape' || e.ctrlKey || e.metaKey) return;
       let k = null;
       if (e.key.length === 1) k = e.key.charCodeAt(0); else if (e.key === 'Enter') k = 10; else if (e.key === 'Backspace') k = 8;
       if (k !== null && k < 128) { e.preventDefault(); api.net.send('pcKey', { pos: d.pos, key: k }); }
     });
-    const img = ctx.createImageData(64, 64);
-    pc = { win, pos: d.pos, ctx, img, q, qa };
-    setTimeout(() => canvas.focus(), 50);
-    const poll = setInterval(() => { if (!win.open) { clearInterval(poll); api.net.send('pcClose', { pos: d.pos }); if (pc && pc.win === win) pc = null; } }, 500);
+    pcLines(d.log || []); setTimeout(() => { if (pc === me && win.open) pcMode(me.mode); }, 20);
+    const poll = setInterval(() => { if (win.open) return; clearInterval(poll); if (me.mode === 'ed') api.net.send('pcBuf', { pos: d.pos, source: q('textarea').value }); api.net.send('pcClose', { pos: d.pos }); if (pc === me) pc = null; }, 300);
   });
+  const mine = d => pc && pc.pos === d.pos && pc.win.open;
+  api.net.on('pcLog', d => { if (d.lines.some(l => l[0].includes('0001  printing'))) started = true; if (!mine(d)) return; if (d.clear) pc.q('.pcLog').innerHTML = ''; pcLines(d.lines); });
+  api.net.on('pcEdit', d => { if (!mine(d)) return; pc.q('textarea').value = d.source; pc.save = d.save; pc.q('.pcEd span').textContent = d.name ? `${d.name}.asm` : 'new program'; pcMode('ed'); pc.q('textarea').setSelectionRange(0, 0); pc.q('textarea').scrollTop = 0; });
   api.net.on('pc', d => {
-    if (!pc || pc.pos !== d.pos || !pc.win.open) return;
-    const bus = d.bus || [];
-    const parts = [d.running ? 'Running.' : 'Not running.'];
-    if (!bus.includes('screen')) parts.push('No screen on the bus.');
-    if (!bus.includes('keyboard')) parts.push('No keyboard on the bus.');
-    if (!bus.includes('radio')) parts.push('No radio on the bus.'); else parts.push(d.linked ? 'The radio can hear the robot.' : 'The radio\'s link address doesn\'t match the robot\'s.');
-    const text = (d.error ? d.error + '\n' : '') + parts.join(' ');
-    for (const el of pc.qa('.pcStatus')) { el.textContent = text; el.classList.toggle('err', !!d.error); }
-    pc.q('.pcOut').textContent = d.out || '';
-    pc.q('.pcOut').hidden = !d.out;
+    if (!mine(d)) return;
+    if (d.running && pc.mode !== 'run') { if (pc.mode === 'ed') pcKeep(); pc.q('.pcRun span').textContent = `${d.name}.asm is running`; pcMode('run'); }
+    else if (!d.running && pc.mode === 'run') pcMode('term');
+    const out = pc.q('.pcOut'); if (out.textContent !== d.out) { out.textContent = d.out; out.scrollTop = 1e6; }
     if (d.screen) {
       const raw = atob(d.screen), px = pc.img.data;
       for (let i = 0, j = 0; i < 4096; i++, j += 3) { px[4 * i] = raw.charCodeAt(j); px[4 * i + 1] = raw.charCodeAt(j + 1); px[4 * i + 2] = raw.charCodeAt(j + 2); px[4 * i + 3] = 255; }
       pc.ctx.putImageData(pc.img, 0, 0);
     }
   });
-  api.net.on('pcTest', d => {
-    if (!pc || pc.pos !== d.pos) return;
-    pc.q('.pcRes').textContent = `${d.bench}: ${d.ok ? 'PASS' : 'FAIL'}\n` + (d.lines || []).join('\n');
+
+  // ----- the tutorial's part about the workshop: print something, from a schematic, with the computer -----
+  const lesson = api.lessonTools(); let started = false, made = false;
+  const fabBox = () => { const b = api.box(); return b?.block === 'outpost:fabricator' ? b.slots : null; };
+  api.lesson({
+    id: 'workshop', title: 'The workshop', when: looking => { if (!looking) started = made = false; return api.mode() === 'survival' && !!lesson.nearest('outpost:computer', 'outpost:fabricator'); }, steps: [
+      { text: 'Take a schematic', keys: ['right'], more: 'There\'s a chest of them by the Fabricator. Hold Shift and click one to take it.', mark: () => lesson.nearest(/_chest$/, 'outpost:fabricator'), done: () => lesson.has(n => /schematic/.test(n)) || !!fabBox()?.[0] },
+      { text: 'Put it in the Fabricator', keys: ['right'], more: 'It goes in the slot on the left.', mark: () => lesson.nearest('outpost:fabricator'), done: () => !!fabBox()?.[0] },
+      { text: 'Tell it to print', keys: ['right'], window: '.pcWin', more: 'Right-click the computer, type `dev -# 1 run` and press Enter.', mark: () => lesson.nearest('outpost:computer'), done: () => started },
+      { text: 'Take out what it made', keys: ['right'], more: 'It\'s in the slot on the right.', mark: () => lesson.nearest('outpost:fabricator'), done: () => { const b = fabBox(); if (b?.[10]) made = true; return started && made && !!b && !b[10]; } },
+    ],
   });
 
   const panel = api.panel('Outpost');
@@ -94,44 +113,10 @@ export default function setup(api) {
     const r = await api.ask(spec);
     api.net.send('answer', { id: spec.id, button: r ? r.button : null, values: r ? r.values : null });
   });
-  // the Fabricator printed something for us
+  // something for our pack: a disk, a chip, or half the materials of a part we took out
   api.net.on('give', d => { for (const [i, n] of Object.entries(d.take || {})) api.take(i, n); api.give(d.item, d.count); });
 
-  // ----- the Fabricator: it prints from the schematics you carry (and copies the chips) -----
-  const FAB_CSS = `
-.modWindow.fabWin{width:min(680px,94vw);height:auto}
-.fabWin .modPanelBody{display:grid;grid-template-columns:1fr 230px;gap:20px;min-height:300px}
-.fabWin button{font:inherit;padding:5px 14px;cursor:pointer}.fabWin button:disabled{opacity:.5;cursor:default}
-.fabRow{display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start}.fabRow .slot{width:60px;height:60px;cursor:pointer;padding:0;border:0}.fabRow .slot img{width:46px;height:46px}
-.fabRow .slot:hover{background:rgba(255,255,255,.16)}.fabRow .slot.on{outline:3px solid #f2c14e;outline-offset:-3px}
-.fabPick{display:flex;flex-direction:column;gap:10px}.fabPick>img{width:88px;height:88px;align-self:center}.fabPick h2{font:inherit;font-size:20px;margin:0;text-align:center}
-.fabMat{display:flex;align-items:center;gap:6px}.fabMat img{width:24px;height:24px}.fabMat i{font-style:normal;opacity:.6;margin-left:auto}.fabMat.short{color:#ff9a8a}
-.fabNum{display:flex;align-items:center;justify-content:center;gap:10px}.fabNum output{min-width:3ch;text-align:center;font-size:20px}.fabMsg{min-height:1.4em;text-align:center}
-`;
-  if (!document.getElementById('fabCss')) { const st = document.createElement('style'); st.id = 'fabCss'; st.textContent = FAB_CSS; document.head.appendChild(st); }
-  const ITEMS = ['copper_ingot', 'clay', 'iron_ingot', 'outpost:quartz', 'glass', 'gold_ingot'], ORDER = ['copper', 'clay', 'iron', 'quartz', 'glass', 'gold'], esc = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`), amount = v => (v % 1 ? v.toFixed(2).replace(/0+$/, '') : v);
-  let fab = null, picked = '', times = 1;
-  api.net.on('fabOpen', () => { fab = { win: api.window('Fabricator', 'fabWin') }; times = 1; picked = api.me().held || picked; });      // the schematic in your hand goes in
-  const pack = () => Object.fromEntries(ITEMS.map(i => [i, api.count(i)]));
-  api.net.on('chip', plan => api.net.send('print', { plan, times: 1, mine: pack(), chipper: true }));      // the Circuit Chipper's making one
-  api.net.on('fab', d => { if (fab?.win.open) { fab.d = d; drawFab(); } });
-  function drawFab() {
-    const { win, d } = fab, mine = [...new Set(api.me().inventory.filter(Boolean).map(s => s.item))].filter(i => d.plans[i]);
-    if (!mine.includes(picked)) picked = mine[0]; const it = d.plans[picked];
-    const have = m => d.stock[m] + api.count(d.items[m]), need = it ? ORDER.filter(m => it.cost[m]) : [], can = it && (d.free || need.every(m => it.cost[m] * times <= have(m)));
-    win.el.innerHTML = !it ? '<p>Bring a schematic. The ones for the basic parts are in the chest beside the Fabricator.</p>' : `
-<div class="fabRow">${mine.map(i => `<button class="slot${i === picked ? ' on' : ''}" data-i="${esc(i)}"><img src="${api.icon(i)}" alt="${esc(api.itemName(i))}">${i.includes('.') ? `<span class="nm">${esc(i.split('.')[1])}</span>` : ''}</button>`).join('')}</div>
-<div class="fabPick"><img src="${api.icon(it.item)}" alt=""><h2>${esc(api.itemName(it.item))}</h2>
-<div class="fabNum"><button data-a="less" aria-label="Fewer">−</button><output>${it.n * times}</output><button data-a="more" aria-label="More">+</button></div>
-${d.free ? '' : need.map(m => `<div class="fabMat${it.cost[m] * times > have(m) ? ' short' : ''}"><img src="${api.icon(d.items[m])}" alt="">${amount(it.cost[m] * times)} ${m}<i>of ${have(m)}</i></div>`).join('')}
-<button data-a="print"${can ? '' : ' disabled'}>Print</button><div class="fabMsg">${esc(d.message || (d.printed ? 'Printed.' : ''))}</div></div>`;
-    win.el.closest('.modWindow').focus();      // so that Esc still closes it: the button that was clicked is gone
-    const again = () => { d.message = ''; d.printed = false; drawFab(); };
-    win.el.onclick = e => {
-      const slot = e.target.closest('[data-i]'), a = e.target.closest('[data-a]')?.dataset.a;
-      if (slot) { if (picked !== slot.dataset.i) times = 1; picked = slot.dataset.i; again(); }
-      else if (a === 'less') { times = Math.max(1, times - 1); again(); } else if (a === 'more') { times = Math.min(64, times + 1); again(); }
-      else if (a === 'print') api.net.send('print', { plan: picked, times, mine: pack() });
-    };
-  }
+  // the Circuit Chipper makes a chip from the materials we carry: only this side knows what they are
+  const ITEMS = ['copper_ingot', 'clay', 'iron_ingot', 'outpost:quartz', 'glass', 'gold_ingot'];
+  api.net.on('chip', plan => api.net.send('make', { plan, mine: Object.fromEntries(ITEMS.map(i => [i, api.count(i)])) }));
 }

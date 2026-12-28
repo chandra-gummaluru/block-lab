@@ -1,10 +1,10 @@
 """The Fabricator: every circuit part is printed from materials, and taking a part out gives back only half.
 
-Materials are kept by the outpost (one store per group's world), not in anyone's pockets: players mine ore, then
-the Fabricator prints parts into their inventory, from schematics: the built-in ones, in a chest beside it, and the ones
-the Circuit Chipper makes. It takes what it needs from its own stock, then from the player's pack. A chip takes the materials for every part inside it, once, when
-it's made (by the Circuit Chipper, or copied here); it comes out whole. Breaking a part puts half its materials back, rounded down (so a wire, an eighth of a
-copper, gives nothing back).
+It has a slot for a schematic, nine for materials and one for what it made. The built-in schematics come in a chest; the Circuit Chipper makes
+one for any circuit, and a chip works as its own. It has no buttons: a computer it's plugged into (computer.py) tells it to start, with 4 bits,
+and it answers with 4 bits that say what it's doing. A chip takes the materials for every part inside it, once, when it's made (by the Circuit
+Chipper, or here); it comes out whole. Breaking a part gives half its materials back, rounded down (so a wire, an eighth of a copper, gives
+nothing back).
 
 The economy applies to players in survival mode. Staff building a template in creative mode pay nothing.
 """
@@ -31,7 +31,7 @@ COSTS = {
     'clock': {'copper': 2, 'gold': 1, 'quartz': 1}, 'dff': {'copper': 4, 'clay': 2, 'gold': 1},
     'pipe': {'iron': 1 / 8}, 'valve': {'iron': 1, 'copper': 2}, 'intake': {'iron': 2}, 'tank': {'iron': 2, 'glass': 1},
     'display': {'copper': 2, 'glass': 1, 'quartz': 1}, 'dial': {'copper': 1, 'iron': 1}, 'light': {'copper': 1, 'glass': 1, 'quartz': 1},
-    'radio': {'copper': 4, 'gold': 1, 'quartz': 2},
+    'radio': {'copper': 4, 'gold': 1, 'quartz': 2}, 'disk': {'copper': 1, 'iron': 1}, 'wireless': {'copper': 3, 'gold': 1, 'quartz': 1},
 }
 # What the Fabricator can print: (item, how many, cost key, shown as), in groups
 GROUPS = [
@@ -42,12 +42,20 @@ GROUPS = [
                             ('outpost:dial', 1, 'dial', 'Dial'), ('outpost:display', 1, 'display', '7-segment display')]),
     ('Memory', [('circuits:dff', 1, 'dff', 'D flip-flop'), ('circuits:clock', 1, 'clock', 'Clock')]),
     ('Machines', [('circuits:chipper', 1, None, 'Circuit Chipper'), ('circuits:tester', 1, None, 'Chip tester'), ('outpost:radio', 1, 'radio', 'Radio')]),
+    ('Extras', [('outpost:disk', 1, 'disk', 'Blank disk'), ('circuits:transmitter', 1, 'wireless', 'Transmitter'), ('circuits:receiver', 1, 'wireless', 'Receiver')]),
     ('Water', [('outpost:pipe', 8, 'pipe', 'Pipe'), ('outpost:valve', 1, 'valve', 'Valve'), ('outpost:tank', 1, 'tank', 'Tank')])]
 MENU = {item: (item, count, key, shown) for _, group in GROUPS for item, count, key, shown in group}
 plan_of = lambda item: f'outpost:schematic_{item.split(":")[1]}'                      # a part -> its schematic
 PLANS = {plan_of(item): item for item in MENU}
-CHEST = [{'item': plan, 'count': 4} for plan in PLANS]                                # what's in the chest beside it: a few of each, to share
+CHEST = [{'item': plan, 'count': 4} for plan, item in PLANS.items() if item not in {x[0] for x in dict(GROUPS)['Extras']}]      # what's in the chest beside it: a few of each, to share
 STARTING = {'copper': 32, 'clay': 16, 'iron': 8, 'quartz': 4, 'glass': 2, 'gold': 0}   # one person's share, from the plane
+# What the 4 bits on its socket mean
+START, STOP = 0b0001, 0b0010
+READY, PRINTING, DONE, NO_PLAN, SHORT, FULL = range(6)
+SAYS = {READY: 'ready', PRINTING: 'printing', DONE: 'done', NO_PLAN: 'no schematic in it', SHORT: 'not enough material', FULL: 'no room for what it made'}
+ORDERS = {START: 'start printing', STOP: 'stop'}
+PRINT_TICKS = 40                  # one printing takes 2 seconds, and that's how often it says what it's doing
+PLAN, STUFF, OUT = 0, range(1, 10), 10      # its slots
 
 
 FAMILY_COST = {'display_sign': 'display', 'display_tens': 'display', 'dial_sel': 'dial', 'dial_house': 'dial', 'dial_green': 'dial',
@@ -112,11 +120,9 @@ def setup_fabricator(api, board, S, tx, room):
 
     for plan, item in PLANS.items(): api.items.define(plan.split(':')[1], display=f'{MENU[item][3]} schematic', stack=16, plan=item)
 
-    # The Fabricator (a cube in the house)
-    def use_fabricator(x, y, z, w):
-        menu(api.actor(), (x, y, z)); return True
-    api.blocks.define('fabricator', pliers=True, display='Fabricator', hardness=1.5, on_use=use_fabricator, shape='model', solid=True,
-                      facing=True, **appliances.fabricator())
+    api.blocks.define('fabricator', pliers=True, display='Fabricator', hardness=1.5, shape='model', solid=True, facing=True, container=11, layout=[
+        {'slots': 1, 'only': r'schematic|^circuits:chip\\.', 'big': True, 'ghost': 'outpost:schematic_and'},
+        {'slots': 9, 'cols': 3, 'only': '^(' + '|'.join(MATERIAL_OF) + ')$'}, 'arrow', {'slots': 1, 'out': True, 'big': True}], **appliances.fabricator())
 
     # Parts given back as materials, never as themselves (in survival); see the block_change rule below
     def no_drops():
@@ -127,52 +133,120 @@ def setup_fabricator(api, board, S, tx, room):
             if fam is not None and (b.name.startswith('circuits:') or fam in fams): b.drops = []
     no_drops()
 
-    def store():
-        s = S()
-        if 'materials' not in s: s['materials'] = {m: n * s.get('people', 3) for m, n in STARTING.items()}
-        return s['materials']
-
     def surviving(player):
         if player is None: return False
         p = room.players.get(player.id)
         mode = (p.rules or {}).get('mode') if p and p.rules else None
         return (mode or room.mode) == 'survival'
 
-    def afford(cost, times=1):
-        st = store()
-        return all(st.get(m, 0) + 1e-9 >= n * times for m, n in cost.items())
+    # ----- what it can print -----
+    lib = lambda n: board.library(n)
 
-    def pay(cost, times=1, sign=-1):
-        st = store()
-        for m, n in cost.items(): st[m] = round(st.get(m, 0) + sign * n * times, 4)
-
-    def refund_half(cost):
-        st = store()
-        for m, n in cost.items(): st[m] = round(st.get(m, 0) + int(n / 2), 4)   # half, rounded down (a wire gives nothing back)
-
-    def materials_line():
-        st = store()
-        return ', '.join(f'{int(st.get(m, 0))} {m}' for m in MATERIALS)
-
-    # ----- the Fabricator's screen: pick a part by its picture, or one of the chips and schematics you carry, and print it -----
     def design(item):
         """The design a chip or a schematic is of, or None for anything else."""
         kind, _, name = str(item).partition('.')
         return name if kind in ('circuits:chip', 'circuits:schematic') and board.library(name) else None
 
-    def cost_of(item):
-        """(what it prints, how many at once, what one printing takes) for a schematic or a chip, or None for anything else."""
-        if item in PLANS: made, n, key, _ = MENU[PLANS[item]]; return made, n, {m: c * n for m, c in COSTS.get(key, {}).items()}
-        name = design(item); return (board.chip_item(name), 1, chip_cost(board.library(name)['netlist'], lib)) if name else None
+    def plan_for(item):
+        """(what it prints, how many at once, the materials for one printing) for a schematic or a chip, or None for anything else."""
+        if item in PLANS: made, n, key, _ = MENU[PLANS[item]]; cost = {m: c * n for m, c in COSTS.get(key, {}).items()}
+        elif name := design(item): made, n, cost = board.chip_item(name), 1, chip_cost(board.library(name)['netlist'], lib)
+        else: return None
+        return made, n, {m: math.ceil(c - 1e-9) for m, c in cost.items() if c}
 
-    def state(player, message='', printed=False):
-        st = store(); plans = [*PLANS, *(f(n) for n in sorted(board.api.data.get('chips', {})) for f in (board.chip_item, board.plan_item))]
-        api.net.send('fab', {'stock': {m: int(st.get(m, 0)) for m in MATERIALS}, 'items': ITEM_OF, 'free': not surviving(player), 'message': message, 'printed': printed,
-                             'plans': {p: {'item': i, 'n': n, 'cost': c} for p in plans for i, n, c in [cost_of(p)]}}, to=player)
+    # ----- printing -----
+    jobs = {}       # where it is -> {'item': the schematic, 'left', 'of', 't': ticks so far, 'free', 'say'}
+    state = {}      # where it is -> the last thing it said
 
-    def menu(player, at):
-        if player is None: return
-        unpack(at); api.net.send('fabOpen', None, to=player); state(player)
+    def is_fab(at): return api.world.get_block(*at) == 'outpost:fabricator'
+
+    def slots(at):
+        """Its slots. The first time, the scrapped parts from the plane go in, and its schematics in a chest beside it."""
+        have = api.boxes.get(at)
+        if not S().get('unpacked'):
+            stock = S().pop('materials', {}); S()['unpacked'] = True
+            free = [i for i in STUFF if not have[i]]
+            for m in MATERIALS:
+                n = int(stock.get(m, 0))
+                while n > 0 and free: have[free.pop(0)] = {'item': ITEM_OF[m], 'count': min(64, n)}; n -= 64
+            api.boxes.set(at, have)
+        return have
+
+    def count(have, m): return sum(s['count'] for i in STUFF for s in [have[i]] if s and s['item'] == ITEM_OF[m])
+
+    def stuck(have, free):
+        """Why it can't print once more, or None."""
+        plan = plan_for((have[PLAN] or {}).get('item'))
+        if not plan: return NO_PLAN
+        item, n, cost = plan; out = have[OUT]
+        if not free and any(count(have, m) < c for m, c in cost.items()): return SHORT
+        if out and (out['item'] != item or out['count'] + n > room.registry.items[item].get('stack', 64)): return FULL
+        return None
+
+    def show(at, have=None):
+        have = have or slots(at); job = jobs.get(at); plan = plan_for((have[PLAN] or {}).get('item')); now = state.get(at, READY)
+        if not job and not (now == DONE and have[OUT]): now = state[at] = stuck(have, False) or READY
+        wired = board.wired(at) if board.wired else False
+        text = SAYS[now].capitalize() + (f' {job["of"] - job["left"] + 1} of {job["of"]}' if job and job['of'] > 1 else '')
+        api.boxes.note(at, text=text if wired else 'Not plugged into a computer', light={PRINTING: 'yellow', READY: 'green', DONE: 'green', NO_PLAN: ''}.get(now, 'red') if wired else '',
+                       bar=round(job['t'] / PRINT_TICKS, 1) if job else 0, need=[[ITEM_OF[m], c, count(have, m) < c] for m, c in plan[2].items()] if plan else [])
+
+    def tell(at, job, now):
+        """It says what it's doing, to whoever asked for the job."""
+        state[at] = now; job['say'](now, f'{SAYS[now]}' + (f' {job["of"] - job["left"] + 1} of {job["of"]}' if now == PRINTING and job['of'] > 1 else ''))
+
+    def start(at, times, player, say):
+        have = slots(at); free = not surviving(player); why = stuck(have, free)
+        job = {'item': (have[PLAN] or {}).get('item'), 'left': times, 'of': times, 't': 0, 'free': free, 'say': say}
+        if why is None: jobs[at] = job; why = PRINTING
+        tell(at, job, why); show(at)
+
+    def stop(at, say=None):
+        jobs.pop(at, None); state[at] = READY; show(at)
+
+    def status(at):
+        """The 4 bits it's sending now, and what they mean."""
+        have = slots(at)
+        if at not in jobs: state[at] = stuck(have, False) or READY
+        job = jobs.get(at); now = state.get(at, READY); show(at, have)
+        return now, SAYS[now] + (f' {job["of"] - job["left"] + 1} of {job["of"]}' if job and job['of'] > 1 else '')
+
+    def tick(b):
+        for at, job in list(jobs.items()):
+            if not is_fab(at): del jobs[at]; continue
+            job['t'] += 1
+            if job['t'] % 4 == 0: show(at)
+            if job['t'] < PRINT_TICKS: continue
+            have = slots(at)
+            if (have[PLAN] or {}).get('item') != job['item']: del jobs[at]; tell(at, job, NO_PLAN if not have[PLAN] else READY); show(at); continue      # somebody took it out, or put in another
+            why = stuck(have, job['free'])
+            if why == FULL:                     # it waits until somebody makes room
+                job['t'] = PRINT_TICKS
+                if state.get(at) != FULL: tell(at, job, FULL); show(at)
+                continue
+            if why: del jobs[at]; tell(at, job, why); show(at); continue
+            item, n, cost = plan_for(job['item'])
+            for m, c in ({} if job['free'] else cost).items():
+                for i in STUFF:
+                    s = have[i]
+                    if not c or not s or s['item'] != ITEM_OF[m]: continue
+                    k = min(c, s['count']); s['count'] -= k; c -= k
+                    if not s['count']: have[i] = None
+            have[OUT] = {'item': item, 'count': n + (have[OUT]['count'] if have[OUT] else 0)}; job['left'] -= 1; job['t'] = 0
+            if job['left']: api.boxes.set(at, have); tell(at, job, PRINTING)
+            else: del jobs[at]; api.boxes.set(at, have); tell(at, job, DONE)
+            show(at, have)
+    board.devices.append(tick)
+
+    @api.on('box_open')
+    def opened(e):
+        at = (e['x'], e['y'], e['z'])
+        if is_fab(at): unpack(at); show(at)
+
+    @api.on('box_change')
+    def changed(e):
+        at = (e['x'], e['y'], e['z'])
+        if is_fab(at): show(at)
 
     def unpack(at):
         """The first time it's used in a world without them: a chest with its schematics, beside it."""
@@ -183,26 +257,16 @@ def setup_fabricator(api, board, S, tx, room):
             if w.get_block(*at) == 0 and reg.blocks[w.get_block(at[0], y - 1, at[2])].solid:
                 w.set_block(*at, reg.B['spruce_chest']); w.boxes[','.join(map(str, at))] = [dict(s) for s in CHEST]; S()['schematics'] = True; return
 
-    @api.net.on('print')
-    def print_it(data, player):
-        data = data or {}; got = cost_of(data.get('plan')); mine = data.get('mine') if isinstance(data.get('mine'), dict) else {}
-        try: times = max(1, min(64, int(data.get('times', 1))))
-        except (TypeError, ValueError): return
-        if not got: return
-        item, n, cost = got; take = {}
-        if surviving(player):
-            st = store()
-            for m, c in cost.items():      # what the stock is short of comes out of the player's pack
-                short = math.ceil(c * times - st.get(m, 0) - 1e-9)
-                if short > 0:
-                    have = mine.get(ITEM_OF[m]); take[ITEM_OF[m]] = short
-                    if not isinstance(have, int) or have < short:
-                        state(player, 'Not enough materials.')
-                        if data.get('chipper'): api.net.send('give', {'item': data['plan'], 'count': 1}, to=player); api.chat('There aren\'t enough materials for a chip, so here\'s its schematic.', to=player)
-                        return
-            for i, k in take.items(): st[MATERIAL_OF[i]] = st.get(MATERIAL_OF[i], 0) + k
-            pay(cost, times)
-        api.net.send('give', {'item': item, 'count': n * times, 'take': take}, to=player); state(player, '', True)
+    # ----- the Circuit Chipper makes one from what's in the player's pack, which their side knows: it asks for it -----
+    @api.net.on('make')
+    def make(data, player):
+        data = data or {}; plan = plan_for(data.get('plan')) if design(data.get('plan')) else None; mine = data.get('mine') if isinstance(data.get('mine'), dict) else {}
+        if not plan: return
+        take = {ITEM_OF[m]: c for m, c in plan[2].items()} if surviving(player) else {}
+        if any(not isinstance(mine.get(i), int) or mine[i] < n for i, n in take.items()):
+            api.net.send('give', {'item': data['plan'], 'count': 1}, to=player)
+            api.chat('You aren\'t carrying enough materials for a chip, so here\'s its schematic. The Fabricator can print from it.', to=player); return
+        api.net.send('give', {'item': plan[0], 'count': plan[1], 'take': take}, to=player)
 
     pending = {}
 
@@ -212,7 +276,6 @@ def setup_fabricator(api, board, S, tx, room):
         if fn and data and data.get('button') is not None: fn(data.get('values') or {}, data.get('button'))
 
     # ----- placing and breaking -----
-    lib = lambda n: board.library(n)
 
     # the Circuit Chipper makes one the same way, which takes knowing what's in the player's pack: their side asks for it
     board.chip_making = lambda player, name: api.net.send('chip', board.plan_item(name), to=player)
@@ -222,7 +285,9 @@ def setup_fabricator(api, board, S, tx, room):
     def broke(e):
         if e['cause'] != 'player' or not surviving(e.get('player')): return
         fa, fb = board.cat.of(e['from']), board.cat.of(e['to'])
-        if fa and fa != fb and fa != 'chip': refund_half(family_cost(fa))
+        if fa and fa != fb and fa != 'chip':
+            for m, n in family_cost(fa).items():      # half, rounded down (a wire gives nothing back)
+                if int(n / 2): api.net.send('give', {'item': ITEM_OF[m], 'count': int(n / 2)}, to=e['player'])
 
     # ----- staff: scatter ore in the hills -----
     @api.command('ores', 'Staff: put quartz ore in the rock around you (/ores RADIUS)', shared=True, staff=True)
@@ -249,4 +314,5 @@ def setup_fabricator(api, board, S, tx, room):
         pending[player.id] = then
         api.net.send('ask', {**spec, 'id': 'form', 'mod': 'outpost'}, to=player)
 
-    return {'store': store, 'materials_line': materials_line, 'no_drops': no_drops, 'ask': ask}
+    return {'no_drops': no_drops, 'ask': ask, 'start': start, 'stop': stop, 'status': status, 'busy': lambda at: at in jobs,
+            'START': (START, ORDERS[START]), 'STOP': (STOP, ORDERS[STOP])}

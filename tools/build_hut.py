@@ -103,6 +103,10 @@ class Site:
         n = self.get(x, y, z)
         return n not in ('air', 'water', 'bedrock')
 
+    def shows(self, p):
+        """In the side of a bank, where it would be seen: only if there's no other way."""
+        x, y, z = p; return p not in self.hidden and any(y > self.H(x + a, z + b) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+
     def route(self, kind, block, tries=8):
         """Join each net's ends through the ground. As on a circuit board, nets may cross at first, at a price that goes up every round
         (and stays up where they keep meeting) until every one has found a way of its own."""
@@ -139,7 +143,7 @@ class Site:
             if turn > 14: redo = redo + rnd.sample([n for n in order if n not in redo], 8)       # stuck: move some of the others too
             if turn > 6: rnd.shuffle(redo)
             for net in redo:
-                lay(net, -1); paths[net] = self.join(nets[net], lambda p: ok(net, p), lambda p: 1 + (price + worn.get(p, 0)) * clash(net, p))
+                lay(net, -1); paths[net] = self.join(nets[net], lambda p: ok(net, p), lambda p: 1 + 12 * self.shows(p) + (price + worn.get(p, 0)) * clash(net, p))
                 if paths[net] is None: raise RuntimeError(f'{net} is shut in: {nets[net]}')
                 lay(net, 1)
             for net in order:
@@ -241,7 +245,6 @@ def build(site):
         s.set(-7, 52, z, 'spruce_log', 8)
     for x in range(-6, 9):                                      # beams, on posts
         for z in (-26, -22): s.set(x, 53, z, 'spruce_log', 4)
-    for x, z in ((-13, -22), (-14, -27)): s.set(x, 50, z, 'lantern')
 
     # A cable's name says what it carries, in three letters, and where the thing at its far end is: 1 the house (and the cellar), 2 the greenhouse, 3 outdoors,
     # 4 the lake, 5 the yard. It's on the terminal at each end, and it's the name of the chip's pin
@@ -282,7 +285,6 @@ def build(site):
                 s.set(x, D + 1, z, stone()); s.ground(x, z + d, D + 2)
                 if s.H(x, z + 2 * d) < D + 1: s.ground(x, z + 2 * d, D + 1)
         rows(first, D + 1, reads, zi, drives, zo)
-        for x, z in ((xa, zi), (xb, zi)): s.set(x, D + 2, z, 'spruce_fence'); s.set(x, D + 3, z, 'lantern')
         s.set(xb, D + 1, zo, 'spruce_log'); s.sign(xb, D + 2, zo, name, S_ | 8)
         s.keep(xa, D + 1, zi, xb, D + 4, zo); s.solid.update((x, D, z) for x in range(xa, xb + 1) for z in range(zi, zo + 1))
 
@@ -291,7 +293,6 @@ def build(site):
             for x in range(-7, 4): s.set(x, y, z, 'spruce_log' if x in (-7, 3) else 'spruce_planks')
     rows(1, F + 1, ('clg4', 'ice4', 'lvl1', 'lvl2', 'lvl3', 'mud4', 'wet3'), -29, ('low1', 'pmp1', 'vlv1', 'vlv2', 'vlv3', 'vlv4'), -19, up=True)
     for y in (50, 51, 52): s.set(4, y, -22, 'spruce_log')
-    for x, z in ((-6, -27), (3, -21), (8, -28), (8, -20)): s.set(x, 50, z, 'lantern')
 
     # --- the pump room: the lake and the barrel come in on the west, and go out to one tank or the other
     pipe = lambda *c: s.set(*c, 'outpost:pipe')
@@ -389,7 +390,6 @@ def build(site):
             s.set(x, 61, z, 'spruce_planks')
             if x == 8: s.set(x, 60, z, *(LOG if z in (-25, -20) else ('air', 0)))
             if x == 8 or z in (-25, -20): s.set(x, 62, z, 'spruce_fence')
-    for z in (-25, -20): s.set(8, 63, z, 'lantern')
     s.set(7, 62, -24, 'spruce_chair', N); s.set(7, 62, -23, 'spruce_table'); s.set(5, 62, -24, 'turf'); s.set(5, 63, -24, 'flower_red'); s.set(5, 62, -21, 'turf'); s.set(5, 63, -21, 'fern')
 
     # Everything with a job has its own wall. Across from the door, the temperature board (Lab 3), one row at eye level between two posts: the dial, what it's
@@ -407,21 +407,27 @@ def build(site):
     s.set(-4, 59, -23, 'outpost:thermometer', 4 << 2); s.call((-4, 59, -23), 'Indoor thermometer (tmp1, 5 bits)'); s.terminal('tmp1', W, (-5, 59, -23), (-6, 59, -23), part=(-4, 59, -23)); s.solid.add((-4, 59, -23))
     s.terminal('set1', W, (-5, 59, -21), (-6, 59, -21))
     s.set(-4, 58, -21, 'spruce_chest', E)
-    # on the right, past the hatch, the workshop: the schematics, the Fabricator, and the computer on a bench
-    s.set(4, 58, -24, 'spruce_chest', W); s.w.boxes['4,58,-24'] = [dict(x) for x in fabricator.CHEST]; s.room.mods.mods['outpost'].outpost['state']()['schematics'] = True
-    s.set(4, 58, -23, 'outpost:fabricator', W); s.set(4, 59, -23, 'lantern')
-    for z in (-22, -21): s.set(4, 58, z, 'spruce_planks')
-    s.set(4, 59, -22, 'outpost:computer', W); s.set(4, 60, -22, 'outpost:screen', W); s.set(4, 59, -21, 'outpost:keyboard', W)
-    s.set(4, 60, -24, 'spruce_shelves', E)
-    s.set(2, 58, -21, 'book_stand', S_)                         # and the book, by the window
+    # on the right, past the hatch, the workshop: a long low bench of slabs with the computer at its far end and its bus running toward the window. The disk
+    # drive, the Fabricator and the chip tester are plugged in, 0 to 2, and the last socket is for Lab 7's radio. The schematics are in the chest at the
+    # window end, and disks on the shelf
+    for z in range(-25, -20):
+        for x in (3, 4): s.set(x, 58, z, 'spruce_slab', 0)
+    s.set(2, 58, -25, 'spruce_slab', 0)
+    s.set(2, 58, -21, 'spruce_chest', N); s.w.boxes['2,58,-21'] = [dict(x) for x in fabricator.CHEST]; s.room.mods.mods['outpost'].outpost['state']()['schematics'] = True
+    s.set(3, 59, -25, 'outpost:computer', W); s.set(3, 60, -25, 'outpost:screen', W); s.set(2, 59, -25, 'outpost:keyboard', W)
+    for z, b in ((-24, 'outpost:disk_drive'), (-23, 'outpost:fabricator'), (-22, 'circuits:tester'), (-21, None)):
+        s.set(3, 59, z, 'outpost:serial_bus_on' if b else 'outpost:serial_bus', W)
+        if b: s.set(4, 59, z, b, W)
+    s.set(4, 60, -24, 'spruce_shelves', E); s.w.boxes['4,60,-24'] = [{'item': 'outpost:disk', 'count': 1} for _ in range(4)] + [{'item': 'outpost:schematic_disk', 'count': 4}]
+    s.set(1, 58, -21, 'book_stand', S_)                         # and the book, by the door
     # a table by the stove, and a rug
-    s.set(-2, 58, -23, 'spruce_table'); s.set(-2, 59, -23, 'brass_lantern'); s.set(-2, 58, -24, 'spruce_chair', N); s.set(-1, 58, -23, 'spruce_chair', E)
+    s.set(-2, 58, -23, 'spruce_table'); s.set(-2, 58, -24, 'spruce_chair', N); s.set(-1, 58, -23, 'spruce_chair', E)
     for x in (-1, 0, 1):
         for z in (-26, -25, -24): s.set(x, 58, z, 'white_carpet' if (x, z) == (0, -25) else 'red_carpet')
     # what came off the plane, in a chest beside the front door
     s.set(2, 58, -19, 'spruce_chest', S_); s.solid.add((2, 58, -19))
     bare = {(x, z) for x in range(-1, 4) for z in range(-19, -14)} | {(x, z) for x in (-8, -7, -6) for z in (-15, -14, -13)}      # nothing grows right in front of it, or where players start
-    s.w.boxes['2,58,-19'] = [{'item': i, 'count': n} for i, n in (('outpost:beacon', 1), ('iron_axe', 1), ('iron_pickaxe', 1), ('iron_shovel', 1), ('pliers', 1), ('pliers', 1), ('pliers', 1), ('wooden_pail', 1), ('torch', 16), ('bandage', 6),
+    s.w.boxes['2,58,-19'] = [{'item': i, 'count': n} for i, n in (('outpost:beacon', 1), ('iron_axe', 1), ('iron_pickaxe', 1), ('iron_shovel', 1), ('pliers', 1), ('pliers', 1), ('pliers', 1), ('wooden_pail', 1), ('torch', 24), ('bandage', 6),
                                                                   ('ration', 16), ('ration', 16), ('ration', 16), *[('flask_clean', 1)] * 12)]
 
     # ===================== round the hut =====================
@@ -439,7 +445,6 @@ def build(site):
             s.set(x, 57, z, 'spruce_planks')
     for x in (-1, 0, 1, 2):
         if s.H(x, -16) < 57: s.set(x, s.H(x, -16) + 1, -16, 'spruce_slab')
-    for x in (-2, 2): s.set(x, 58, -17, 'spruce_fence'); s.set(x, 59, -17, 'lantern')
     for x in (4, 5): s.set(x, 58, -19, 'spruce_bench', N)
     for x in (-8, -7, -6, 6, 7, 8): s.clear(x, -19); s.set(x, s.H(x, -19) + 1, -19, pick('flower_red', 'flower_yellow', 'flower_blue', 'fern', 'shrub'))
 
@@ -535,7 +540,6 @@ def build(site):
         for x in (-19, -18): s.set(x, D, z, plank())
     for x, z, k in ((-20, end + 1, 1), (-17, end + 1, 0), (-20, end + 5, 2), (-17, end + 5, 1), (-17, end + 3, 0)):
         for y in range(s.H(x, z) + 1, D + 1 + k): s.set(x, y, z, 'spruce_log' if y <= D else 'spruce_fence')
-    s.set(-20, D + 3, end + 5, 'lantern')
 
     # ===================== the yard: level ground at the water's edge, with a low stone wall round it =====================
     wx0, wx1, wz0, wz1 = -26, -14, -12, -4
@@ -551,7 +555,6 @@ def build(site):
     for z in range(wz0, -1):                                    # stones against the outside, where the ground is low
         if s.H(wx1 + 1, z) < D: s.ground(wx1 + 1, z, D, 'cobblestone', 'cobblestone')
         if s.H(wx1 + 1, z) <= D: s.set(wx1 + 1, D + 1, z, wall()); s.solid.update((wx1 + 1, y, z) for y in range(LAKE - 5, D + 1))
-    for x in (wx0, wx1 - 2): s.set(x, D + 2, wz0, 'spruce_fence'); s.set(x, D + 3, wz0, 'lantern')
     for z in (-10, -9): s.clear(wx0 - 2, z); s.set(wx0 - 2, s.H(wx0 - 2, z) + 1, z, 'barrel')
     s.keep(wx0, D, wz0, wx1, D + 4, -3)
     # what the controller reads comes out of the wall at the back, and what it drives goes into one across from it, by the water: in the order of its pins, as in the cellar
@@ -583,7 +586,8 @@ def build(site):
                 if s.get(x, s.H(x, z) + 1, z) not in ('air', 'spruce_slab'): s.clear(x, z)
                 if d < 1.1: s.set(x, s.H(x, z), z, pick('gravel', 'gravel', 'cobblestone'))
                 elif s.get(x, s.H(x, z), z) in ('grass', 'sand', 'dirt', 'gravel') and rnd.random() < .45: s.set(x, s.H(x, z), z, 'andesite_rubble')
-    for x, z in ((22, -20), (-17, -27), (18, -27), (25, -24)):      # stumps
+    stumps = {(22, -20), (-17, -27), (18, -27), (25, -24)}
+    for x, z in sorted(stumps):
         if near(x, z) < 1 and not wet(x, z) and (x, s.H(x, z) + 1, z) not in s.solid and s.get(x, s.H(x, z) + 1, z) in ('air', 'tall_grass', 'fern', 'shrub'): s.set(x, s.H(x, z) + 1, z, 'spruce_log')
 
     # scrub growing back over the clearing
@@ -604,6 +608,52 @@ def build(site):
                 for a, b, c in ((0, 1, 0), (0, 2, 0), (1, 1, 0), (-1, 1, 0), (0, 1, 1), (0, 1, -1)):
                     if s.get(x + a, h + b, z + c) in ('air', 'tall_grass', 'fern', 'shrub'): s.set(x + a, h + b, z + c, 'spruce_leaves')
 
+    # ===================== the hill the cave is in: ledges of bare rock, grass and trees on top, and lower mounds round it =====================
+    mx, mz = 23, -12; my = s.H(mx, mz)                          # the way in, at the foot of its west face
+    rock = lambda: pick('stone', 'stone', 'stone', 'andesite', 'andesite_rubble', 'cobblestone')
+    mounds = [(44, -27, 9, 7), (32, -35, 8, 6), (50, 2, 8, 7), (54, -13, 10, 9), (36, -45, 9, 6), (19, -5, 4, 2), (14, -34, 5, 3)]
+    def raised(x, z):
+        h = base = s.H(x, z)
+        if 18 <= x <= 28 and -28 <= z <= -15 or wet(x, z) or x <= 23 and abs(z - mz) <= 2: return base       # the terrace, the lake, and the way up to the cave
+        if x <= 12 and z > -32: return base
+        q = ((x - 37) / 14.6) ** 2 + ((z + 11) / 13) ** 2 + (noise(x, z, 7) - .5) * .4
+        if q < 1: h = max(h, 57 + round(13 * (1 - q) ** (.42 if abs(z - mz) < 7 and x < 31 else .75) + (noise(x * 2.3, z * 2.3, 8) - .5) * 3))
+        for cx, cz, rr, up in mounds:
+            q = math.hypot(x - cx, z - cz) / rr + (noise(x, z, 9) - .5) * .5
+            if q < 1: h = max(h, base + round(up * (1 - q * q)))
+        if 24 <= x <= 31 and abs(z - mz) <= 3: h = max(h, my + 6)      # enough rock over the opening
+        shore = lake(x, z)
+        return h if shore > 1.5 else min(h, base + int((shore - 1) * 9))
+    up_to = {(x, z): raised(x, z) for x in range(9, 66) for z in range(-56, 14)}
+    for (x, z), h in up_to.items():
+        if h <= s.H(x, z): continue
+        steep = max(h - up_to.get((x + a, z + b), h) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+        bare_rock = steep >= 2 or noise(x, z, 10) > .6 or math.dist((x, z), (mx + 2, mz)) < 6.5
+        s.ground(x, z, h, ('turf' if rnd.random() < .2 else rock()) if bare_rock else 'grass', 'stone')
+        if rnd.random() < (.12 if bare_rock else .35): s.set(x, h + 1, z, pick('fern', 'tall_grass', 'shrub', 'fern', 'mushroom_brown'))
+    for cx, cz, rr in ((21, -7, 1.6), (22, -15, 1.3), (18, -9, 1.1), (24, -4, 1.9), (17, -3, 1.4), (29, 1, 1.5), (40, -30, 2), (30, -31, 1.7), (21, -4, 1), (47, -6, 1.8)):      # boulders that came down from it
+        if wet(cx, cz) or 19 <= cx <= 27 and -28 <= cz <= -16: continue
+        cy = s.H(cx, cz) + .4
+        for x in range(cx - 3, cx + 4):
+            for z in range(cz - 3, cz + 4):
+                for y in range(s.H(x, z) + 1, int(cy + rr) + 2):
+                    if math.dist((x, y, z), (cx, cy, cz)) < rr + (noise(x * 3 + y, z * 3, 12) - .5) * .8 and not (x <= 23 and abs(z - mz) <= 2) and s.get(x, y, z) in ('air', 'tall_grass', 'fern', 'shrub', 'mushroom_brown'): s.set(x, y, z, rock())
+    path = [(mx, my, mz), (32, my - 6, mz), (44, 44, -5), (37, 36, 2), (22, 25, -2), (16, 15, -14)]
+    pts = []
+    for (ax, ay, az), (bx, by, bz) in zip(path, path[1:]):
+        n = int(math.dist((ax, az), (bx, bz)) * 2)
+        pts += [(ax + (bx - ax) * i / n, ay + (by - ay) * i / n, az + (bz - az) * i / n) for i in range(n)]
+    pts.append(path[-1]); hollow = set(); floor = {}
+    for i, (px, y, pz) in enumerate(pts):
+        near_mouth = i < 14; r = 2.3 - i * .06 + (noise(i * 2, 5, 6) - .5) * .8 if near_mouth else 1.7 + noise(i, 3, 5) * 1.3
+        if not near_mouth: px += math.sin((i - 14) / 7) * 1.2; pz += math.sin((i - 14) / 9) * 1.2
+        for x in range(int(px - 4), int(px + 5)):
+            for z in range(int(pz - 4), int(pz + 5)):
+                if math.hypot(x - px, z - pz) > r: continue
+                base = math.floor(y); floor[x, z, base // 12] = min(floor.get((x, z, base // 12), 999), base)
+                for k in range(0, (4 if math.hypot(x - px, z - pz) < 1.3 else 3 if math.hypot(x - px, z - pz) < 2 else 2) if near_mouth else 4 if math.hypot(x - px, z - pz) > r - 1 else 5): hollow.add((x, base + 1 + k, z))
+    s.solid.update(c for h_ in hollow for c in (h_, *(add(h_, d) for d in SIX)))      # and no cable shows in its walls
+
     # ===================== the grounds: grass that slopes where it used to step, and old trees round the clearing =====================
     plants = ('air', 'tall_grass', 'fern', 'shrub', 'flower_red', 'flower_yellow', 'flower_blue', 'dead_bush', 'berry_bush', 'mushroom_brown', 'spruce_leaves')
     on_grass = lambda x, z: s.get(x, s.H(x, z), z) == 'grass'
@@ -621,34 +671,46 @@ def build(site):
             c = [a + (b - a) * i / m for a, b in zip(p, q)]; w_ = r0 + (r1 - r0) * i / m; e = math.ceil(w_)
             out |= {(x, y, z) for x in range(round(c[0]) - e, round(c[0]) + e + 1) for y in range(round(c[1]) - e, round(c[1]) + e + 1) for z in range(round(c[2]) - e, round(c[2]) + e + 1) if math.dist((x, y, z), c) <= w_}
         return out
-    def leaves(clumps, leaf):                                   # only the outside of each clump, which is all anyone sees
+    def leaves(clumps, leaf):
         for (cx, cy, cz), (rx, ry) in clumps.items():
             for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
                 for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
                     for z in range(int(cz - rx) - 1, int(cz + rx) + 2):
                         q = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rx) ** 2 + (noise(x * 1.7 + y, z * 1.7 - y * 1.3, 25) - .5) * 1.1
-                        if .45 < q < 1 and s.get(x, y, z) == 'air': s.set(x, y, z, leaf)
-    taken = [(-13, -38, 13, -8), (-15, -39, -8, -11), (-6, -50, 9, -34), (16, -29, 32, -13), (-28, -50, -11, -8), (-32, -16, -9, 20), (19, -24, 42, 2)]
+                        if q < 1 and s.get(x, y, z) == 'air': s.set(x, y, z, leaf)
+    taken = [(-10, -35, 10, -8), (-14, -38, -9, -10), (-5, -48, 8, -35), (9, -27, 19, -14), (18, -28, 29, -14), (-25, -46, -14, -34), (-19, -34, -14, -14), (-29, -14, -11, 15), (17, -16, 27, -7), (-4, -18, 6, 0)]      # the house, the greenhouse, the labs' places, the cave, and the paths between them
     grown = []
-    for _ in range(4000):
-        a, d = rnd.random() * math.tau, 19 + rnd.random() * 32; x, z = round(2 + d * math.cos(a)), round(-24 + d * math.sin(a)); spot = [(x + i, z + k) for i in range(-2, 3) for k in range(-2, 3)]
-        if len(grown) > 14 or any(math.dist((x, z), g) < 11 for g in grown) or any(x0_ - 2 <= x <= x1_ + 2 and z0_ - 2 <= z <= z1_ + 2 for x0_, z0_, x1_, z1_ in taken): continue
-        if any(wet(*c) or not on_grass(*c) for c in spot) or max(s.H(*c) for c in spot) - min(s.H(*c) for c in spot) > 2: continue
-        grown.append((x, z)); fell(x - 1, x + 1, z - 1, z + 1); g = s.H(x, z); h = rnd.randrange(13, 20); r0 = .75 + h / 30; fir = rnd.random() < .45
-        bark = 'spruce_log' if fir else 'log'; tall, clumps = set(), {}
+    def plant(x, z, old):
+        """One tree, if there's room for it: an old one, thick and tall, or an ordinary one."""
+        w0 = 2 if old else 1; spot = [(x + i, z + k) for i in range(-w0, w0 + 1) for k in range(-w0, w0 + 1)]; m = 2 if old else 1
+        if any(math.dist((x, z), g[:2]) < (10 if old and g[2] else 5 if old or g[2] else 3.7) for g in grown) or any(a - m <= x <= c + m and b - m <= z <= d + m for a, b, c, d in taken): return
+        if any(wet(*c) or s.get(c[0], s.H(*c), c[1]) not in ('grass', 'dirt', 'sand') for c in spot) or max(s.H(*c) for c in spot) - min(s.H(*c) for c in spot) > 2 or lake(x, z) < 1.06: return
+        if any(s.get(x + i, s.H(x + i, z + k) + 2, z + k).endswith('log') for i in range(-2, 3) for k in range(-2, 3)): return      # another tree's
+        grown.append((x, z, old)); g = s.H(x, z); fir = rnd.random() < .5; tall, clumps = set(), {}; a = rnd.random() * math.tau
+        if old: fell(x - 1, x + 1, z - 1, z + 1)
+        h = rnd.randrange(13, 20) if old else rnd.randrange(7, 14); r0 = .75 + h / 30 if old else .4
         for y in range(g - 2, g + h):
-            w_ = (r0 + .9 * math.exp(-(y - g) / 1.3)) * (1 - .5 * (y - g) / h)
+            w_ = (r0 + (.9 * math.exp(-(y - g) / 1.3) if old else 0)) * (1 - .5 * (y - g) / h) if old else .5
             tall |= {(x + i, y, z + k) for i in range(-2, 3) for k in range(-2, 3) if math.hypot(i, k) < w_ and y > s.H(x + i, z + k)}
         if fir:
-            for k in range(6): clumps[(x, g + h * (.34 + .13 * k), z)] = (4.6 - .7 * k, 1.8)
-        else:
+            for k in range(6 if old else 4): clumps[(x, g + h * ((.34 + .13 * k) if old else (.4 + .2 * k)), z)] = (4.6 - .7 * k, 1.8) if old else (3 - .55 * k, 1.5)
+        elif old:
             for k in range(3):
                 b = a + k * math.tau / 3 + rnd.random(); y = g + h * (.58 + .09 * k); q = (x + 4 * math.cos(b), y + 2, z + 4 * math.sin(b))
                 tall |= limb((x, y, z), q, .9, .5); clumps[q] = (3.3, 2.4)
             clumps[(x, g + h, z)] = (3.9, 3)
+        else: clumps[(x, g + h, z)] = (rnd.uniform(2.5, 3.4), rnd.uniform(2, 2.8))
+        bark = 'spruce_log' if fir else 'birch_log' if not old and rnd.random() < .22 else 'log'
         for c in tall:
             if s.get(*c) in plants or s.get(*c) == 'turf_stairs' or s.get(*c).endswith('leaves'): s.set(*c, bark, 12)
         leaves(clumps, 'spruce_leaves' if fir else 'leaves')
+    for old, tries, reach in ((True, 1500, 34), (False, 14000, 50)):
+        for _ in range(tries):
+            a, d = rnd.random() * math.tau, 12 + rnd.random() * reach; plant(round(2 + d * math.cos(a)), round(-14 + d * 1.0 * math.sin(a)), old)
+    for x in range(-44, 48):                                     # and what grows under them
+        for z in range(-60, 34):
+            if on_grass(x, z) and not wet(x, z) and s.get(x, s.H(x, z) + 1, z) == 'air' and (x, z) not in bare and rnd.random() < .3 and any(math.dist((x, z), g[:2]) < 4 for g in grown):
+                s.set(x, s.H(x, z) + 1, z, pick('fern', 'fern', 'shrub', 'tall_grass', 'tall_grass', 'mushroom_brown', 'berry_bush'))
     # whatever is left hanging in the air of trees that were taken down goes too
     woody = {(x, y, z) for x in range(-50, 60) for z in range(-62, 34) for y in range(s.H(x, z) + 1, min(127, s.H(x, z) + 30)) if s.get(x, y, z).endswith(('leaves', 'log'))}
     todo = [c for c in woody if s.get(*c).endswith('log') and c[1] <= s.H(c[0], c[2]) + 2] + [c for c in woody if c[0] in (-50, 59) or c[2] in (-62, 33)]; held = set(todo)
@@ -660,7 +722,11 @@ def build(site):
             if q in woody and q not in held: held.add(q); todo.append(q)
     for c in woody - held:
         if c[1] > s.H(c[0], c[2]) + 3: s.set(*c, 'air')
-    print(len(grown), 'old trees;', len(woody - held), 'loose leaves')
+    for c in [c for c in held if s.get(*c) in ('birch_log', 'log', 'pine_log', 'larch_log') and c[1] <= s.H(c[0], c[2]) + 1]:      # and stumps with no tree
+        up = [y for y in range(c[1], c[1] + 5) if s.get(c[0], y, c[2]).endswith('log')]
+        if len(up) < 4 and not any(s.get(c[0] + a, y, c[2] + b).endswith('leaves') for a in range(-2, 3) for b in range(-2, 3) for y in range(c[1], c[1] + 5)):
+            for y in up: s.set(c[0], y, c[2], 'air')
+    print(sum(g[2] for g in grown), 'old trees,', sum(not g[2] for g in grown), 'others;', len(woody - held), 'loose leaves')
 
     # ===================== signs and name plates (each terminal has its own name on it) =====================
     s.plate(-14, 51, -24, 'Lake', W); s.plate(-13, 51, -27, 'Rain barrel', N); s.plate(-9, 52, -27, 'House tank', N); s.plate(-9, 51, -21, 'Garden tank', S_)
@@ -672,55 +738,33 @@ def build(site):
     # ===================== lay it all =====================
     laid = {'pipe': s.route('pipe', 'outpost:pipe'), 'wire': s.route('wire', 'circuits:wire')}      # the few pipes first: the wires find a way round them
 
-    # ===================== the way down to the caves =====================
-    mx, mz = 23, -12; my = s.H(mx, mz)                          # the way in: a timbered opening in a heap of rock, in sight of the hut
-    for x in range(mx + 1, 39):
-        for z in range(-20, -3):
-            q = ((x - 30) / 8) ** 2 + ((z - mz) / 6.5) ** 2 + (noise(x, z, 7) - .5) * .5
-            if q < 1:
-                h = max(s.H(x, z), my + 1 + round(7 * (1 - q) ** .6))
-                s.ground(x, z, h, pick('stone', 'stone', 'cobblestone', 'andesite_rubble', 'grass'), 'stone')
-                if s.get(x, h, z) == 'grass' and rnd.random() < .6: s.set(x, h + 1, z, pick('tall_grass', 'fern', 'shrub'))
-    path = [(mx, my, mz), (32, my - 6, mz), (44, 44, -5), (37, 36, 2), (22, 25, -2), (16, 15, -14)]
-    pts = []
-    for (ax, ay, az), (bx, by, bz) in zip(path, path[1:]):
-        n = int(math.dist((ax, az), (bx, bz)) * 2)
-        pts += [(ax + (bx - ax) * i / n, ay + (by - ay) * i / n, az + (bz - az) * i / n) for i in range(n)]
-    pts.append(path[-1]); hollow = set(); floor = {}
-    for i, (px, y, pz) in enumerate(pts):
-        near_mouth = i < 14; r = 1.45 if near_mouth else 1.7 + noise(i, 3, 5) * 1.3
-        if not near_mouth: px += math.sin((i - 14) / 7) * 1.2; pz += math.sin((i - 14) / 9) * 1.2
-        for x in range(int(px - 4), int(px + 5)):
-            for z in range(int(pz - 4), int(pz + 5)):
-                if math.hypot(x - px, z - pz) > r: continue
-                base = math.floor(y); floor[x, z, base // 12] = min(floor.get((x, z, base // 12), 999), base)
-                for k in range(0, 3 if near_mouth else 4 if math.hypot(x - px, z - pz) > r - 1 else 5): hollow.add((x, base + 1 + k, z))
+    seen_ = [c for kind in laid.values() for cells in kind.values() for c in cells if s.shows(c) and c not in s.terminals]; print(len(seen_), 'cells of cable or pipe show in a bank:', seen_[:12])
+
+    for x in range(-50, 62):                                     # a bank two or more high is rock, not bare earth
+        for z in range(-58, 30):
+            low = min(s.H(x + a, z + b) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            if s.H(x, z) - low < 2 or -10 <= x <= 9 and -34 <= z <= -19: continue
+            for y in range(low + 1, s.H(x, z) + 1):
+                if s.get(x, y, z) == 'dirt' and (x, y, z) not in s.owner['wire'] and (x, y, z) not in s.owner['pipe']: s.set(x, y, z, rock())
+
+    # ===================== the way down to the caves: dug now that it's clear where the cables go =====================
     assert not any(c in s.owner[k] for c in hollow for k in ('wire', 'pipe')), 'the way down runs into a cable'
     for x, y, z in hollow:
         if s.get(x, y, z) != 'air' and s.get(x, y, z) != 'bedrock': s.set(x, y, z, 'air')
+    for c in hollow:                                            # rock all the way down
+        for d in SIX:
+            q = add(c, d)
+            if q not in hollow and q[0] > mx and s.get(*q) in ('dirt', 'grass', 'turf') and q[1] < s.H(q[0], q[2]): s.set(*q, rock())
     for x, y, z in list(hollow):                                # something to walk on
         if (x, y - 1, z) not in hollow and s.get(x, y - 1, z) in ('air', 'water'): s.set(x, y - 1, z, 'stone')
-    for i in range(6, len(pts), 26):
-        px, y, pz = pts[i]; spot = next(((int(px) + a, z) for a, z in ((0, int(pz)), (1, int(pz)), (-1, int(pz)))), None)
-        yy = math.floor(y) + 1
-        for a in (2, -2, 1, -1, 0):
-            c = (int(px) + a, yy, int(pz))
-            if s.get(*c) == 'air' and s.get(c[0], yy - 1, c[2]) not in ('air', 'water'): s.set(*c, 'torch'); break
     for x in range(mx + 1, mx + 9):                             # the roof stays level at first, so that from outside you see the floor go down
         for z in (mz - 1, mz, mz + 1):
             for y in range(my + 1 - (x - mx) // 2, my + 4):
                 if s.get(x, y, z) in ('stone', 'cobblestone', 'dirt', 'andesite_rubble', 'grass', 'gravel'): s.set(x, y, z, 'air')
-    for x in (mx, mx + 4, mx + 8):                              # timbers, the first ones out in the open
-        f = next(y for y in range(my + 1, my - 12, -1) if s.get(x, y, mz) != 'air')
-        for z in (mz - 2, mz + 2):
-            for y in range(f, my + 4): s.set(x, y, z, 'spruce_log')
-        for z in range(mz - 2, mz + 3): s.set(x, my + 4, z, 'spruce_log', 8)
-        for z in range(mz - 1, mz + 2):
-            for y in range(f + 1, my + 4): s.set(x, y, z, 'air')
-        if x > mx: s.set(x, my + 3, mz - 1, 'lantern')
-    s.set(mx - 1, my + 3, mz - 2, 'air')
-    def post(x, z):                                             # a lantern on a post, to follow after dark
-        s.clear(x, z); s.set(x, s.H(x, z) + 1, z, 'spruce_fence'); s.set(x, s.H(x, z) + 2, z, 'lantern')
+    for x in range(mx, mx + 4):                                 # what hangs over the opening
+        for z in range(mz - 3, mz + 4):
+            y = next((y for y in range(my + 6, my - 3, -1) if s.get(x, y, z) == 'air' and s.get(x, y + 1, z) not in ('air', 'vine')), None)
+            if y and (x, y, z) in hollow and abs(z - mz) >= 1 and rnd.random() < .5: s.set(x, y, z, 'vine')
     way = [(3, -14), (5, -16), (9, -16), (18, -15), (mx, mz)]         # a trodden way from the door, past the greenhouse
     for (ax, az), (bx, bz) in zip(way, way[1:]):
         n = 3 * max(abs(bx - ax), abs(bz - az))
@@ -744,15 +788,20 @@ def build(site):
                         if any(s.get(x, y, z).endswith('log') for y in range(s.H(x, z) + 1, s.H(x, z) + 4)): fell(x, x, z, z)
                         if not s.get(x, s.H(x, z) + 1, z).startswith(('outpost', 'spruce', 'barrel', 'cobblestone', 'andesite', 'stone', 'circuits')): s.clear(x, z)
                         if rnd.random() < .75: s.set(x, s.H(x, z), z, pick('gravel', 'dirt', 'dirt'))
-    post(-15, -31); post(-12, -37); post(17, -13)
-    post(20, -15); post(mx - 1, mz + 3); post(6, -17); post(-12, -15)
     rx, rz = 14, -16
     ry = next(y for y in range(30, 4, -1) if s.get(rx, y, rz) == 'air' and s.get(rx, y - 1, rz) not in ('air', 'water'))
     for x in range(rx - 2, rx + 3):
         for z in range(rz - 2, rz + 3):
             for y in (ry, ry + 1): s.set(x, y, z, 'air') if s.get(x, y, z) != 'air' else None
             if s.get(x, ry - 1, z) in ('air', 'water'): s.set(x, ry - 1, z, 'stone')
-    s.set(rx, ry, rz, 'outpost:robot', W); s.set(rx + 2, ry, rz + 2, 'lantern')
+    s.set(rx, ry, rz, 'outpost:robot', W)
+    trunks = ('birch_log', 'log', 'pine_log', 'larch_log')      # a trunk whose tree went when something else was built there
+    for x, y, z in woody:
+        if s.get(x, y, z) not in trunks or s.get(x, y + 1, z) in trunks or s.get(x, y + 1, z).endswith('leaves') or (x, z) in stumps: continue
+        low = y
+        while s.get(x, low - 1, z) in trunks: low -= 1
+        if y - low < 3 and s.get(x, low - 1, z) in ('grass', 'dirt', 'turf', 'stone', 'cobblestone', 'gravel', 'andesite', 'andesite_rubble', 'sand'):
+            for q in range(low, y + 1): s.set(x, q, z, 'air')
     return {'laid': laid, 'robot': (rx, ry, rz), 'filter': (ix, f + 1, fz), 'intake': (ix, LAKE, iz)}
 
 
@@ -760,7 +809,7 @@ def main(out=ROOT / 'sites' / 'wired-to-survive-hut.json'):
     tmp = Path(tempfile.mkdtemp())
     r = Room(tmp, ROOT / 'mods', log=lambda *a: None)
     r.open('hut', create={'seed': SEED, 'mode': 'survival', 'mods': ['circuits', 'outpost', 'machines'],
-                          'settings': {'geology': False, 'land': 'wilds', 'animals': False, 'predators': False, 'spawn': [-6.5, 57, -13.5]}})
+                          'settings': {'geology': False, 'land': 'wilds', 'animals': False, 'predators': False, 'torchMinutes': 5, 'spawn': [-6.5, 57, -13.5]}})
     site = Site(r); info = build(site)
     o = r.mods.mods['outpost'].outpost; o['state']()['places'] = {'house': [-14, 49, -31, 9, 68, -19], 'green': [11, 58, -23, 17, 62, -17]}      # what the thermometers and the heating go by
     for p, buckets in (((-9, 50, -26), 5), ((16, 59, -22), 2)): o['tanks'].fill(o['tanks'].at(p), buckets * 8)

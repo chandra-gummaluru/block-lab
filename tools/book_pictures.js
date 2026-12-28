@@ -207,12 +207,13 @@ async (D) => {
   controller('fisher', 'fisher', [['bai5', 1], ['ful5', 1], ['ice4', 1], ['out5', 1], ['lin5', 1], ['flt5', 1], ['fsh5', 1], ['clk', 1]], [['arm5', 1], ['rel5', 1], ['cht5', 1], ['cut5', 1], ['state', 3]], 150);
 
   // ----- Lab 7 -----
-  { // the computer's devices along one ribbon
-    const b = [[0, 0, 0, o('computer'), S], [2, 0, 0, o('screen'), S], [4, 0, 0, o('keyboard'), S], [6, 0, 0, o('radio'), S]]; for (let x = 0; x < 7; x++) { b.push([x, 0, 1, o('bus')]); for (const z of [0, 1]) b.push([x, -1, z, 'spruce_planks']); }
-    const p = shoot(b, { p: 1.9 }), q = sheet(484, p.height + 50), x = 242 - p.width / 2, at = (...a) => { const [u, v] = p.at(...a); return [Math.round(x + u), 40 + v]; }; q.img(p, x, 40);
-    const over = (t, sig, pt, len) => { const [u, v] = at(...pt); q.line(u, v - len, u, v - 2); q.text(t, u + 5, v - len); if (sig) q.text(sig, u + 5, v - len + 12, { col: RED }); };
-    over('computer', '', [0.5, 1, 0.5], 24); over('screen', '', [2.5, 0.95, 0.5], 30); over('keyboard', '', [4.5, 0.25, 0.5], 56); over('radio', '', [6.5, 0.9, 0.5], 42); { const [u, v] = at(6.5, 0.9, 0.5); q.yours(u + 9 + q.width('radio'), v - 43); }
-    { const [u, v] = at(1.5, 0.03, 1.5); q.line(u, v + 2, u, v + 62, '#f6ecd2'); q.line(u, v + 46, u, v + 62); q.text('bus cable', u - 5, v + 53, { align: 'right' }); } done('computer-bus', q);
+  { // the computer, and what's in each socket of its bus
+    const b = [[0, 0, 1, o('computer'), S], [0, 1, 1, o('screen'), S], [0, 0, 2, o('keyboard'), S], [1, 0, 0, o('disk_drive'), S], [2, 0, 0, o('fabricator'), S], [3, 0, 0, 'circuits:tester', S], [4, 0, 0, o('radio'), S], [0, -1, 2, 'spruce_planks']];
+    for (let x = 0; x < 5; x++) { if (x) b.push([x, 0, 1, o('serial_bus_on'), 0]); for (const z of [0, 1]) b.push([x, -1, z, 'spruce_planks']); }
+    const p = shoot(b, { p: 2.1 }), q = sheet(484, p.height + 62), x = 236 - p.width / 2, at = (...a) => { const [u, v] = p.at(...a); return [Math.round(x + u), 46 + v]; }; q.img(p, x, 46);
+    const over = (t, pt, len) => { const [u, v] = at(...pt); q.line(u, v - len, u, v - 2); q.text(t, u + 5, v - len); return [u, v - len]; };
+    over('0: disk drive', [1.5, 0.6, 0.5], 92); over('1: Fabricator', [2.5, 1, 0.5], 74); over('2: chip tester', [3.5, 1, 0.5], 66); { const [u, v] = over('3: radio', [4.5, 0.95, 0.5], 58); q.yours(u + 9 + q.width('3: radio'), v - 1); }
+    { const [u, v] = at(3, 0.1, 2); q.line(u, v - 6, u, v + 58, '#f6ecd2'); q.line(u, v + 40, u, v + 58); q.text('serial bus', u - 5, v + 49, { align: 'right' }); } done('computer-bus', q);
   }
   { // what the camera sends, and what each number means
     const pic = D.camera, kinds = D.kinds, w = 14, q = sheet(16 * w + 148, 16 * w + 16);

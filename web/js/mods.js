@@ -9,7 +9,7 @@
 //   }
 import './net.js';   // load order: the module before this one runs first
 import { G } from './state.js';
-import { BLOCKS, ITEMS } from './engine.js';
+import { BLOCKS, ITEMS, hooks } from './engine.js';
 import { player } from './player.js';
 import { addItem, usableSlots } from './inventory.js';
 import { $, lockPointer, toast } from './ui.js';
@@ -21,6 +21,7 @@ import { clearBodies, machineAPI } from './bodies.js';
 import { nameHooks, swapHeld } from './interaction.js';
 import { makeBook } from './book.js';
 import { icon } from './icons.js';
+import { lessonTools } from './tutorial.js';   // loads later: used only inside functions here
 
 const modules = new Map();        // url -> imported module (a page imports each mod file once)
 const keyBindings = new Map();    // KeyboardEvent.code -> { fn, help, mod }
@@ -77,6 +78,11 @@ export function ask(mod, spec = {}) {
         if (f.placeholder) inp.placeholder = f.placeholder;
       }
       inputs[f.name] = inp; lab.append(span, inp); body.appendChild(lab);
+      if (inp.type === 'number') {      // a button on each side of it, in place of the browser's little arrows
+        const step = document.createElement('span'); step.className = 'modStep';
+        const bump = (word, sign, by) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = sign; b.tabIndex = -1; b.setAttribute('aria-label', word); b.onclick = e => { e.preventDefault(); inp.value = Math.max(f.min ?? -Infinity, Math.min(f.max ?? Infinity, Math.round((Number(inp.value) || 0) + by))); inp.focus(); }; return b; };
+        inp.replaceWith(step); step.append(bump('Less', '−', -1), inp, bump('More', '+', 1));
+      }
     }
     if (spec.lines) { const pre = document.createElement('pre'); pre.className = 'modLines'; pre.textContent = spec.lines.join('\n'); body.appendChild(pre); }
     const row = document.createElement('div'); row.className = 'modButtons';
@@ -141,6 +147,12 @@ function clientAPI(mod) {
     window: (title, cls) => bigWindow(mod, title, cls),
     /** An open book with pages that turn (see makeBook in book.js): book.show({ id, title, over, html, cover, tabs, note }), book.open. */
     book: () => makeBook(bigWindow(mod, 'Book', 'bookWin')),
+    /** Add a part to the tutorial, before its last: { id, title, when(), steps: [{ text, more, keys, done(m, ever), mark(), show, window }] } (see tutorial.js).
+     *  It can use lesson.has(test) (is there such an item in the pack) and lesson.nearest(name, by) (where the nearest such block is, near another one). */
+    lesson: part => hooks.lesson?.(mod, part),
+    lessonTools: () => lessonTools,
+    /** The chest or machine whose slots are open: { block, slots }, or null. */
+    box: () => (G.state === 'inventory' && G.box ? { block: G.boxName, slots: G.box } : null),
     /** The URL of a file in this mod's assets/ folder, e.g. an image for a book. */
     asset: file => `mods/${mod}/assets/${file}`,
     /** Run fn when the player right-clicks while holding this item (and isn't using a block). If fn returns false, the item does what it normally does. */
@@ -190,6 +202,7 @@ function clientAPI(mod) {
 /** A world opened: take down the last world's mod panels and keys, then start this world's client mods. */
 async function startClientMods(list) {
   if (dialogOpen) dialogOpen.close(null);
+  hooks.lessonsOff?.();
   clearBodies();
   keyBindings.clear(); handlers.clear(); running.length = 0; nameHooks.length = 0; G.itemUse = new Map();
   $('modPanels').innerHTML = '';

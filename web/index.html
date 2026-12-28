@@ -711,13 +711,24 @@ input::placeholder,textarea::placeholder{color:#6e6858}
 /* status panel, chat, small things */
 #vitals{color:var(--text)}
 
-/* the tutorial: one step at a time, at the top of the screen */
-#lesson{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:30;max-width:min(620px,60vw);padding:14px 18px 10px;pointer-events:none;background:#36363e var(--ds) 0 0/48px 48px;color:var(--text);box-shadow:var(--trim),var(--blk),var(--bev);text-shadow:var(--shadow);font-size:18px}
-.lessonRow{display:flex;align-items:center;gap:6px}.lessonRow kbd{font-size:15px;padding:7px 9px 6px;white-space:nowrap}.lessonText{margin-left:8px;line-height:1.3}.lessonRow .lessonText:first-child{margin-left:0}
-.lessonFoot{display:flex;align-items:center;gap:7px;margin-top:11px;font-size:13px;color:var(--muted)}.lessonFoot i{flex:1;height:6px;min-width:150px;margin-right:8px;background:#1f1e25;box-shadow:0 0 0 2px #0c0b10}.lessonFoot b{display:block;height:100%;background:var(--gold)}
-#lesson.inside{top:7px;max-width:94vw;display:flex;align-items:center;gap:18px;padding:7px 14px}#lesson.inside .lessonFoot{margin:0}#lesson.inside .lessonFoot i{display:none}#lesson.inside .lessonRow kbd{padding:5px 7px 4px}
-#lesson.lessonDone{color:var(--gold)}
-.taught{outline:4px solid var(--gold);outline-offset:4px;animation:taught 1s steps(2) infinite}@keyframes taught{50%{outline-color:#fff3c4}}@media (prefers-reduced-motion: reduce){.taught{animation:none}}
+/* the tutorial: a list to tick off on the left, one line over an open window, and an arrow to what it's about */
+#lesson{position:fixed;left:16px;z-index:6;width:min(330px,42vw);padding:12px 16px 11px;pointer-events:none;background:#36363e var(--ds) 0 0/48px 48px;color:var(--text);box-shadow:var(--trim),var(--blk),var(--bev);text-shadow:var(--shadow);font-size:18px}
+#lesson h3{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 9px;font:inherit;font-size:20px;line-height:1.15;color:var(--gold)}
+.lessonPips{display:flex;gap:5px}.lessonPips i{width:8px;height:8px;background:#1f1e25;box-shadow:0 0 0 2px #0c0b10}.lessonPips .did{background:#8a6d2c}.lessonPips .now{background:var(--gold)}
+.lessonRow{display:flex;align-items:center;gap:10px;min-height:36px;color:var(--muted)}.lessonRow.next{color:var(--text)}.lessonText{flex:1;line-height:1.2}
+.lessonBox{flex:none;width:16px;height:16px;background:#1f1e25;box-shadow:0 0 0 2px #0c0b10,inset 2px 2px 0 rgba(0,0,0,.5);position:relative}.lessonRow.next .lessonBox{box-shadow:0 0 0 2px var(--gold)}
+.lessonRow.ok .lessonBox::after{content:"";position:absolute;left:2px;top:2px;width:2px;height:2px;color:#5fe08a;box-shadow:0 6px,2px 8px,4px 10px,6px 8px,8px 6px,10px 4px,12px 2px,0 4px,2px 6px,4px 8px,6px 6px,8px 4px,10px 2px,12px 0;animation:ticked .25s steps(3)}@keyframes ticked{0%{transform:translateY(-6px);opacity:0}}
+.lessonRow.ok .lessonKeys{opacity:.25}.lessonRow:not(.next):not(.ok) .lessonKeys{opacity:.55}
+.lessonKeys{display:flex;align-items:center;gap:4px;flex:none}#lesson kbd{font-size:14px;padding:6px 8px 5px;white-space:nowrap}#lesson kbd.down{transform:translateY(2px);background:var(--gold);color:var(--gold-dark);text-shadow:none}
+.lessonMouse{width:23px;height:30px}.lessonRow.next .lessonMouse .lit{animation:lit 1s steps(2) infinite}.lessonMouse .lit{fill:#e3b448}@keyframes lit{50%{fill:#d9d3c2}}
+#lesson code{font:20px/1 VT323,ui-monospace,monospace;color:#5fe08a;white-space:nowrap}
+#lesson p{margin:-3px 0 7px 26px;font-size:15px;line-height:1.3;color:var(--muted)}
+.lessonFoot{display:flex;align-items:center;gap:7px;margin-top:8px;font-size:13px;color:var(--muted)}#lesson .lessonFoot kbd{font-size:11px;padding:4px 6px 3px}
+#lesson.enter{animation:enter .25s steps(5)}@keyframes enter{0%{transform:translateX(-40px);opacity:0}}#lesson.finished h3{color:#5fe08a}
+#lesson.line{left:50%;top:7px;transform:translateX(-50%);width:auto;max-width:94vw;padding:5px 14px;z-index:40;animation:none}#lesson.line .lessonRow{min-height:32px}
+#lessonArrow{position:fixed;left:0;top:0;z-index:4;pointer-events:none}#lessonArrow i{position:absolute;left:-14px;top:-34px;width:28px;height:28px;background:var(--gold);filter:drop-shadow(0 0 0 #0c0b10) drop-shadow(3px 0 0 #0c0b10) drop-shadow(-3px 0 0 #0c0b10) drop-shadow(0 3px 0 #0c0b10) drop-shadow(0 -3px 0 #0c0b10);clip-path:none;transform:rotate(var(--turn,0deg));animation:nod .8s steps(4) infinite alternate;-webkit-mask:var(--arrow) center/28px 28px no-repeat;mask:var(--arrow) center/28px 28px no-repeat;--arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h3v3h2v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h2z'/%3E%3C/svg%3E")}@keyframes nod{100%{translate:0 -8px}}
+#lessonArrow b{position:absolute;top:-62px;left:0;transform:translateX(-50%);white-space:nowrap;font-size:15px;color:var(--text);text-shadow:2px 2px 0 #000,-1px -1px 0 #000}
+.taught{outline:4px solid var(--gold);outline-offset:4px;animation:taught 1s steps(2) infinite}@keyframes taught{50%{outline-color:#fff3c4}}@media (prefers-reduced-motion: reduce){.taught,#lesson,#lessonArrow i,.lessonMouse .lit,.lessonBox::after{animation:none!important}}
 .vital b{color:var(--text)}.vital.low b{color:#ff6b5b}.vital.cold b{color:#8fd3ff}.vital.hot b{color:#ffaa55}
 .vnote{color:var(--muted)}.vnote.bad{color:#ff6b5b}.vnote.cold{color:#8fd3ff}.vnote.hot,.vnote.warn{color:#ffaa55}
 #chatLog div{background:rgba(20,18,24,.7);color:var(--text)}
@@ -781,6 +792,15 @@ button.sideItem[aria-current]{background:#55556a var(--dsl) 0 0/48px 48px;box-sh
 .addLine{display:flex;flex-wrap:wrap;align-items:flex-end;gap:0 12px}.addLine>.cfield:first-child{flex:1 1 260px}.addLine>.cfield{flex:0 0 220px}.addLine>.cfield.field{margin-bottom:0}.cform .addLine>button{flex:none;width:auto;margin:3px}
 /* the inventory in creative: a tab for each kind of item, on a card that stays the same size whichever is open */
 .invCard:not(.creative) .inv-tabs [data-page],.invCard:not(.showPalette) #paletteWrap,.invCard.showPalette .invTop{display:none!important}
+input[type=number]{appearance:textfield;-moz-appearance:textfield}input[type=number]::-webkit-inner-spin-button,input[type=number]::-webkit-outer-spin-button{appearance:none;-webkit-appearance:none;margin:0}
+.modField .modStep{flex:1;display:flex;gap:9px;min-width:0}.modField .modStep input{flex:1;text-align:center;font:24px/1 VT323,ui-monospace,monospace}.modDialog .modField .modStep button{flex:none;width:38px;min-width:0;padding:0;font:28px/1 VT323,ui-monospace,monospace;text-align:center}
+.slot .cnt,#boxNote .need{font-family:VT323,ui-monospace,monospace;font-size:21px;line-height:1}      /* the game's own letters have a 2 that looks like an 8 */
+#boxGrid.laid{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:22px;padding:6px 0 2px}#boxGrid.laid .big .slot{width:calc(var(--slot)*1.3);height:calc(var(--slot)*1.3)}
+.slot img.ghost{opacity:.25;filter:grayscale(1)}
+.boxArrow{width:58px;height:24px;background:#17161c;clip-path:polygon(0 30%,60% 30%,60% 0,100% 50%,60% 100%,60% 70%,0 70%)}.boxArrow i{display:block;height:100%;width:0;background:var(--gold)}
+#boxNote.says{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;min-height:26px;margin:10px 0 0;font-size:17px;color:var(--text)}#boxNote .br{flex-basis:100%;height:0}
+#boxNote .need{display:flex;align-items:center;gap:5px}#boxNote .need img{width:22px;height:22px;image-rendering:pixelated}#boxNote .short{color:#ff9a8a}
+#boxNote .lamp{width:12px;height:12px;background:#6b6a78;box-shadow:0 0 0 3px #0c0b10}#boxNote .green{background:#5fe08a}#boxNote .yellow{background:#e3b448}#boxNote .red{background:#e0584a}#boxNote button{font:inherit}
 #invScreen .card.invCard.creative{width:min(1220px,calc(100vw - 72px));height:min(660px,calc(100vh - 64px));box-sizing:border-box}
 /* the inventory's tabs look like every other choice of one (.pick) */
 .inv-tabs{flex-wrap:wrap;gap:0;box-sizing:border-box;margin:3px 3px 6px;padding:4px;background:#17161c;box-shadow:0 0 0 3px #0c0b10,inset 3px 3px 0 #000}

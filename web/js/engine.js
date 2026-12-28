@@ -14,7 +14,7 @@ export const TOOL_DUR = { 1: 60, 2: 130, 3: 250, 4: 500 };   // uses per tier; a
 export const toolDur = t => t.dur ?? TOOL_DUR[t.tier];
 export const FLAT4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 export const DIRS6 = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-export const DEFAULT_SETTINGS = { worldType: 'normal', weather: true, animals: true, predators: true, hunger: true, thirst: true, temperature: true, fatigue: true, spoilage: true, injuries: true, durability: true, daylight: true, fallDamage: true };
+export const DEFAULT_SETTINGS = { worldType: 'normal', weather: true, animals: true, predators: true, hunger: true, thirst: true, temperature: true, fatigue: true, spoilage: true, injuries: true, durability: true, daylight: true, fallDamage: true, torchMinutes: 0 };
 export const settings = { ...DEFAULT_SETTINGS };
 export let SEED = 0;
 export function setSeed(s) { SEED = s; }
@@ -51,6 +51,7 @@ export const BIOMES = [];
 export const MAX_BLOCKS = 4096;   // block ids are 16-bit; this sizes the lookup tables
 // Shapes other than a full cube: 1 slab, 2 stairs, 3 wall, 4 pane, 5 carpet (0: cube). See shapeBoxes.
 export const SHAPE = new Uint8Array(MAX_BLOCKS), SHAPE_CODE = { slab: 1, stairs: 2, wall: 3, pane: 4, carpet: 5, model: 6, fence: 7 };
+export const SITS = new Uint8Array(MAX_BLOCKS);      // whether it comes down onto a half slab (see sunk)
 export const MODEL = [];   // furniture and fixtures: block id -> { boxes, open, door, flip, wall, gate } in block units (content.py)
 export const STATIONS = {};   // workstation id -> { name, about } (from the server)
 export const OPAQUE = new Uint8Array(MAX_BLOCKS), SOLID = new Uint8Array(MAX_BLOCKS), CROSS = new Uint8Array(MAX_BLOCKS), SKY_PASS = new Float32Array(MAX_BLOCKS).fill(1), LEAFY = new Uint8Array(MAX_BLOCKS);
@@ -74,6 +75,7 @@ export function loadRegistry(reg) {
     SHAPE[id] = SHAPE_CODE[o.shape] || 0;
     if (SHAPE[id]) SKY_PASS[id] = SHAPE[id] === 5 || SHAPE[id] >= 6 ? 1 : SHAPE[id] === 4 ? 0.85 : 0.5;
     MODEL[id] = o.model ? { ...o.model, boxes: o.model.boxes.map(b => b.map(v => v / 16)), head: o.model.head?.map(b => b.map(v => v / 16)), open: o.model.open?.map(b => b.map(v => v / 16)) } : null;   // slabs and stairs shade what's under them a little
+    SITS[id] = id && sits(b, id) ? 1 : 0;
   }
   for (const k of Object.keys(ITEMS)) delete ITEMS[k];
   addItems(reg.items);
@@ -139,6 +141,20 @@ export function shapeBoxes(id, meta, x, y, z, at = getBlock) {
     }
     default: return [[0, 0, 0, 1, 1, 1]];
   }
+}
+// Things that stand on what's below them, and so come down to the top of a half slab: machines, furniture, circuit parts, wires, carpets, plants. Not
+// full blocks, what joins its neighbours (walls, fences, pipes), what hangs (doors, ladders) or machines with turning parts, which are drawn where they are.
+function sits(b, id) {
+  const m = MODEL[id];
+  return b.cross || SHAPE[id] === 5 || (SHAPE[id] === 6 && !(m.door || m.wall || m.gate || m.flip)) || (['parts', 'wire', 'plate'].includes(b.form) && !b.plumb && b.mod !== 'machines');
+}
+/** How far down the block at (x, y, z) is drawn: half a block on a half slab, or on something that's half a block down itself (a screen on a computer). */
+export function sunk(x, y, z, at = getBlock, metaAt = getMeta) {
+  for (let id = at(x, y, z); SITS[id] && !(BLOCKS[id].mount && metaAt(x, y, z) >> 2 & 7);) {
+    id = at(x, --y, z);
+    if (SHAPE[id] === 1) return metaAt(x, y, z) === 0 ? 0.5 : 0;
+  }
+  return 0;
 }
 /** Trapdoors side by side, turned the same way, are one wide door: which way the next one is from a trapdoor with this meta, along its hinge. */
 export const hingeAxis = meta => (meta & 1 ? [0, 0, 1] : [1, 0, 0]);

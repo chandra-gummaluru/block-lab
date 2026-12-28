@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { addItems, B, BLOCKS, PROTOCOL_VERSION, SEA, addChunk, chunks, getChunk, hooks, key, loadRegistry, receiveChunk, setBlock, setCause, setSeed, setTickCount, settings } from './engine.js';
 import { buildMips, modTiles, resolveTiles } from './textures.js';
 import { iconCache } from './icons.js';
-import { scene } from './render.js';
+import { carried, scene } from './render.js';
 import { chunkHooks } from './meshing.js';
 import { forceWeather } from './ui.js';
 import { setWeather, weather } from './weather.js';
@@ -115,9 +115,9 @@ async function handle(data) {
       setCause('script');
       break;
     case 'join': addOther(msg.player); break;
-    case 'leave': { const o = net.others.get(msg.id); if (o) { scene.remove(o.group); net.others.delete(msg.id); } break; }
+    case 'leave': { const o = net.others.get(msg.id); if (o) { scene.remove(o.group); net.others.delete(msg.id); carried.delete(msg.id); } break; }
     case 'poses':
-      for (const [id, x, y, z, yaw] of msg.list) { const o = net.others.get(id); if (o) { o.target.set(x, y, z); o.yaw = yaw; } }
+      for (const [id, x, y, z, yaw, , torch] of msg.list) { const o = net.others.get(id); if (o) { o.target.set(x, y, z); o.yaw = yaw; carries(o, torch); } }
       break;
     case 'chat': chatLine(msg.from, msg.text, msg.color); emit('chat', { from: msg.from, text: msg.text }); break;
     case 'mod': netModHooks.message(msg.mod, msg.type, msg.data); break;
@@ -175,8 +175,8 @@ export function netTick(tick) {
   if (!G.online || !net.ws || net.ws.readyState !== 1) return;
   if (net.outgoing.length) { send({ t: 'set', list: net.outgoing }); net.outgoing = []; }
   if (tick % 2 === 0) {
-    const p = player.pos, s = `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${player.yaw.toFixed(2)},${player.pitch.toFixed(2)}`;
-    if (s !== net.lastSent) { net.lastSent = s; send({ t: 'move', p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], yaw: +player.yaw.toFixed(2), pitch: +player.pitch.toFixed(2) }); }
+    const p = player.pos, s = `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${player.yaw.toFixed(2)},${player.pitch.toFixed(2)},${!!G.torch}`;
+    if (s !== net.lastSent) { net.lastSent = s; send({ t: 'move', p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], yaw: +player.yaw.toFixed(2), pitch: +player.pitch.toFixed(2), torch: !!G.torch }); }
   }
 }
 /** The chunks we'd like, nearest first (meshing.js asks every frame; we tell the server when the list changes). */
@@ -221,13 +221,17 @@ function addOther(info            ) {
   const hat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.46), mat(0xb89b62)); hat.position.y = 1.93;
   const brim = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.04, 0.66), mat(0x9c8250)); brim.position.y = 1.86;
   const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.02), mat(0x7fd6e6)); goggles.position.set(0, 1.79, -0.215);
+  // the torch they hold up, seen only while it burns
+  const torch = new THREE.Group(), stick = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.07), mat(0x6b4a2b)), flame = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.15, 0.13), new THREE.MeshBasicMaterial({ color: 0xffc34d }));
+  flame.position.y = 0.28; torch.add(stick, flame); torch.position.set(0.36, 1.25, -0.28); torch.rotation.x = -0.25;
   const tag = nameTag(info.name); tag.position.y = 2.35;
-  group.add(body, shirt, legs, head, hat, brim, goggles, tag);
-  const [, x, y, z, yaw] = info.pose; group.position.set(x, y, z); group.rotation.y = yaw;
+  group.add(body, shirt, legs, head, hat, brim, goggles, torch, tag);
+  const [, x, y, z, yaw, , lit] = info.pose; group.position.set(x, y, z); group.rotation.y = yaw;
   scene.add(group);
-  net.others.set(info.id, { info, group, target: new THREE.Vector3(x, y, z), yaw });
+  const o = { info, group, torch, target: new THREE.Vector3(x, y, z), yaw }; net.others.set(info.id, o); carries(o, lit);
 }
-function clearOthers() { for (const o of net.others.values()) scene.remove(o.group); net.others.clear(); }
+function carries(o, torch) { o.torch.visible = !!torch; if (torch) carried.set(o.info.id, o.group.position); else carried.delete(o.info.id); }
+function clearOthers() { carried.clear(); for (const o of net.others.values()) scene.remove(o.group); net.others.clear(); }
 export function renderOthers(dt        ) {
   const k = 1 - Math.exp(-dt * 12);
   for (const o of net.others.values()) {

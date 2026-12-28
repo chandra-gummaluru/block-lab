@@ -50,7 +50,7 @@ def setup(api):
         s.setdefault('grit', 0); s.setdefault('mudUntil', 0.0); s.setdefault('lakeCups', 0.0)
         s.setdefault('forced', {})          # staff overrides: name -> value, for demos
         s.setdefault('lastSol', None); s.setdefault('log', [])
-        s.setdefault('materials', {m: n * s['people'] for m, n in STARTING.items()})   # what the plane carried
+        if not s.get('unpacked'): s.setdefault('materials', {m: n * s['people'] for m, n in STARTING.items()})   # what the plane carried: in the Fabricator, from the first time it's opened
         return s
 
     # ===================== time and weather =====================
@@ -333,7 +333,7 @@ def setup(api):
     board.devices.append(outpost_tick)
     fab = setup_fabricator(api, board, S, tx, room)
     dev = setup_devices(api, board, cat, tx, {'S': S, 'sol': sol_now, 'temp': outdoor_temp, 'frozen': frozen, 'place': place_of, 'note': lambda t: note(t)})
-    pc = setup_computer(api, board, tx, {'note': lambda t: note(t), 'ask': fab['ask']})
+    pc = setup_computer(api, board, tx, {'note': lambda t: note(t), 'fab': fab})
     fab['no_drops']()   # now that every device exists
 
     # ===================== what the players see =====================
@@ -351,7 +351,6 @@ def setup(api):
                  ' · '.join(f'{called(t)[4:].capitalize()} {tanks.level(t) / BUCKET:.1f}/{tanks.cap(t) // BUCKET} buckets' for t in tanks.all()) or 'No tanks yet',
                  f'Lake: {", ".join(lake) or "clear"} · filter: {"clogged" if clogged() else "needs cleaning soon" if s["grit"] > CLOG_AT / 2 else "clean"}']
         lines += dev['status']() + pc['status']()
-        lines.append('Fabricator: ' + fab['materials_line']())
         if flows['text']: lines.append(flows['text'])
         if s['forced']: lines.append('Staff overrides: ' + ', '.join(f'{k}={v}' for k, v in s['forced'].items()))
         return lines + s['log'][-3:]
