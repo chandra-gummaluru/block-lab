@@ -15,7 +15,7 @@ import { endFishing, fishing, mouse } from './interaction.js';
 import { $, forceWeather, lockPointer, pause, showScreen, toast } from './ui.js';
 import { consoleOpen, openConsole } from './scripting.js';
 // net.js loads after this module; its exports are used only inside functions here
-import { ask, joinShared, net, send } from './net.js';
+import { ask, freshTitle, joinShared, net, send } from './net.js';
 import { forget, renderStaff, staffEvent } from './staff.js';
 
 export const SETTING_LABELS = { weather: 'Weather', animals: 'Animals', predators: 'Predators', hunger: 'Hunger', thirst: 'Thirst', temperature: 'Temperature', fatigue: 'Sleep', spoilage: 'Food spoils', injuries: 'Injuries', durability: 'Tool wear', daylight: 'Day/night cycle', fallDamage: 'Fall damage', oreGrowth: 'Ore grows back' };
@@ -39,7 +39,7 @@ export function renderToggles(el, obj, live) {
 // ----- your own things, saved with the world on the server -----
 export function playerState() {
   const p = player;
-  return { tutorial: G.tutorial, told: G.told || [], pos: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], inv: G.inv, equip: G.equip, spawn: G.spawn,
+  return { told: G.told || [], pos: [+p.pos.x.toFixed(2), +p.pos.y.toFixed(2), +p.pos.z.toFixed(2)], inv: G.inv, equip: G.equip, spawn: G.spawn,
     p: { x: p.pos.x, y: p.pos.y, z: p.pos.z, yaw: p.yaw, pitch: p.pitch, health: p.health, hunger: p.hunger, flying: p.flying,
       thirst: p.thirst, energy: p.energy, bodyTemp: p.bodyTemp, poison: p.poison, bleed: p.bleed } };
 }
@@ -67,7 +67,7 @@ export function clearWorld() {
   Object.assign(player, { onGround: false, hitWall: false, inWater: false, headInWater: false, sprinting: false, moving: false });
 }
 /** The server welcomed us into a world: put the player where they were (or at the spawn point) and start playing. */
-export function enterWorld(you, spawn, world, teach = false) {
+export function enterWorld(you, spawn, world) {
   G.inv = you?.inv || new Array(36).fill(null); G.selected = 0; G.cursor = null;
   G.equip = { ...emptyEquip(), ...(you?.equip || {}) };
   // saved before backpacks existed: things beyond the hotbar stay reachable, in a backpack
@@ -87,8 +87,7 @@ export function enterWorld(you, spawn, world, teach = false) {
   $('palette').innerHTML = '';
   showScreen(null); G.state = consoleOpen ? 'console' : 'playing'; initAudio(); if (!consoleOpen) lockPointer();
   G.told = you?.told || [];
-  hooks.tutorial?.(teach, you?.tutorial);      // a new player learns the basics first (tutorial.js)
-  if (!teach) toast(G.mode === 'creative' ? 'Creative mode: press E for every item, F to fly' : settings.worldType === 'normal' ? 'Punch a tree to get started' : `${cap(settings.worldType)} world`);
+  hooks.entered?.(); toast(G.mode === 'creative' ? 'Creative mode: press E for every item, F to fly' : settings.worldType === 'normal' ? 'Punch a tree to get started' : `${cap(settings.worldType)} world`);
 }
 /** A new player's spawn point is on the ground, but a tree may stand there: once the chunk arrives, step up into the open. */
 export function settleSpawn(ch) {
@@ -100,9 +99,9 @@ export function settleSpawn(ch) {
 }
 /** Back to the title screen (the world keeps running on the server; playing alone, it's saved and closed). */
 export function quitToTitle() {
-  save();
-  if (net.single) send({ t: 'close' }); else send({ t: 'leave' });
-  G.online = false; clearWorld(); G.state = 'title'; showScreen('title'); renderTitle();
+  save(); const tutorial = !!G.away;      // (which the server knows nothing of)
+  if (tutorial) net.requested.clear(); else if (net.single) send({ t: 'close' }); else send({ t: 'leave' });
+  G.online = false; clearWorld(); G.state = 'title'; showScreen('title'); if (tutorial && net.missed) freshTitle(); else renderTitle();
 }
 
 // ----- the title screen -----
@@ -150,10 +149,12 @@ export function renderTitle() {
     $('hostPlayers').textContent = L.players?.length ? `Playing now: ${L.players.join(', ')}` : 'Nobody is playing yet.';
     if (!$('joinName').value) try { $('joinName').value = localStorage.getItem('blocklab.name') || ''; } catch (e) { /* storage blocked */ }
     btns.appendChild(button('Join', 'primary', () => joinShared($('joinName').value.trim() || 'Player')));
+    btns.appendChild(button('Tutorial', '', () => hooks.startTutorial()));
     return;
   }
   btns.appendChild(button('New world', 'primary', openCreate));
   btns.appendChild(button('Open world', '', openWorlds));
+  btns.appendChild(button('Tutorial', '', () => hooks.startTutorial()));
   btns.appendChild(button('Mods', '', () => openModsScreen()));
   if (!$('worldsScreen').classList.contains('hidden')) renderWorlds();   // the list changed (a world was deleted)
 }
@@ -317,6 +318,7 @@ function renderCourse() {
       !w.group ? el('span', { className: 'dim', textContent: 'Ask course staff' })
         : w.open ? button('Join', 'primary', () => send({ t: 'join', world: w.id }))
         : Object.assign(button('Closed', '', null), { disabled: true, title: w.when || 'Not open right now' })));
+    if (L.course.tutorial) box.append(el('div', { className: 'worldRow' }, el('span', { className: 'wname' }, 'Tutorial', el('small', { className: 'when', textContent: 'How to move, build, craft and mine' })), button('Join', 'primary', () => hooks.startTutorial())));
     return;
   }
   renderStaff();

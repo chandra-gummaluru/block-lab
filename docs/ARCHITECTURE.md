@@ -69,8 +69,8 @@ is in Python), `move`, `chat`, `mod`, `state` (the player's own things), `admin`
 find a biome).
 
 Server → browser: `lobby` (title screen), `welcome` (world, definitions, players, mods, where you are),
-chunks as binary (`C`, cx, cz, then zlib of ids, meta, biomes, colours, temperatures; `P` for the title
-backdrop), `blocks`, `poses`, `join`, `leave`, `chat`, `mod`, `clock`, `found`, `worldFile`, `error`.
+chunks as binary (`C`, cx, cz, then zlib of ids, meta, biomes, colours, temperatures; `P` for the country
+behind the title screen, which the browser asks for with `preview`; the tutorial is in it too), `blocks`, `poses`, `join`, `leave`, `chat`, `mod`, `clock`, `found`, `worldFile`, `error`.
 
 ## Where things live for now
 

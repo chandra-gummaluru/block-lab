@@ -40,6 +40,9 @@ def _valves(v):
     return {'vlv1': p & h, 'vlv2': p & (1 - h), 'vlv3': p & b, 'vlv4': p & (1 - b)}
 
 
+def _power(v): return {} if v['bat1'] == 7 else {'brk1': int(v['bat1'] >= 3)}
+
+
 def _water(v):
     s = {**_house(v), **_garden(v), **_sources(v)}
     p = _pump(s)
@@ -63,6 +66,7 @@ BENCHES = {
     'lab2_waterctl': bench({'lvl1': 4, 'lvl2': 3, 'lvl3': 3, 'mud4': 1, 'clg4': 1, 'ice4': 1, 'wet3': 1},
                            {'pmp1': 1, 'low1': 1, 'vlv1': 1, 'vlv2': 1, 'vlv3': 1, 'vlv4': 1}, _water,
                            about='the whole water controller'),
+    'lab2_power': bench({'bat1': 3}, {'brk1': 1}, _power, about='when to cut the generator off: while the battery has 3 bars or more'),
 }
 
 

@@ -9,11 +9,11 @@ import { ITEMS, addItems, lightConduits, setConduit, setConduits, B, BLOCKS, PRO
 import { buildMips, modTiles, resolveTiles } from './textures.js';
 import { iconCache } from './icons.js';
 import { carried, scene } from './render.js';
-import { chunkHooks } from './meshing.js';
+import { buildSpiral, chunkHooks } from './meshing.js';
 import { forceWeather } from './ui.js';
 import { setWeather, weather } from './weather.js';
 import { FRESH_STATS, player } from './player.js';
-import { $, showScreen, toast } from './ui.js';
+import { $, resume, showScreen, toast } from './ui.js';
 import { animals, removeAnimal } from './animals.js';
 import { wildMessage } from './critters.js';
 import { clearWorld, courseEvent, courseHello, enterWorld, formError, playerState, renderTitle, savedSession } from './save.js';
@@ -62,7 +62,7 @@ export function connect() {
   ws.onopen = () => { $('connMsg').classList.add('hidden'); ws.send(JSON.stringify({ t: 'hello', version: PROTOCOL_VERSION, session: savedSession() })); courseHello(); };
   ws.onclose = () => {
     if (net.ws !== ws) return;
-    net.ws = null; const wasIn = G.online || G.away; G.online = false; clearOthers();
+    net.ws = null; const wasIn = G.online; G.online = false; clearOthers();
     if (wasIn) { clearWorld(); G.state = 'title'; showScreen('title'); }
     $('connMsg').textContent = 'Not connected to BlockLab. Is it still running? (Trying again…)'; $('connMsg').classList.remove('hidden');
     setTimeout(connect, 2000);
@@ -80,7 +80,9 @@ hooks.slept = () => send({ t: 'sleep' });
 
 function placeChunk(kind, ch) {
   net.requested.delete(key(ch.cx, ch.cz));
-  if ((kind === 'C' && G.online) || (kind === 'P' && G.state === 'title')) addChunk(ch);   // 'P': the title screen's backdrop
+  if (!(kind === 'C' ? G.online : G.away || G.state === 'title')) return;      // 'P': the country behind the title screen
+  addChunk(ch); if (!G.away) return;
+  setCause('net'); for (const [x, y, z, name, meta] of G.away.put) if (x >> 4 === ch.cx && z >> 4 === ch.cz) setBlock(x, y, z, B[name], meta); setCause('script');
 }
 async function handle(data) {
   const msg = JSON.parse(data); if (G.away && !HEARD_AWAY.has(msg.t)) return;
@@ -89,7 +91,7 @@ async function handle(data) {
     case 'items': addItems(msg.items); break;
     case 'lobby':
       net.lobby = msg; net.single = msg.single;
-      if (!G.online && !G.away) { loadRegistry(msg.registry); applyTextures(); renderTitle(); }
+      if (G.away) net.missed = true; else if (!G.online) freshTitle();
       break;
     case 'welcome': otherBooks(); await onWelcome(msg); break;
     case 'session': case 'codeSent': case 'invite': case 'groups': case 'students': case 'notice': courseEvent(msg); break;
@@ -140,26 +142,23 @@ async function handle(data) {
   }
 }
 
-// ----- the tutorial's island (island.js): the player leaves the world for a while without the server's doing anything about it -----
-const HEARD_AWAY = new Set(['version', 'lobby', 'welcome', 'kicked', 'error', 'notice', 'toast', 'session', 'groups', 'students']);
-/** Out of the world, to a place whose chunks come from chunkAt(cx, cz). They stand still in the world meanwhile, with everything they had. */
-export function stepOut(chunkAt, spawn) {
-  return net.chain = net.chain.then(async () => {
-    if (!G.online || G.away) return;
-    if (net.outgoing.length) { send({ t: 'set', list: net.outgoing }); net.outgoing = []; }
-    const home = JSON.parse(JSON.stringify(playerState())), was = { ...settings }; if (G.safeSpawn) { delete home.pos; delete home.p; }      // (not settled in there yet)
-    send({ t: 'state', data: home }); send({ t: 'chunks', want: [] });
-    await netModHooks.start([]); G.online = false; clearWorld(); clearOthers(); net.requested.clear(); setSigns({}); setConduits({}, []);
-    G.away = { home, settings: was, chunkAt }; G.rules = null; G.mode = 'survival'; G.dayTime = 0.13; forceWeather('clear');
+/** The title screen, as the server last described it. */
+export function freshTitle() { net.missed = false; loadRegistry(net.lobby.registry); applyTextures(); renderTitle(); }
+
+// ----- the tutorial (tutorial.js): a place that's only in this browser. The server sends its ground, as it does for the title screen, and hears no more of it -----
+const HEARD_AWAY = new Set(['version', 'lobby', 'error', 'notice', 'session', 'groups', 'students']);
+/** From the title screen into the country behind it, at this spot. put: what's been put there, as [x, y, z, block, meta]. */
+export function stepOut(put, spawn) {
+  return net.chain = net.chain.then(() => {
+    if (G.online || G.away || !net.lobby) return;
+    const was = { ...settings }; clearWorld(); clearOthers(); net.requested.clear(); setSigns({}); setConduits({}, []);
     for (const k of Object.keys(settings)) if (settings[k] === true) settings[k] = false;
-    Object.assign(settings, { torchMinutes: 0, dayLength: 0 }); G.torch = false;
-    G.inv = new Array(36).fill(null); G.equip = emptyEquip(); G.selected = 4; G.spawn = [...spawn]; G.safeSpawn = false; G.invDirty = true; G.lastBars = '';
+    Object.assign(settings, { animals: true, torchMinutes: 0, dayLength: 0, worldType: 'normal' }); G.away = { settings: was, put }; G.rules = null; G.mode = 'survival'; G.dayTime = 0.13; weather.cold = false; forceWeather('clear'); G.torch = false; G.told = [];
+    G.inv = new Array(36).fill(null); G.equip = emptyEquip(); G.selected = 4; G.spawn = [...spawn]; G.safeSpawn = false; G.cursor = null; G.invDirty = true; G.lastBars = ''; G.acc = 0;
     Object.assign(player, { ...FRESH_STATS, health: 20, hunger: 20, air: 10, exhaustion: 0, fallPeak: null, flying: false, yaw: 0, pitch: 0 });
-    player.pos.set(...spawn); player.vel.set(0, 0, 0); player.prev.copy(player.pos); player.prevYaw = 0;
+    player.pos.set(...spawn); player.vel.set(0, 0, 0); player.prev.copy(player.pos); player.prevYaw = 0; buildSpiral(); $('palette').innerHTML = ''; resume();
   });
 }
-/** Back into the world, as they left it but for what's in `changed`. */
-export function comeBack(changed = {}) { if (G.away) { send({ t: 'state', data: { ...G.away.home, ...changed } }); send({ t: 'again' }); } }
 
 /** Ask the server something and wait for the answer (finding a biome). */
 export function ask(msg) {
@@ -190,7 +189,7 @@ async function onWelcome(msg) {
   G.rules = msg.rules || null;   // a course world's limits for students; null for staff and playing alone
   for (const p of msg.players) addOther(p);
   await netModHooks.start(msg.mods || []);
-  enterWorld(msg.you, msg.spawn, w, msg.tutorial);
+  enterWorld(msg.you, msg.spawn, w);
   if (msg.motd) chatLine('', msg.motd);
   if (!msg.single) chatLine('', 'Press Enter to chat. /who lists players.');
 }
@@ -211,7 +210,7 @@ export function netTick(tick) {
 }
 /** The chunks we'd like, nearest first (meshing.js asks every frame; we tell the server when the list changes). */
 export function wantChunks(list, preview) {
-  if (G.away) { for (const c of list.slice(0, 24)) addChunk(G.away.chunkAt(...c)); return; }
+  if (G.away) preview = true; if (preview && net.ws?.readyState !== 1) return;
   const now = performance.now();
   const ask = list.filter(c => !(now - (net.requested.get(key(c[0], c[1])) ?? -1e9) < 10000)).slice(0, preview ? 32 : 300);   // not ones already on their way
   if (!ask.length || now - net.wantAt < 250) return;

@@ -434,7 +434,7 @@ export function updateInteraction(dt) {
   mouse.placeCd -= dt; mouse.breakCd -= dt; mouse.attackCd -= dt;
   if (G.targetAnimal) {
     G.mining = null;
-    if (mouse.clicked && mouse.attackCd <= 0) { attackAnimal(G.targetAnimal); mouse.attackCd = 0.4; }
+    if (mouse.clicked && mouse.attackCd <= 0 && hooks.may('attack')) { attackAnimal(G.targetAnimal); mouse.attackCd = 0.4; }
   } else if (mouse.left && !hooks.may('break', G.target)) G.mining = null;
   else if (mouse.left && breakFitting(heldTool()?.type, mouse.clicked, buildingOff)) G.mining = null;      // there's a conduit or a plate in the way
   else if (mouse.left && G.target && !rightTool(BLOCKS[G.target.id])) {      // a wire or a part: safe from a stray click

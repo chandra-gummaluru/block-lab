@@ -110,7 +110,10 @@ On the title screen, pick **Staff** and sign in with your email and password. Do
   different name corrects the name. **Remove** stops someone signing in and takes them out of
   their groups, even if they're on the roster file. What you change here is kept in `students.json`; the roster file
   itself isn't touched.
-- **Settings** (owners only): the course's name, the time zone new worlds start with, its sections (like `PRA0101`), and email.
+- **Settings** (owners only): the course's name, the time zone new worlds start with, its sections (like `PRA0101`), email, and what
+  students can do on the whole server: play the tutorial, chat, use the script console, use chat commands. What's off here is off in every
+  world; what's on can still be turned off in one world, under its **Permissions**. Making, changing and deleting worlds isn't something you
+  can give students: the server refuses it from anyone but an owner.
 
 ## 5. Worlds and groups
 
@@ -178,11 +181,11 @@ For owners, a world that comes with BlockLab (one named *Wired to Survive*) also
 has a newer version of it: that replaces the template and anything built in it, keeps the old one (**Undo update** puts it
 back), and leaves groups that have started alone. Owners also have the mods here.
 
-**The tutorial**: the first time someone enters a world, a window asks whether they want one. If they do, it takes them to a little
-island of its own and through the game a step at a time: moving, digging and building, crafting a pickaxe, and mining with it. Each step
-allows only what it's about, and waits until it's done. Then they're back in the world as they left it. The island is part of the game,
-made in their browser: it isn't saved and isn't in any list of worlds. The pause menu can start it again, or stop it. The world remembers
-that they've been asked, so it asks again when the world is replaced or started over. Staff who visit a group's copy aren't asked.
+**The tutorial** is a world that's always there: it's at the end of every student's list, in the menu on the left for staff, and on the title
+screen when you play alone or join a shared world. Anybody can go in as often as they like. It leads them through the game a step at a time:
+moving, digging and building, crafting a pickaxe, and mining with it. Each step allows only what it's about, and waits until it's done. At the
+end they can leave, or stay and do as they like. It's a real piece of country (the one behind the title screen, `web/js/meadow.js`), but what
+they do there is only in their own browser: it isn't saved, and nobody else is in it.
 
 **Deleting a world** (owners only): at the bottom of the **World** tab, type the world's name and press **Delete world**. It
 can't be done while someone is playing in it. The world, with its template and its groups, is moved to the course's

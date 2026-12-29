@@ -11,7 +11,8 @@ A breaker is a switch in a cable. Its lever joins its two sides or cuts them apa
 loses its power the breaker is back to what its lever says. A battery's pin puts out how full it is, 0 to 6, in 3 bits.
 
 What uses it, in watts: a device (a light, a pump, a heater, the computer...) DEVICE while it's on, and a gate or a flip-flop GATE all the time. A chip uses as much as the gates in
-it. Wires, switches, sensors, valves, lamps and displays use none. One coal runs one device for one sol. When a cable has nothing left, everything on it stops: gates put out 0,
+it. Wires, switches, sensors, valves, lamps and displays use none. One coal runs one device for one sol. A generator that's giving power, however little, burns
+HEAT as well, so it's cheaper to fill the battery now and then and cut the generator off in between. When a cable has nothing left, everything on it stops: gates put out 0,
 and flip-flops forget what they held. None is used while nobody is in the world."""
 import sys
 
@@ -25,6 +26,8 @@ COAL = DEVICE * SOL                 # what one coal gives, in watts for a tick
 CELLS = 6                           # what the gauge on its front shows
 BATTERY = 2 * COAL                  # what a battery holds
 CHARGE = 4 * DEVICE                 # how fast a generator fills batteries, on top of what's in use
+HEAT = DEVICE // 2                  # what a generator burns just to keep its fire going, whenever it's giving any power at all
+LOOK = 100                          # ticks between a battery's readings of how full it is, so what it says doesn't flicker
 EVERY = 5                           # ticks between looks at what's used
 FUEL = ('coal', 'charcoal')
 FREE = ('warning', 'frost', 'display', 'display_sign', 'display_tens', 'valve', 'valve_house', 'valve_garden', 'valve_barrel', 'valve_lake')      # the outpost's, that run on their signal
@@ -102,7 +105,7 @@ def setup(api):
         api.blocks.define('breaker_on' if on else 'breaker', display='Breaker', facing=True, shape='model', solid=True, hardness=0.6, drops='breaker' if on else None, connects=kit.JOINS['in'], feeds=['left', 'right'], on_use=flip, **looks.breaker(on))
     closed = lambda pos: key(*pos) not in api.data.get('open', {}) and not any(board.sim.read(n)[0] for c in [board.comp_at.get(tuple(pos))] if c and board.sim for n in board.sim.ins[c['part']])
     cat.add('power:breaker', {'kind': 'sink', 'display': 'Breaker', 'ports': kit.PORT['in'], 'in_chips': False, 'lit': lambda b, c: closed(c['pos'])}, ['power:breaker', 'power:breaker_on'])
-    cat.add('power:battery', {'kind': 'src', 'display': 'Battery', 'ports': kit.PORT['out'], 'in_chips': False, 'read': lambda b, c: (level(c['pos']), 3)}, [f'power:battery_{n}' if n else 'power:battery' for n in range(CELLS + 1)])
+    cat.add('power:battery', {'kind': 'src', 'display': 'Battery', 'ports': kit.PORT['out'], 'in_chips': False, 'read': lambda b, c: (reading.get(c['pos'], 0), 3)}, [f'power:battery_{n}' if n else 'power:battery' for n in range(CELLS + 1)])
 
     # no world gets these any more, but some may still have them
     for on in (False, True):
@@ -300,14 +303,16 @@ def setup(api):
             for p in n['battery']:
                 k = key(*p); more = min(BATTERY - stored().get(k, 0), room_for)
                 if more > 0: got = more - burn(n, more); stored()[k] = stored().get(k, 0) + got; room_for -= got
+        lit = [p for p in n['generator'] if left().get(key(*p), 0) + COAL * lumps(p) < had[p]]; n['fire'] = len(lit)
+        for p in lit: burn({'generator': [p]}, HEAT * ticks)
         for p in n['generator']: look(p, 'power:generator_on' if left().get(key(*p), 0) + COAL * lumps(p) < had[p] else 'power:generator')
         if short > 0:                                    # nothing left: what there was of it is gone too, so it doesn't flicker
             for p in n['battery']: stored()[key(*p)] = 0
         on = short <= 0 and energy(n) > 0; switch(n, on)
         if not on: n['using'] = 0
-        n['spent'] = need - max(0, short)
+        n['spent'] = need - max(0, short) + HEAT * ticks * n['fire']
 
-    was_closed, told = {}, {}
+    was_closed, told, reading = {}, {}, {}
     @api.on('player_join')
     def tell(p): api.net.send('mains', board.mains.on(), to=p)
     def tick(b):
@@ -315,6 +320,8 @@ def setup(api):
             if was_closed.get(pos) != closed(pos): was_closed[pos] = closed(pos); grid['stale'] = True
         if grid['stale']: work_out()
         t = board.world.tick_count
+        for p in [p for n in grid['nets'] for p in n['battery']]:
+            if p not in reading or t % LOOK == 0: reading[p] = level(p)
         for k in [k for k, (_, until) in loads.items() if until < t]: del loads[k]
         if t % EVERY: return
         for n in grid['nets']:
@@ -338,7 +345,7 @@ def setup(api):
 
     # ===================== what they say =====================
     number = lambda v: f'{v:.1f}'.rstrip('0').rstrip('.') if v < 10 else f'{v:.0f}' if v < 100 else 'over 99'
-    def lasts(n): return energy(n) / (n['using'] * SOL) if n['using'] else None
+    def lasts(n): return energy(n) / ((n['using'] + HEAT * n.get('fire', 0)) * SOL) if n['using'] else None
 
     def level(p): f = stored().get(key(*p), 0) / BATTERY; return 0 if f <= 0 else min(CELLS, 1 + int(f * CELLS))
     def show(n):
@@ -392,4 +399,4 @@ def setup(api):
         return lines
     board.about = about
     board.lit_too = lambda: [p for n in grid['nets'] if n['on'] for p in n['inside'] if board.world.conduits.get(p, {}).get('p')]
-    api.power = {'grid': grid, 'left': left, 'stored': stored, 'energy': energy, 'COAL': COAL, 'BATTERY': BATTERY, 'work_out': work_out}      # for the tests
+    api.power = {'grid': grid, 'left': left, 'stored': stored, 'energy': energy, 'COAL': COAL, 'BATTERY': BATTERY, 'CHARGE': CHARGE, 'HEAT': HEAT, 'LOOK': LOOK, 'energy_at': energy_at, 'work_out': work_out}      # for the tests

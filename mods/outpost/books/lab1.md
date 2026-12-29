@@ -23,11 +23,11 @@ In the days after the crash, you threw together a small house by the lake from l
 
 | Place | How to get there | What's there |
 |---|---|---|
-| The house | the front door, facing the lake | On the right as you come in, the workshop, in a row along the wall: the computer, with the screen on top of it and the keyboard in front, and then the disk drive, the Fabricator and the chip tester, standing on a long black chip that plugs them into the computer. In the wall over them are five shelves, from left to right: disks and a few extra schematics, scrapped parts, and three more of schematics. On the left, the kitchen: a chest of food, a counter, a stove, an oven, and a shelf of recipes. The one with the chimney, between the stove and the oven, is the heating stove, which warms the house. The back wall is for everything about temperature. The book stand is by the door. |
+| The house | the front door, facing the lake | On the right as you come in, the workshop, in a row along the wall: the computer, with the screen on top of it and the keyboard in front, and then the disk drive, the Fabricator and the chip tester, standing on a long black chip that plugs them into the computer. In the wall over them are five shelves, from left to right: disks and a few extra schematics, scrapped parts, and three more of schematics. On the left, the kitchen: a chest of food, a counter, a stove, an oven, and a shelf of recipes. The one with the chimney, between the stove and the oven, is the heating stove, which warms the house. The back wall is for everything about temperature. By the door are the book stand and two armchairs. The chest past the computer is for your own things. |
 | The loft | the ladder beside the front door | Your beds, each with a shelf to keep things on, and a door out to the deck. |
 | The beacon deck | the door at the end of the loft | A deck on the side of the roof, where the beacon light goes. |
 | The porch | outside, along the front of the house | The chest from the plane, and a rain barrel. |
-| The cellar | the hatch in the floor, along the right wall of the house | Behind the ladder, the generator, the breaker and the battery. Two furnaces for smelting, an anvil, a crafting table, and chests for ore, coal and what you make. At the other end, the house tank, the pump and the pipes. |
+| The cellar | the same ladder, down through the hatch in the floor. Right-click the hatch to open it. | In the far corner, the generator, the breaker and the battery. Two furnaces for smelting, an anvil, a crafting table, and chests for ore, coal and what you make. At the other end, the house tank, the pump and the pipes. |
 | The greenhouse | next to the house, on the way to the cave | Where your food grows, in long beds with channels of water between them. The heating terrace is on its far side. |
 | The weather station | the path round the back of the house, to the mast with a white flag | A wide clearing in the woods, among the weather instruments. |
 | The lookout | the same path, on up the hill | High ground, with a view of the lake. |
@@ -48,13 +48,13 @@ Each lab gets one part of the outpost ready for winter. Only this lab's book can
 
 Everything at the outpost runs on electricity: the computer, the Fabricator, the chip tester, the lights, the pump, the heating, the fishing machine, and every circuit you build. It's all connected already, but there's no coal in the generator yet, so none of it works.
 
-- **The generator** burns coal. Right-click it to put coal in. It burns only as much as it needs to, and when nothing is using power, it stops.
+- **The generator** burns coal. Right-click it to put coal in. It burns as much as is being used, and half a piece more every sol just to keep its fire going, however little that is. When nothing is using power and the battery is full, it goes out.
 - **The breaker** is the switch with the big red lever, between the generator and the battery. Right-click it to cut the generator off from everything else, and again to join them.
 - **The battery** stores what the generator makes when there's some to spare, up to 2 coal's worth, and takes over when the coal runs out or the breaker is off. The bars on its front show how full it is. Right-click it to see what's using power, and how long your coal will last at that rate.
 - **Power cable** is black with a yellow stripe, which is bright when there's power in it. It never joins copper wire, so the two can run right beside each other. It joins any other piece of power cable that it touches, and it goes up and down steps in the ground.
 - **Power outlets** are where you plug in the circuits you build. Lay power cable from one, just as you lay wire from a cover plate. The light on an outlet is green when it has power. The ones around the house always do, as long as the battery isn't empty, and so do the two on the outside of it: one beside the front door, and one on the back wall. Each place outdoors where you'll build a circuit has two of its own: one in a stone post at the near side of it, and one at the end of the row of cover plates. They're joined to each other under the ground, but not to the house. That's the first thing to do there: run cable over the ground from an outlet on the house to the one in the post.
 
-One piece of coal runs one machine for one sol. A machine uses 500 watts, but only while it's on: a light while it's lit, the pump while it's pumping, the Fabricator while it's printing, the computer while someone is using it. Gates and flip-flops use 1 watt each, all the time. Wires, switches, sensors, valves, displays and the small lamps from the Fabricator use none.
+One piece of coal is enough to run one machine for one sol, not counting what keeps the generator's fire going. A machine uses 500 watts, but only while it's on: a light while it's lit, the pump while it's pumping, the Fabricator while it's printing, the computer while someone is using it. Gates and flip-flops use 1 watt each, all the time. Wires, switches, sensors, valves, displays and the small lamps from the Fabricator use none.
 
 Coal is hard work to get, so a circuit that leaves a machine on when nobody needs it costs you. That's what the circuits you build are for: each one keeps something running only when it should be.
 
@@ -157,7 +157,7 @@ You have three jobs: get the electricity going, set up the beacon light, and mak
 
 ### Turn on the power
 
-1. Go down the hatch to the cellar, with a torch. The generator is behind the ladder, with the breaker and the battery on its right. There's coal and power cable in the chest beside them.
+1. Take a torch and go down to the cellar: open the hatch under the ladder beside the front door. The generator is in the far corner, with the breaker and the battery on its right. There's coal and power cable in the chest beside them.
 2. Put coal in the generator. The battery starts to fill, and the lights on the machines upstairs come on.
 3. Wait until the battery has a few bars, and switch the breaker off. Everything keeps running, on what's in the battery. Switch it back on.
 
@@ -167,7 +167,7 @@ Set the plane's beacon light up on the deck on the roof and wire it to a switch 
 
 1. Take the beacon light and a pair of pliers from the chest beside the front door.
 2. Take the schematics for a switch and for copper wire from the shelves over the Fabricator. Put the switch's in the Fabricator, with 1 copper and 1 iron from the shelf of scrapped parts. Then type `dev -# 1 run` on the computer, and take the switch out. Do the same with the wire's, which takes 1 copper and prints 8 wires.
-3. On the right wall of the house, past the hatch, there's a sign that says Beacon. Next to it are two cover plates, one above the other. The lower one, `swt1`, is for the switch: put your switch on it. The upper one, `bcn3`, is one end of the beacon's cable.
+3. On the right wall of the house, past the workshop, are two cover plates, one above the other. The lower one, `swt1`, is for the switch: put your switch on it. The upper one, `bcn3`, is one end of the beacon's cable.
 4. Join the two: put a wire on the wall right above the switch, and another on the `bcn3` plate.
 5. Go up to the loft and out onto the deck. The other end of the beacon's cable is a cover plate in the floor, also called `bcn3`. Place the beacon light on it.
 6. Go back in and flip the switch. Turn it off again when you're done: the beacon uses as much power as any other machine.
@@ -181,7 +181,7 @@ The house needs a light, but a light left on all day burns a piece of coal every
 1. Write the light as a Boolean expression of `s`, the switch, and `d`, the daylight sensor. You need one NOT gate and one AND gate.
 2. Print those two gates, a house light, and another switch.
 3. In the right-hand corner of the back wall are two cover plates called `lgt1`, one above the other, joined by a cable. Put the light on the upper one. The lower one is where your circuit's output goes.
-4. Build the circuit on the floor in front of the plates. There's a power outlet in the floor, two blocks to the left of them: run power cable from it to the left side of each gate.
+4. Build the circuit on the floor in front of the plates. There's a power outlet at the foot of the wall, two blocks to the left of them: run power cable from it to the left side of each gate.
 5. Try the switch by day and by night, and right-click the battery each time to see what's using power.
 
 ![One way to lay it out. The light goes on the plate above.](house-light.png)

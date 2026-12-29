@@ -24,7 +24,7 @@ Each workstation makes its own kind of thing. Right-click one to see what it can
 | Mason's bench | cobblestone, planks | polished stone, bricks, slabs, stairs and walls of every rock; glass panes; concrete |
 | Kiln | clay | bricks and terracotta from clay; quicklime and cement from limestone; stone from rubble; charcoal from logs |
 | Furnace | cobblestone | glass from sand; metal from ore; bronze, brass, steel and solder; stained glass |
-| Carpenter's bench | planks, sticks | doors, trapdoors, fences, gates, tables, chairs, benches, shelves and chests in every wood; ladders, signs, name plates, barrels, beds |
+| Carpenter's bench | planks, sticks | doors, trapdoors, fences, gates, tables, chairs, benches, shelves and chests in every wood; ladders, signs, name plates, barrels, beds, armchairs, potted plants, pictures |
 | Quern | cobblestone, a stick | flour, rye flour, cornmeal, rolled oats, pearl barley; sunflower and linseed oil |
 | Kitchen counter | cobblestone, planks | dough, pastry, butter, cake batter, salad, sandwiches |
 | Brick oven | 8 bricks | bread, rye bread, cornbread, pies, cake; roasts meat, fish and potatoes (fuel and time) |
@@ -78,6 +78,7 @@ nearby, once nobody is close enough to see it. Silver and gold take an hour or m
 | Ladders | Hang on the wall you click. Walk into one or hold jump to climb; hold shift to stay put. |
 | Chests (27 slots), barrels (27), shelves (9) | Right-click to open: what's in them is kept with the world and shared with everyone. Shift-click moves things in and out. Breaking one spills what's in it. |
 | Beds | Sleep in one like a bedroll. One per wool colour. |
+| Armchairs (red, green), potted flower, potted fern, picture | For looks. A picture hangs on the wall you click. |
 | Tables, chairs, benches | Furniture. A chair faces you when you place it. |
 | Lanterns (iron, copper, brass) | Give light. |
 | Torch | Gives light where you put it down or carry it. In a world whose settings have `torchMinutes` (Wired to Survive: 5), torches are only carried: one burns while it's in your hand, that long in all, and lights the way for everyone near you, and lanterns cannot be made. |

@@ -78,7 +78,7 @@ class Power(unittest.TestCase):
         self.light(); self.coal(-2, 0, 1); self.run_(100); self.assertEqual(self.pw['energy'](self.pw['grid']['nets'][0]), self.pw['COAL']); self.assertEqual(self.at(-2, 0), 'power:generator')
         self.flip(0, 1); self.run_(40); self.assertEqual((self.at(0, 0), self.at(-2, 0)), ('power:light_on', 'power:generator_on'))
         self.assertIsNone(self.r.world.boxes['-2,41,0'][0])                        # the coal is in the fire
-        had = self.pw['left']()['-2,41,0']; self.run_(1000); self.assertEqual(had - self.pw['left']()['-2,41,0'], 500 * 1000)
+        had = self.pw['left']()['-2,41,0']; self.run_(1000); self.assertEqual(had - self.pw['left']()['-2,41,0'], (500 + self.pw['HEAT']) * 1000)      # the light, and keeping the fire going
         self.assertEqual(self.pw['COAL'], 500 * 24000)
         self.pw['left']()['-2,41,0'] = 500 * 20; self.run_(60); self.assertEqual((self.at(0, 0), self.at(-1, 0)), ('power:light', 'power:cable'))
         self.coal(-2, 0, 1); self.run_(); self.assertEqual(self.at(0, 0), 'power:light_on')
@@ -86,14 +86,15 @@ class Power(unittest.TestCase):
     def test_a_battery_fills_and_takes_over(self):
         self.light(); self.put(-1, 1, 'power:cable'); self.put(-1, 2, 'power:cable'); self.put(-2, 2, 'power:battery'); self.coal(-2, 0, 1)
         self.run_(1000); self.assertGreater(self.pw['stored']()['-2,41,2'], 0); self.run_(6000)
-        self.assertAlmostEqual(self.pw['stored']()['-2,41,2'], self.pw['COAL'], delta=1); self.assertEqual(self.at(-2, 2), 'power:battery_4')      # all of the coal is in it now
+        got = self.pw['stored']()['-2,41,2']; self.assertAlmostEqual(got, self.pw['COAL'] * self.pw['CHARGE'] / (self.pw['CHARGE'] + self.pw['HEAT']), delta=self.pw['CHARGE'] * 10)      # all of the coal is in it now, but for what kept the fire going
+        self.assertEqual(self.at(-2, 0), 'power:generator'); self.run_(200); self.assertEqual(self.pw['stored']()['-2,41,2'], got)      # and then it costs nothing
         self.flip(0, 1); self.run_(30); self.assertEqual(self.at(0, 0), 'power:light_on'); self.pw['stored']()['-2,41,2'] = 100; self.run_(); self.assertEqual(self.at(0, 0), 'power:light')
 
     def test_the_meter_and_what_things_say(self):
         self.light(); self.put(-1, -1, 'power:cable'); self.put(-1, -2, 'power:cable'); self.put(0, -2, 'power:meter'); self.run_(30); sign = lambda: self.r.world.signs['0,41,-2']
-        self.assertEqual(sign(), 'No power'); self.coal(-2, 0, 2); self.run_(30); self.assertEqual(sign(), '0 W\nnothing on'); self.flip(0, 1); self.run_(30); self.assertEqual(sign(), '500 W\n2 sols')
+        self.assertEqual(sign(), 'No power'); self.coal(-2, 0, 2); self.run_(30); self.assertEqual(sign(), '0 W\nnothing on'); self.flip(0, 1); self.run_(30); self.assertEqual(sign(), '500 W\n1.3 sols')
         self.assertIn('In use: 1 machine, 0 gates', self.board.describe((0, 41, -2))); self.assertIn("Uses 500 W when it's on", self.board.describe((0, 41, 0)))
-        self.r.handle(self.p, {'t': 'sign', 'at': [0, 41, -2], 'text': 'hi'}); self.assertEqual(sign(), '500 W\n2 sols')      # nobody writes on it
+        self.r.handle(self.p, {'t': 'sign', 'at': [0, 41, -2], 'text': 'hi'}); self.assertEqual(sign(), '500 W\n1.3 sols')      # nobody writes on it
         self.put(0, -2, 'air'); self.assertNotIn('0,41,-2', self.r.world.signs)
 
     def test_nothing_is_used_while_nobody_is_here(self):
@@ -144,7 +145,7 @@ class Power(unittest.TestCase):
 
     def test_a_battery_says_how_full_it_is(self):
         self.put(0, 0, 'power:battery'); self.put(0, -1, 'circuits:wire'); self.run_(30); read = lambda: self.board.sim.read(self.board.built['wire_net'][(0, Y, -1)]); self.assertEqual(read(), (0, 3))
-        for part, lv in ((.05, 1), (.5, 4), (1, 6)): self.pw['stored']()['0,41,0'] = part * self.pw['BATTERY']; self.run_(30); self.assertEqual(read(), (lv, 3)); self.assertEqual(self.at(0, 0), f'power:battery_{lv}')
+        for part, lv in ((.05, 1), (.5, 4), (1, 6)): self.pw['stored']()['0,41,0'] = part * self.pw['BATTERY']; self.run_(self.pw['LOOK'] + 5); self.assertEqual(read(), (lv, 3)); self.assertEqual(self.at(0, 0), f'power:battery_{lv}')
 
     # ----- laying and soldering wire -----
     def line(self, *cells, y=Y):

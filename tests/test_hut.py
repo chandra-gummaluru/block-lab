@@ -109,7 +109,7 @@ class HutTest(unittest.TestCase):
     def test_the_electricity(self):
         """All that's missing is coal. Then the house has power, with an outlet outside at the front and one at the back; the places outdoors have it once there's cable to them."""
         self.assertTrue(self.dead); self.assertTrue(self.board.mains.on()); net = self.pw['grid']['mains']; self.assertEqual([len(net[k]) for k in ('generator', 'battery', 'breaker', 'panel')], [1, 1, 1, 0])
-        outlets = {p for p, v in self.r.world.conduits.items() if v.get('w') and v['p']}; self.assertEqual(len(outlets), 15); mine = outlets & set(net['inside']); self.assertEqual(mine, {(2, 50, -29), (2, 57, -31), (-5, 58, -30), (3, 58, -20), (2, 62, -20), (-5, 58, -32), (5, 58, -20)}); self.assertLessEqual(mine, self.r.world.lit)
+        outlets = {p for p, v in self.r.world.conduits.items() if v.get('w') and v['p']}; self.assertEqual(len(outlets), 15); mine = outlets & set(net['inside']); self.assertEqual(mine, {(2, 50, -29), (2, 58, -32), (-5, 58, -30), (3, 58, -20), (-2, 62, -20), (-5, 58, -32), (5, 58, -20)}); self.assertLessEqual(mine, self.r.world.lit)
         self.assertIn((5, 58, -25), net['inside'], 'and the computer')
         chest = [i for i in self.r.world.boxes['8,50,-26'] if i]; self.assertLessEqual({'coal', 'power:cable'}, {i['item'] for i in chest}); self.assertGreater(sum(i['count'] for i in chest if i['item'] == 'power:cable'), 150)
         for lab, (y, zi, _, x0, _, _) in ROWS.items():
@@ -123,9 +123,37 @@ class HutTest(unittest.TestCase):
     def test_the_breaker_and_the_battery(self):
         """The lever cuts the generator off, and the house goes on with the battery; so does a 1 on brk1. bat1 says how full the battery is."""
         w, pw = self.r.world, self.pw; brk, bat = (6, 50, -28), (7, 50, -28); names = lambda: (self.name(*brk), len(pw['grid']['mains']['generator'])); use = w.reg.blocks[w.reg.B['power:breaker']].on_use
-        self.assertEqual(names(), ('power:breaker_on', 1)); use(w, *brk); self.tick(12); self.assertEqual(names(), ('power:breaker', 0)); had = pw['stored']().get('7,50,-28', 0); pw['stored']()['7,50,-28'] = pw['BATTERY'] / 2; self.tick(12); self.assertTrue(self.board.mains.on())
-        level = lambda: self.board.sim.read(self.net((-6, 50, -29)))[0]; self.assertEqual(level(), 4); pw['stored']()['7,50,-28'] = 0; self.tick(30); self.assertEqual(level(), 0); self.assertFalse(self.board.mains.on())
+        self.assertEqual(names(), ('power:breaker_on', 1)); use(w, *brk); self.tick(12); self.assertEqual(names(), ('power:breaker', 0)); had = pw['stored']().get('7,50,-28', 0); pw['stored']()['7,50,-28'] = pw['BATTERY'] / 2; self.tick(pw['LOOK']); self.assertTrue(self.board.mains.on())
+        level = lambda: self.board.sim.read(self.net((-6, 50, -29)))[0]; self.assertEqual(level(), 4); pw['stored']()['7,50,-28'] = 0; self.tick(pw['LOOK']); self.assertEqual(level(), 0); self.assertFalse(self.board.mains.on())
         use(w, *brk); self.tick(12); self.assertEqual(names(), ('power:breaker_on', 1)); self.put((-6, 50, -20), 'circuits:switch_on', 2); self.tick(12); self.assertEqual(names(), ('power:breaker', 0)); self.put((-6, 50, -20), 'air'); self.tick(12); self.assertEqual(names(), ('power:breaker_on', 1)); pw['stored']()['7,50,-28'] = had
+
+    def test_the_battery_controller(self):
+        """Lab 2: powerctl beside waterctl, in line with its plates, with power through waterctl. It cuts the generator off while the battery has 3 bars or more, and that saves coal."""
+        import sys
+        w, B, pw = self.r.world, self.r.registry.B, self.pw; data = self.r.mods.mods['circuits'].data; placed = []; mid = (N + S) // 2; box = [dict(s) if s else None for s in w.boxes['5,50,-28']]; had = dict(pw['stored']()), dict(pw['left']())
+        parts = [{'k': 'src', 'o': [0], 'p': {'w': 3}}, {'k': 'split', 'i': [0], 'o': [1, 2, 3], 'p': {'n': 3}}, {'k': 'and', 'i': [2, 3], 'o': [4]}, {'k': 'or', 'i': [1, 4], 'o': [5]}]
+        net = {'nets': 6, 'parts': parts, 'inputs': [{'name': 'bat1', 'w': 3, 'part': 0}], 'outputs': [{'name': 'brk1', 'w': 1, 'net': 5}]}
+        tb = sys.modules['blocklab_mod_circuits.testbenches']; ok, said = tb.run(tb.BENCHES['lab2_power'], lambda: sys.modules['blocklab_mod_circuits.sim'].ChipInstance(net, None)); self.assertTrue(ok, said)
+        ins, outs = ROWS['waterctl'][4].split(), ROWS['waterctl'][5].split()
+        water = {'nets': 1, 'parts': [{'k': 'src', 'o': [0], 'p': {'w': 1}}] * len(ins) + [{'k': 'not', 'i': [0], 'o': [-1]}], 'inputs': [{'name': p, 'w': 1, 'part': i} for i, p in enumerate(ins)], 'outputs': [{'name': p, 'w': 1, 'net': 0} for p in outs]}
+        def lay(p, name, meta): self.assertEqual(self.name(*p), 'air', p); w.set_block(*p, B[name], meta); placed.append(p)
+        data.setdefault('chips', {}).update(waterctl={'netlist': water}, powerctl={'netlist': net})
+        data.setdefault('chipAt', {}).update({f'1,50,{mid}': {'name': 'waterctl', 'f': 2, 'n': 7}, f'-6,50,{mid}': {'name': 'powerctl', 'f': 2, 'n': 1}})
+        for i in range(7): lay((1 - i, 50, mid), 'circuits:chip', 2 | i << 2)
+        lay((-6, 50, mid), 'circuits:chip', 2)
+        for line, what in (([(-6, 50, z) for z in [*range(N + 1, mid), *range(mid + 1, S)]], None), ([(2, 50, z) for z in range(N + 1, mid + 1)], 'power:cable')): self.lay(line, *([what] if what else [])); placed.extend(line)
+        self.board.dirty = True; self.tick(12)
+        try:
+            closed = lambda: self.name(6, 50, -28) == 'power:breaker_on'; bat = '7,50,-28'
+            for f, joined in ((.2, True), (.5, False), (.3, True), (1, False), (0, True)):
+                pw['stored']()[bat] = f * pw['BATTERY']; self.tick(pw['LOOK'] + 5); self.assertEqual(closed(), joined, f)
+            coal = lambda: pw['energy_at']((5, 50, -28)); w.boxes['5,50,-28'][:] = [{'item': 'coal', 'count': 20}]; pw['left']()['5,50,-28'] = 0
+            p = self.r.join('Ada', lambda m: None); pw['stored']()[bat] = .34 * pw['BATTERY']; had2 = coal() + pw['stored']()[bat]; on = 0
+            for _ in range(200): self.tick(20); on += self.name(5, 50, -28) == 'power:generator_on'
+            self.r.leave(p); self.assertGreater(pw['stored']()[bat], .3 * pw['BATTERY']); self.assertLess(on, 40)      # the fire is out most of the time
+        finally:
+            for q in placed: w.set_block(*q, 0, 0)
+            data['chips'].clear(); data['chipAt'].clear(); w.boxes['5,50,-28'][:] = box; pw['stored']().update(had[0]); pw['left']().update(had[1]); self.board.dirty = True; self.tick(pw['LOOK'] + 5)
 
     def test_the_machines_go_dark_without_power(self):
         """The browser is told when the house's electricity comes and goes, and whoever arrives is told how it is."""
@@ -181,7 +209,8 @@ class HutTest(unittest.TestCase):
             y, zi, zo = ROWS[lab][:3]
             for x in xs:
                 for z in range(zi + 1, zo):
-                    self.assertTrue(self.name(x, y, z) in ('air', 'tall_grass', 'clover', 'daisy') and self.name(x, y - 1, z) != 'air', (lab, x, y, z, self.name(x, y, z)))
+                    if lab == 'waterctl' and x == 2 and z >= -21: continue      # the ladder's foot, past the end of what drives anything
+                    self.assertTrue((self.name(x, y, z) == 'air' or self.r.registry.cross[self.r.world.get_block(x, y, z)]) and self.name(x, y - 1, z) != 'air', (lab, x, y, z, self.name(x, y, z)))
 
     def test_every_controller_can_be_wired(self):
         """Each lab's chip in the middle of its place, and a straight line of wire from every plate to its pin, side by side, and power from the outlet: there's room, and every pin gets its own cable."""
@@ -258,7 +287,7 @@ class HutTest(unittest.TestCase):
             self.tick(10)
 
     def test_beds_and_places(self):
-        for x in (-1, 1, 3): self.assertEqual((self.name(x, 62, -21), self.r.world.get_meta(x, 62, -21), self.r.world.get_meta(x, 62, -22)), (self.name(x, 62, -22), 10, 2))
+        for x in (-3, -1, 1): self.assertEqual((self.name(x, 62, -21), self.r.world.get_meta(x, 62, -21), self.r.world.get_meta(x, 62, -22)), (self.name(x, 62, -22), 10, 2))
         s = self.r.mods.mods['outpost'].outpost['state'](); s['forced']['otemp'] = -7; self.tick(5); sim = self.board.sim
         read = lambda c: sim.read(self.net(CABLES[c][1][0]))[0]
         self.assertEqual(read('tmp3'), -7 & 31); self.assertNotEqual(read('tmp1'), -7 & 31); s['forced'].pop('otemp')
@@ -314,6 +343,25 @@ class HutTest(unittest.TestCase):
         water['15,59,-31'] = 0; self.tick(400); self.assertEqual(look(), {'outpost:channel'}); water['15,59,-31'] = had; self.tick(400); self.assertEqual(look(), {'outpost:channel_wet'}); water['15,59,-31'] = 16
         self.assertEqual(sum(self.name(x, 58, z).startswith('farmland') for x in (12, 14, 16, 18) for z in range(-31, -21)), 36)
 
+    def test_nothing_hangs_in_the_air(self):
+        """Every tree stands on the ground, and every leaf is joined, side by side, to a tree or a bush. Clearing the land used to leave bits behind."""
+        w = self.r.world; kind = {b.id: 'leaf' if b.name.endswith('leaves') else 'log' if b.name.endswith('_log') or b.name == 'log' else 'plant' if b.cross and b.name not in ('vine', 'lily_pad', 'cattail') else 'solid' if w.reg.solid[b.id] else '' for b in w.reg.blocks if b}; cells = {}
+        for cx in range(-4, 4):
+            for cz in range(-4, 3):
+                d = w.chunk(cx, cz).data
+                for i in range(40 * 256, 120 * 256):
+                    k = kind.get(int(d[i]), '')
+                    if k: cells[cx * 16 + (i & 15), i >> 8, cz * 16 + (i >> 4 & 15)] = k
+        six = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)); near = [(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) if a or b or c]; at = lambda c, d: cells.get((c[0] + d[0], c[1] + d[1], c[2] + d[2]))
+        todo = [c for c, k in cells.items() if k in ('log', 'leaf') and (c[0] in (-64, 63) or c[2] in (-64, 47) or (any(at(c, d) == 'solid' for d in six) if k == 'log' else at(c, (0, -1, 0)) == 'solid'))]; held = set(todo)
+        while todo:
+            c = todo.pop()
+            for d in near:
+                q = (c[0] + d[0], c[1] + d[1], c[2] + d[2])
+                if q not in held and cells.get(q) in ('log', 'leaf') and (sum(map(abs, d)) == 1 or cells[c] == cells[q] == 'log'): held.add(q); todo.append(q)
+        self.assertEqual([c for c, k in cells.items() if k in ('log', 'leaf') and c not in held], []); self.assertEqual([c for c, k in cells.items() if k == 'plant' and not at(c, (0, -1, 0))], [])
+        self.assertEqual([c for c, k in cells.items() if k == 'log' and at(c, (0, 1, 0)) == 'log' and at(c, (0, -1, 0)) == 'plant'], [], 'no trunk stands on a plant')
+
     def test_what_the_labs_need_is_there(self):
         self.load(); w = self.r.world; found = {}
         for (cx, cz), ch in w.chunks.items():
@@ -324,7 +372,8 @@ class HutTest(unittest.TestCase):
         for n in ('fabricator', 'computer', 'screen', 'keyboard', 'robot', 'intake', 'filter', 'pump'): self.assertEqual(found.get(f'outpost:{n}'), 1, n)
         self.assertEqual(found.get('book_stand'), 1)
         self.assertEqual([n for n in found if n == 'torch' or n.endswith('lantern')], [], 'light is something you carry here'); self.assertEqual(w.settings['torchMinutes'], 5)
-        self.assertEqual({w.reg.blocks[w.get_block(*p)].name for p in ((4, y, -26) for y in range(50, 58))}, {'ladder'})
+        self.assertEqual([self.name(2, y, -21) for y in range(50, 62)], ['ladder'] * 7 + ['mahogany_trapdoor'] + ['ladder'] * 4); self.assertEqual(w.get_meta(2, 57, -21) & 12, 8, 'shut, level with the floor')
+        self.assertEqual(found.get('name_plate', 0), 0); self.assertEqual({t for t in w.signs.values()}, {'Cave', 'Fishing', 'Weather', 'Heating', 'Lookout'})
         self.assertGreater(sum(v for k, v in found.items() if k.endswith('leaves')), 15000)
         chest = {i['item'] for i in w.boxes['2,58,-19']}; self.assertEqual(self.name(2, 58, -19), 'spruce_chest')
         self.assertLessEqual({'outpost:beacon', 'iron_axe', 'iron_pickaxe', 'iron_shovel', 'pliers', 'torch'}, chest); self.assertLessEqual({'ration', 'flask_clean'}, {i['item'] for i in w.boxes['-4,58,-28']}); self.assertLessEqual(len(w.boxes['2,58,-19']), 27)

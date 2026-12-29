@@ -1,6 +1,7 @@
 // What course staff see when they've signed in: the worlds and the server's people and settings down the left, the one that's picked on the right.
 import { $, showScreen, toast } from './ui.js';
 import { G } from './state.js';
+import { hooks } from './engine.js';
 import { net, send } from './net.js';
 import { COVERS, chapterView, leather } from './books.js';
 import { makeBook } from './book.js';
@@ -66,7 +67,7 @@ const sayTime = at => { const d = new Date(`${at}:00Z`); return isNaN(d) ? 'No d
 export function renderStaff() {
   if (net.lobby.did?.t === 'chapterSave') V.chapter = null; delete net.lobby.did;      // it's been saved: back to the list
   const L = course(), worlds = L.worlds || [];
-  if (V.server) V.server = { name: L.name, timezone: L.timezone, sections: [...(L.sections || [])], email: emailNow(), ...V.server };      // what isn't being changed follows the server
+  if (V.server) V.server = { name: L.name, timezone: L.timezone, sections: [...(L.sections || [])], students: { ...L.students }, email: emailNow(), ...V.server };      // what isn't being changed follows the server
   if (V.making && worlds.length > V.making.had) { const w = worlds.find(x => !V.making.ids.includes(x.id)); V.making = null; if (w) go('world', w.id); }
   if (V.inviting && L.staff?.invites.some(i => i.email === V.inviting)) V.inviting = V.invite = null;      // it's been sent
   const allowed = V.page === 'world' ? worlds.some(w => w.id === V.id) : V.page === 'students' || (owner() && V.page);
@@ -102,6 +103,7 @@ function side() {
   const at = p => V.page === p;
   s.replaceChildren(document.querySelector('#title .pixlogo').cloneNode(true), sub, el('div', { className: 'sideWho', textContent: me().email }), el('div', { className: 'sideHead', textContent: 'Worlds' }),
     ...(L.worlds || []).map(w => item('world', w.title, w.online ? `${w.online} playing` : '', at('world') && V.id === w.id, () => show('world', w.id, 'groups'))),
+    item('world', 'Tutorial', '', false, () => hooks.startTutorial()),
     ...(owner() ? [act('add', 'New world', () => show('new'), 'primary')] : []),
     el('div', { className: 'sideHead', textContent: 'Server' }),
     ...(owner() ? [item('staff', 'Staff', '', at('staff'), () => show('staff'))] : []), item('students', 'Students', '', at('students'), () => show('students')),
@@ -136,7 +138,7 @@ document.getElementById('saveUndo').onclick = () => { if (V.page === 'settings')
 document.getElementById('saveNow').onclick = () => {
   if (V.page === 'settings') {
     const { name, timezone, email } = V.server;
-    if (courseChanged()) send({ t: 'courseSet', name, timezone, sections: V.server.sections });
+    if (courseChanged()) send({ t: 'courseSet', name, timezone, sections: V.server.sections, students: V.server.students });
     if (emailChanged()) { const { password, ...rest } = email; send({ t: 'emailSet', settings: password ? email : rest }); }
     return;
   }
@@ -307,12 +309,13 @@ export function bookEvent(msg) {
 
 function permissionsTab(w, d) {
   const r = d.rules, set = (k, v) => { r[k] = v; bar(); };
-  const cmd = c => onOff('/' + c.name, c.help.charAt(0).toUpperCase() + c.help.slice(1), r.commands.includes(c.name), on => set('commands', on ? [...r.commands, c.name].sort() : r.commands.filter(k => k !== c.name)));
+  const S = course().students || {}, OFF = 'Turned off for the whole server, under Settings', allowed = (k, label, hint) => (S[k] === false ? onOff(label, OFF, false, () => {}, true) : onOff(label, hint, r[k], v => set(k, v)));
+  const cmd = c => S.commands === false ? onOff('/' + c.name, OFF, false, () => {}, true) : onOff('/' + c.name, c.help.charAt(0).toUpperCase() + c.help.slice(1), r.commands.includes(c.name), on => set('commands', on ? [...r.commands, c.name].sort() : r.commands.filter(k => k !== c.name)));
   const all = course().commands || [], mods = net.lobby.mods.filter(m => w.mods.includes(m.id) && all.some(c => c.mod === m.id));
   const modeNote = note(''), say = () => { modeNote.textContent = r.mode === 'creative' ? 'They have every block, and can fly.' : 'They gather and make what they need.'; }; say();
   return [el('div', { className: 'cols' }, el('div', {},
     box('Students play in', pick([['survival', 'Survival'], ['creative', 'Creative']], r.mode, v => { set('mode', v); say(); }), modeNote),
-    box('Students can', note('Staff can always do everything.'), onOff('Build and break blocks', 'Off: they can only look around', r.build, v => set('build', v)), onOff('Chat', 'With the others in their world', r.chat, v => set('chat', v)), onOff('Use the script console', 'Opened with the ` key', r.console, v => set('console', v)))),
+    box('Students can', note('Staff can always do everything.'), onOff('Build and break blocks', 'Off: they can only look around', r.build, v => set('build', v)), allowed('chat', 'Chat', 'With the others in their world'), allowed('console', 'Use the script console', 'Opened with the ` key'))),
   el('div', {}, box('Commands students can use', el('div', { className: 'group', textContent: 'General' }), ...all.filter(c => !c.mod).map(cmd),
     ...mods.flatMap(m => [el('div', { className: 'group', textContent: m.name }), ...all.filter(c => c.mod === m.id).map(cmd)]))))];
 }
@@ -396,8 +399,8 @@ function studentsPage() {
 }
 
 const emailNow = () => { const e = course().email || {}; return { method: e.method || 'console', from: e.from || '', host: e.host || '', port: String(e.port || 587), security: e.security || 'starttls', user: e.user || '', password: '' }; };
-const serverDraft = () => V.server ||= { name: course().name, timezone: course().timezone, sections: [...(course().sections || [])], email: emailNow() };
-const courseChanged = () => !!V.server && (V.server.name !== course().name || V.server.timezone !== course().timezone || JSON.stringify(V.server.sections) !== JSON.stringify(course().sections || []));
+const serverDraft = () => V.server ||= { name: course().name, timezone: course().timezone, sections: [...(course().sections || [])], students: { ...course().students }, email: emailNow() };
+const courseChanged = () => !!V.server && (V.server.name !== course().name || V.server.timezone !== course().timezone || JSON.stringify(V.server.sections) !== JSON.stringify(course().sections || []) || JSON.stringify(V.server.students) !== JSON.stringify(course().students));
 const emailChanged = () => !!V.server && JSON.stringify(V.server.email) !== JSON.stringify(emailNow());
 function settingsPage() {
   const L = course(), d = serverDraft(), e = d.email;
@@ -415,6 +418,9 @@ function settingsPage() {
     box('Sections', d.sections.length ? el('div', { className: 'secList' }, ...d.sections.map((v, i) => el('span', { className: 'secTag' }, v, Object.assign(button('×', '', () => { d.sections.splice(i, 1); draw(); }), { title: `Remove ${v}` })))) : null,
       el('div', { className: 'addLine' }, field('Add a section', onEnter(sec, addSection)), button('Add', '', addSection)),
       note('Then choose each student\'s section under Students. A group is in the section its students are in, and lab sessions can be for one section only. Removing a section takes its students out of it.')),
+    box('Students', note('What\'s off here is off in every world. What\'s on can still be turned off in one world, under its Permissions.'),
+      onOff('Make new worlds', 'Never: only owners can make, change or delete a world', false, () => {}, true),
+      ...[['tutorial', 'Play the tutorial', 'It\'s in their list of worlds'], ['chat', 'Chat', 'With the others in their world'], ['console', 'Use the script console', 'In worlds where it\'s turned on'], ['commands', 'Use chat commands', 'The ones each world allows']].map(([k, label, hint]) => onOff(label, hint, d.students[k], v => { d.students[k] = v; bar(); }))),
     ...(L.deleted?.length ? [box('Deleted worlds', note('Putting one back brings back its groups and their work. It stays hidden from students until you show it.'), ...L.deleted.map(x => el('div', { className: 'worldRow' },
       el('span', { className: 'wname' }, x.title, el('small', { className: 'when', textContent: `Deleted ${new Date(x.at * 1000).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · ${plural(x.groups, 'group')} had started` })), button('Put back', '', () => send({ t: 'worldRestore', key: x.key })))))] : []),
     box('Email', note('How students get their sign-in codes and new staff get their invites.'), field('Send by', choose('method', [['console', "Don't email (codes show in the server console)"], ['smtp', 'SMTP mail server'], ['sendmail', "This machine's sendmail"]], draw)),
@@ -428,7 +434,7 @@ export function staffEvent(msg) {
   else if (msg.t === 'students') { V.students = msg.students; if (V.sent) { V.sent = false; V.names = ''; } }
   else if (msg.t === 'notice') { if (msg.message === 'Saved.' && V.saving) { delete V.drafts[V.saving]; V.saving = V.open = null; }
     if (V.server && msg.message === 'Email settings saved.') delete V.server.email;       // the saved ones come next, with the lobby
-    if (V.server && msg.message === 'Course settings saved.') { delete V.server.name; delete V.server.timezone; delete V.server.sections; }
+    if (V.server && msg.message === 'Course settings saved.') { delete V.server.name; delete V.server.timezone; delete V.server.sections; delete V.server.students; }
     return;
   }
   const here = V.page === 'students' ? msg.t === 'students' : V.page === 'world' && V.tab === 'groups' && (msg.t === 'students' || msg.world === V.id);

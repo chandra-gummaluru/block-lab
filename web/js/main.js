@@ -4,6 +4,7 @@
 import { B, BLOCKS, CHUNK, CROSS, LAYER, LEAFY, currentCause, hooks, settings } from './engine.js';
 import './mods.js';   // the last module: importing it first loads every module in order (each imports the one before it)
 import { net } from './net.js';
+import { G } from './state.js';
 import { resolveTiles } from './textures.js';
 import './icons.js';
 import { dirtyQueue } from './meshing.js';
@@ -27,7 +28,7 @@ hooks.chunkReplaced = old => { for (const k of ['mesh', 'water']) if (old[k]) { 
 hooks.light = (x, y, z, id) => trackLight(x, y, z, id);
 hooks.chunkReady = ch => {
   settleSpawn(ch);
-  if (net.single && settings.animals && settings.worldType === 'normal') {   // playing alone, the bigger animals live in this browser; else the server has them (critters.js)
+  if ((net.single || G.away) && settings.animals && settings.worldType === 'normal') {   // playing alone, the bigger animals live in this browser; else the server has them (critters.js)
     const heights = groundHeights(ch);
     spawnAnimalsFor(ch, heights); if (settings.predators) spawnPredatorsFor(ch, heights);
   }

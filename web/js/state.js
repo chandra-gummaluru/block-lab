@@ -29,7 +29,7 @@ export const G = {
   state: 'title',   // was in ui.ts
   lastBars: '',   // was in ui.ts
   soundOn: true,
-  away: null,   // the player is on the tutorial's island, not in the world (net.js: stepOut)
+  away: null,   // the player is in the tutorial, which is only in this browser (net.js: stepOut)
   online: false,   // connected to a multiplayer server (see net.ts)   // was in weather.ts
 }
 

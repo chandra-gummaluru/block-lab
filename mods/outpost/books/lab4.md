@@ -4,7 +4,7 @@ Now that you can see how cold it is, you need a way to keep the house warm and t
 
 There is a furnace to warm the house (the heating stove under the chimney, not one of the furnaces in the cellar), a heater to warm the greenhouse, and vents in the greenhouse roof to let outside air in. To set how warm each place should be, you'll put up three dials: one for the house, one for the greenhouse, and a drift dial for how far the greenhouse may stray from its setting before anything happens. You'll also put up a lamp as a frost light, to warn you whenever it's freezing in the greenhouse. Print the dials and the lamp at the Fabricator. The house dial goes on `set1`, at the left end of the back wall of the house, beside the indoor temperature sensor. The other two go in the greenhouse, on the far wall, either side of the water: the greenhouse dial on `set2` and the drift dial on `dft2`. The lamp goes on `frs2`, outside the greenhouse, beside its door.
 
-The furnace, the heater and the vents each use as much power as any other machine, for as long as they're on. Left on all day and night, they would burn 3 pieces of coal every sol.
+The furnace, the heater and the vents each use as much power as any other machine, for as long as they're on. Left on all day and night, they would use up 3 pieces of coal every sol, on top of what keeps the generator's fire going.
 
 Everything is already cabled to the terrace, a shelf of rock on the far side of the greenhouse where you'll build the heating controller. To get there, take the path from the front door past the greenhouse, turn left along its far side, and go up the steps on your right. The cover plates are in the rocks on either side:
 

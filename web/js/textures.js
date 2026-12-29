@@ -10,7 +10,7 @@ import { B, cap, mulberry32 } from './engine.js';
 import { iconCache } from './icons.js';
 
 import { renderHUD } from './ui.js';
-export const S = 16, GUT = 8, CELL = S + GUT * 2, COLS = 32, ROWS = 32;   // 1024 texture slots in the atlas; generated materials and mods use the spare ones
+export const S = 16, GUT = 8, CELL = S + GUT * 2, COLS = 32, ROWS = 48;   // 1536 texture slots in the atlas; generated materials and mods use the spare ones
 export const PACK_COLS = 8;   // texture packs: 8 tiles wide, in tile order (independent of the atlas layout)
 export const atlasCanvas = document.createElement('canvas');
 atlasCanvas.width = CELL * COLS; atlasCanvas.height = CELL * ROWS;

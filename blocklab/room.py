@@ -223,7 +223,6 @@ class Room:
                 'signs': self.world.signs, 'conduits': {','.join(map(str, at)): self.world.conduit_json(v) for at, v in self.world.conduits.items()}, 'lit': [list(at) for at in self.world.lit], 'registry': reg, 'players': [self.info(q) for q in self.players.values() if q is not p],
                 'motd': self.motd or (f'Welcome to {self.name}' if not self.single else ''), 'spawn': [x, y, z], 'you': saved,
                 # someone new to this world, or to what it was reset to, is shown the basics; not staff who drop in on a group
-                'tutorial': (saved or {}).get('tutorial') != 'done' and not (self.group and p.local),
                 'mods': [{'id': m, 'name': self.available_mods[m][1]['name'], 'version': self.available_mods[m][1]['version'],
                           'client': f'mods/{m}/client.js' if self.available_mods[m][1]['hasClient'] else None} for m in self.mod_ids]})
         p.send({'t': 'shown', 'all': {k: self.glimpse(s) for k, s in self.world.boxes.items() if len(s) <= 14 and any(s)}, 'lids': [list(q.box) for q in self.players.values() if q.box and q is not p]})
@@ -332,8 +331,6 @@ class Room:
         elif t == 'state':   # the player's own things (inventory, health, where they are), kept with the world
             if isinstance(msg.get('data'), dict) and len(json.dumps(msg['data'])) < 200_000:
                 self.players_saved[p.key] = msg['data']; self.dirty = True
-        elif t == 'again':     # back from the tutorial's island (web/js/island.js), which the server knows nothing of: into the world once more
-            self.look_in(p, None); self.welcome(p); self.mods.emit('player_join', p.ref())
         elif t == 'wild': self.wildlife.message(p, msg)
         elif t == 'fire': self.fires.message(p, msg)
         elif t == 'admin' and (self.single or p.local):

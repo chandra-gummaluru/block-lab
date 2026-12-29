@@ -1,26 +1,25 @@
-// The tutorial. The first time someone enters a world (or after it was started over), a window asks whether they want one; the pause menu has it too. It takes
-// them to a little island of its own (island.js), which is only in their browser, and through it a step at a time: a card at the top of the screen says what
-// to do now, an arrow points to where, and it waits until they've done it. Nothing else works meanwhile: they can go no further than the step they're at,
-// break only the marked block, put it only in the marked spot, and make only what's asked for (hooks.may). Then it's back into the world, as they left it.
-// It's about the game itself, the same whatever world they came from, and never about what one world is for.
-// Afterwards a few things are explained the first time they matter: hunger, thirst, the dark.
-// The server keeps whether each player has had it with the world (playerState in save.js), so a world that's replaced or reset asks again.
+// The tutorial: a world that's always there on the title screen, for anybody and as often as they like. It's a real piece of country (meadow.js), only in the
+// player's own browser, and they're led through it a step at a time: a card at the top of the screen says what to do now, an arrow points to where, and it waits
+// until they've done it. Nothing else works meanwhile: they can go no further than the step they're at, break only the marked block, put it only in the marked
+// spot, and make only what's asked for (hooks.may). At the end they can leave, or stay and do as they like.
+// It's about the game itself and never about what one world is for.
+// In every other world, a line says so when you're getting hungry or thirsty, or the first time it gets dark.
 import { G } from './state.js';
 import './loop.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, BLOCKS, ITEMS, getBlock, getChunk, getMeta, hooks, setBlock, settings } from './engine.js';
-import { CLIFF, GATE, SPOTS, START, STEP, WIDE, islandChunk } from './island.js';
+import { B, CROSS, ITEMS, SOLID, getBlock, getChunk, hooks, settings } from './engine.js';
+import { AREAS, CAMP, SPOTS, START, within } from './meadow.js';
 import { on as when } from './scripting.js';
 import { player } from './player.js';
 import { camera, scene } from './render.js';
-import { comeBack, stepOut } from './net.js';
-import { save } from './save.js';
+import { stepOut } from './net.js';
+import { quitToTitle, save } from './save.js';
 import { addItem, selectSlot, torchesBurn } from './inventory.js';
 import { uiClick } from './weather.js';
-import { $, resume } from './ui.js';
+import { $ } from './ui.js';
 import { ask } from './mods.js';
 
-const survival = () => G.mode === 'survival', has = test => G.inv.some(s => s && test(s.item)) || (G.equip?.left && test(G.equip.left.item));
+const survival = () => G.mode === 'survival';
 const inPack = () => G.state === 'inventory' && !G.craftSize && !G.box;
 /** How many of these there are in the pack, on the mouse and in the crafting grid. */
 const count = test => [...G.inv, G.cursor, ...(G.craft || [])].reduce((n, s) => n + (s && test(s.item) ? s.count : 0), 0);
@@ -34,25 +33,24 @@ const need = (test, n, item) => { const k = n - count(test); if (k > 0) addItem(
 // A part: { id, title, steps }. A step: text, and more (a line of detail); keys, what to press ('mouse', 'left' and 'right' draw the mouse); done(m): is it
 // done, given what the player did since the step began; start: what happens as it begins; mark: where the arrow points; show: what on the screen it's about;
 // inside: it's done in this screen ('pack' or 'table'), so when it's closed the keys are the ones that open it. What they're allowed: learn, a way of moving
-// that they have from now on; area, how far along the island they can go, from z to z; cells(), the blocks they can break, with: only holding this; put, where
+// that they have from now on; area, where they can go (AREAS in meadow.js), from now on; cells(), the blocks they can break, with: only holding this; put, where
 // they can put what they hold; make, what they can craft; fix: puts right what they've wasted.
 // m: { turned, walked, ran, jumped, flew, selected, pack, moved, break, place, pickup, craft, use, out }, where out is the names of the blocks they took out.
 const PARTS = [
   { id: 'move', title: 'Moving', steps: [
-    { text: 'Look around', keys: ['mouse'], more: 'Move the mouse.', area: [2.5, -9.6], done: m => m.turned > 3 },
-    { text: 'Walk to the arrow', keys: ['W', 'A', 'S', 'D'], learn: 'walk', mark: SPOTS.gate, done: () => away(SPOTS.gate) < 1.8 },
-    { text: 'Run to the next arrow', keys: ['Shift', '+', 'W'], more: 'Go through the gate, and hold Shift as you walk.', learn: 'run', start: () => { for (const g of GATE) setBlock(...g, B.oak_fence_gate, getMeta(...g) | 4); }, area: [2.5, STEP + 1.3], mark: SPOTS.run, done: m => m.ran > 5 && player.pos.z < SPOTS.run[2] + 2.2 },
-    { text: 'Jump up the step', keys: ['Space'], more: 'Jump while you walk forward.', learn: 'jump', area: [-12, CLIFF + 2.4], mark: [0, 44, STEP - 1], done: () => player.pos.y >= 45 && player.pos.z < STEP + .9 },
+    { text: 'Look around', keys: ['mouse'], more: 'Move the mouse.', area: 'walk', done: m => m.turned > 3 },
+    { text: 'Walk to the arrow', keys: ['W', 'A', 'S', 'D'], learn: 'walk', mark: SPOTS.walk, done: () => away(SPOTS.walk) < 1.8 },
+    { text: 'Jump up the step', keys: ['Space'], more: 'Jump while you walk forward.', learn: 'jump', area: 'step', mark: SPOTS.step, done: () => player.pos.y >= 51.9 && away(SPOTS.step) < 2.6 },
+    { text: 'Run to the next arrow', keys: ['Shift', '+', 'W'], more: 'Hold Shift as you walk. Jump if there\'s something in the way.', learn: 'run', area: 'run', mark: () => SPOTS.run[player.pos.z > SPOTS.run[0][2] + 2 ? 0 : 1], done: m => m.ran > 5 && away(SPOTS.run[1]) < 2.2 },
   ] },
   { id: 'build', title: 'Digging and building', steps: [
-    { text: 'Dig up the marked block', keys: ['left'], more: 'Look at it, and hold the button down until it breaks.', area: [STEP + .6, CLIFF + 2.4], cells: () => [SPOTS.dirt], mark: SPOTS.dirt, done: () => !there(SPOTS.dirt, 'dirt') },
+    { text: 'Dig up the marked block', keys: ['left'], more: 'Look at it, and hold the button down until it breaks.', area: 'build', cells: () => [SPOTS.dirt], mark: SPOTS.dirt, done: () => !there(SPOTS.dirt, 'grass') },
     { text: 'Walk over it to pick it up', keys: ['W', 'A', 'S', 'D'], mark: SPOTS.dirt, fix: () => { if (late()) need(isDirt, 1, 'dirt'); }, done: () => count(isDirt) > 0 },
     { text: 'Hold it in your hand', keys: ['1', '–', '9'], more: 'Each square at the bottom of the screen has a number. The mouse wheel works too.', show: '#hotbar', done: () => isDirt(held()) },
     { text: 'Put it in the marked spot', keys: ['right'], more: 'Look at the ground there.', put: SPOTS.put, with: isDirt, mark: SPOTS.put, done: () => there(SPOTS.put, 'dirt') },
-    { text: 'Climb up on it', keys: ['Space'], more: 'Jump onto your block, and from there to the top.', area: [STEP + .6, -48.7], mark: [0, 46, CLIFF - 1], done: () => player.pos.y >= 47 && player.pos.z < CLIFF + .7 },
   ] },
   { id: 'craft', title: 'Crafting', steps: [
-    { text: 'Get two logs from the tree', keys: ['left'], more: 'Hold the button down on the trunk, and pick up what falls out.', area: [CLIFF + .6, -48.7], cells: trunk, mark: SPOTS.tree, fix: () => { if (!trunk().length && late()) need(isLog, 2, 'log'); }, done: () => count(isLog) >= 2 },
+    { text: 'Get two logs from the tree', keys: ['left'], more: 'Hold the button down on the trunk, and pick up what falls out.', area: 'camp', cells: trunk, mark: SPOTS.tree, fix: () => { if (!trunk().length && late()) need(isLog, 2, 'log'); }, done: () => count(isLog) >= 2 },
     { text: 'Open your inventory', keys: ['E'], pack: true, done: m => m.pack },
     { text: 'Move the logs to another square', inside: 'pack', pack: true, more: 'Click them, then click the square', done: m => m.moved },
     { text: 'Close it', keys: ['E'], done: () => G.state === 'playing' },
@@ -64,21 +62,20 @@ const PARTS = [
   ] },
   { id: 'mine', title: 'Mining', steps: [
     { text: 'Hold your pickaxe', start: () => { if (isPick(held())) selectSlot(8); }, keys: ['1', '–', '9'], show: '#hotbar', done: () => isPick(held()) },
-    { text: 'Mine through the rock', keys: ['left'], more: 'Take out the marked blocks. You need a pickaxe for stone.', cells: () => SPOTS.rock.filter(c => there(c, 'stone')), with: isPick, mark: SPOTS.rock[0], done: () => !SPOTS.rock.some(c => there(c, 'stone')) },
-    { text: 'Go through to the other side', keys: ['W', 'A', 'S', 'D'], area: [CLIFF + .6, -58.7], mark: SPOTS.end, done: () => away(SPOTS.end) < 2 },
+    { text: 'Mine the marked stone', keys: ['left'], more: 'You need a pickaxe for stone. Hold the button down until it breaks.', area: 'rock', cells: () => SPOTS.rock.filter(c => getBlock(...c)), with: isPick, mark: SPOTS.rock[0], done: () => !SPOTS.rock.some(c => getBlock(...c)) },
   ] },
 ];
-// The first time it matters. when: now; done: they've done it; after: how long it stays, in seconds, if they don't
+// What a line on the screen says when it happens, for a few seconds. Hunger and thirst say it again the next time, once they've been better (over); the dark only the first time
 const TIPS = [
-  { id: 'hungry', title: 'You\'re getting hungry', text: 'Hold some food and right-click to eat it.', keys: ['right'], when: () => settings.hunger && player.hunger < 13, start: () => player.hunger, done: h => player.hunger > h + 0.5 },
-  { id: 'thirsty', title: 'You\'re getting thirsty', text: 'Hold a flask of water and right-click to drink.', keys: ['right'], when: () => settings.thirst && player.thirst < 13, start: () => player.thirst, done: h => player.thirst > h + 0.5 },
-  { id: 'dark', title: 'It\'s getting dark', text: () => has(n => n === 'torch') ? `Hold a torch. It burns while it's in your hand, for ${settings.torchMinutes} minutes in all.` : 'You need a torch. A piece of coal and a stick make four.', when: () => torchesBurn() && settings.daylight && G.dayTime > 0.49 && G.dayTime < 0.9 && !G.torch, done: () => G.torch },
+  { id: 'hungry', title: 'You\'re getting hungry', when: () => settings.hunger && player.hunger < 13, over: () => player.hunger > 15 },
+  { id: 'thirsty', title: 'You\'re getting thirsty', when: () => settings.thirst && player.thirst < 13, over: () => player.thirst > 15 },
+  { id: 'dark', title: 'It\'s getting dark', when: () => torchesBurn() && settings.daylight && G.dayTime > 0.49 && G.dayTime < 0.9 && !G.torch },
 ];
 const card = document.createElement('div'); card.id = 'lesson'; card.className = 'hidden'; card.setAttribute('role', 'status');
 const arrow = document.createElement('div'); arrow.id = 'lessonArrow'; arrow.className = 'hidden'; arrow.innerHTML = '<i></i><b></b>'; document.body.append(card, arrow);
 let at = -1, steps = [], n = 0, m = null, was = null, good = 0, shown = '', no = 0;   // the part that's on (-1: none), its steps, the one to do now, what was done since it began, how things were a moment ago, when it was done, when they last tried something else
-let can = new Set(), area = [0, 0];      // the ways of moving they've learned, and how far they can go
-let tip = null, told = new Set(), goal = null;
+let can = new Set(), area = null;      // the ways of moving they've learned, and how far they can go
+let tip = null, told = new Set(), low = new Set(), goal = null;      // low: what they've been reminded of and hasn't got better yet
 const on = () => at >= 0, next = () => steps[n];
 const REOPEN = { pack: ['E'], table: ['right'] };
 const open = name => (name === 'pack' ? inPack() : G.state === 'inventory' && G.craftSize === 3);
@@ -88,65 +85,49 @@ function step(i, k) {
   if (k >= PARTS[i].steps.length) { i++; k = 0; }
   if (i >= PARTS.length) return finish();
   at = i; n = k; steps = PARTS[i].steps; m = fresh(); was = null; good = 0; shown = ''; const s = steps[k];
-  if (s.learn) can.add(s.learn); if (s.area) area = s.area; s.start?.(); goal = s.mark || null; outline();
+  if (s.learn) can.add(s.learn); if (s.area) area = AREAS[s.area]; s.start?.(); goal = s.mark || null; outline();
 }
-/** A curtain between the world and the island, until the ground they stand on is drawn. */
-const curtain = document.createElement('div'); curtain.id = 'curtain'; curtain.className = 'hidden'; document.body.append(curtain);
-let behind = null;
-function veil(text) { behind = { away: !!G.away, t: performance.now() }; curtain.textContent = text; curtain.classList.remove('hidden'); }
+/** A curtain over the screen until the ground they stand on is drawn. */
+const curtain = document.createElement('div'); curtain.id = 'curtain'; curtain.className = 'hidden'; curtain.textContent = 'Tutorial'; document.body.append(curtain);
+let since = 0;
 function unveil() {
-  if (!behind || G.state !== 'title' && (!!G.away === behind.away || !getChunk(Math.floor(player.pos.x) >> 4, Math.floor(player.pos.z) >> 4)?.mesh) && performance.now() - behind.t < 20000) return;
-  behind = null; curtain.classList.add('hidden'); if (tip?.until) tip.until = performance.now() + 9000;
+  if (!since || G.away && !getChunk(Math.floor(player.pos.x) >> 4, Math.floor(player.pos.z) >> 4)?.mesh && performance.now() - since < 20000) return;
+  since = 0; curtain.classList.add('hidden');
 }
-/** Off to the island. */
-async function start() {
-  if (G.away) return;
-  veil('Off to the island…'); G.tutorial = 'on'; tip = null; can = new Set(); await stepOut(islandChunk, START); if (!G.away) return;
-  if (G.state !== 'playing') resume(); step(0, 0); draw();
-}
-/** Back to the world: done, or stopped. It doesn't ask again there. */
-function leave(finished) {
-  veil('Back to the world…'); at = -1; steps = []; good = 0; goal = null; outline(); draw(); G.tutorial = 'done'; comeBack({ tutorial: 'done' });
-  if (!finished) tip = later('That\'s fine');
-}
+/** Into the tutorial, from the title screen. */
+hooks.startTutorial = async () => {
+  if (G.away || G.online) return;
+  since = performance.now(); curtain.classList.remove('hidden'); tip = null; can = new Set(); await stepOut(CAMP, START); if (G.away) { step(0, 0); draw(); }
+};
 async function finish() {
   at = -1; goal = null; outline(); draw();
-  await ask('tutorial', { title: 'That\'s the tutorial', text: 'You can move, build, craft and mine. Press Esc any time for the list of keys, or to do this again.', buttons: ['Go to the world'] });
-  if (G.away) leave(true);
-}
-const later = title => ({ title, text: 'If you want it later, press Esc and choose Tutorial.', keys: ['Esc'], until: performance.now() + 9000 });
-/** Someone who's new here: ask whether they want it. */
-async function offer() {
-  const yes = 'Yes, show me', r = await ask('tutorial', { title: 'Would you like a tutorial?', text: 'It shows you how to move, build, craft and mine, on a little island of its own. Then you come back here.', buttons: [yes, 'No thanks'] });
-  if (G.state === 'title') return;
-  if (r?.button === yes) return start();
-  G.tutorial = 'done'; tip = later('No tutorial, then'); draw(); save();
+  const r = await ask('tutorial', { title: 'That\'s the tutorial', text: 'You can move, build, craft and mine. A few more keys: Q drops what you\'re holding, B opens a book, and T is for talking to the others in your world.', buttons: ['Leave', 'Stay a while'] });
+  if (G.away && r?.button === 'Leave') quitToTitle();
 }
 
 // ----- what they're allowed: only what the step is about -----
 const same = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2], cell = t => [t.x, t.y, t.z];
 const RULES = {
   walk: () => can.has('walk'), run: () => can.has('run'), jump: () => can.has('jump'),
-  break: (s, t) => !!s.cells && !!t && (!s.with || s.with(held())) && s.cells().some(c => same(c, cell(t))),
+  break: (s, t) => !!s.cells && !!t && CROSS[t.id] || !!s.cells && !!t && (!s.with || s.with(held())) && s.cells().some(c => same(c, cell(t))),
   use: (s, t) => !!t && (s.table ? t.id === B.crafting_table : !!s.put && s.with(held()) && same(s.put, [t.x + t.normal[0], t.y + t.normal[1], t.z + t.normal[2]])),
   pack: s => !!s.pack, craft: (s, item) => !!s.make?.(item) && !s.done(m),
 };
 hooks.may = (what, on2) => {
-  if (!G.away) return true;
+  if (!G.away) return true; if (!on()) return !['chat', 'book', 'console'].includes(what);      // (there's nobody to talk to, and no books)
   const s = next(), ok = !!s && (!good || ['walk', 'run', 'jump'].includes(what)) && !!RULES[what]?.(s, on2);
   if (!ok && s && !good && !(what === 'break' && !on2) && performance.now() - no > 900) { no = performance.now(); card.classList.remove('no'); void card.offsetWidth; card.classList.add('no'); }      // the card shakes its head
   return ok;
 };
+let last = null;      // where they last were inside it
 hooks.keepIn = p => {
-  if (!G.away || !on()) return; const x = Math.max(.5 - WIDE, Math.min(.5 + WIDE, p.pos.x)), z = Math.max(area[1], Math.min(area[0], p.pos.z));
-  if (x !== p.pos.x) { p.pos.x = x; p.vel.x = 0; } if (z !== p.pos.z) { p.pos.z = z; p.vel.z = 0; }
+  if (!G.away || !on() || !area) return; const [x, z] = within(area, p.pos.x, p.pos.z); if (x === p.pos.x && z === p.pos.z) { last = [x, z]; return; }
+  const y = Math.floor(p.pos.y + .1), shut = [-p.hw, p.hw].some(a => [-p.hw, p.hw].some(b => [0, 1].some(k => SOLID[getBlock(Math.floor(x + a), y + k, Math.floor(z + b))])));
+  if (!shut) { p.pos.x = x; p.pos.z = z; last = [x, z]; } else if (last) [p.pos.x, p.pos.z] = last;
 };
 
-/** Entering a world: due says whether the server thinks this player still has the tutorial to do. */
-hooks.tutorial = due => {
-  at = -1; told = new Set(G.told || []); G.tutorial = due ? null : 'done'; outline(); draw();
-  if (due) setTimeout(() => { if (G.state !== 'title' && G.online && G.tutorial !== 'done') offer(); }, 1500);      // (its mods have started by then)
-};
+/** Entering a world. */
+hooks.entered = () => { at = -1; tip = null; low = new Set(); told = new Set(G.told || []); outline(); draw(); };
 /** Something the player just did (interaction.js, ui.js): 'break', 'pickup', 'place', 'craft' or 'use'. */
 hooks.did = what => { if (on()) m[what] = true; };
 when('blockChange', e => { if (on() && e.cause === 'player' && e.to === 'air') m.out.push(e.from); });
@@ -187,22 +168,21 @@ function place() {
   return G.state === 'inventory' ? 'line' : '';
 }
 function draw() {
-  $('tutorialBtn').textContent = G.away ? 'Stop the tutorial' : 'Tutorial';
   const how = on() ? place() : tip && G.state === 'playing' ? 'full' : '', now = on() ? next() : null;
   for (const el of document.querySelectorAll('.taught')) if (!how || !now?.show || !el.matches(now.show)) el.classList.remove('taught');
   card.classList.toggle('hidden', !how); if (!how) { shown = ''; return; }
   if (now?.show) document.querySelector(now.show)?.classList.add('taught');
   if (how === 'full' && !on()) { const v = $('vitals'); card.style.top = `${v.classList.contains('hidden') ? 12 : v.offsetTop + v.offsetHeight + 16}px`; } else card.style.top = '';
-  const key = on() ? `${PARTS[at].id}|${n}|${!!good}|${how}|${say(now.more) + keysOf(now)}` : `tip|${say(tip.text)}`;
+  const key = on() ? `${PARTS[at].id}|${n}|${!!good}|${how}|${say(now.more) + keysOf(now)}` : `tip|${tip.id}`;
   if (key === shown) return; const same = shown.split('|').slice(0, 2).join() === key.split('|').slice(0, 2).join(); shown = key;
   card.className = `${on() && how === 'full' ? 'step' : how}${good ? ' good' : ''}${same ? '' : ' enter'}`;
   if (!on()) {
-    const row = elt('div', 'lessonRow next'); row.append(elt('span', 'lessonText', say(tip.text)), keyRow(tip.keys)); card.replaceChildren(elt('h3', '', tip.title), row); return;
+    card.classList.add('tip'); card.replaceChildren(elt('h3', '', tip.title)); return;
   }
   if (how === 'line') { const row = elt('div', 'lessonRow next'); row.append(...(good ? [elt('i', 'lessonBox')] : []), elt('span', 'lessonText', good ? 'Done!' : [now.text, say(now.more)].filter(Boolean).join('. ').replace(/([^.])$/, '$1.')), ...(good ? [] : [keyRow(keysOf(now))])); card.replaceChildren(row); return; }
   const head = elt('h3', '', PARTS[at].title), pips = elt('span', 'lessonPips'); PARTS.forEach((p, i) => { pips.append(elt('i', i < at ? 'did' : i === at ? 'now' : '')); }); head.append(pips);
   const row = elt('div', 'lessonRow next'); row.append(...(good ? [elt('i', 'lessonBox')] : []), elt('span', 'lessonText', now.text), keyRow(keysOf(now)));
-  const foot = elt('div', 'lessonFoot'); foot.append(elt('kbd', '', 'Esc'), elt('span', '', 'Stop the tutorial'));
+  const foot = elt('div', 'lessonFoot'); foot.append(elt('kbd', '', 'Esc'), elt('span', '', 'Leave'));
   card.replaceChildren(head, row, ...(say(now.more) ? [elt('p', '', say(now.more))] : []), foot);
 }
 
@@ -220,7 +200,7 @@ const spot = camera.position.clone();
 function point() {
   requestAnimationFrame(point);
   FILL.material.opacity = 0.2 + 0.13 * Math.sin(performance.now() / 260); const show = on() && goal && G.state === 'playing'; arrow.classList.toggle('hidden', !show); if (!show) return;
-  const [x, y, z] = goal, far = Math.hypot(x + 0.5 - player.pos.x, y + 0.5 - player.pos.y - 1, z + 0.5 - player.pos.z), w = innerWidth, h = innerHeight, edge = 54;
+  const [x, y, z] = typeof goal === 'function' ? goal() : goal, far = Math.hypot(x + 0.5 - player.pos.x, y + 0.5 - player.pos.y - 1, z + 0.5 - player.pos.z), w = innerWidth, h = innerHeight, edge = 54;
   spot.set(x + 0.5, y + 1.15, z + 0.5).project(camera); const behind = spot.z > 1;
   let sx = (spot.x * (behind ? -1 : 1) + 1) / 2 * w, sy = (1 - spot.y * (behind ? -1 : 1)) / 2 * h, turn = 0;
   if (behind || sx < edge || sx > w - edge || sy < edge || sy > h - edge) {      // it's off the screen: from the edge, the way to turn
@@ -235,12 +215,14 @@ requestAnimationFrame(point);
 
 // ----- keeping up -----
 setInterval(() => {
-  const t = performance.now(); document.body.classList.toggle('onIsland', !!G.away); unveil();
+  const t = performance.now(); document.body.classList.toggle('inTutorial', !!G.away); unveil();
   if (G.state === 'title') { if (on() || tip) { at = -1; tip = null; goal = null; outline(); draw(); } return; }
   if (!on()) {
-    if (tip) { if (tip.done?.(tip.was) || t > (tip.until || Infinity)) { if (tip.id) uiClick(); tip = null; } }
-    else if (G.tutorial === 'done' && survival() && G.state === 'playing') {
-      const n = TIPS.find(x => !told.has(x.id) && x.when()); if (n) { told.add(n.id); G.told = [...told]; tip = { ...n, was: n.start?.(), until: t + 25000 }; save(); }
+    if (tip) { if (t > tip.until) tip = null; }
+    else if (!G.away && survival() && G.state === 'playing') {
+      for (const x of TIPS) if (x.over?.()) low.delete(x.id);
+      const n = TIPS.find(x => !low.has(x.id) && !told.has(x.id) && x.when());
+      if (n) { tip = { ...n, until: t + 6000 }; if (n.over) low.add(n.id); else { told.add(n.id); G.told = [...told]; save(); } }
     }
     draw(); return;
   }
@@ -255,6 +237,4 @@ addEventListener('keyup', press(false), true); addEventListener('blur', () => ca
 addEventListener('keydown', e => {
   press(true)(e);
   if (e.code === 'Space' && on() && G.state === 'playing') m.jumped = true;
-  if (e.code === 'Tab' && tip && G.state === 'playing') { e.preventDefault(); tip = null; draw(); }
 }, true);
-$('tutorialBtn').onclick = () => { if (G.away) { resume(); leave(false); } else if (G.online) start(); };

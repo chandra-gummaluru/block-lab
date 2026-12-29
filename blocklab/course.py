@@ -41,6 +41,8 @@ WORLD_ID_RE = re.compile(r'^[a-z0-9][a-z0-9-]{0,39}$')
 BUILTIN_COMMANDS = {'who': 'list who is here', 'time': 'set the time of day', 'weather': 'set the weather', 'mode': 'switch creative/survival'}
 DEFAULT_RULES = {'mode': None, 'build': True, 'chat': True, 'console': False, 'commands': ['who'],
                  'schedule': {'limit': False, 'sessions': [], 'from': '', 'until': ''}}
+# What the whole server lets students do. Off here is off in every world, whatever the world's own rules say. (Making, changing and deleting worlds isn't here: that's never for students.)
+STUDENTS = {'tutorial': True, 'chat': True, 'console': True, 'commands': True}
 DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 TIME_RE = re.compile(r'^([01]?\d|2[0-3]):([0-5]\d)$')
 COMMAND_RE = re.compile(r'^[a-z][a-z0-9_-]{0,30}$')
@@ -583,13 +585,25 @@ class Course:
         if len(left) != len(ch['removed']): ch['removed'] = left; self._save_students(ch)
 
     # ----- the course's name, and the time zone new worlds start with -----
-    def set_info(self, name=None, timezone=None, sections=None):
+    def student_settings(self):
+        got = self.cfg.get('students') or {}
+        return {k: bool(got.get(k, v)) for k, v in STUDENTS.items()}
+
+    def student_rules(self, wid):
+        """What students can do in a world: its own rules, less what's turned off for the whole server."""
+        r, s = self.rules(wid), self.student_settings()
+        for k in ('chat', 'console'): r[k] = r[k] and s[k]
+        if not s['commands']: r['commands'] = []
+        return r
+
+    def set_info(self, name=None, timezone=None, sections=None, students=None):
         if name is not None:
             name = ' '.join(str(name).split())[:60]
             if not name: raise CourseError('Give the course a name, like CSC258 Winter 2027.')
             self.cfg['name'] = self.name = name
         if timezone is not None: self.cfg['timezone'] = self.clean_tz(timezone)
         if isinstance(sections, list): self.set_course_sections(sections)
+        if isinstance(students, dict): self.cfg['students'] = {**self.student_settings(), **{k: bool(v) for k, v in students.items() if k in STUDENTS}}
         write_json(self.dir / 'course.json', self.cfg)
 
     # ----- worlds -----

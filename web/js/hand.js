@@ -4,10 +4,13 @@ import { G } from './state.js';
 import './effects.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
 import { ITEMS, SOLID, getBlock, topAt } from './engine.js';
+import { plainArt } from './icons.js';
 import { SKY_MIN, camera, dayU, lightAt, renderer, scene, shaderTime, solidMat } from './render.js';
 import { EYE, player } from './player.js';
 import { dropLook, mouse } from './interaction.js';
 
+// Seen through a lens of its own, a longer one than the world's: that one is so wide that a cube close by and off to the side looks stretched
+const eye = new THREE.PerspectiveCamera(46, 1, 0.05, 20), BACK = 0.6;
 const own = new THREE.Scene(), root = new THREE.Group(), arm = new THREE.Group(), grip = new THREE.Group(); own.fog = scene.fog; own.add(root); root.matrixAutoUpdate = false; root.add(arm, grip);
 const box = (w, h, d, color, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshBasicMaterial({ color })); m.position.set(x, y, z); m.base = new THREE.Color(color); return m; };
 // a box whose sides are a little darker than its top, like the rest of the game
@@ -32,10 +35,27 @@ function halo() {
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const d = Math.hypot(x - 7.5, y - 7.5) / 8, a = Math.max(0, 1 - d); g.fillStyle = `rgba(255,170,70,${(Math.round(a * a * 6) / 6 * 0.5).toFixed(3)})`; g.fillRect(x, y, 1, 1); }
   haloTex = new THREE.CanvasTexture(c); haloTex.magFilter = haloTex.minFilter = THREE.NearestFilter; haloTex.colorSpace = THREE.SRGBColorSpace; return haloTex;
 }
+/** A picture as a thing you can hold: a little box for each of its pixels, as thick as a pixel. */
+const thick = {};
+function solidArt(item, art) {
+  if (thick[item]) return thick[item];
+  const N = art.width, d = art.getContext('2d').getImageData(0, 0, N, N).data, on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 127, T = 0.5 / N, pos = [], col = [], idx = [], c = new THREE.Color();
+  let x0 = N, x1 = 0, y0 = N, y1 = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (on(x, y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
+  const ox = (x0 + x1) / 2, quad = (k, ...p) => { const b = pos.length / 3; for (const q of p) { pos.push(...q); col.push(c.r * k, c.g * k, c.b * k); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    if (!on(x, y)) continue; const i = (y * N + x) * 4, a = (x - ox) / N, b = a + 1 / N, h = (y1 - y) / N, l = h - 1 / N; c.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace);
+    quad(1, [a, l, T], [b, l, T], [b, h, T], [a, h, T]); quad(.8, [b, l, -T], [a, l, -T], [a, h, -T], [b, h, -T]);
+    if (!on(x - 1, y)) quad(.62, [a, l, -T], [a, l, T], [a, h, T], [a, h, -T]); if (!on(x + 1, y)) quad(.62, [b, l, T], [b, l, -T], [b, h, -T], [b, h, T]);
+    if (!on(x, y - 1)) quad(1.12, [a, h, T], [b, h, T], [b, h, -T], [a, h, -T]); if (!on(x, y + 1)) quad(.45, [a, l, -T], [b, l, -T], [b, l, T], [a, l, T]);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeBoundingSphere(); return thick[item] = g;
+}
 /** What an item looks like in a hand, about the point it's held at. */
 function model(item) {
   if (item === 'torch') return torchModel(); if (!ITEMS[item]) return new THREE.Group();
-  const look = dropLook(item), g = new THREE.Group(), m = new THREE.Mesh(look.geo, look.flat ? look.mat.clone() : solidMat); g.add(m); g.flat = look.flat;
+  const look = dropLook(item), g = new THREE.Group(), art = look.flat && plainArt(item), tool = !!ITEMS[item].tool;
+  if (art) { const m = new THREE.Mesh(solidArt(item, art), new THREE.MeshBasicMaterial({ vertexColors: true })), k = tool ? 0.62 : 0.4; m.scale.setScalar(k); m.position.y = tool ? -0.1 : -0.04; m.frustumCulled = false; g.add(m); g.flat = true; return g; }
+  const m = new THREE.Mesh(look.geo, look.flat ? look.mat.clone() : solidMat); g.add(m); g.flat = look.flat;
   if (look.flat) { if (!look.mat.map?.image) (look.ready ||= []).push(() => { m.material.map = look.mat.map; m.material.needsUpdate = true; }); const k = ITEMS[item].tool ? 0.62 : 0.4; m.scale.setScalar(k); m.position.set(0, ITEMS[item].tool ? 0.2 : 0.14, 0); }
   else { look.geo.computeBoundingBox(); const b = look.geo.boundingBox; m.scale.setScalar(0.29); m.position.set(0.02, 0.05 - (b.max.y - 0.5) * 0.29 * 0.9, 0); }      // something low is held higher, so that it shows
   m.frustumCulled = false; return g;
@@ -75,12 +95,13 @@ export function drawHand(dt) {
   if (s.item === 'torch') grip.rotation.set(-0.18 - w * 0.7, 0.2, -0.12 + w * 0.2);
   else if (s.model?.flat) grip.rotation.set(-0.12 - w * 1.05, -1.15 + w * 0.25, 0.22 + w * 0.1);
   else grip.rotation.set(-w * 0.8, 0.75 + w * 0.3, 0);
-  camera.updateMatrixWorld(); root.matrix.copy(camera.matrixWorld); root.matrixWorldNeedsUpdate = true;
-  const auto = renderer.autoClear; renderer.autoClear = false; renderer.clearDepth(); renderer.render(own, camera); renderer.autoClear = auto;
+  for (const o of [arm, grip]) o.position.z -= BACK;
+  camera.updateMatrixWorld(); eye.position.copy(camera.position); eye.quaternion.copy(camera.quaternion); if (eye.aspect !== camera.aspect) { eye.aspect = camera.aspect; eye.updateProjectionMatrix(); } root.matrix.copy(camera.matrixWorld); root.matrixWorldNeedsUpdate = true;
+  const auto = renderer.autoClear; renderer.autoClear = false; renderer.clearDepth(); renderer.render(own, eye); renderer.autoClear = auto;
 }
 
 /** What another player holds: put into their hand, a group in front of them. lit: it's a torch that burns. */
 export function inTheirHand(hand, item, lit) {
-  if (hand.item !== item) { hand.item = item; hand.clear(); hand.model = null; if (item) { try { hand.model = model(item); } catch (e) { return; } const flat = hand.model.flat; hand.model.scale.setScalar(item === 'torch' ? 1 : 0.95); if (flat) hand.model.rotation.set(-0.5, -Math.PI / 2, 0); hand.add(hand.model); } }
+  if (hand.item !== item) { hand.item = item; hand.clear(); hand.model = null; if (item) { try { hand.model = model(item); } catch (e) { return; } const flat = hand.model.flat; hand.model.scale.setScalar(item === 'torch' ? 1 : 0.95); if (flat) { hand.model.rotation.set(-0.5, -Math.PI / 2, 0); hand.model.position.y = -0.09; } hand.add(hand.model); } }
   hand.lit = lit;
 }

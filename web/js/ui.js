@@ -304,8 +304,14 @@ let lockAsked = -1e9;   // when the game last asked for the mouse
 let lockWorks = false;   // the browser has given the game the mouse before (some embedded pages never do: there, moving the mouse still looks around)
 let freeSince = 0;   // since when the game has been playing without the mouse; 0: it has it
 const locked = () => !!document.pointerLockElement;
+// Esc closes what's open and no more. The browser also takes the mouse away for as long as the key is down, so the game asks for the mouse only once it's up,
+// and until a moment after that losing the mouse, or the same key again as it repeats, doesn't pause the game.
+let escDown = false, escAt = -1e9;
+const escClosed = () => escDown || performance.now() - escAt < 400;
+addEventListener('keydown', e => { if (e.code === 'Escape' && !e.repeat && !['playing', 'paused', 'title', 'dead'].includes(G.state)) escDown = true; }, true);
+addEventListener('keyup', e => { if (e.code === 'Escape' && escDown) { escDown = false; escAt = performance.now(); if (G.state === 'playing') lockPointer(); } }, true);
 export function lockPointer() {
-  if (locked()) return;
+  if (locked() || escDown) return;
   lockAsked = performance.now(); freeSince ||= lockAsked;
   try { const r = canvas.requestPointerLock(); if (r && r.catch) r.catch(() => {}); } catch (e) { /* embedded page */ }
 }
@@ -323,12 +329,12 @@ setInterval(keepMouse, 100);
 // chat) can be reported just after the game asked for the mouse back, so ignore releases right after asking.
 document.addEventListener('pointerlockchange', () => {
   if (locked()) { lockWorks = true; lockAsked = -1e9; }   // it has the mouse: the next release is the player's
-  else if (G.state === 'playing' && performance.now() - lockAsked > 250) pause();
+  else if (G.state === 'playing' && performance.now() - lockAsked > 250 && !escClosed()) pause();
   keepMouse();
 });
 addEventListener('keydown', e => { if (G.state === 'playing' && lockWorks && !locked() && e.code !== 'Escape') lockPointer(); }, true);
-export function showScreen(id) { for (const s of ['title', 'courseScreen', 'worldsScreen', 'createScreen', 'controlsScreen', 'pause', 'dead', 'invScreen', 'stationScreen', 'worldFile', 'texScreen', 'modsScreen']) $(s).classList.toggle('hidden', s !== id); }
-export function pause() { $('quitBtn').textContent = net.single ? 'Save and quit to title' : 'Leave world'; G.state = 'paused'; keys.clear(); mouse.left = mouse.right = false; if (locked()) document.exitPointerLock(); showScreen('pause'); $('rdVal').textContent = G.RENDER_DIST; $('soundBtn').textContent = (G.soundOn ? 'On' : 'Off'); $('pauseInfo').textContent = `${net.single ? `Seed ${SEED} · ${cap(settings.worldType)} world · tick ${tickCount}. ` : ''}${G.away ? '' : 'The world is saved automatically.'}`; save(); }
+export function showScreen(id) { for (const s of ['title', 'courseScreen', 'worldsScreen', 'createScreen', 'pause', 'dead', 'invScreen', 'stationScreen', 'worldFile', 'texScreen', 'modsScreen']) $(s).classList.toggle('hidden', s !== id); }
+export function pause() { $('quitBtn').textContent = G.away ? 'Leave the tutorial' : net.single ? 'Save and quit to title' : 'Leave world'; G.state = 'paused'; keys.clear(); mouse.left = mouse.right = false; if (locked()) document.exitPointerLock(); showScreen('pause'); $('rdVal').textContent = G.RENDER_DIST; $('soundBtn').textContent = (G.soundOn ? 'On' : 'Off'); $('pauseInfo').textContent = `${net.single && !G.away ? `Seed ${SEED} · ${cap(settings.worldType)} world · tick ${tickCount}. ` : ''}${G.away ? '' : 'The world is saved automatically.'}`; save(); }
 export function resume() { showScreen(null); G.state = consoleOpen ? 'console' : 'playing'; initAudio(); if (!consoleOpen) lockPointer(); }
 export function die(why) { G.state = 'dead'; keys.clear(); mouse.left = mouse.right = false; if (document.pointerLockElement) document.exitPointerLock(); $('deathMsg').textContent = `${why || ''} Your inventory is kept.`; showScreen('dead'); }
 $('resumeBtn').onclick = resume;
@@ -342,8 +348,6 @@ document.addEventListener('mousemove', e => {
 });
 // Buttons click
 document.addEventListener('pointerdown', e => { if (e.button === 0 && e.target.closest?.('button')) { initAudio(); uiClick(); } }, true);
-let controlsFrom = 'title';
-export function openControls(from) { controlsFrom = from; showScreen('controlsScreen'); }
 
 // The inventory's Recipes tab: every recipe the world has (mods' too), drawn as the crafting-table shape, then what a campfire cooks.
 // Recipes that differ only in which kind of an ingredient they take (planks from any log) share one card whose icons take turns.
@@ -528,8 +532,6 @@ $('stationList').addEventListener('click', e => {
 $('stationSearch').oninput = renderStation; $('stationCan').onchange = renderStation;
 $('stationClose').onclick = () => closeStation();
 hooks.openStation = openStation;
-if ($('controlsBtn')) $('controlsBtn').onclick = () => openControls('pause');
-$('controlsBack').onclick = () => showScreen(controlsFrom);
 $('respawnBtn').onclick = () => { Object.assign(player, { ...FRESH_STATS, health: 20, hunger: 20, air: 10, exhaustion: 0, fallPeak: null }); G.lastBars = ''; player.pos.set(...(G.spawn                            )); player.vel.set(0, 0, 0); resume(); };
 $('quitBtn').onclick = () => quitToTitle();
 $('rdMinus').onclick = () => { G.RENDER_DIST = Math.max(2, G.RENDER_DIST - 1); buildSpiral(); $('rdVal').textContent = G.RENDER_DIST; };
@@ -550,7 +552,7 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyQ' && hooks.may('drop')) throwHeld(e.ctrlKey || e.metaKey);
     if (e.code === 'KeyN') nameTarget();
     if (e.code === 'KeyF' && G.mode === 'creative') { player.flying = !player.flying; player.vel.set(0, 0, 0); toast(player.flying ? 'Flying' : 'Walking'); }
-    if (e.code === 'Escape') pause();
+    if (e.code === 'Escape' && !e.repeat && !escClosed()) pause();
     if (e.code === 'Backquote' && hooks.may('console')) { e.preventDefault(); if (G.rules && !G.rules.console) toast('The script console is turned off in this world.'); else openConsole(); }
   } else if (G.state === 'inventory' && e.code === 'KeyE' && ['recipeSearch', 'palSearch'].includes(document.activeElement?.id)) { /* typing a search */ }
   else if (G.state === 'station' && (e.code === 'Escape' || (e.code === 'KeyE' && document.activeElement?.id !== 'stationSearch'))) closeStation();
@@ -558,7 +560,7 @@ addEventListener('keydown', e => {
   else if (G.state === 'console' && e.code === 'Escape') { e.preventDefault(); closeConsole(); }
 });
 addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => { keys.clear(); mouse.left = mouse.right = false; if (lockWorks && G.state === 'playing' && !locked()) pause(); });
+addEventListener('blur', () => { escDown = false; keys.clear(); mouse.left = mouse.right = false; if (lockWorks && G.state === 'playing' && !locked()) pause(); });
 addEventListener('mousemove', e => {
   if (G.state === 'playing') {
     if (needsClick()) return;

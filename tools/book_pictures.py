@@ -57,7 +57,7 @@ async def draw():
         pg = await b.new_page(viewport={'width': 600, 'height': 500}); errors = []; pg.on('pageerror', lambda e: errors.append(str(e)))
         await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_timeout(2500)
         await pg.evaluate("game.newWorld({seed:5,mode:'creative',name:'pictures',worldType:'flat',weather:false,animals:false,daylight:false,mods:['circuits','power','outpost']})")
-        await pg.evaluate("import('/js/engine.js').then(e => { window.near = () => [-1, 0, 1].every(x => [-1, 0, 1].every(z => e.getChunk(x, z))); })")
+        await pg.evaluate("Promise.all([import('/js/engine.js'), import('/js/state.js')]).then(([e, s]) => { window.near = () => s.G.online && [-1, 0, 1].every(x => [-1, 0, 1].every(z => e.getChunk(x, z))); })")
         await pg.wait_for_function('window.near()', timeout=90000); await pg.wait_for_timeout(2000)      # the ground the parts are set up over
         out = await pg.evaluate((ROOT / 'tools' / 'book_pictures.js').read_text(encoding='utf-8'), data())
         await b.close()

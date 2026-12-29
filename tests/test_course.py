@@ -38,6 +38,27 @@ class CourseTest(unittest.TestCase):
         except CourseError as e: return str(e)
         return conn['out']
 
+    def test_what_students_can_never_do(self):
+        """Whatever their browser sends, a student makes, changes and deletes no worlds, and gets none of the staff's pages. A member of staff who isn't an owner makes none either."""
+        c = self.course; boss = self.conn(); self.msg(boss, t='staffSignIn', email='prof@utoronto.ca', password='correct horse'); self.msg(boss, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'})
+        before = [w['id'] for w in c.worlds()], json.dumps(c.cfg, sort_keys=True); ann = self.sign_in_student('ann.lee@mail.utoronto.ca')
+        for m in ({'t': 'worldCreate', 'title': 'Mine'}, {'t': 'create', 'name': 'Mine'}, {'t': 'import', 'data': {}}, {'t': 'open', 'name': 'x'}, {'t': 'delete', 'name': 'lab-1'}, {'t': 'worldSet', 'world': 'lab-1', 'title': 'Mine', 'rules': {}},
+                  {'t': 'worldDelete', 'world': 'lab-1', 'name': 'Lab 1'}, {'t': 'worldMods', 'world': 'lab-1', 'mods': ['outpost']}, {'t': 'courseSet', 'name': 'Mine', 'students': {'chat': False}}, {'t': 'groupSet', 'world': 'lab-1', 'email': 'ann.lee@mail.utoronto.ca', 'group': 'g9'}, {'t': 'emailSet', 'settings': {}}):
+            self.assertIn('Only course staff', self.msg(ann, **m), m)
+        self.assertEqual((([w['id'] for w in c.worlds()]), json.dumps(c.cfg, sort_keys=True)), before)
+        with mock.patch.object(c, 'session', return_value={'email': 'ta@utoronto.ca', 'name': 'TA', 'role': 'staff'}): ta = self.conn(); self.msg(ta, t='hello', session='x'); self.assertIn('Only the server owner', self.msg(ta, t='worldCreate', title='Mine'))
+
+    def test_what_the_whole_server_lets_students_do(self):
+        c = self.course; boss = self.conn(); self.msg(boss, t='staffSignIn', email='prof@utoronto.ca', password='correct horse'); self.msg(boss, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'}); wid = 'lab-1'
+        c.set_group(wid, 'ann.lee@mail.utoronto.ca', 'g01'); self.msg(boss, t='worldSet', world=wid, hidden=False, rules={**c.rules(wid), 'console': True, 'commands': ['who', 'time']})
+        ann = self.sign_in_student('ann.lee@mail.utoronto.ca'); lobby = lambda: self.msg(ann, t='worlds')[-1]['course']; self.assertTrue(lobby()['tutorial']); self.assertNotIn('students', lobby())
+        self.assertIsInstance(self.msg(ann, t='join', world=wid), list); p = ann['player']; self.assertEqual((p.rules['chat'], p.rules['console'], sorted(p.rules['commands'])), (True, True, ['time', 'who']))
+        off = {'tutorial': False, 'chat': False, 'console': False, 'commands': False, 'worlds': True}; got = self.msg(boss, t='courseSet', students=off); self.assertEqual(got[-1]['course']['students'], {k: False for k in ('tutorial', 'chat', 'console', 'commands')})
+        self.assertEqual((p.rules['chat'], p.rules['console'], p.rules['commands'], p.rules['build']), (False, False, [], True))      # at once, for whoever is playing
+        self.assertEqual((c.rules(wid)['chat'], sorted(c.rules(wid)['commands'])), (True, ['time', 'who']))                                    # and the world's own rules are as they were
+        self.msg(ann, t='leave'); self.assertFalse(lobby()['tutorial']); self.msg(boss, t='courseSet', students={'chat': True}); self.assertEqual((c.student_rules(wid)['chat'], c.student_rules(wid)['console']), (True, False))
+        self.assertFalse(Course(self.tmp / 'course').student_settings()['console'])
+
     def test_a_ready_made_world_replaces_the_template(self):
         c = self.course; wid = 'lab-1'; boss = self.conn(); self.msg(boss, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
         self.msg(boss, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'}); d = c.world_dir(wid)

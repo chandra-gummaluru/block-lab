@@ -478,17 +478,21 @@ def build(site):
         for y in (59, 60): s.set(x, y, south, 'mahogany_trapdoor', 4 | N)
     for x in range(-3, 2):                                      # firewood along the back
         for y in (58, 59): s.set(x, y, north, *ALONG)
-    # a hatch down to the cellar, in the far corner, facing the door: its wide trapdoor stands open against the wall. One ladder, and a step down to it.
-    for y in range(50, 58): s.set(4, y, -26, 'ladder', S_)
-    for y in range(50, 57): s.set(4, y, -25, 'spruce_log')
-    s.set(4, 57, -27, 'air'); s.set(4, 56, -27, 'spruce_planks')
-    s.solid.update((4, y, z) for z in (-26, -25) for y in range(50, 58)); s.solid.update((4, y, -27) for y in (56, 57))
-    for z in (-27, -26): s.set(4, 58, z, 'spruce_trapdoor', 4 | E)
-    # a loft over the door, to sleep in, with a ladder up the front wall: three beds under the window, each with a shelf over it, and nothing else
+    for y in (58, 59): s.set(2, y, north, 'cobblestone')           # against a stone post, with a cable down inside it: the wall in front of it is full
+    s.set(2, 60, north, 'cobblestone_slab')
+    # one ladder all the way, up the front wall beside the door: from the cellar, where it's on a post, through a hatch in the floor, which is shut, and on up to the loft
+    for y in range(50, 57):
+        s.set(2, y, -20, 'spruce_log'); s.set(2, y, -21, 'ladder', S_)
+        if y > 52:
+            for x, z in ((1, -21), (3, -21), (2, -22)):
+                if (y, z) != (53, -22): s.set(x, y, z, 'cobblestone')
+    s.set(2, 57, -21, 'mahogany_trapdoor', N | 8); s.solid.update((x, y, z) for x in (1, 2, 3) for y in range(50, 58) for z in (-22, -21, -20))
+    for y in (50, 51, 52): s.set(4, y, -26, 'spruce_log')
+    # a loft over the door, to sleep in, at the top of the ladder: three beds under the window, each with a shelf over it, and nothing else
     for x in range(x0 + 1, x1):
         for z in (-24, -23, -22, -21): s.set(x, 61, z, *(ACROSS if z == -24 else ('larch_planks', 0)))
-    for y in range(58, 62): s.set(-2, y, -21, 'ladder', S_)
-    for x, bed in ((-1, 'red_bed'), (1, 'blue_bed'), (3, 'green_bed')): s.set(x, 62, -21, bed, S_ | 8); s.set(x, 62, -22, bed, S_)      # heads to the wall
+    for y in range(58, 62): s.set(2, y, -21, 'ladder', S_)
+    for x, bed in ((1, 'red_bed'), (-1, 'blue_bed'), (-3, 'green_bed')): s.set(x, 62, -21, bed, S_ | 8); s.set(x, 62, -22, bed, S_)      # heads to the wall
     for x in range(-3, 4): s.set(x, 62, -24, 'spruce_fence')      # and a rail along the edge
     # a dormer on the east side of it, with a door out to a deck laid on the roof
     for x in (3, 4, 5):
@@ -501,7 +505,8 @@ def build(site):
     s.set(3, 63, -22, 'air')
     for y in (62, 63): s.set(3, y, -23, 'air'); s.set(4, y, -22, 'glass_pane')
     s.set(4, 62, -23, 'mahogany_door', E); s.set(4, 63, -23, 'mahogany_door', E | 8)
-    for x in (-1, 1, 3): s.set(x, 63, z1, 'teak_shelves', S_)
+    for x in (1, -1, -3): s.set(x, 63, z1, 'teak_shelves', S_)
+    for z in (-23, -22, -21): s.set(0, 62, z, 'blue_carpet')
     dk = range(-25, -19)
     for x in range(5, 9):
         for z in dk:
@@ -519,10 +524,10 @@ def build(site):
     s.set(-3, 59, z0 + 1, 'outpost:thermometer', 1 << 2); s.call((-3, 59, z0 + 1), 'Indoor temperature sensor (tmp1, 5 bits)'); s.plug('tmp1', (-3, 59, z0), 4, part=(-3, 59, z0 + 1)); s.solid.add((-3, 59, z0 + 1))
     # The beacon (Labs 1 and 5), on the right past the hatch: the switch's plate, and the light's two over it, so that one piece of wire between them joins the two.
     # The light's cable comes out in the floor of the deck too, where the light itself goes
-    # The house light (Lab 1): its circuit goes on the floor in the corner under that, with an outlet in the floor beside it (the wall there is full of the display's cables), and its cable goes up the wall to where the light goes
-    s.plate('lgt1', (4, 58, z0), N); s.plate('lgt1', (4, 60, z0), N); s.plug('power', (2, Y, z0 + 1), 2, '')
+    # The house light (Lab 1): its circuit goes on the floor in the corner under that, with an outlet at the foot of the wall beside it, and its cable goes up the wall to where the light goes
+    s.plate('lgt1', (4, 58, z0), N); s.plate('lgt1', (4, 60, z0), N); s.outlet(2, 58, z0, N)
     for x, y, z, b in ((-5, 58, -30, W), (3, 58, z1, S_)): s.outlet(x, y, z, b)      # and more, wherever somebody might need one: by the back wall, by the workshop, and in the loft, between the beds
-    s.plug('power', [(2, y, z1) for y in (62, 61, 60)], 5, '')
+    s.plug('power', [(-2, y, z1) for y in (62, 61, 60)], 5, '')
     s.outlet(5, 58, z1, N); s.outlet(-5, 58, z0, S_)      # and outside, by the front door and at the back: from there the players run cable to where they build
     s.plug('power', (5, 58, -25), 1, part=(4, 58, -25))      # the workshop's own
     s.plate('swt1', (5, 59, -29), E); s.plate('bcn3', (5, 61, -29), E); s.plug('bcn3', (7, 61, -23), 2, 'bcn3', 1)
@@ -545,7 +550,14 @@ def build(site):
         if b: s.set(4, 59, z, b, W)
     rack(-25, [{'item': 'outpost:disk', 'count': 1} for _ in range(4)] + [{'item': 'outpost:schematic_disk', 'count': 4}, *({'item': f'outpost:schematic_{n}', 'count': 4} for n in ('radio', 'battery', 'daylight', 'soldering_iron'))])
     state = s.room.mods.mods['outpost'].outpost['state'](); rack(-24, fabricator.scrap(state.pop('materials'))); state['unpacked'] = True      # the scrapped parts
-    s.set(2, 58, -21, 'book_stand', S_)                         # and the book, by the door
+    s.set(-2, 58, -21, 'book_stand', S_)                        # and the book, on the other side of the door from the ladder
+    # what makes it a home: a corner to read in, under the window beside the book, with a rug and two armchairs by the stove; plants, pictures, and a chest for people's own things
+    s.set(-4, 58, -22, 'red_armchair', W); s.set(-3, 58, -21, 'green_armchair', S_); s.set(-4, 58, -21, 'potted_fern')
+    for x in range(-3, 2):
+        for z in (-24, -23, -22): s.set(x, 58, z, 'orange_carpet' if z == -23 and -3 < x < 1 else 'red_carpet')
+    s.set(4, 58, -27, 'spruce_chest', E); s.set(4, 58, -26, 'potted_fern'); s.set(0, 59, -27, 'potted_flower'); s.set(-4, 58, -31, 'potted_flower')
+    s.set(4, 60, -27, 'picture', E); s.set(-4, 60, -29, 'picture', W)
+    s.set(-5, 60, -28, 'teak_shelves', W); s.w.boxes['-5,60,-28'] = [{'item': i, 'count': n} for i, n in (('wooden_bowl', 1), ('wooden_bowl', 1), ('wooden_bowl', 1), ('tomato', 1), ('onion', 1), ('carrot', 1), ('potato', 1), ('cabbage', 1), ('lettuce', 1))]
     # a table to eat at
     for x in (-1, 0): s.set(x, 58, -27, 'spruce_table'); s.set(x, 58, -28, 'spruce_chair', N); s.set(x, 58, -26, 'spruce_chair', S_)
     # what came off the plane, in a chest beside the front door
@@ -885,11 +897,8 @@ def build(site):
             for y in up: s.set(c[0], y, c[2], 'air')
     print(sum(g[2] for g in grown), 'old trees,', sum(not g[2] for g in grown), 'others;', len(woody - held), 'loose leaves')
 
-    # ===================== signs and name plates (each terminal has its own name on it) =====================
-    s.label(-14, 51, -24, 'Lake', W); s.label(-13, 51, -27, 'Rain barrel', N); s.label(-9, 52, -27, 'House tank', N); s.label(-9, 51, -21, 'Garden tank', S_)
-    s.label(-4, 60, z0 + 1, 'Heating', N); s.label(-3, 60, z0 + 1, 'tmp1', N); s.label(18, 60, -21, 'Heating', E); s.label(18, 60, -20, 'tmp2', E); s.label(18, 60, -19, 'Drift', E); s.label(-10, 52, -27, 'Low water', N); s.label(10, 60, -21, 'Frost', E)
-    s.label(4, 60, -30, 'Beacon', E); s.label(7, 51, -24, 'Smelting', E); s.label(6, 51, -20, 'Crafting', S_); s.label(1, 60, z0 + 1, 'Display', N); s.label(4, 60, -27, 'Cellar', E)
-    for x, z, text, b in ((5, -18, 'Cave', E), (-6, -18, 'Fishing', W)):          # and where the two paths go
+    # ===================== where the two paths go (indoors there are no signs: every plate has its own name on it, and everything says what it is when you point at it) =====================
+    for x, z, text, b in ((5, -18, 'Cave', E), (-6, -18, 'Fishing', W)):
         s.clear(x, z); s.sign(x, s.H(x, z) + 1, z, text, b | 8)
 
     # ===================== lay it all =====================
@@ -1010,7 +1019,43 @@ def build(site):
         while s.get(x, low - 1, z) in trunks: low -= 1
         if y - low < 3 and s.get(x, low - 1, z) in ('grass', 'dirt', 'turf', 'stone', 'cobblestone', 'gravel', 'andesite', 'andesite_rubble', 'sand'):
             for q in range(low, y + 1): s.set(x, q, z, 'air')
+    tidy(s)
     return {'laid': laid, 'robot': (rx, ry, rz), 'filter': (ix, f + 1, fz), 'intake': (ix, LAKE, iz)}
+
+
+def tidy(s):
+    """Whatever clearing and digging left hanging: leaves that no tree holds (from leaf to leaf, side by side, to a branch), wood the same, and plants with no ground under them."""
+    x0, x1, z0, z1, y0 = -80, 80, -72, 64, 30; reg = s.w.reg; kind = {}
+    for b in reg.blocks:
+        if b: kind[b.id] = 'leaf' if b.name.endswith('leaves') else 'log' if b.name.endswith('_log') or b.name == 'log' else 'plant' if b.cross and b.name not in ('vine', 'torch') else 'vine' if b.name == 'vine' else 'solid' if reg.solid[b.id] else ''
+    cells = {}
+    for cx in range(x0 >> 4, x1 >> 4):
+        for cz in range(z0 >> 4, z1 >> 4):
+            data = np.asarray(s.w.chunk(cx, cz).data).reshape(128, 16, 16)
+            for y, z, x in zip(*np.nonzero(data[y0:])):
+                k = kind.get(int(data[y0 + y, z, x]))
+                if k: cells[cx * 16 + int(x), y0 + int(y), cz * 16 + int(z)] = k
+    edge = lambda c: c[0] in (x0, x1 - 1) or c[2] in (z0 >> 4 << 4, (z1 >> 4 << 4) - 1); round_ = [(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) if (a, b, c) != (0, 0, 0)]
+    gone = {}
+    for c in [c for c, k in cells.items() if k == 'log']:                  # a trunk that something grew under: down to the ground with it
+        low, n = add(c, (0, -1, 0)), s.get(*c)
+        if cells.get(low) in ('log', 'solid', 'leaf') or not any(cells.get(add(c, (0, i, 0))) == 'log' for i in (1, 2)): continue
+        gap = [low]
+        while len(gap) < 4 and cells.get(add(gap[-1], (0, -1, 0))) in (None, 'plant'): gap.append(add(gap[-1], (0, -1, 0)))
+        if cells.get(add(gap[-1], (0, -1, 0))) == 'solid':
+            for q in gap: cells[q] = 'log'; s.set(*q, n); gone['trunks mended'] = gone.get('trunks mended', 0) + 1
+    todo = [c for c, k in cells.items() if k in ('log', 'leaf') and (edge(c) or (any(cells.get(add(c, d)) == 'solid' for d in SIX) if k == 'log' else cells.get(add(c, (0, -1, 0))) == 'solid'))]; held = set(todo)
+    while todo:
+        c = todo.pop(); k = cells[c]
+        for d in round_:
+            q = add(c, d); to = cells.get(q)
+            if q not in held and to in ('log', 'leaf') and (sum(map(abs, d)) == 1 or k == to == 'log'): held.add(q); todo.append(q)
+    for c in [c for c, k in cells.items() if k in ('log', 'leaf') and c not in held]: gone[cells[c]] = gone.get(cells[c], 0) + 1; del cells[c]; s.set(*c, 'air')
+    for c in sorted((c for c, k in cells.items() if k in ('plant', 'vine')), key=lambda c: (cells[c] == 'vine', c[1] if cells[c] == 'plant' else -c[1])):
+        n = s.get(*c); under = cells.get(add(c, (0, -1, 0)))
+        ok = n == 'lily_pad' or under in ('solid', 'log', 'leaf') or n == 'cattail' and s.get(*add(c, (0, -1, 0))) == n if cells[c] == 'plant' else cells.get(add(c, (0, 1, 0))) in ('solid', 'log', 'leaf', 'vine') or any(cells.get(add(c, d)) in ('solid', 'log') for d in SIX if not d[1])
+        if not ok: gone[cells[c] + 's'] = gone.get(cells[c] + 's', 0) + 1; del cells[c]; s.set(*c, 'air')
+    print('left hanging:', gone)
 
 
 def main(out=ROOT / 'sites' / 'wired-to-survive-hut.json'):

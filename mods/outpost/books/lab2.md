@@ -10,7 +10,7 @@ Pipes run from the lake and the rain barrel to both tanks, with a pump to move t
 
 ![The water system. Here the rain barrel is filling the house tank.](water-system.png)
 
-Everything is already cabled to the cellar, where the water controller will go. To get there, climb down the hatch along the right wall of the house. Each cable ends in a cover plate on the wall, with the signal's name on it. The first three letters of a name say what the signal is, and the number says where the thing it belongs to is:
+Everything is already cabled to the cellar, where the water controller will go. To get there, climb down the ladder beside the front door, through the hatch. Each cable ends in a cover plate on the wall, with the signal's name on it. The first three letters of a name say what the signal is, and the number says where the thing it belongs to is:
 
 | Number | Where |
 |---|---|
@@ -37,6 +37,9 @@ In the cellar, what the controller reads is on one side of the room, and what it
 | Turbidity sensor | `mud4` | 1 | 0: the lake is clear. 1: it's muddy. |
 | Ice sensor | `ice4` | 1 | 0: the intake is flowing. 1: it has iced over. |
 | Rain sensor | `wet3` | 1 | 0: it's dry. 1: it's raining or snowing. |
+| Battery | `bat1` | 3 | how many of the bars on its front are lit, from 000 (0) to 110 (6). It's never 111. It takes a new reading every 5 seconds. |
+
+To look at the bits of a value one at a time, use a Splitter: it takes one wide value in at the back, and gives out each of its bits at the front, with the highest bit on the left. You choose how many bits when you place it.
 
 The rules below use these words for how much water there is:
 
@@ -67,6 +70,21 @@ Design one circuit that reads every sensor and drives the pump, the warning ligh
 
 The circuit takes 14 input bits, so its truth table would have 16,384 rows: far too many to write out. Work with Boolean expressions instead. Not every output depends on every input, and working out which bits matter to which output is part of the job.
 
+### Saving coal
+
+There's a second, much smaller problem down here. Keeping the generator's fire going burns half a piece of coal every sol, even if all it does is run a few gates. The battery loses nothing. So it's cheaper to run on the battery, and only bring the generator in now and then to fill it up.
+
+The breaker can do that for you. A 1 on `brk1` cuts the generator off, just as its lever does, and a 0 joins it again. Design a circuit that reads the battery and drives the breaker:
+
+- While the battery has 3 bars or more, cut the generator off.
+- While it has fewer than 3, join it, so that the battery fills and nothing goes dark.
+
+![The battery and the breaker cabled to the second controller.](power-cabling.png)
+
+Around 3 bars, the breaker will switch back and forth every so often. To do better, the circuit would have to remember whether it was filling the battery or using it, and you'll only learn to build circuits that remember in Lab 5.
+
+If the power ever goes out, every gate's output is 0, so the breaker joins the generator again by itself. That's why it's a 1 that cuts it off, and not a 0.
+
 ## Your Tasks
 
 Don't build the water controller as one big tangle of gates. Make these smaller parts one at a time, working down the table, and use the parts you've made to build the next ones. There's room for that on the cellar floor:
@@ -75,7 +93,7 @@ Don't build the water controller as one big tangle of gates. Make these smaller 
 2. Make it a chip, and check that it passes its test bench in the chip tester.
 3. Take it down with your pliers, to make room for the next part. You get back half of its materials, as always, so work the design out on paper first.
 
-Only the last one, `waterctl`, gets wired to the cover plates.
+Only `waterctl` and `powerctl` get wired to the cover plates.
 
 | Chip | Inputs | Outputs | What it works out | Test bench |
 |---|---|---|---|---|
@@ -87,18 +105,21 @@ Only the last one, `waterctl`, gets wired to the cover plates.
 | `pumpctl` | `hneeds`, `hfull`, `gneeds`, `gfull`, `barrelok`, `lakeok` | `pmp1`, `low1`, `tohouse` | whether the pump runs, whether the warning light is on, and whether the water is for the house (1) or the garden (0) | `lab2_pump` |
 | `valvectl` | `pmp1`, `tohouse`, `barrelok` | `vlv1`, `vlv2`, `vlv3`, `vlv4` | which valves to open | `lab2_valves` |
 | `waterctl` | `lvl1`, `lvl2`, `lvl3`, `mud4`, `clg4`, `ice4`, `wet3` | `pmp1`, `low1`, `vlv1`, `vlv2`, `vlv3`, `vlv4` | the whole system: the chips above, wired together | `lab2_waterctl` |
+| `powerctl` | `bat1` (3 bits) | `brk1` | whether to cut the generator off. `bat1` is never 7, so it doesn't matter what it does then. | `lab2_power` |
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 
 ## Putting It in Place
 
-Once `waterctl` passes its test bench, clear the floor of the cellar with your pliers and put the chip in:
+Once `waterctl` and `powerctl` pass their test benches, clear the floor of the cellar with your pliers and put the chips in:
 
-1. Stand with your back to the input plates (`clg4` to `wet3`), facing the outputs (`low1` to `vlv4`).
-2. Place the chip in the middle of the room, in line with `clg4` and `low1`. It's 7 blocks long and runs to your right, so every pin ends up straight across from its own plate.
-3. Lay a straight line of wire from each plate to its pin. The lines are right beside each other, but they don't join. There are 13 lines of 4, so print 56 wires.
-4. Give it power: run cable from the outlet, at the end of the input plates, to the left end of the chip. That takes 5 pieces.
-5. Look at a few of the plates and press I, to check that the values make sense.
+1. Stand with your back to the input plates (`clg4` to `bat1`), facing the outputs (`low1` to `brk1`).
+2. Place `waterctl` in the middle of the room, in line with `clg4` and `low1`. It's 7 blocks long and runs to your right, so every pin ends up straight across from its own plate.
+3. Place `powerctl` right beside it, at its right end. It's 1 block long, and it's in line with `bat1` and `brk1`.
+4. Lay a straight line of wire from each plate to its pin. The lines are right beside each other, but they don't join. There are 15 lines of 4, so print 64 wires.
+5. Give them power: run cable from the outlet, at the end of the input plates, to the left end of `waterctl`. That takes 5 pieces. It goes through to `powerctl` by itself.
+6. Leave the breaker's lever on: the generator is joined only while the lever is on and `brk1` is 0.
+7. Look at a few of the plates and press I, to check that the values make sense.
 
 ## Demo Checklist
 
@@ -112,5 +133,6 @@ Before your demo, make sure you can show your TA:
 - [ ] the house tank topping up to full once both tanks are OK, then the garden tank topping up to full
 - [ ] the pump stopping once both tanks are full
 - [ ] the warning light coming on when the house needs water and nothing can supply it
+- [ ] `powerctl` cutting the generator off while the battery has 3 bars or more, and joining it when it has fewer
 
 Everyone in the group should be ready to explain how any of the chips works.

@@ -129,6 +129,13 @@ BEDROLL = {'boxes': [[1, 0, 0, 15, 2, 16], [2, 2, 0, 14, 4, 14]], 'paint': ['mat
            'head': [[1, 0, 0, 15, 2, 16], [2, 2, 8, 14, 4, 16], [3, 2, 2, 13, 5, 7], [2, 2, 7, 14, 5, 10]], 'headPaint': ['mat', 'top', 'sheet', 'sheet'], 'bed': True}
 # the horn points away from you when you put it down: a foot, a waist, the face on top, and the horn, a little lower and thinner to its tip
 ANVIL = {'boxes': [[2, 0, 3, 14, 3, 13], [3, 3, 4, 13, 4, 12], [5, 4, 5, 11, 8, 11], [4, 8, 4, 12, 9, 13], [3, 9, 4, 13, 14, 16], [4, 10, 2, 12, 14, 4], [5, 11, 1, 11, 14, 2], [6, 12, 0, 10, 14, 1]]}
+ARMCHAIR = {'boxes': [[1, 3, 2, 15, 7, 15], [1, 3, 0, 15, 16, 4], [0, 3, 3, 3, 11, 15], [13, 3, 3, 16, 11, 15], [3, 7, 4, 13, 9, 15], [1, 0, 1, 3, 3, 3], [13, 0, 1, 15, 3, 3], [1, 0, 12, 3, 3, 14], [13, 0, 12, 15, 3, 14]],
+            'paint': ['top'] * 4 + ['seat'] + ['wood'] * 4}
+_POT = [[5, 0, 5, 11, 5, 11], [4, 5, 4, 12, 7, 12], [5, 7, 5, 11, 7.4, 11]]
+POTTED_FLOWER = {'boxes': [*_POT, [7.5, 7, 7.5, 8.5, 12, 8.5], [4.5, 8, 7, 7.5, 9, 9], [8.5, 9.4, 7, 11.5, 10.4, 9], [7, 8.6, 8.5, 9, 9.6, 11.5], [6.9, 12, 5.4, 9.1, 13.3, 10.6], [5.4, 12, 6.9, 10.6, 13.3, 9.1], [7.2, 12.8, 7.2, 8.8, 14, 8.8]], 'paint': ['side', 'side', 'soil'] + ['leaf'] * 4 + ['bloom', 'bloom', 'heart']}
+POTTED_FERN = {'boxes': [*_POT, [7, 7, 7, 9, 13, 9], [3, 9, 7, 7, 10.2, 9], [9, 10, 7, 13, 11.2, 9], [7, 9.6, 3, 9, 10.8, 7], [7, 8.8, 9, 9, 10, 13], [2, 7.6, 7.2, 3.6, 9.4, 8.8], [12.4, 8.6, 7.2, 14, 10.4, 8.8], [7.2, 8.2, 2, 8.8, 10, 3.6], [7.2, 7.4, 12.4, 8.8, 9.2, 14], [5, 12, 6, 11, 13.2, 10], [6.5, 13, 6.5, 9.5, 15.4, 9.5]],
+               'paint': ['side', 'side', 'soil', 'leaf', 'bloom', 'leaf', 'bloom', 'leaf', 'leaf', 'bloom', 'leaf', 'bloom', 'bloom', 'leaf']}
+PICTURE = {'boxes': [[1, 2, 0, 15, 14, 1]], 'wall': True}
 LANTERN = {'boxes': [[5, 0, 5, 11, 8, 11], [6, 8, 6, 10, 10, 10]]}
 
 # Crops: name, display, how it grows (the picture), leaf colour, crop colour, what you harvest, its display, food,
@@ -173,6 +180,7 @@ def build(reg):
     g.furniture()
     g.farming()
     g.kitchen()
+    g.homely()
     return g
 
 
@@ -714,6 +722,22 @@ class _Gen:
             self.recipe('masons_bench', [(full, 3)], f'{full}_stairs', 4)
             if name == 'grey': self.recipe('masons_bench', [('cement', 1), ('sand', 2), ('gravel', 2)], 'concrete', 4)
             else: self.recipe('masons_bench', [('concrete', 4), (f'{name}_dye', 1)], full, 4)
+
+    # ----- what makes a house a home: an armchair, plants in pots, a picture for the wall. Made at the carpenter's bench -----
+    def homely(self):
+        wood = 'tile:planks'
+        for col, disp, wool, c, light in (('red', 'Red', 'red_wool', '#a8483c', '#c46a58'), ('green', 'Green', 'green_wool', '#5b7a4a', '#7c9a66')):
+            cloth, seat = ({'pattern': 'wool', 'color': k} for k in (c, light))
+            self.block(f'{col}_armchair', f'{disp} Armchair', {'top': cloth, 'side': cloth, 'bottom': wood, 'seat': seat, 'wood': wood}, shape='model', model=ARMCHAIR, hardness=1, tool='axe')
+            self.recipe('carpenters_bench', [('planks', 2), ('stick', 4), (wool, 2)], f'{col}_armchair', 1)
+        pot, soil, leaf = {'pattern': 'polished', 'color': '#b5653f'}, {'pattern': 'polished', 'color': '#4a3626'}, {'pattern': 'polished', 'color': '#4f8a3c'}
+        for name, disp, model, bloom, plant in (('potted_flower', 'Potted Flower', POTTED_FLOWER, '#d9534a', 'flower_red'), ('potted_fern', 'Potted Fern', POTTED_FERN, '#6aa84f', 'fern')):
+            self.block(name, disp, {'top': pot, 'side': pot, 'soil': soil, 'leaf': leaf, 'bloom': {'pattern': 'polished', 'color': bloom}, 'heart': {'pattern': 'polished', 'color': '#f0c94a'}}, shape='model', model=model, hardness=0.3, solid=False)
+            self.recipe('carpenters_bench', [('clay', 1), (plant, 1)], name, 1)
+        view = {'pal': {'f': '#5a3d26', 'F': '#7a5636', 's': '#a9cfe6', 'c': '#eef4f6', 'm': '#6d7f95', 'M': '#8fa1b3', 'w': '#f4f6f8', 't': '#3f6b3c', 'T': '#578a4c', 'l': '#4c86b8', 'L': '#7fb0d6', 'g': '#86a854'},
+                'rows': ['ffffffffffffffff', 'fFFFFFFFFFFFFFFf', 'fFFFFFFFFFFFFFFf', 'fFsssssssscsssFf', 'fFsccsswsscccsFf', 'fFsssswMwssssmFf', 'fFsssmMMMmssmMFf', 'fFssmMMMMMmmMMFf', 'fFTtmMMMMMMMMtFf', 'fFTTTtMMMMtTTTFf', 'fFtTllLLllllTtFf', 'fFglllllLLlllgFf', 'fFggglllllggggFf', 'fFFFFFFFFFFFFFFf', 'ffffffffffffffff', 'ffffffffffffffff']}
+        self.block('picture', 'Picture of the Mountains', {'top': view, 'side': view}, shape='model', model=PICTURE, hardness=0.3, tool='axe', solid=False); self.reg.items['picture']['iconSpec'] = view
+        self.recipe('carpenters_bench', [('stick', 4), ('wool', 1)], 'picture', 1)
 
 
 def _shade(hexcol, k):

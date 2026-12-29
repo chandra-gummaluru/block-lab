@@ -135,6 +135,7 @@ class Server:
         player = None
         local = request.remote in ('127.0.0.1', '::1')
         conn = {}   # course: who this browser is signed in as, and where they are
+        behind, making = [], []      # the country behind the title screen: chunks still to send, and the task that sends them
         try:
             async for raw in ws:
                 if raw.type != WSMsgType.TEXT: continue
@@ -143,7 +144,10 @@ class Server:
                 if not isinstance(msg, dict): continue
                 t = msg.get('t')
                 if t == 'preview':
-                    self.send_preview(msg.get('want', []), send); continue
+                    behind.extend(msg['want'][:64] if isinstance(msg.get('want'), list) else []); del behind[:-1200]
+                    if not making or making[-1].done(): making.append(asyncio.create_task(self.send_previews(behind, send)))
+                    continue
+                if t in ('join', 'open', 'create', 'import'): behind.clear()      # they're leaving the title screen
                 if self.course:
                     if t == 'hello' and msg.get('version') != PROTOCOL_VERSION:
                         send({'t': 'error', 'message': f'The server speaks version {PROTOCOL_VERSION} and this page {msg.get("version")}. Reload the page.'}); break
@@ -171,6 +175,7 @@ class Server:
                     try: self.room.handle(player, msg)
                     except Exception as e: self.log('[error] handling', msg.get('t'), repr(e))
         finally:
+            behind.clear()
             if player: self.room.leave(player)
             if conn.get('player'): conn['room'].leave(conn['player'])
             outbox.put_nowait(None); await wtask
@@ -186,16 +191,23 @@ class Server:
         else: m.update({'world': self.room.name, 'motd': self.room.motd, 'players': [p.name for p in self.room.players.values()]})
         return m
 
-    def send_preview(self, want, send):
-        for c in want[:64]:
-            try: cx, cz = int(c[0]), int(c[1])
-            except (TypeError, ValueError, IndexError): continue
-            if (cx, cz) not in self.preview_cache:
-                if len(self.preview_cache) > 400: self.preview_cache.clear()
-                data, biome, tint, temp = self.preview_gen.generate(cx, cz)
-                ch = Chunk(cx, cz, data, biome, tint, temp); ch.refresh_tops()
-                self.preview_cache[(cx, cz)] = b'P' + encode_chunk(None, ch)[1:]
-            send(self.preview_cache[(cx, cz)])
+    async def send_previews(self, behind, send):
+        """Send these, nearest first, letting everything else have its turn after each one that has to be made."""
+        while behind:
+            if self.send_preview(behind.pop(0), send): await asyncio.sleep(0)
+
+    def send_preview(self, c, send):
+        """One chunk of the country behind the title screen, which the tutorial is in too. Returns whether it had to be made."""
+        try: cx, cz = int(c[0]), int(c[1])
+        except (TypeError, ValueError, IndexError, KeyError): return False
+        made = (cx, cz) not in self.preview_cache
+        if made:
+            if len(self.preview_cache) > 1500: self.preview_cache.clear()
+            data, biome, tint, temp = self.preview_gen.generate(cx, cz)
+            ch = Chunk(cx, cz, data, biome, tint, temp); ch.refresh_tops()
+            self.preview_cache[(cx, cz)] = b'P' + encode_chunk(None, ch)[1:]
+        send(self.preview_cache[(cx, cz)])
+        return made
 
     def lobby_message(self, msg, send):
         t, r = msg['t'], self.room
@@ -259,8 +271,9 @@ class Server:
                                'rules': c.rules(w['id']), 'schedule': c.schedule_text(w['id']), 'when': c.access(w['id'])['text'],
                                'timezone': c.tz_name(w['id']), 'mods': c.world_mods(w['id']), 'land': c.world_land(w['id']), 'canUndo': c.can_undo_template(w['id']), 'update': c.template_update(w), 'sections': sorted({g['section'] for g in gl if g['section']}),
                                'noSection': sum(not g['section'] for g in gl), 'events': w.get('events') or [], 'books': c.book_list(w['id'], mods)})
-        m['course']['worlds'] = worlds
+        m['course']['worlds'] = worlds; allowed = c.student_settings(); m['course']['tutorial'] = s['role'] != 'student' or allowed['tutorial']
         if s['role'] != 'student':
+            m['course']['students'] = allowed
             m['course']['sections'] = c.course_sections()
             m['course']['commands'] = [{'name': k, 'help': v} for k, v in BUILTIN_COMMANDS.items()] + self.mod_commands()
         if s['role'] == 'owner': m['course']['deleted'] = c.deleted_worlds(); m['course']['staff'] = c.staff_list(); m['course']['email'] = c.email_settings(); m['course']['timezone'] = c.tz_name()
@@ -279,7 +292,7 @@ class Server:
                 try:
                     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
                         r = Room(Path(d), self.mods_dir, log=lambda *a: None)
-                        r.open('ask', create={'seed': 1, 'settings': {'worldType': 'empty'}, 'mods': ['circuits', 'outpost'] if m == 'outpost' else [m]}); note(r); r.world = None
+                        r.open('ask', create={'seed': 1, 'settings': {'worldType': 'empty'}, 'mods': ['circuits', m] if m in ('outpost', 'power') else [m]}); note(r); r.world = None
                 except Exception as e: self.log(f'[mods] could not list the commands of {m}: {e!r}')
         return [{'name': n, 'help': re.sub(r'\s*Staff: .*$', '', h, flags=re.S), 'mod': m} for n, (m, h, staff) in sorted(known.items()) if n not in BUILTIN_COMMANDS and staff is not True]
 
@@ -412,7 +425,7 @@ class Server:
         c = self.course; w = c.world(wid); wd = c.world_dir(wid)
         if group is None:
             r = Room(wd, self.mods_dir, motd=f'{w.get("title", wid)}: the template every group starts from', mod_ids=self.mod_ids, log=self.log)
-            r.world_rules = c.rules(wid)
+            r.world_rules = c.student_rules(wid)
             self.with_books(r, wid, None).open('template')
         else:
             copies = wd / 'copies'; copies.mkdir(parents=True, exist_ok=True)
@@ -421,7 +434,7 @@ class Server:
                 shutil.copyfile(wd / 'template.json', f)
                 self.log(f'[course] {wid}: made a copy for group {group}')
             r = Room(copies, self.mods_dir, motd=f'{w.get("title", wid)} · group {group}', mod_ids=self.mod_ids, log=self.log)
-            r.world_rules = c.rules(wid)
+            r.world_rules = c.student_rules(wid)
             self.with_books(r, wid, str(group)).open(name)
         r.idle_since = None; r.tz = c.tz(wid)
         self.rooms[key] = r
@@ -491,7 +504,7 @@ class Server:
             # already in there from another tab, or from a connection that dropped a moment ago: that one goes, so there's one of you with one set of things
             for p in list(r.players.values()):
                 if getattr(p, 'email', None) == s['email']: self.kick(r, p, 'You joined this world from another window, so this one has left it.')
-            conn['room'], conn['player'] = r, r.join(s['name'] if staff else c.student_name(s['email']), send, local=staff, rules=None if staff else c.rules(wid), key=s['name'])
+            conn['room'], conn['player'] = r, r.join(s['name'] if staff else c.student_name(s['email']), send, local=staff, rules=None if staff else c.student_rules(wid), key=s['name'])
             conn['player'].email = s['email']
             conn['player'].conn = conn
             if group is not None and not staff: r.system_chat(f'You are in group {group}.', to=conn['player'])
@@ -578,7 +591,7 @@ class Server:
             for (rw, g), r in self.rooms.items():
                 if rw == wid: r.tz = c.tz(wid)
             if isinstance(msg.get('rules'), dict):
-                self.push_rules(wid, c.set_rules(wid, msg['rules']))
+                c.set_rules(wid, msg['rules']); self.push_rules(wid, c.student_rules(wid))
             if isinstance(msg.get('books'), dict): c.set_books(wid, msg['books'])
             if 'books' in msg or 'timezone' in msg: self.books_changed(wid)
             if isinstance(msg.get('events'), list):
@@ -617,7 +630,9 @@ class Server:
             self.log(f'[course] {s["email"]} {"put back the earlier template of" if site is None else "put " + site + " in as the template of"} {wid}')
             send({'t': 'notice', 'message': ('The earlier template is back.' if site is None else 'The template is updated. The old one is kept.') + ' Groups that have already started are unchanged.'}); send(self.course_lobby(conn)); return
         if t == 'courseSet':
-            c.set_info(msg.get('name'), msg.get('timezone'), msg.get('sections'))
+            was = c.student_settings(); c.set_info(msg.get('name'), msg.get('timezone'), msg.get('sections'), msg.get('students'))
+            if c.student_settings() != was:
+                for wid in {w for w, _ in self.rooms}: self.push_rules(wid, c.student_rules(wid))
             self.log(f'[course] {s["email"]} changed the course settings')
             send({'t': 'notice', 'message': 'Course settings saved.'}); send(self.course_lobby(conn)); return
         if t == 'emailSet':

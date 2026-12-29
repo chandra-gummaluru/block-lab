@@ -177,13 +177,18 @@ function artOf(name) {
   if (it.block !== undefined && !it.icon) {   // a block as a little cube (doors, ladders, lanterns have their own pictures)
     const def = BLOCKS[it.block];
     return def.cross ? spriteArt(tileCanvas(def.tiles[0], ICON_TINT[def.tint[0]])) : def.form ? partArt(def) : cubeArt(def, ICON_GRID);
-  } else {   // items: their 16x16 art redrawn at 8x8, so each pixel is twice the size
-    const a64 = document.createElement('canvas'); a64.width = a64.height = 64; const ag = a64.getContext('2d'); ag.imageSmoothingEnabled = false;
-    if (it.draw) it.draw(ag); else if (it.icon) drawPattern(ag, it.icon[0], it.icon[1]);
-    const small = document.createElement('canvas'); small.width = small.height = S; const sg = small.getContext('2d'); sg.imageSmoothingEnabled = false;
-    sg.drawImage(a64, 0, 0, S, S);
-    return spriteArt(small);
-  }
+  } else return spriteArt(smallArt(it));   // items: their 16x16 art redrawn at 8x8, so each pixel is twice the size
+}
+function smallArt(it) {
+  const a64 = document.createElement('canvas'); a64.width = a64.height = 64; const ag = a64.getContext('2d'); ag.imageSmoothingEnabled = false;
+  if (it.draw) it.draw(ag); else if (it.icon) drawPattern(ag, it.icon[0], it.icon[1]);
+  const small = document.createElement('canvas'); small.width = small.height = S; const sg = small.getContext('2d'); sg.imageSmoothingEnabled = false;
+  sg.drawImage(a64, 0, 0, S, S); return small;
+}
+/** An item's picture as it was drawn, 16 pixels square with no outline round it: what it's made of in your hand (hand.js). Null if there's only its icon. */
+export function plainArt(name) {
+  const it = ITEMS[name]; if (it.plan || it.dish) return null; if (it.block === undefined || it.icon) return smallArt(it);
+  const def = BLOCKS[it.block]; return def.cross ? tileCanvas(def.tiles[0], ICON_TINT[def.tint[0]]) : def.form ? partArt(def) : tileCanvas(def.tiles[2], ICON_TINT[def.tint[2]]);
 }
 /** A schematic: blue paper with a grid, and on it the part it's of, in white. */
 function planIcon(of) {
