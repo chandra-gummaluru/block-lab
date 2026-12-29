@@ -128,7 +128,7 @@ def setup_fabricator(api, board, S, tx, room):
 
     api.blocks.define('fabricator', pliers=True, display='Fabricator', hardness=1.5, shape='model', solid=True, facing=True, container=11, layout=[
         {'slots': 1, 'only': r'schematic|^circuits:chip\\.', 'big': True, 'ghost': 'outpost:schematic_and'},
-        {'slots': 9, 'cols': 3, 'only': '^(' + '|'.join(MATERIAL_OF) + ')$'}, 'arrow', {'slots': 1, 'out': True, 'big': True}], **appliances.fabricator())
+        {'slots': 9, 'cols': 3, 'only': '^(' + '|'.join(MATERIAL_OF) + ')$'}, 'arrow', {'slots': 1, 'out': True, 'big': True}], shows={'spots': [[8, 5, 8]], 'slots': [10], 'size': 5}, **appliances.fabricator())
 
     # Parts given back as materials, never as themselves (in survival); see the block_change rule below
     def no_drops():

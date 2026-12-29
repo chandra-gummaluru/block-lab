@@ -65,3 +65,26 @@ class KitchenTest(unittest.TestCase):
     def test_breaking_one_drops_what_is_in_it(self):
         self.place('stove', card='sugar', sugar_beet=3, flask_clean=1, fuel=1); self.send('boxTurn'); self.seconds(1); self.r.handle(self.p, {'t': 'set', 'list': [[*AT, 'air', 0]]})
         self.assertEqual({s['item'] for s in next(m for m in self.got if isinstance(m, dict) and m['t'] == 'spill')['slots']}, {'recipe_sugar', 'sugar_beet', 'flask_clean'}); self.seconds(1); self.assertEqual(self.r.world.jobs, {})
+
+
+class FireTest(KitchenTest):
+    """Campfires: wood, flint and steel, and a click to put them out."""
+    for n in [n for n in dir(KitchenTest) if n.startswith('test')]: locals()[n] = None
+
+    def do(self, op, **o): self.got.clear(); self.r.handle(self.p, {'t': 'fire', 'op': op, 'at': list(AT), **o}); return next(m['ok'] for m in self.got if isinstance(m, dict) and m['t'] == 'fire')
+
+    def test_it_burns_wood(self):
+        self.r.world.set_block(3, 44, 3, self.r.registry.B['stone']); self.r.world.set_block(*AT, self.r.registry.B['campfire']); self.seconds(170); self.assertEqual(self.name(), 'campfire'); self.seconds(12); self.assertEqual(self.name(), 'campfire_out')
+        self.assertFalse(self.do('light'), 'no wood in it'); self.assertTrue(self.do('add', item='stick')); self.assertTrue(self.do('light')); self.assertEqual(self.name(), 'campfire'); self.seconds(17); self.assertEqual(self.name(), 'campfire_out')
+
+    def test_putting_it_out_keeps_the_wood(self):
+        self.r.world.set_block(3, 44, 3, self.r.registry.B['stone']); self.r.world.set_block(*AT, self.r.registry.B['campfire']); self.seconds(60); self.assertTrue(self.do('out')); self.assertEqual(self.name(), 'campfire_out'); self.seconds(300); self.assertTrue(self.do('light')); self.seconds(100); self.assertEqual(self.name(), 'campfire')
+        for _ in range(9): self.do('add', item='birch_log')
+        self.assertFalse(self.do('add', item='birch_log'), 'it only holds so much'); self.assertFalse(self.do('add', item='stone')); self.r.save(); self.r.open('w'); self.p = self.r.join('Ada', self.got.append)
+        self.seconds(500); self.assertEqual(self.name(), 'campfire'); self.seconds(110); self.assertEqual(self.name(), 'campfire_out')
+
+    def test_what_is_on_show(self):
+        self.place('oak_shelves' if 'oak_shelves' in self.r.registry.B else 'spruce_shelves'); self.got.clear(); q = self.r.join('Bo', (b := []).append); self.send('boxSet', slots=[None, {'item': 'stone', 'count': 3}])
+        self.assertEqual([m['has'][:3] for m in b if isinstance(m, dict) and m['t'] == 'shown' and 'has' in m], [[0, ['stone', 3], 0]]); self.r.join('Cy', (c := []).append); self.assertIn('3,45,3', next(m for m in c if isinstance(m, dict) and m['t'] == 'shown')['all'])
+        self.r.world.set_block(*AT, self.r.registry.B['spruce_chest']); b.clear(); self.send('boxGet'); self.r.handle(q, {'t': 'boxGet', 'at': list(AT)}); self.send('boxShut'); self.r.leave(q); q = None
+        self.assertEqual([m['open'] for m in self.got if isinstance(m, dict) and m['t'] == 'lid'], [True, True, True, False], 'up as long as anybody has it open')

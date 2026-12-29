@@ -205,7 +205,7 @@ class _Blocks:
 
     def define(self, name, display=None, texture='#b07ce0', hardness=1, tool=None, drops=None, transparent=False, cross=False,
                solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None, facing=False,
-               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False, pliers=None, hung=None, label=False, container=0, layout=None):
+               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False, pliers=None, hung=None, label=False, container=0, layout=None, shows=None):
         """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or {'top':..,'side':..,'bottom':..}.
         pliers: only pliers take it out, so that nobody breaks it by accident. Wires and anything with pins are like that unless you say False.
         facing=True: the block turns to face the way the player looks when placing it (meta & 3: 0 north, 1 east, 2 south,
@@ -242,6 +242,7 @@ class _Blocks:
         layout: how the window sets out the slots, left to right: a list of groups {'slots': how many, 'cols': in columns of, 'only': a pattern the
         names of the items it takes match, 'out': True to only take things out of it, 'big': True, 'ghost': an item shown faintly while it's empty},
         and the word 'arrow'.
+        shows: what's in it stands where everybody can see it: {'spots': [[x, y, z], ...] in 16ths, seen from the front, 'slots': [which slots], 'size': in 16ths}.
         label=True: a name can be written on it, near the top of its back side, the one toward the player who places it.
         wet: there's water in it: soil near it is watered, and players can drink and fill flasks and pails from it.
         listed: whether creative's item list shows it. By default a block that drops another block of this mod isn't shown: it's
@@ -282,7 +283,7 @@ class _Blocks:
                              **({'parts': parts} if shape == 'model' else {}), **({'hung': hung} if shape == 'model' and hung else {}), **({'sign': 'label'} if label else {}),
                              **({'connects': list(connects) if isinstance(connects, (list, tuple)) else True} if connects else {}),
                              **({'only': 'pliers'} if (pliers if pliers is not None else bool(connects or shape == 'wire')) else {}),
-                             **({'container': int(container)} if container else {}), **({'layout': layout} if layout else {}),
+                             **({'container': int(container)} if container else {}), **({'layout': layout} if layout else {}), **({'shows': shows} if shows else {}),
                              **({'wet': True} if wet else {}), **({'mount': True} if mount else {}), **({'upright': upright} if upright else {}), **({'ghost': True} if ghost else {}),
                              **({'fills': a._full(fills) if ':' in fills or fills not in reg.B else fills} if fills else {}),
                              **({'plumb': list(plumb) if isinstance(plumb, (list, tuple)) else True} if plumb else {}))

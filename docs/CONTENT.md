@@ -102,7 +102,11 @@ come up on grass in the biome they come from (maize, tomatoes and beans in savan
 peas in forests...). In creative mode they're all in the item list.
 
 Woodland animals (deer, foxes, rabbits, squirrels, hedgehogs), and bees, butterflies, songbirds and ducks turn up near the players.
-In a shared world the server moves them (`blocklab/wildlife.py`), so everyone sees the same ones, and there are never any predators. Turn them off with the world's `animals` setting.
+In a shared world the server moves them (`blocklab/wildlife.py`), so everyone sees the same ones. After dark most of
+them sleep, and wolves and bears come out (the `predators` setting); they stay away from fire and torches.
+
+A **campfire** burns wood (`blocklab/fires.py`): a log lasts 2 minutes, planks 40 seconds, a stick 15 and coal 3 minutes, up to 10 in all. An empty hand
+puts it out, and flint and steel (an iron ingot and a flint, which gravel sometimes has in it) lights it. Turn them off with the world's `animals` setting.
 
 Animals: hens (plains, savanna, jungle) lay eggs every few minutes; right-click a grown cow or goat with an empty
 wooden pail to milk it (once every two minutes). A pail also fills from any water, by hand or placed beside it. Hens like seeds, cows and sheep like grain.

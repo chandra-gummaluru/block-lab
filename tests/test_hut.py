@@ -184,9 +184,9 @@ class HutTest(unittest.TestCase):
 
     def test_the_workshop(self):
         """Lab 1's printing and Lab 7's radio, as the books tell it: by number, on the bench as it stands."""
-        got = []; p = self.r.join('Ada', got.append); say = lambda text: self.r.handle(p, {'t': 'mod', 'mod': 'outpost', 'type': 'pcCmd', 'data': {'pos': '2,58,-26', 'text': text}})
+        got = []; p = self.r.join('Ada', got.append); say = lambda text: self.r.handle(p, {'t': 'mod', 'mod': 'outpost', 'type': 'pcCmd', 'data': {'pos': '3,58,-25', 'text': text}})
         lines = lambda: [t for m in got if isinstance(m, dict) and m.get('type') == 'pcLog' for t, _ in m['data']['lines']]
-        self.r.handle(p, {'t': 'use', 'at': [2, 58, -26]}); say('dev'); self.assertEqual(lines()[-4:], ['0  Disk drive', '1  Fabricator', '2  Chip tester', '3  empty'])
+        self.r.handle(p, {'t': 'use', 'at': [3, 58, -25]}); say('dev'); self.assertEqual(lines()[-4:], ['0  Disk drive', '1  Fabricator', '2  Chip tester', '3  empty'])
         self.r.handle(p, {'t': 'boxGet', 'at': [4, 59, -23]}); self.assertFalse(any(self.r.world.boxes.get('4,59,-23') or [])); shelf = self.r.world.boxes['4,60,-24']; self.assertEqual([(i['item'], i['count']) for i in shelf if i], [('copper_ingot', 64), ('copper_ingot', 32), ('clay', 48), ('iron_ingot', 24), ('outpost:quartz', 12), ('glass', 6)]); slots = [None] * 11; slots[1] = dict(shelf[0])
         slots[0] = {'item': 'outpost:schematic_wire', 'count': 1}; self.r.handle(p, {'t': 'boxSet', 'at': [4, 59, -23], 'slots': slots}); say('dev -# 1 run'); self.tick(42)
         self.assertEqual(lines()[-1], 'from dev 1  0010  done'); self.assertEqual(self.r.world.boxes['4,59,-23'][10], {'item': 'circuits:wire', 'count': 8})
@@ -218,7 +218,7 @@ class HutTest(unittest.TestCase):
         self.assertIn('torch', chest)
         self.assertLessEqual({i for i in chest if ':' not in i}, set(w.reg.items))
         self.assertEqual([self.name(4, 59, z) for z in (-24, -23, -22, -21)], ['outpost:disk_drive', 'outpost:fabricator', 'circuits:tester', 'air']); self.assertEqual([self.name(3, 59, z) for z in (-25, -24, -21)], ['outpost:screen', 'outpost:serial_bus_on', 'outpost:serial_bus'])
-        self.assertEqual([self.name(*p) for p in ((2, 58, -26), (2, 59, -25), (-4, 58, -27), (-4, 58, -26), (-4, 58, -24), (0, 58, -21), (0, 58, -19))], ['outpost:computer', 'outpost:keyboard', 'kitchen_counter', 'stove', 'oven', 'pressure_plate', 'pressure_plate'])
+        self.assertEqual([self.name(*p) for p in ((3, 58, -25), (2, 59, -25), (-4, 58, -27), (-4, 58, -26), (-4, 58, -24), (0, 58, -21), (0, 58, -19))], ['outpost:computer', 'outpost:keyboard', 'kitchen_counter', 'stove', 'oven', 'pressure_plate', 'pressure_plate'])
         plans = {i['item'] for z in (-23, -22, -21) for i in w.boxes[f'4,60,{z}']}; self.assertEqual([s['item'] for s in w.boxes['4,60,-25']].count('outpost:disk'), 4); self.assertTrue({'outpost:schematic_and', 'outpost:schematic_chipper', 'outpost:schematic_wire'} <= plans); self.assertLessEqual({i['item'] for i in w.boxes['-4,60,-27']}, set(w.reg.items))
         x, y, z = (int(v // 1) for v in w.spawn_point()); self.assertEqual((self.name(x, y, z) in ('air', 'tall_grass', 'fern', 'shrub'), self.name(x, y + 1, z), self.name(x, y - 1, z) != 'air'), (True, 'air', True), (x, y, z))
         self.assertEqual(w.settings['land'], 'wilds')

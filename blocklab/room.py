@@ -18,6 +18,7 @@ from .books import Books, CHECK_TICKS
 from .kitchen import Kitchen
 from .plates import Plates
 from .wildlife import Wildlife
+from .fires import Fires
 from .world import World, make_world, DEFAULT_SETTINGS
 from .worldgen import CHUNK, HEIGHT, LAYER
 from .mods import ModHost, find_mods, ModError
@@ -79,6 +80,7 @@ class Room:
         self.box_notes = {}         # (x, y, z) -> what the window of a machine with slots says (api.boxes.note)
         self.books = Books(self)
         self.kitchen, self.plates, self.wildlife = Kitchen(self), Plates(self), Wildlife(self)
+        self.fires = Fires(self)
         self.group = None           # whose copy of a course's world this is (None: the template, or no course)
         self.world_rules = None     # a course world's settings, the same for every group's copy (None outside a course)
         self.tz = None              # a course world's time zone (None outside a course: this machine's)
@@ -215,6 +217,7 @@ class Room:
                 'tutorial': (saved or {}).get('tutorial') != 'done' and not (self.group and p.local),
                 'mods': [{'id': m, 'name': self.available_mods[m][1]['name'], 'version': self.available_mods[m][1]['version'],
                           'client': f'mods/{m}/client.js' if self.available_mods[m][1]['hasClient'] else None} for m in self.mod_ids]})
+        p.send({'t': 'shown', 'all': {k: self.glimpse(s) for k, s in self.world.boxes.items() if len(s) <= 14 and any(s)}, 'lids': [list(q.box) for q in self.players.values() if q.box and q is not p]})
         if self.wildlife.all: p.send({'t': 'wild', 'list': [self.wildlife.entry(c) for c in self.wildlife.all.values()], 'gone': []})
 
     def world_info(self):
@@ -225,6 +228,7 @@ class Room:
     def leave(self, p):
         if self.players.pop(p.id, None) is None: return
         if self.world is not None:
+            self.look_in(p, None)
             self.broadcast({'t': 'leave', 'id': p.id})
             self.system_chat(f'{p.name} left')
             self.mods.emit('player_leave', p.ref())
@@ -300,7 +304,7 @@ class Room:
             if len(at) != 3 or not 0 <= side < 6 or not 0 < at[1] < HEIGHT or abs(at[0]) > 1e6 or abs(at[2]) > 1e6: return
             self.world.chunk(at[0] >> 4, at[2] >> 4)
             if self.world.takes_conduit(self.world.get_block(*at)): self.world.fit(at, side, msg.get('op'), msg.get('name') or '', turn)
-        elif t in ('boxGet', 'boxSet', 'boxTurn'):
+        elif t in ('boxGet', 'boxSet', 'boxTurn', 'boxShut'):
             self.box_msg(p, t, msg)
         elif t == 'chat':
             text = str(msg.get('text', '')).strip()[:240]
@@ -319,6 +323,7 @@ class Room:
             if isinstance(msg.get('data'), dict) and len(json.dumps(msg['data'])) < 200_000:
                 self.players_saved[p.key] = msg['data']; self.dirty = True
         elif t == 'wild': self.wildlife.message(p, msg)
+        elif t == 'fire': self.fires.message(p, msg)
         elif t == 'admin' and (self.single or p.local):
             op, v = msg.get('op'), msg.get('value')
             if op == 'time' and isinstance(v, (int, float)): self.day_time = float(v) % 1; self.clock()
@@ -396,7 +401,7 @@ class Room:
         for p in self.players.values(): p.set_budget = min(400, p.set_budget + 40)
         self._stream_chunks()
         self.mods.emit('tick', w.tick_count)
-        w.tick(); self.kitchen.tick(); self.plates.tick(); self.wildlife.tick()
+        w.tick(); self.kitchen.tick(); self.plates.tick(); self.wildlife.tick(); self.fires.tick()
         for p in self.players.values():
             cx, cz = int(p.pos[0]) >> 4, int(p.pos[2]) >> 4
             w.random_ticks(cx, cz, KEEP_RADIUS)
@@ -474,16 +479,30 @@ class Room:
                 ok = isinstance(s, dict) and s.get('item') in self.registry.items and isinstance(s.get('count'), int) and 0 < s['count'] <= 999
                 slots.append({'item': s['item'], 'count': s['count'], **{k: s[k] for k in ('dur', 'age', 'out') if isinstance(s.get(k), (int, float))}, **{k: s[k][:80] for k in ('book', 'title') if isinstance(s.get(k), str)}} if ok else None)
             w.boxes[key] = slots + [None] * (size - len(slots)); self.dirty = True
-            self.broadcast({'t': 'box', 'at': [x, y, z], 'slots': w.boxes[key]}, except_=p)
+            self.broadcast({'t': 'box', 'at': [x, y, z], 'slots': w.boxes[key]}, except_=p); self.shown((x, y, z))
             self.kitchen.changed((x, y, z)); self.mods.emit('box_change', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
+        elif t == 'boxShut': self.look_in(p, None)
         else:
-            p.box = (x, y, z); self.kitchen.changed((x, y, z)); self.mods.emit('box_open', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
+            self.look_in(p, (x, y, z)); self.kitchen.changed((x, y, z)); self.mods.emit('box_open', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
             p.send({'t': 'box', 'at': [x, y, z], 'slots': w.boxes.get(key) or [None] * size, 'note': self.box_notes.get((x, y, z))})
+
+    def look_in(self, p, at):
+        """Somebody opens a box, or (None) closes the one they had open. A chest's lid is up for everybody while anybody's looking in it."""
+        was, p.box = p.box, at
+        for a in {was, at} - {None}:
+            if (self.registry.blocks[self.world.get_block(*a)].extra.get('model') or {}).get('lid'): self.broadcast({'t': 'lid', 'at': list(a), 'open': any(q.box == a for q in self.players.values())})
+
+    def shown(self, at):
+        """What's in a shelf or on a counter can be seen by everybody."""
+        if self.registry.blocks[self.world.get_block(*at)].extra.get('shows'): self.broadcast({'t': 'shown', 'at': list(at), 'has': self.glimpse(self.world.boxes[','.join(map(str, at))])})
+
+    @staticmethod
+    def glimpse(slots): return [[s['item'], s['count']] if s else 0 for s in slots]
 
     def set_box(self, at, slots=None, note=None):
         """A mod changes what's in a box, or what its window says under the slots."""
         at = tuple(at); msg = {'t': 'box', 'at': list(at)}
-        if slots is not None: self.world.boxes[','.join(map(str, at))] = slots; self.dirty = True; msg['slots'] = slots
+        if slots is not None: self.world.boxes[','.join(map(str, at))] = slots; self.dirty = True; msg['slots'] = slots; self.shown(at)
         if note is not None:
             if self.box_notes.get(at) == note and slots is None: return
             self.box_notes[at] = note; msg['note'] = note
@@ -523,6 +542,7 @@ class Room:
         if self.world.jobs and reg.blocks[old].station and reg.blocks[new].station != reg.blocks[old].station:
             self.world.jobs.pop(f'{x},{y},{z}', None)   # breaking a furnace loses what was in it
         elif self.world.jobs and reg.blocks[old].extra.get('cooker') and reg.blocks[new].extra.get('cooker') != reg.blocks[old].extra['cooker']: self.world.jobs.pop(f'{x},{y},{z}', None)
+        if 'campfire' in reg.blocks[old].name or 'campfire' in reg.blocks[new].name: self.fires.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
         self.pending.append([x, y, z, reg.blocks[new].name, meta]); self.dirty = True
         if self.mods.events.get('block_change'):
             self.mods.emit('block_change', {'x': x, 'y': y, 'z': z, 'from': reg.blocks[old].name, 'to': reg.blocks[new].name, 'meta': meta, 'cause': cause,

@@ -49,7 +49,8 @@ js/meshing.js     chunk meshes, sky light, which chunks to ask the server for
 js/render.js      scene, sky, lights          js/weather.js   rain, snow, storms (as the server says)
 js/physics.js     collisions                  js/player.js    movement, swimming, flying
 js/animals.js     animals (playing alone they live here)
-js/effects.js     flames, smoke, leaves, fireflies        js/critters.js  bees, butterflies, birds, ducks
+js/effects.js     flames, smoke, leaves, fireflies        js/critters.js  the server's animals
+js/boxes.js       what's on shelves and counters, chest lids
 js/inventory.js, interaction.js, survival.js, ui.js     what the player does and sees
 js/scripting.js, api.js                                 the script console and window.game
 js/loop.js        20 Hz ticks for the player, drawing every frame
@@ -74,5 +75,5 @@ backdrop), `blocks`, `poses`, `join`, `leave`, `chat`, `mod`, `clock`, `found`, 
 ## Where things live for now
 
 The player's inventory, health and survival run in the browser and are saved on the server per player name.
-Animals run in the browser when playing alone, and on the server in shared worlds (`blocklab/wildlife.py`), without predators. Moving these into Python is a natural
+Animals run in the browser when playing alone, and on the server in shared worlds (`blocklab/wildlife.py`). Moving these into Python is a natural
 next step.

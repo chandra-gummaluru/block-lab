@@ -109,8 +109,13 @@ PLATE = {'boxes': [[1, 0, 0, 15, 6, 1]], 'wall': True}
 TABLE = {'boxes': [[0, 13, 0, 16, 16, 16], [1, 0, 1, 3, 13, 3], [13, 0, 1, 15, 13, 3], [1, 0, 13, 3, 13, 15], [13, 0, 13, 15, 13, 15]]}
 CHAIR = {'boxes': [[2, 7, 2, 14, 9, 14], [2, 9, 2, 14, 16, 4], [2, 0, 2, 4, 7, 4], [12, 0, 2, 14, 7, 4], [2, 0, 12, 4, 7, 14], [12, 0, 12, 14, 7, 14]]}
 BENCH = {'boxes': [[0, 7, 3, 16, 9, 13], [1, 0, 4, 3, 7, 12], [13, 0, 4, 15, 7, 12]]}
-SHELVES = {'boxes': [[0, 0, 0, 1, 16, 16], [15, 0, 0, 16, 16, 16], [1, 0, 0, 15, 16, 1], [1, 0, 1, 15, 1, 16], [1, 7, 1, 15, 8, 16], [1, 15, 1, 15, 16, 16]], 'shelf': True}      # shelf: it hangs over what's under it, except right on a slab
-CHEST = {'boxes': [[1, 0, 1, 15, 14, 15]]}
+SHELVES = {'boxes': [[0, 0, 0, 1, 16, 16], [15, 0, 0, 16, 16, 16], [1, 0, 0, 15, 16, 1], [1, 0, 1, 15, 1, 16], [1, 5, 1, 15, 6, 16], [1, 10, 1, 15, 11, 16], [1, 15, 1, 15, 16, 16]], 'shelf': True}      # shelf: it hangs over what's under it, except right on a slab
+# open: what's left when the lid's up, which swings on its back edge (the browser's boxes.js)
+CHEST = {'boxes': [[1, 0, 1, 15, 14, 15]], 'open': [[1, 0, 1, 15, 1, 15], [1, 1, 1, 2, 9, 15], [14, 1, 1, 15, 9, 15], [2, 1, 1, 14, 9, 2], [2, 1, 14, 14, 9, 15]], 'lid': [1, 9, 1, 15, 14, 15]}
+BARREL = {'boxes': [[0, 0, 0, 16, 16, 16]], 'open': [[0, 0, 0, 16, 1, 16], [0, 1, 0, 2, 14, 16], [14, 1, 0, 16, 14, 16], [2, 1, 0, 14, 14, 2], [2, 1, 14, 14, 14, 16]], 'lid': [0, 14, 0, 16, 16, 16]}
+# what's in it, where you can see it: spots for the middle of each thing's foot, seen from the front; slots: which slots, in order; pack: no gaps between them
+ON_SHELVES = {'spots': [[x, y, 11] for y in (11, 6, 1) for x in (3.4, 8, 12.6)], 'slots': list(range(9)), 'size': 3.9}
+ON_TOP = {'slots': [*range(7, 13), *range(1, 7)], 'pack': True, 'lie': True}
 # bed: two blocks long, like a door is two blocks tall: boxes for the foot, head for the half with the pillow (meta 8), further on.
 # paint: which texture each box wears, by its number in boxes and in head (the rest wear the block's own).
 BED = {'boxes': [[0, 0, 14, 16, 10, 16], [0, 3, 0, 16, 5, 14], [1, 5, 0, 15, 7, 14], [0, 7, 0, 16, 9, 14], [0, 5, 0, 1, 7, 14], [15, 5, 0, 16, 7, 14]], 'paint': ['wood', 'wood', 'sheet', 'top', 'top', 'top'],
@@ -454,7 +459,7 @@ class _Gen:
                 ('table', 'Table', tex, TABLE, {}, [(planks, 3), ('stick', 4)], 1),
                 ('chair', 'Chair', tex, CHAIR, {}, [(planks, 2), ('stick', 4)], 1),
                 ('bench', 'Bench', tex, BENCH, {}, [(planks, 3), ('stick', 2)], 1),
-                ('shelves', 'Shelves', tex, SHELVES, {'container': 9}, [(planks, 6)], 1),
+                ('shelves', 'Shelves', tex, SHELVES, {'container': 9, 'shows': ON_SHELVES}, [(planks, 6)], 1),
                 ('chest', 'Chest', {'top': {'pattern': 'chest_top', 'color': plank}, 'side': {'pattern': 'chest_side', 'color': plank}}, CHEST, {'container': 27}, [(planks, 8)], 1),
             ]
             for form, fdisp, t, model, extra, ins, n in made:
@@ -468,7 +473,7 @@ class _Gen:
         self.reg.items['ladder']['iconSpec'] = {'pattern': 'ladder', 'color': '#a88458'}
         self.recipe('carpenters_bench', [('stick', 7)], 'ladder', 3)
         self.block('pressure_plate', 'Pressure Plate', {'top': {'pattern': 'polished', 'color': '#8d8a82'}, 'side': {'pattern': 'polished', 'color': '#8d8a82'}},
-                   hardness=0.5, tool='pickaxe', shape='model', model=PRESS)      # opens the doors beside it (plates.py)
+                   hardness=0.5, tool='pickaxe', shape='model', model=PRESS, solid=False)      # opens the doors beside it (plates.py)
         self.shaped(['CC'], {'C': 'cobblestone'}, 'pressure_plate')
         self.block('sign', 'Sign', {'top': {'pattern': 'sign', 'color': '#c9a56c'}, 'side': {'pattern': 'sign', 'color': '#c9a56c'}},
                    hardness=1, tool='axe', shape='model', model=SIGN, solid=False, sign=True)
@@ -478,7 +483,7 @@ class _Gen:
         self.reg.items['name_plate']['icon'] = {'pal': {'e': '#8f7247', 'b': '#dcbd85', 'k': '#4a3420'}, 'rows': [''] * 4 + ['.eeeeeeeeeeeeee.'] + ['.ebbbbbbbbbbbbe.'] * 2 + ['.ebkkbkbkkbkbbe.'] + ['.ebbbbbbbbbbbbe.'] * 2 + ['.eeeeeeeeeeeeee.'] + [''] * 5}
         self.recipe('carpenters_bench', [('planks', 1)], 'name_plate', 4)
         self.block('barrel', 'Barrel', {'top': {'pattern': 'barrel_top', 'color': '#9a6c42'}, 'side': {'pattern': 'barrel_side', 'color': '#9a6c42'}},
-                   container=27, hardness=2, tool='axe')
+                   container=27, hardness=2, tool='axe', shape='model', model=BARREL)
         self.recipe('carpenters_bench', [('planks', 6), ('iron_plate', 2)], 'barrel', 1)   # staves held by iron hoops
         # beds: a wooden frame and a wool mattress; sleep in one like a bedroll
         for col, cdisp, wool in [('white', 'White', 'wool')] + [(n, d, f'{n}_wool') for n, d, *_ in DYES]:
@@ -581,13 +586,13 @@ class _Gen:
                    hardness=3, tool='pickaxe', station='quern')
         self.shaped([' S ', 'CCC', 'CCC'], {'S': 'stick', 'C': 'cobblestone'}, 'quern')
         self.block('kitchen_counter', 'Kitchen Counter', {'top': {'pattern': 'counter_top', 'color': '#b8b4a8'}, 'side': {'pattern': 'counter_side', 'color': '#8a6440'}, 'front': {'pattern': 'counter_front', 'color': '#8a6440'}},
-                   hardness=2, tool='axe', facing=True, container=13, layout=kitchen.layout('recipe_salad', False), cooker={'station': 'kitchen_counter'})
+                   hardness=2, tool='axe', facing=True, container=13, layout=kitchen.layout('recipe_salad', False), cooker={'station': 'kitchen_counter'}, shows={**ON_TOP, 'spots': [[x, 16, z] for z in (11, 5) for x in (3, 8, 13)], 'size': 4.6})
         self.shaped(['CCC', 'P P', 'PPP'], {'C': 'cobblestone', 'P': 'planks'}, 'kitchen_counter')
         for name, top, front, wall, col, hard, card in (('oven', 'bricks_clay', 'oven_side', 'bricks_clay', '#a0583e', 3, 'recipe_bread'), ('stove', 'stove_top', 'stove_front', 'stove_side', '#3a3c42', 4, 'recipe_vegetable_soup')):
             for lit in (False, True):
                 p = lambda k: {'pattern': k + ('_on' if lit and k in ('stove_top', 'stove_front', 'oven_side') else ''), 'color': col}
                 self.block(name + '_on' * lit, {'oven': 'Brick Oven', 'stove': 'Stove'}[name], {'top': p(top), 'side': p(wall), 'front': p(front)}, hardness=hard, tool='pickaxe', facing=True, container=14,
-                           layout=kitchen.layout(card, True), cooker={'station': name, 'on': name + '_on', 'off': name}, **({'light': 9, 'drops': [[name, 1, 1, 1]]} if lit else {}))
+                           layout=kitchen.layout(card, True), cooker={'station': name, 'on': name + '_on', 'off': name}, **({'shows': {**ON_TOP, 'spots': [[x, 16, z] for z in (11.5, 4.5) for x in (4.5, 11.5)], 'size': 5}} if name == 'stove' else {}), **({'light': 9, 'drops': [[name, 1, 1, 1]]} if lit else {}))
             self.reg.items[name + '_on']['state'] = name
         self.shaped(['BBB', 'B B', 'BBB'], {'B': 'bricks'}, 'oven')
         self.recipe('anvil', [('iron_plate', 5), ('iron_rod', 2)], 'stove', 1)
@@ -662,6 +667,13 @@ class _Gen:
         fire = self.reg.blocks[self.reg.B['campfire']]; fire.extra['model'] = FIRE
         fire.tex_data = {'top': 'tile:cobblestone', 'side': 'tile:cobblestone', 'bottom': 'tile:cobblestone', 'log': 'tile:log_side', 'embers': {'pattern': 'embers', 'color': '#e4502a'}}; fire.tex = {f: f'campfire#{f}' for f in fire.tex_data}
         self.reg.items['campfire']['icon'] = {'pal': {'y': '#ffe066', 'o': '#ff9a2e', 'r': '#e4502a', 'w': '#fff0a8', 'L': '#986642', 'l': '#5e3a28', 's': '#8a8f9c', 'S': '#5f6470'}, 'rows': ['', '.......y', '......yy.y', '.....yoy.y', '.....yooyy', '....yoooy', '...yoorroy', '...yorrroy', '...yorwroy', '....orwwo', '.LLLLwwwLLLLL', '.lllLLLLLllll', '.ss.lllll.ss', 'sSSssSSSssSSs', '.SS.SSSS..SS']}
+        out = self.block('campfire_out', 'Campfire', {**fire.tex_data, 'embers': {'pattern': 'embers', 'color': '#4a4644'}}, shape='model', model=FIRE, solid=False, hardness=0.5, drops=[['stick', 2, 2, 1]])
+        self.reg.items['campfire_out'].update(state='campfire', icon=self.reg.items['campfire']['icon'])
+        flint = {'k': '#3c414b', 'd': '#5a616e', 'm': '#7f8896', 'l': '#b9c2ce'}
+        self.item('flint', 'Flint'); self.reg.items['flint']['icon'] = ({'pal': flint, 'rows': ['', '', '.........kk', '.......kkmlk', '......kdmllk', '.....kddmlk', '....kddmmlk', '....kddmlk', '...kdddmlk', '...kddmmk', '..kdddmk', '..kddmk', '..kddk', '...kk']})
+        self.item('flint_and_steel', 'Flint and Steel', stack=1, tool={'type': 'flint', 'tier': 1, 'speed': 1, 'dur': 64}); self.reg.items['flint_and_steel']['icon'] = ({'pal': {**flint, 's': '#e4e9ef', 'S': '#a4adb9', 'y': '#ffd23f', 'o': '#ff9a24'}, 'rows': ['', '..SSSSSSSS', '.SssssssssS', '.SsS....SsS', '.SsS.....S', '.SsS....y.o', '.SsS...o.y..kk', '.SsS.....kkkmlk', '.SsS....kdmmllk', '.SssSSSkddmmlk', '..SSSSkddmmlk', '......kddmmk', '......kddkk', '.......kk']})
+        self.reg.blocks[self.reg.B['gravel']].drops = [['gravel', 1, 1, 1], ['flint', 1, 1, .15]]
+        self.shaped(['I ', ' F'], {'I': 'iron_ingot', 'F': 'flint'}, 'flint_and_steel')
         # a card for each dish, which goes in the counter, the oven or the stove like a schematic (kitchen.py)
         for r in [r for r in self.reg.recipes if r.get('station') in ('kitchen_counter', 'oven', 'stove')]:
             it = self.reg.items[r['out'][0]]; self.item(f'recipe_{r["out"][0]}', f'Recipe: {it["display"]}', dish=r['out'][0], stack=16)

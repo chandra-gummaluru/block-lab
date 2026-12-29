@@ -189,7 +189,7 @@ export function closeInventory() {
   for (const s of G.craft) if (s) dropAtFeet(s.item, addItem(s.item, s.count, s.out));   // what doesn't fit lands at your feet
   if (G.cursor) dropAtFeet(G.cursor.item, addItem(G.cursor.item, G.cursor.count, G.cursor.out));
   G.cursor = null; G.craft = []; $('invScreen').classList.add('hidden'); $('cursorStack').innerHTML = '';
-  if (boxAt) { boxSave(); boxAt = null; G.box = null; }
+  if (boxAt) { boxSave(); send({ t: 'boxShut', at: boxAt }); boxAt = null; G.box = null; }
   $('tip').classList.add('hidden'); G.state = 'playing'; G.invDirty = true; lockPointer();
 }
 const EQ_LABEL = { head: 'head', body: 'body', legs: 'legs', feet: 'feet', back: 'back', left: 'left hand' };

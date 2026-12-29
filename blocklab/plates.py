@@ -29,8 +29,8 @@ class Plates:
         w = self.room.world; plate = self.room.registry.B['pressure_plate']; now = w.tick_count; feet = set()
         for p in self.room.players.values():
             x, y, z = p.pos
-            for a in {int((x + d) // 1) for d in (-.28, .28)}:
-                for b in {int((z + d) // 1) for d in (-.28, .28)}: feet.add((a, int((y + .01) // 1), b))
+            for a in {int((x + d) // 1) for d in (-.33, .33)}:      # a little wider than they are, so that a door never closes on anyone
+                for b in {int((z + d) // 1) for d in (-.33, .33)}: feet.add((a, int((y + .01) // 1), b))
         for at in feet:
             if (at[0] >> 4, at[2] >> 4) in w.chunks and w.get_block(*at) == plate:
                 if at not in self.down or not w.get_meta(*at) & DOWN: w.set_block(*at, plate, w.get_meta(*at) | DOWN)

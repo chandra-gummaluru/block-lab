@@ -127,6 +127,9 @@ def changed(e):
     api.boxes.note(at, text='Ready', light='green', bar=0.5, need=[['clay', 2, False]])      # the lines under the slots
 ```
 
+With `shows={'spots': [[8, 5, 8]], 'slots': [0], 'size': 5}` what's in those slots also stands where everybody can see it: spots in 16ths of a block,
+seen from the front.
+
 ### The world
 
 ```python

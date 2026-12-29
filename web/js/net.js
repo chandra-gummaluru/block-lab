@@ -20,6 +20,7 @@ import { clearWorld, courseEvent, courseHello, enterWorld, formError, renderTitl
 import { emit } from './scripting.js';
 import { bookEvent } from './staff.js';
 import { setSign, setSigns, signChanged } from './signs.js';
+import { boxGone, boxMessage } from './boxes.js';
 import { bookChanged, otherBooks, showBook, takeBook } from './books.js';
 import { lockPointer, recipesChanged, setMode } from './ui.js';
 
@@ -96,6 +97,7 @@ async function handle(data) {
     case 'sign': setSign(msg.at, msg.text); break;
     case 'conduit': setConduit(msg.at, msg.v); break;
     case 'lit': lightConduits(msg.on, msg.off); break;
+    case 'fire': hooks.fire(msg); break;
     case 'toast': toast(msg.message); break;
     case 'book': showBook(msg); break;
     case 'bookChanged': bookChanged(); break;
@@ -125,6 +127,7 @@ async function handle(data) {
       break;
     case 'chat': chatLine(msg.from, msg.text, msg.color); emit('chat', { from: msg.from, text: msg.text }); break;
     case 'wild': wildMessage(msg); break;
+    case 'shown': case 'lid': boxMessage(msg); break;
     case 'mod': netModHooks.message(msg.mod, msg.type, msg.data); break;
     case 'clock':
       G.dayTime = msg.dayTime; setTickCount(msg.tick);
@@ -152,7 +155,6 @@ function applyTextures() {
 }
 function applyServerSettings(s) {
   Object.assign(settings, s);
-  if (!net.single) settings.predators = false;   // in a shared world the animals are the server's (wildlife.py), and it has no predators
   if (!settings.animals) for (const a of [...animals]) removeAnimal(a);
 }
 
@@ -173,7 +175,7 @@ async function onWelcome(msg) {
 
 // ----- sending: block changes this player makes (batched once per tick), where the player is, chunks we need -----
 hooks.blockChange = (x, y, z, from, to, meta, cause) => {
-  if (from !== to) signChanged(x, y, z);
+  if (from !== to) { signChanged(x, y, z); boxGone(x, y, z); }
   emit('blockChange', { x, y, z, from: BLOCKS[from].name, to: BLOCKS[to].name, meta, cause });
   if (G.online && cause !== 'net') net.outgoing.push(to && G.placing && G.placing !== BLOCKS[to].name ? [x, y, z, BLOCKS[to].name, meta, G.placing] : [x, y, z, BLOCKS[to].name, meta]);
 };

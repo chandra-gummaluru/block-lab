@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { DIRS6, opens, hingeAxis, B, BLOCKS, CROSS, ITEMS, MODEL, REACH, SHAPE, SITS, SOLID, sunk, TOOL_DUR, toolDur, biomeAtPos, blockAtPos, dropsOf, formBox, getBlock, getMeta, hooks, mountOf, mountTurn, placeMeta, rand, setBlock, setCause, settings, shapeBoxes } from './engine.js';
 import { CRACKS, camera, crack, crackMat, dayU, highlight, scene, shaderTime, solidMat } from './render.js';
 import { splash } from './weather.js';
+import { send } from './net.js';
 import { EYE, player } from './player.js';
 import { animals, attackAnimal, feedAnimal, rayBox } from './animals.js';
 import { addItem, canAdd, consumeSelected, selectSlot, stackMax, torchesBurn } from './inventory.js';
@@ -289,6 +290,18 @@ export function consume(s, it) {   // eat or drink the held item
   if (f.poison && rand() < f.poison[0]) { p.poison = Math.max(p.poison, f.poison[1]); toast(`${it.display}: you feel sick`); }
   else toast(f.drink < 0 ? 'Salt water: that made you thirstier' : `${f.drink && !f.food ? 'Drank' : 'Ate'} ${it.display}`);
 }
+/** A campfire: more wood on it, flint and steel to light it, and a click with anything that isn't to be put down puts it out. */
+function tend(name, at) {
+  const it = G.inv[G.selected]?.item, tags = ITEMS[it]?.tags || [], wood = it && (tags.includes('log') || tags.includes('planks') || /_(log|planks)$/.test(it) || ['stick', 'coal', 'charcoal'].includes(it));
+  if (buildingOff()) return true;
+  if (it === 'flint_and_steel' && name === 'campfire_out') send({ t: 'fire', op: 'light', at });
+  else if (wood) send({ t: 'fire', op: 'add', at, item: it });
+  else if (it && ITEMS[it].block !== undefined) return false;
+  else if (name === 'campfire') { if (mouse.rightEdge) send({ t: 'fire', op: 'out', at }); }
+  else toast('Light it with flint and steel');
+  mouse.placeCd = .5; return true;
+}
+hooks.fire = m => { if (!m.ok || G.mode !== 'survival') return; const s = G.inv[G.selected]; if (m.op === 'light') wearTool(); else if (m.op === 'add' && s?.item === m.item) consumeSelected(); };
 export function cookHeld() {   // right-click a campfire while holding something cookable
   const s = G.inv[G.selected]; if (!s) return false;
   const out = ITEMS[s.item].info?.cook; if (!out) return false;
@@ -448,15 +461,33 @@ export function updateInteraction(dt) {
 // Right-click actions of built-in blocks, by block name. Return true if something happened (so no block is placed).
 export const USE = {
   berry_bush: (x, y, z) => { if (G.mode === 'creative') return false; setBlock(x, y, z, B.berry_bush_empty); addItem('berries', 1 + (rand() * 3 | 0)); toast('Picked berries'); return true; },
-  campfire: () => cookHeld(),
+  campfire: (x, y, z) => cookHeld() || tend('campfire', [x, y, z]),
+  campfire_out: (x, y, z) => tend('campfire_out', [x, y, z]),
 };
 
 
 // ----- items on the ground: what breaking a block (or an animal) leaves behind, picked up by walking over it -----
 const DROPS = [], dropShape = {};
 const PICKUP_DIST = 1.4, PULL_DIST = 2.6, DESPAWN = 300;   // blocks, blocks, seconds
+/** The shape of a picture cut out of a thin sheet: a front, a back and the edge all round. */
+function cutOut(d, N) {
+  const on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 127;
+  const pos = [], uv = [], col = [], idx = [], T = 1 / 32;
+  const quad = (pts, uvs, b) => { const k = pos.length / 3; pts.forEach((p, i) => { pos.push(...p); uv.push(...uvs[i]); col.push(b, b, b); }); idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+  quad([[-.5, -.5, T], [.5, -.5, T], [.5, .5, T], [-.5, .5, T]], [[0, 0], [1, 0], [1, 1], [0, 1]], 1);
+  quad([[.5, -.5, -T], [-.5, -.5, -T], [-.5, .5, -T], [.5, .5, -T]], [[1, 0], [0, 0], [0, 1], [1, 1]], .9);
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {        // the cut edge, all round it
+    if (!on(x, y)) continue;
+    const x0 = x / N - .5, x1 = x0 + 1 / N, y1 = .5 - y / N, y0 = y1 - 1 / N, m = Array(4).fill([(x + .5) / N, 1 - (y + .5) / N]);
+    if (!on(x - 1, y)) quad([[x0, y0, -T], [x0, y0, T], [x0, y1, T], [x0, y1, -T]], m, .75);
+    if (!on(x + 1, y)) quad([[x1, y0, T], [x1, y0, -T], [x1, y1, -T], [x1, y1, T]], m, .75);
+    if (!on(x, y - 1)) quad([[x0, y1, T], [x1, y1, T], [x1, y1, -T], [x0, y1, -T]], m, .95);
+    if (!on(x, y + 1)) quad([[x0, y0, -T], [x1, y0, -T], [x1, y0, T], [x0, y0, T]], m, .6);
+  }
+  return { pos, uv, col, idx };
+}
 /** What an item looks like on the ground: a block is itself, small; anything else is its picture cut out of a thin sheet. Made once for each item. */
-function dropLook(item) {
+export function dropLook(item) {
   if (dropShape[item]) return dropShape[item];
   const it = ITEMS[item], def = it.block !== undefined && !it.icon ? BLOCKS[it.block] : null, look = dropShape[item] = { geo: null, mat: solidMat, size: 0.28 };
   if (def && !def.cross && !def.flat && (!def.form || def.form === 'parts')) {
@@ -468,19 +499,7 @@ function dropLook(item) {
   const img = new Image(); img.onload = () => {
     tex.image = img; tex.needsUpdate = true;
     const N = 32, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, N, N);
-    const d = g.getImageData(0, 0, N, N).data, on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 127;
-    const pos = [], uv = [], col = [], idx = [], T = 1 / 32;
-    const quad = (pts, uvs, b) => { const k = pos.length / 3; pts.forEach((p, i) => { pos.push(...p); uv.push(...uvs[i]); col.push(b, b, b); }); idx.push(k, k + 1, k + 2, k, k + 2, k + 3); };
-    quad([[-.5, -.5, T], [.5, -.5, T], [.5, .5, T], [-.5, .5, T]], [[0, 0], [1, 0], [1, 1], [0, 1]], 1);
-    quad([[.5, -.5, -T], [-.5, -.5, -T], [-.5, .5, -T], [.5, .5, -T]], [[1, 0], [0, 0], [0, 1], [1, 1]], .9);
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {        // the cut edge, all round it
-      if (!on(x, y)) continue;
-      const x0 = x / N - .5, x1 = x0 + 1 / N, y1 = .5 - y / N, y0 = y1 - 1 / N, m = Array(4).fill([(x + .5) / N, 1 - (y + .5) / N]);
-      if (!on(x - 1, y)) quad([[x0, y0, -T], [x0, y0, T], [x0, y1, T], [x0, y1, -T]], m, .75);
-      if (!on(x + 1, y)) quad([[x1, y0, T], [x1, y0, -T], [x1, y1, -T], [x1, y1, T]], m, .75);
-      if (!on(x, y - 1)) quad([[x0, y1, T], [x1, y1, T], [x1, y1, -T], [x0, y1, -T]], m, .95);
-      if (!on(x, y + 1)) quad([[x0, y0, -T], [x1, y0, -T], [x1, y0, T], [x0, y0, T]], m, .6);
-    }
+    look.cut = cutOut(g.getImageData(0, 0, N, N).data, N); const { pos, uv, col, idx } = look.cut; look.ready?.forEach(f => f()); look.ready = null; look.img = img;
     look.geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); look.geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     look.geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); look.geo.setIndex(idx); look.geo.computeBoundingSphere();
   };

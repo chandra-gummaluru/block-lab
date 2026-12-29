@@ -252,7 +252,7 @@ class World:
         w.signs = {k: v for k, v in (d.get('signs') or {}).items() if isinstance(v, str)}
         for k, v in (d.get('conduits') or {}).items():
             w.conduits[tuple(map(int, k.split(',')))] = {'o': int(v[0]), 'p': {int(s): [str(p[0]), int(p[1])] for s, p in (v[1] if len(v) > 1 else {}).items()}}
-        w.jobs = {k: j for k, j in (d.get('jobs') or {}).items() if isinstance(j, dict) and ('out' in j or 'done' in j)}
+        w.jobs = {k: j for k, j in (d.get('jobs') or {}).items() if isinstance(j, dict) and ('out' in j or 'done' in j or 'wood' in j)}
         return w
 
     # ----- finding places -----

@@ -74,7 +74,7 @@ export function loadRegistry(reg) {
     LEAFY[id] = /leaves/.test(b.name) ? 1 : 0;
     SHAPE[id] = SHAPE_CODE[o.shape] || 0;
     if (SHAPE[id]) SKY_PASS[id] = SHAPE[id] === 5 || SHAPE[id] >= 6 ? 1 : SHAPE[id] === 4 ? 0.85 : 0.5;
-    MODEL[id] = o.model ? { ...o.model, boxes: o.model.boxes.map(b => b.map(v => v / 16)), head: o.model.head?.map(b => b.map(v => v / 16)), open: o.model.open?.map(b => b.map(v => v / 16)) } : null;   // slabs and stairs shade what's under them a little
+    MODEL[id] = o.model ? { ...o.model, boxes: o.model.boxes.map(b => b.map(v => v / 16)), head: o.model.head?.map(b => b.map(v => v / 16)), open: o.model.open?.map(b => b.map(v => v / 16)), lid: o.model.lid?.map(v => v / 16) } : null;   // slabs and stairs shade what's under them a little
     SITS[id] = id && sits(b, id) ? 1 : 0;
   }
   for (const k of Object.keys(ITEMS)) delete ITEMS[k];
@@ -111,6 +111,7 @@ function turned(boxes, f, flip) {
     return flip ? [x0, 1 - y1, z0, x1, 1 - y0, z1] : [x0, y0, z0, x1, y1, z1];
   });
 }
+export const lidsUp = new Set();      // 'x,y,z' of the chests that are open (boxes.js draws their lids)
 export function shapeBoxes(id, meta, x, y, z, at = getBlock) {
   switch (SHAPE[id]) {
     case 1: return meta === 2 ? [[0, 0, 0, 1, 1, 1]] : meta === 1 ? [[0, 0.5, 0, 1, 1, 1]] : [[0, 0, 0, 1, 0.5, 1]];
@@ -130,7 +131,7 @@ export function shapeBoxes(id, meta, x, y, z, at = getBlock) {
     case 5: return [[0, 0, 0, 1, sx16(1), 1]];
     case 6: {   // meta: (meta & 3) which way it faces, 4 open, 8 the top half of a door or a trapdoor hung from the top
       const m = MODEL[id]; if (!m) return [[0, 0, 0, 1, 1, 1]];
-      return turned((meta & 4) && m.open ? m.open : (meta & 8) && m.head ? m.head : m.boxes, meta & 3, (meta & 8) && m.flip);
+      return turned((meta & 4 || m.lid && lidsUp.size && lidsUp.has(`${x},${y},${z}`)) && m.open ? m.open : (meta & 8) && m.head ? m.head : m.boxes, meta & 3, (meta & 8) && m.flip);
     }
     case 7: {   // a fence: a post, and two rails to each neighbour it joins
       const out = [[sx16(6), 0, sx16(6), sx16(10), 1, sx16(10)]], a = sx16(7), b = sx16(9);

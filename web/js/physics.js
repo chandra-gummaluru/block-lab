@@ -1,6 +1,6 @@
 // An entity has pos (feet, centre), vel, hw (half width), h (height).
 import './weather.js';   // load order: the module before this one runs first
-import { SHAPE, SITS, SOLID, getBlock, getMeta, shapeBoxes, sunk } from './engine.js';
+import { MODEL, SHAPE, SITS, SOLID, getBlock, getMeta, shapeBoxes, sunk } from './engine.js';
 /** Solid boxes that aren't blocks: moving machines (bodies.js). Each is [x0, y0, z0, x1, y1, z1] in the world. */
 export const colliders = [];
 export function moveAxis(e, axis, d) {
@@ -23,7 +23,7 @@ export function moveAxis(e, axis, d) {
   };
   for (let y = y0; y <= y1 + 1; y++) for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) {
     const id = getBlock(x, y, z);
-    if (!SOLID[id]) continue;
+    if (!SOLID[id] || MODEL[id]?.door && getMeta(x, y, z) & 4) continue;      // an open door is out of your way
     const s = SITS[id] ? sunk(x, y, z) : 0; if (y > y1 && !s) continue;      // on a half slab: it reaches down into the block below
     if (s) { for (const b of SHAPE[id] ? shapeBoxes(id, getMeta(x, y, z), x, y, z) : [[0, 0, 0, 1, 1, 1]]) box(x + b[0], y - s + b[1], z + b[2], x + b[3], y - s + b[4], z + b[5]); }
     else if (SHAPE[id]) { for (const b of shapeBoxes(id, getMeta(x, y, z), x, y, z)) box(x + b[0], y + b[1], z + b[2], x + b[3], y + b[4], z + b[5]); }
@@ -41,6 +41,17 @@ function stepUp(e, axis, d) {
   moveAxis(e, 1, -0.6);                                                // settle onto the step
   return true;
 }
+/** Walking into the frame of an open door, a little to one side: along the wall and into the doorway, instead of stopping. */
+function slipIn(e, axis, d) {
+  const save = e.pos.clone(), other = 2 - axis, ahead = Math.sign(d) * (e.hw + 0.1);
+  for (const s of [0.15, -0.15, 0.3, -0.3, 0.45, -0.45]) {
+    const q = [save.x, save.y, save.z]; q[axis] += ahead; q[other] += s; const [x, y, z] = q.map(Math.floor);
+    if (!MODEL[getBlock(x, y, z)]?.door || !(getMeta(x, y, z) & 4)) continue;
+    const free = !moveAxis(e, other, s) && !moveAxis(e, axis, d); e.pos.copy(save);
+    if (free) { moveAxis(e, other, Math.sign(s) * Math.min(Math.abs(s), Math.abs(d))); return true; }
+  }
+  return false;
+}
 export function moveEntity(e, dt) {
   const dx = e.vel.x * dt, dy = e.vel.y * dt, dz = e.vel.z * dt;
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy), Math.abs(dz)) / 0.4));
@@ -48,8 +59,8 @@ export function moveEntity(e, dt) {
   e.onGround = false; let hitY = false, hitX = false, hitZ = false;
   for (let i = 0; i < steps; i++) {
     if (moveAxis(e, 1, dy / steps)) { hitY = true; if (dy < 0) e.onGround = true; }
-    if (moveAxis(e, 0, dx / steps) && !(canStep && stepUp(e, 0, dx / steps))) hitX = true;
-    if (moveAxis(e, 2, dz / steps) && !(canStep && stepUp(e, 2, dz / steps))) hitZ = true;
+    if (moveAxis(e, 0, dx / steps) && !(canStep && (stepUp(e, 0, dx / steps) || slipIn(e, 0, dx / steps)))) hitX = true;
+    if (moveAxis(e, 2, dz / steps) && !(canStep && (stepUp(e, 2, dz / steps) || slipIn(e, 2, dz / steps)))) hitZ = true;
   }
   if (hitY) e.vel.y = 0; if (hitX) e.vel.x = 0; if (hitZ) e.vel.z = 0;
   e.hitWall = hitX || hitZ;

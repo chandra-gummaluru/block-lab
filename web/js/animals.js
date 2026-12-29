@@ -179,11 +179,11 @@ export function spawnAnimalsFor(ch, heights) {
   }
 }
 /** Now and then one more turns up out of sight, as long as there are only a few around, so that a walk in the woods always meets someone. */
-const WANT = 14; let moreT = 0;
+const WANT = 14, AWAKE = new Set(['fox', 'hedgehog', 'frog']); let moreT = 0;      // awake: also after dark, when the others are asleep somewhere
 export function moreAnimals(dt) {
   if ((moreT -= dt) > 0 || settings.worldType !== 'normal') return; moreT = 1.5;
-  if (animals.filter(a => !a.sp.predator && !a.sp.aquatic && Math.abs(a.pos.x - player.pos.x) < 48 && Math.abs(a.pos.z - player.pos.z) < 48).length >= WANT || animals.length >= MAX_ANIMALS - 6) return;
-  const t = rand() * 6.283, d = 18 + rand() * 22, x = Math.floor(player.pos.x + Math.cos(t) * d), z = Math.floor(player.pos.z + Math.sin(t) * d), bio = biomeAtPos(x, z), kinds = bio.animals.filter(k => !SPECIES[k]?.aquatic);
+  if (animals.filter(a => !a.sp.predator && !a.sp.aquatic && Math.abs(a.pos.x - player.pos.x) < 48 && Math.abs(a.pos.z - player.pos.z) < 48).length >= (isNight() ? 4 : WANT) || animals.length >= MAX_ANIMALS - 6) return;
+  const t = rand() * 6.283, d = 18 + rand() * 22, x = Math.floor(player.pos.x + Math.cos(t) * d), z = Math.floor(player.pos.z + Math.sin(t) * d), bio = biomeAtPos(x, z), kinds = bio.animals.filter(k => !SPECIES[k]?.aquatic && (AWAKE.has(k) || !isNight()));
   const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw); if (!kinds.length || d < 30 && fx * Math.cos(t) + fz * Math.sin(t) > 0.5) return;      // not right in front of you
   let y = topAt(x, z); while (y > SEA - 2 && !NATURAL.test(BLOCKS[getBlock(x, y, z)].name)) { const n = BLOCKS[getBlock(x, y, z)].name; if (n !== 'air' && !/leaves|log|grass$|fern|flower|bush|shrub/.test(n)) return; y--; }
   if (!NATURAL.test(BLOCKS[getBlock(x, y, z)].name) || SOLID[getBlock(x, y + 1, z)] || SOLID[getBlock(x, y + 2, z)] || getBlock(x, y + 1, z) === B.water) return;
@@ -288,7 +288,8 @@ export function updateAnimals(dt) {
     const a = animals[i];
     a.prev.copy(a.pos); a.prevYaw = a.yaw;
     if (a.wild) { stepWild(a, dt); a.group.visible = Math.max(Math.abs(a.pos.x - player.pos.x), Math.abs(a.pos.z - player.pos.z)) < 56; if (a.group.visible) animate(a, dt, false); continue; }
-    if (Math.abs(a.pos.x - player.pos.x) > lim || Math.abs(a.pos.z - player.pos.z) > lim || a.pos.y < -20) { removeAnimal(a); continue; }
+    if (Math.abs(a.pos.x - player.pos.x) > lim || Math.abs(a.pos.z - player.pos.z) > lim || a.pos.y < -20
+      || isNight() && !a.sp.predator && !a.sp.aquatic && !AWAKE.has(a.type) && !a.baby && !(a.breedCd > 0) && a.pos.distanceTo(player.pos) > 16) { removeAnimal(a); continue; }
     const far = Math.max(Math.abs(a.pos.x - player.pos.x), Math.abs(a.pos.z - player.pos.z)) > 52; a.group.visible = !far; if (far) continue;      // too far off to see: it waits
     updateAnimal(a, dt);
     if (a.sp.eggs && !a.baby) {   // hens lay an egg every few minutes

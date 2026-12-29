@@ -284,13 +284,13 @@ def radio():
 
 
 def fabricator():
-    """A 3D printer: a bed with a half-made part on it, a print head on its rail, a reel of filament on top and a control panel."""
+    """A 3D printer: a bed, where what it made lies (shows, in fabricator.py), a print head on its rail, a reel of filament on top and a control panel."""
     p = Grid('k'); p.rect(3, 13, 8, 14, 's'); p.rect(4, 13, 6, 13, 'g'); p.px(11, 13, 'y'); p.px(12, 13, 'r')
     bed = Grid('m')
     for i in range(0, 16, 3): bed.rect(i, 0, i, 15, 'l'); bed.rect(0, i, 15, i, 'l')
     return look([B(0, 0, 0, 16, 4, 16, {'side': 'black', 'z': 'panel'}), *[B(x, 4, z, x + 2, 14, z + 2, 'chrome') for x in (0, 14) for z in (0, 14)],
                  B(0, 14, 0, 16, 16, 2, 'black'), B(0, 14, 14, 16, 16, 16, 'black'), B(0, 14, 2, 2, 16, 14, 'black'), B(14, 14, 2, 16, 16, 14, 'black'),
-                 B(2, 4, 2, 14, 5, 14, {'side': 'black', 'top': 'bed'}), B(5, 5, 5, 11, 7, 11, 'part'), B(6, 7, 6, 9, 8, 10, 'part'),
+                 B(2, 4, 2, 14, 5, 14, {'side': 'black', 'top': 'bed'}),
                  B(2, 11, 8, 14, 12, 9, 'chrome'), B(6, 10, 6, 10, 13, 10, 'head'), B(7, 9, 7, 9, 10, 9, 'brass'),
                  B(5, 13, 6, 6, 16, 10, 'reel'), B(10, 13, 6, 11, 16, 10, 'reel'), B(6, 13, 7, 10, 15, 9, 'part')],
                 panel=p.tex({'k': '#2c2f35', 's': '#12281f', 'g': '#5fe08a', 'y': kit.AMBER, 'r': kit.RED}), bed=bed.tex({'m': '#3a4a5a', 'l': '#5a6d80'}),

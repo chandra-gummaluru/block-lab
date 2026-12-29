@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 class WildlifeTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp()); shutil.copy(ROOT / 'sites' / 'wired-to-survive-hut.json', self.dir / 'hut.json')
-        self.r = Room(self.dir, ROOT / 'mods', log=lambda *a: None); self.r.open('hut'); self.w = self.r.wildlife; self.w.rng.seed(5); self.r.day_time = .2; self.r.world.settings.update(weather=False, daylight=False)
+        self.r = Room(self.dir, ROOT / 'mods', log=lambda *a: None); self.r.open('hut'); self.w = self.r.wildlife; self.w.rng.seed(5); self.r.day_time = .2; self.r.world.settings.update(weather=False, daylight=False, predators=False)
         self.a, self.b = [], []; self.p = self.r.join('Ada', self.a.append); self.q = self.r.join('Bo', self.b.append)
         for p in (self.p, self.q): self.move(p, -4, 57, -12)
         self.r.world.chunks.clear()
@@ -78,6 +78,27 @@ class WildlifeTest(unittest.TestCase):
         self.tick(400); self.assertTrue(self.w.all); self.r.world.settings['animals'] = False; self.tick(1); self.assertEqual((self.w.all, self.seen(self.a)), ({}, {}))
         self.r.world.settings['animals'] = True; self.r.day_time = .75; self.tick(400); self.assertFalse({'bee', 'butterfly', 'bird'} & {c.kind for c in self.w.all.values()}, 'they sleep at night')
         self.r.leave(self.p); self.r.leave(self.q); self.tick(1); self.assertEqual(self.w.all, {})
+
+    def night(self):
+        self.r.day_time = .75; self.r.world.settings.update(predators=True); self.w.bright = {b.id for b in self.r.registry.blocks if (b.light or 0) >= 7}
+
+    def test_after_dark(self):
+        self.tick(600); self.assertFalse([c for c in self.w.all.values() if c.group == 'hunter'], 'not by day'); self.night(); self.tick(900); kinds = {c.kind for c in self.w.all.values()}
+        self.assertTrue(kinds & {'wolf', 'bear'}, kinds); self.assertFalse(kinds & {'deer', 'rabbit', 'squirrel', 'bird', 'duck', 'bee'}, kinds)
+        self.r.day_time = .1; self.tick(60); self.assertFalse([c for c in self.w.all.values() if c.group == 'hunter' and self.w.closest(*self.w.at(c)[::2])[0] > 12])
+
+    def far_from_light(self):
+        # somewhere in the woods, with no light near and room to run
+        for x in range(-40, 40):
+            for z in range(-60, 40):
+                y = self.w.ground(x, z)
+                if y and not self.w.fire(x, y, z, 14) and all((q := self.w.ground(x + i, z)) and abs(q - y) <= 1 and self.w.stands(x + i, q, z, 2) for i in range(7)): return x, y, z
+        self.fail('nowhere')
+
+    def test_a_wolf_comes_and_bites(self):
+        self.night(); self.w.manage = lambda: None; x, y, z = self.far_from_light(); self.move(self.q, 300, 60, 300); self.move(self.p, x + .5, y, z + .5); c = self.w.add('wolf', x + 6.5, self.w.ground(x + 6, z), z + .5); self.a.clear(); self.tick(120)
+        n = sum(1 for m in self.a if isinstance(m, dict) and m.get('bite') == c.id); self.assertGreater(n, 1); self.assertLess(n, 7); self.assertFalse([m for m in self.b if isinstance(m, dict) and 'bite' in m])
+        self.p.torch = True; self.a.clear(); self.tick(100); self.assertLess(sum(1 for m in self.a if isinstance(m, dict) and 'bite' in m), 2); self.assertGreater(math.dist(self.w.at(c), self.p.pos), 3, 'a torch keeps it off')
 
     def test_it_costs_little(self):
         import time

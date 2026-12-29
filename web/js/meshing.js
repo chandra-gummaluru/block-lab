@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './icons.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { DIRS6 as SIDES, conduitsIn, mountOf as fixedTo, opens, plateAxes, doorJoins, B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SITS, SKY_PASS, sunk, chunks, getChunk, isHung, key, mountBack, mountOf, mountPoints, mountTurn, shapeBoxes } from './engine.js';
+import { MODEL, lidsUp, DIRS6 as SIDES, conduitsIn, mountOf as fixedTo, opens, plateAxes, doorJoins, B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SITS, SKY_PASS, sunk, chunks, getChunk, isHung, key, mountBack, mountOf, mountPoints, mountTurn, shapeBoxes } from './engine.js';
 import { R, S, px, tileUV } from './textures.js';
 import { lights, scene, solidMat, waterMat } from './render.js';
 import { player } from './player.js';
@@ -311,7 +311,8 @@ export function buildMesh(ch) {
       settle(was, down); continue;
     }
     if (SHAPE[id]) {   // slabs, stairs, walls, panes, carpets: each box's faces, with the texture cut to fit
-      const boxes = shapeBoxes(id, getM(x, y, z), x, y, z, get), lo = [0, 0, 0], hi = [0, 0, 0], paint = def.paint?.[getM(x, y, z) & 8 ? 1 : 0];
+      const up = lidsUp.size && MODEL[id]?.lid && lidsUp.has(`${ch.cx * CHUNK + x},${y},${ch.cz * CHUNK + z}`) ? 4 : 0;      // a chest that's open
+      const boxes = shapeBoxes(id, getM(x, y, z) | up, x, y, z, get), lo = [0, 0, 0], hi = [0, 0, 0], paint = def.paint?.[getM(x, y, z) & 8 ? 1 : 0];
       const joins = def.joined ? doorJoins(id, getM(x, y, z), x, y, z, get, getM) : 0, along = getM(x, y, z) & 1 ? 2 : 0;      // a trapdoor that's part of a wider door
       let nth = -1;
       for (const bx of boxes) {

@@ -13,11 +13,14 @@ LAND = {'cow': (1.3, 10, 2, 0, [('raw_meat', 1, 3)]), 'sheep': (1.1, 8, 2, 0, [(
         'rabbit': (2.2, 3, 1, 1, [('raw_meat', 1, 1)]), 'fox': (2.1, 6, 1, 1, []), 'squirrel': (2.4, 2, 1, 1, []), 'hedgehog': (0.6, 3, 1, 0, []), 'goat': (1.5, 8, 2, 0, [('raw_meat', 1, 2)]),
         'penguin': (0.9, 6, 1, 0, []), 'frog': (1.6, 3, 1, 0, []), 'capybara': (1.0, 8, 1, 0, [('raw_meat', 1, 2)])}
 FISH = (1.6, 2, 1, 0, [('raw_fish', 1, 1)])
+#         speed, health, height, how close it notices you, and how fast it comes, the time between bites; how hard it bites is in the browser (animals.js)
+HUNT = {'wolf': (1.5, 10, 1, 15, 5.0, 1.2, [('raw_meat', 1, 2)]), 'bear': (1.1, 26, 2, 9, 4.4, 1.5, [('raw_meat', 3, 5)]), 'snake': (.9, 4, 1, 4, 3.0, 1.2, [])}
+NIGHT = {'fox', 'hedgehog', 'frog'}      # who's about after dark, besides the hunters; the others sleep
 LIKES = {'cow': ('plant_fiber', 'apple', 'carrot', 'wheat', 'barley'), 'sheep': ('plant_fiber', 'carrot', 'wheat', 'oats'), 'goat': ('plant_fiber', 'apple', 'cabbage'),
          'chicken': ('wheat_seeds', 'barley_seeds', 'oats_seeds', 'rye_seeds', 'maize_seeds', 'sunflower_seeds'), 'deer': ('apple', 'carrot', 'berries'), 'rabbit': ('carrot', 'berries'), 'fox': ('berries', 'raw_fish'),
          'squirrel': ('apple', 'berries'), 'hedgehog': ('berries', 'mushroom_brown'), 'capybara': ('berries', 'apple'), 'penguin': ('raw_fish',), 'frog': ('berries',)}
-MOST = {'land': 13, 'fish': 5, 'duck': 5, 'bird': 7, 'bee': 5, 'butterfly': 4}       # around each player
-RING = {'land': (22, 42), 'fish': (10, 34), 'duck': (16, 40), 'bird': (18, 36), 'bee': (7, 22), 'butterfly': (7, 22)}      # how far off they turn up
+MOST = {'hunter': 3, 'land': 13, 'fish': 5, 'duck': 5, 'bird': 7, 'bee': 5, 'butterfly': 4}       # around each player
+RING = {'hunter': (26, 42), 'land': (22, 42), 'fish': (10, 34), 'duck': (16, 40), 'bird': (18, 36), 'bee': (7, 22), 'butterfly': (7, 22)}      # how far off they turn up
 FAR, NEAR = 72, 48            # blocks: farther than this from everybody, it goes; closer, it counts as being around someone
 LOVE, REST, GROW = 30, 300, 600      # seconds: in love, until the next time, and until a baby is grown
 GROUND = {'grass', 'dirt', 'coarse_dirt', 'podzol', 'mud', 'sand', 'red_sand', 'gravel', 'snow_block', 'stone', 'moss_block', 'ice', 'packed_ice'}
@@ -26,17 +29,20 @@ GROUND = {'grass', 'dirt', 'coarse_dirt', 'podzol', 'mud', 'sand', 'red_sand', '
 class Creature:
     def __init__(self, id, kind, x, y, z, yaw):
         self.id, self.kind, self.seed, self.yaw = id, kind, random.randrange(1 << 16), yaw
-        self.group = kind if kind in MOST else 'land'
-        self.speed, self.hp, self.tall, self.shy, self.drops = LAND.get(kind) or FISH
+        self.group = kind if kind in MOST else 'hunter' if kind in HUNT else 'land'
+        self.speed, self.hp, self.tall, self.shy, self.drops = LAND.get(kind) or (HUNT[kind][:3] + (0, HUNT[kind][6]) if kind in HUNT else FISH)
+        self.full, self.bite = self.hp, 0
         self.mode, self.path, self.pace, self.since, self.until, self.rise = 'rest', [(x, y, z)], 0, 0, 0, 0
         self.born, self.love, self.ready, self.home, self.scared = None, 0, 0, (x, y, z), 0
 
 
 class Wildlife:
     def __init__(self, room):
-        self.room = room; self.rng = random.Random(); self.clear()
+        self.room = room; self.rng = random.Random(); self.run = {}; self.clear()
 
-    def clear(self): self.all, self.next, self.now, self.news, self.gone, self.was = {}, 1, 0.0, set(), [], {}
+    def clear(self):
+        self.bright = {b.id for b in self.room.registry.blocks if (b.light or 0) >= 7} if getattr(self.room, 'registry', None) else set()
+        self.all, self.next, self.now, self.news, self.gone, self.was = {}, 1, 0.0, set(), [], {}
 
     # ----- where they are -----
     def at(self, c):
@@ -149,7 +155,7 @@ class Wildlife:
             if c.mode == 'rest': to = self.flower(x, z, 10) or tuple(v + r.uniform(-1.5, 1.5) * (k != 1) for k, v in enumerate(c.home)); self.go(c, 'flit', [at, to], 2.2 if c.kind == 'bee' else 1.3)
             else: self.go(c, 'rest', [at], 0, stay=r.uniform(1.5, 6))
             return
-        if c.group == 'land':
+        if c.group in ('land', 'hunter'):
             cx, cz = int(math.floor(x)), int(math.floor(z)); ny = self.step(cx, int(round(y)), cz, c.tall)      # somebody may have dug it away, or built there
             if ny is None: ny = self.ground(cx, cz)
             if ny is None: self.remove(c); return
@@ -175,7 +181,7 @@ class Wildlife:
 
     def look_out(self):
         """The shy ones run from somebody running, and birds and ducks from anybody close."""
-        run = {}
+        run = self.run = {}
         for p in self.people():
             o = self.was.get(p.id); self.was[p.id] = p.pos; run[p.id] = o is not None and math.hypot(p.pos[0] - o[0], p.pos[2] - o[2]) / (4 * TICK) > 5
         for c in list(self.all.values()):
@@ -184,6 +190,41 @@ class Wildlife:
             for p in self.people():
                 d = math.dist(p.pos, a)
                 if d < (4.5 if c.kind in ('bird', 'duck') else 7 if run[p.id] else 1.8): self.scare(c, p.pos[0], p.pos[2]); break
+
+    def fire(self, x, y, z, r=7):
+        """The nearest light a hunter won't go near: a campfire, a torch or a lamp, there or in somebody's hand."""
+        for p in self.people():
+            if p.torch and math.hypot(p.pos[0] - x, p.pos[2] - z) < r: return p.pos
+        w, bright = self.room.world, self.bright; x, y, z = int(x), int(y), int(z)
+        for cx in range((x - r) >> 4, ((x + r) >> 4) + 1):
+            for cz in range((z - r) >> 4, ((z + r) >> 4) + 1):
+                ch = w.chunks.get((cx, cz))
+                if not ch: continue
+                for k in range(max(z - r, cz * 16), min(z + r + 1, cz * 16 + 16)):
+                    a, b = max(x - r, cx * 16) & 15, min(x + r, cx * 16 + 15) & 15
+                    for j in range(max(0, y - 3), min(127, y + 5)):
+                        i = (k & 15) * 16 + j * 256
+                        for n, v in enumerate(ch.data[i + a:i + b + 1]):
+                            if v in bright: return (cx * 16 + a + n + .5, j, k + .5)
+
+    def hunt(self):
+        """After dark: toward whoever comes too close, and a bite when it gets there. Fire keeps them off, and so does a wall: they never come indoors."""
+        for c in list(self.all.values()):
+            if c.group != 'hunter' or c.scared > self.now: continue
+            _, _, _, sees, fast, rest, _ = HUNT[c.kind]; x, y, z = a = self.at(c); best = None
+            for p in self.people():
+                mode = (p.rules or {}).get('mode') or self.room.mode; d = math.dist(p.pos, a)
+                if mode == 'survival' and d < sees * (1.4 if self.run.get(p.id) else 1) * (1.5 if c.hp < c.full else 1) and (best is None or d < best[0]): best = (d, p)
+            if not best: continue
+            f = self.fire(x, y, z)
+            if f or c.hp < c.full * .3: self.scare(c, *(f or best[1].pos)[::2]); continue
+            d, p = best
+            if d < 1.9:
+                if c.bite <= self.now: c.bite = self.now + rest; p.send({'t': 'wild', 'bite': c.id})
+                if c.mode != 'rest': self.go(c, 'rest', [a], 0, stay=.5)
+                yaw = math.atan2(x - p.pos[0], z - p.pos[2])
+                if abs(math.atan2(math.sin(yaw - c.yaw), math.cos(yaw - c.yaw))) > .4: c.yaw = yaw; self.news.add(c.id)
+            else: self.wander(c, math.atan2(x - p.pos[0], z - p.pos[2]), .12, max(1.5, min(7, d - .6)), fast / c.speed)
 
     # ----- coming and going -----
     def add(self, kind, x, y, z):
@@ -195,11 +236,12 @@ class Wildlife:
     def turn_up(self, group, p):
         r = self.rng; a, b = RING[group]; t, d = r.uniform(0, math.tau), r.uniform(a, b); x, z = p.pos[0] + math.cos(t) * d, p.pos[2] + math.sin(t) * d; cx, cz = int(math.floor(x)), int(math.floor(z))
         if not self.loaded(cx, cz) or self.closest(x, z)[0] < a - 1: return
-        if group == 'land':
-            ch = self.room.world.chunks[(cx >> 4, cz >> 4)]; kinds = [k for k in self.room.registry.biomes[ch.biome[(cx & 15) + (cz & 15) * 16]]['animals'] if k in LAND]; y = self.ground(cx, cz)
+        if group in ('land', 'hunter'):
+            ch = self.room.world.chunks[(cx >> 4, cz >> 4)]; bio = self.room.registry.biomes[ch.biome[(cx & 15) + (cz & 15) * 16]]; y = self.ground(cx, cz)
+            kinds = [k for k in bio['animals'] if k in LAND and (k in NIGHT or not self.dark())] if group == 'land' else [k for k in bio.get('predators', ()) if k in HUNT]
             if not kinds or y is None: return
             kind = r.choice(kinds)
-            if self.stands(cx, y, cz, LAND[kind][2]):
+            if self.stands(cx, y, cz, (LAND.get(kind) or HUNT.get(kind))[2]) and not (group == 'hunter' and self.fire(x, y, z, 10)):
                 self.add(kind, cx + .5, y, cz + .5)
                 if kind == 'deer' and r.random() < .5 and self.step(cx + 1, y, cz, 2) is not None: self.add(kind, cx + 1.5, self.step(cx + 1, y, cz, 2), cz + .5)
         elif group == 'fish':
@@ -216,26 +258,33 @@ class Wildlife:
         if group in ('bee', 'butterfly'):
             x, z = int(p.pos[0]), int(p.pos[2]); ch = self.room.world.chunks.get((x >> 4, z >> 4))
             if self.room.weather != 'clear' or ch and self.room.registry.biomes[ch.biome[(x & 15) + (z & 15) * 16]]['precip'] == 'snow': return False
-        return group in ('land', 'fish', 'duck') or .01 < self.room.day_time < .49      # the rest sleep at night
+        if group == 'hunter': return self.dark() and self.room.world.settings.get('predators', True)
+        return group in ('land', 'fish') or not self.dark()      # the rest sleep at night
+
+    def dark(self): return not -.01 < self.room.day_time < .53
 
     def manage(self):
-        groups = [g for g in MOST if not self.room.single or g not in ('land', 'fish')]; ps = self.people()
+        groups = [g for g in MOST if not self.room.single or g not in ('land', 'fish', 'hunter')]; ps = self.people()
         for c in list(self.all.values()):
             a = self.at(c); d, p = self.closest(a[0], a[2])
-            if d > FAR or p and d > 12 and not self.wanted(c.group, p): self.remove(c)
+            asleep = c.group == 'land' and c.kind not in NIGHT and c.born is None and not c.ready and self.dark()
+            if d > FAR or p and d > 12 and (asleep or not self.wanted(c.group, p)): self.remove(c)
             elif c.born is not None and self.now - c.born > GROW: c.born = None; self.news.add(c.id)
         where = [(c.group, *self.at(c)) for c in self.all.values()]
         for p in ps:
             for g in groups:
                 n = sum(1 for k, x, _, z in where if k == g and abs(x - p.pos[0]) < NEAR and abs(z - p.pos[2]) < NEAR)
-                if n < MOST[g] and self.wanted(g, p): self.turn_up(g, p)
+                if n < (4 if g == 'land' and self.dark() else MOST[g]) and self.wanted(g, p): self.turn_up(g, p)
 
     # ----- what people do to them -----
     def hit(self, p, id, damage):
         c = self.all.get(id)
-        if not c or c.group not in ('land', 'fish') or math.dist(self.at(c), p.pos) > 9: return
+        if not c or c.group not in ('land', 'fish', 'hunter') or math.dist(self.at(c), p.pos) > 9: return
         c.hp -= max(1, min(12, damage))
-        if c.hp > 0: self.room.broadcast({'t': 'wild', 'hurt': id}); self.scare(c, p.pos[0], p.pos[2]); return
+        if c.hp > 0:
+            self.room.broadcast({'t': 'wild', 'hurt': id})
+            if c.group != 'hunter' or c.hp < c.full * .3: self.scare(c, p.pos[0], p.pos[2])
+            return
         a = self.at(c); self.remove(c)
         if c.born is None and c.drops: p.send({'t': 'wild', 'drops': [[i, self.rng.randint(lo, hi)] for i, lo, hi in c.drops], 'at': [round(v, 2) for v in a]})
 
@@ -265,6 +314,7 @@ class Wildlife:
             for c in list(self.all.values()): self.remove(c)
         else:
             if n % 4 == 0: self.look_out()
+            if n % 8 == 0: self.hunt()
             if n % 10 == 0: self.manage()
             for c in list(self.all.values()):
                 if c.until <= self.now and c.id in self.all: self.think(c)

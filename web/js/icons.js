@@ -1,12 +1,12 @@
 // Item and status icons: little isometric cubes for blocks, pixel patterns for items, shaded hearts and bars for the HUD.
 import './textures.js';   // load order: the module before this one runs first
 import { BLOCKS, ITEMS, SHAPE, shapeBoxes } from './engine.js';
-import { CELL, COLS, GUT, S, TAU, atlasCanvas, fill, rgb } from './textures.js';
+import { CELL, COLS, GUT, S, TAU, atlasCanvas, fill, hex, rgb } from './textures.js';
 
 import { on } from './scripting.js';
 export function drawPattern(g, rows, pal) {   // item art from a 16x16 pattern, one square per character, flat colours
   const k = g.canvas.width / 16, at = (x, y) => (rows[y] || '')[x], on = (x, y) => { const ch = at(x, y); return ch && pal[ch]; };
-  rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) { const c = pal[row[x]]; if (!c) continue;
+  rows.forEach((row, y) => { for (let x = 0; x < row.length; x++) { let c = pal[row[x]]; if (!c) continue; if (typeof c === 'string') c = hex(c);
     g.fillStyle = rgb(c, 1); g.fillRect(x * k, y * k, k, k); } });
 }
 // Item icons (blocks as little isometric cubes, plants and items as flat pixel art)

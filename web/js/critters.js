@@ -6,7 +6,7 @@ import './effects.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
 import { settings } from './engine.js';
 import { scene } from './render.js';
-import { animals, heartBurst, mergeParts, removeAnimal, setGrowth, spawnAnimal, toonAll } from './animals.js';
+import { animals, bite, heartBurst, mergeParts, removeAnimal, setGrowth, spawnAnimal, toonAll } from './animals.js';
 import { player } from './player.js';
 import { consumeSelected } from './inventory.js';
 import { spawnDrop } from './interaction.js';
@@ -67,6 +67,7 @@ export function wildMessage(m) {
   if (m.love && one(m.love)) one(m.love).love = 30;
   if (m.born && one(m.born)) heartBurst(one(m.born).pos, 6);
   if (m.drops && G.mode === 'survival') for (const [item, n] of m.drops) if (n) spawnDrop(item, n, m.at[0], m.at[1] + .6, m.at[2]);
+  if (m.bite && one(m.bite) && G.state !== 'dead') bite(one(m.bite), player);
   if (m.fed && one(m.fed)) { if (!m.ok) toast(`This ${one(m.fed).sp.name.toLowerCase()} isn't ready to breed again yet`); else if (G.mode === 'survival') consumeSelected(); }
 }
 /** The bigger ones move with the other animals, 20 times a second (updateAnimals). */

@@ -10,6 +10,7 @@ import { initAudio } from './weather.js';
 import { FRESH_STATS, player } from './player.js';
 import { animals, removeAnimal } from './animals.js';
 import { clearWild } from './critters.js';
+import { clearBoxes } from './boxes.js';
 import { endFishing, fishing, mouse } from './interaction.js';
 import { $, forceWeather, lockPointer, pause, showScreen, toast } from './ui.js';
 import { consoleOpen, openConsole } from './scripting.js';
@@ -54,7 +55,7 @@ export function seedFrom(str) {
 
 // ----- leaving and entering worlds -----
 export function clearWorld() {
-  clearWild();
+  clearWild(); clearBoxes();
   $('chatLog').replaceChildren(); $('chatLog').classList.remove('open'); $('chatInput').value = ''; $('chatInput').classList.add('hidden');      // what was said in it stays in it
   hooks.worldCleared?.();
   for (const ch of [...chunks.values()]) disposeChunk(ch); for (const a of [...animals]) removeAnimal(a);

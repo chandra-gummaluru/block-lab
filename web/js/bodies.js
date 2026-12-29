@@ -20,7 +20,7 @@ const TURN_FACES = [[0, 1, 2, 3, 4, 5], [5, 4, 2, 3, 0, 1], [1, 0, 2, 3, 5, 4], 
 const turnBox = (bx, f) => { let [x0, y0, z0, x1, y1, z1] = bx; for (let i = 0; i < f; i++) [x0, z0, x1, z1] = [16 - z1, x0, 16 - z0, x1]; return [x0, y0, z0, x1, y1, z1]; };
 
 /** blocks: [[x, y, z, name, meta]], in the body's own block coordinates. One mesh, with the world's textures and light. */
-export function bodyGeometry(blocks) {
+export function bodyGeometry(blocks, only) {      // only: just these boxes of a block's model, such as a lid
   const at = new Map(); for (const b of blocks) at.set(`${b[0]},${b[1]},${b[2]}`, b);
   const get = (x, y, z) => { const b = at.get(`${x},${y},${z}`); return b ? B[b[3]] ?? 0 : 0; };
   const o = { pos: [], uv: [], col: [], idx: [] };
@@ -57,7 +57,7 @@ export function bodyGeometry(blocks) {
       const h = def.form === 'plate' ? (def.height || 3) / 16 : 1 / 16, m = meta & 3, t = def.rtiles ? def.rtiles[m] : def.tiles;
       for (let k = 0; k < 6; k++) face(x, y, z, [0, 0, 0, 1, h, 1], k, t[k], false, def.rtiles && k === 2 ? m : 0);
     } else {
-      const boxes = SHAPE[id] ? shapeBoxes(id, meta, x, y, z, get) : [[0, 0, 0, 1, 1, 1]], t = def.rtiles ? def.rtiles[meta & 3] : def.tiles, paint = def.paint?.[meta & 8 ? 1 : 0];
+      const boxes = only || (SHAPE[id] ? shapeBoxes(id, meta, x, y, z, get) : [[0, 0, 0, 1, 1, 1]]), t = def.rtiles ? def.rtiles[meta & 3] : def.tiles, paint = def.paint?.[meta & 8 ? 1 : 0];
       for (const [nth, bx] of boxes.entries()) for (let f = 0; f < 6; f++) {
         const n = FACES[f].n, ax = n[0] ? 0 : n[1] ? 1 : 2, edge = n[ax] > 0 ? bx[ax + 3] === 1 : bx[ax] === 0;
         if (edge && OPAQUE[get(x + n[0], y + n[1], z + n[2])]) continue;

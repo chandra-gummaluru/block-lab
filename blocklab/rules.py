@@ -39,7 +39,7 @@ def install(reg):
     # plants need ground under them
     def needs_ground(w, x, y, z):
         if not solid[w.get_block(x, y - 1, z)]: w.set_block(x, y, z, 0)
-    for n in ('tall_grass', 'flower_red', 'flower_yellow', 'flower_blue', 'dead_bush', 'berry_bush', 'berry_bush_empty', 'campfire', 'torch',
+    for n in ('tall_grass', 'flower_red', 'flower_yellow', 'flower_blue', 'dead_bush', 'berry_bush', 'berry_bush_empty', 'campfire', 'campfire_out', 'torch',
               'mushroom_brown', 'mushroom_red', 'wild_carrot', 'wild_potato', 'fallen_apple', 'nut_pile'):
         blocks[B[n]].on_update = needs_ground
 

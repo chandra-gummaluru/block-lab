@@ -22,7 +22,7 @@ In the days after the crash, you threw together a small house by the lake from l
 
 | Place | How to get there | What's there |
 |---|---|---|
-| The house | the front door, facing the lake | On the right as you come in, the workshop: a long bench with the screen, the keyboard, the disk drive, the Fabricator and the chip tester, and the computer on the floor beside it. Over it are five shelves, from left to right: disks, scrapped parts, and three of schematics. On the left, the kitchen: a chest of food, a counter, a stove, an oven, and a shelf of recipes. The one with the chimney, between the stove and the oven, is the heating stove, which warms the house. The back wall is for everything about temperature. The book stand is by the door. |
+| The house | the front door, facing the lake | On the right as you come in, the workshop: a long bench with the computer at its end, the screen on top of it and the keyboard in front, and then the disk drive, the Fabricator and the chip tester. Over it are five shelves, from left to right: disks, scrapped parts, and three of schematics. On the left, the kitchen: a chest of food, a counter, a stove, an oven, and a shelf of recipes. The one with the chimney, between the stove and the oven, is the heating stove, which warms the house. The back wall is for everything about temperature. The book stand is by the door. |
 | The loft | the ladder beside the front door | Your beds, each with a shelf to keep things on, and a door out to the deck. |
 | The beacon deck | the door at the end of the loft | A deck on the side of the roof, where the beacon light goes. |
 | The porch | outside, along the front of the house | The chest from the plane, and a rain barrel. |
@@ -38,6 +38,8 @@ There's nothing else here but the lake for water, and the forest all around for 
 You keep a log of the days and number them. You call them *sols*: one sol is a whole day and night in the valley, and passes in 20 minutes of real time. Your world keeps running even when nobody is online, so sols keep passing and the outpost keeps using its supplies. Press O at any time to see the sol, your supplies and the weather.
 
 Nights are dark, and so are the cellar and the cave. There are no lamps at the outpost, so someone has to carry a torch: there are 24 in the chest beside the front door. A torch lights the first time you hold it and burns for 5 minutes from then on, even if you put it away. The bar under it shows how much is left. It lights the way for everyone near you, so one person in your group can carry it for the others. When you run out, make 4 more from a piece of coal and a stick.
+
+After dark the animals of the valley go to sleep, and the wolves and bears come out. They keep away from fire and torches, and they don't come indoors. The campfire in front of the house burns wood: right-click it with a log to add some, or with an empty hand to put it out. The flint and steel in the chest beside the front door lights it again.
 
 Each lab gets one part of the outpost ready for winter. Only this lab's book can be read right now. The next one opens when its lab starts.
 
