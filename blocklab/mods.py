@@ -242,7 +242,7 @@ class _Blocks:
         layout: how the window sets out the slots, left to right: a list of groups {'slots': how many, 'cols': in columns of, 'only': a pattern the
         names of the items it takes match, 'out': True to only take things out of it, 'big': True, 'ghost': an item shown faintly while it's empty},
         and the word 'arrow'.
-        shows: what's in it stands where everybody can see it: {'spots': [[x, y, z], ...] in 16ths, seen from the front, 'slots': [which slots], 'size': in 16ths}.
+        shows: what's in it stands where everybody can see it (schematics and recipes rolled up): {'spots': [[x, y, z], ...] in 16ths, seen from the front, 'slots': [which slots], 'size': in 16ths}.
         label=True: a name can be written on it, near the top of its back side, the one toward the player who places it.
         wet: there's water in it: soil near it is watered, and players can drink and fill flasks and pails from it.
         listed: whether creative's item list shows it. By default a block that drops another block of this mod isn't shown: it's

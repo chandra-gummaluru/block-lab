@@ -59,7 +59,13 @@ Three of the moves depend on `n`. One counter is enough for all of them: count t
 
 ## Your Tasks
 
-Don't build the controller as one big tangle of gates. Build these smaller circuits first, working down the table. The yard has room for all of them. Build each one there, beside the signals it uses, and try it out before you make it a chip. Make sure each chip passes its test bench in the chip tester before you use it anywhere else.
+Don't build the controller as one big tangle of gates. Make these smaller parts one at a time, working down the table, and use the parts you've made to build the next ones. There's room for that in the yard:
+
+1. Build the part, with an input pin for each input and an output pin for each output.
+2. Make it a chip, and check that it passes its test bench in the chip tester.
+3. Take up the gates and wires with your pliers, and use them again in the next part.
+
+Only the last one, `fisher`, gets wired to the cover plates.
 
 | Chip | Inputs | Outputs | What it works out | Test bench |
 |---|---|---|---|---|
@@ -77,8 +83,8 @@ Each chip is small enough to reason about on its own, and when something goes wr
 Once `fisher` passes its test bench, clear the yard and wire the chip up the way you did in Lab 2:
 
 1. Stand with your back to the input plates (`bai5` to `out5`), facing the outputs (`arm5` to `rel5`) and the water.
-2. Place the chip in the middle of the yard, in line with `bai5` and `arm5`. It's 8 blocks long and runs to your right. Leave 4 blocks behind it and 5 in front.
-3. Run a straight line of crossovers from each plate to its pin: 7 lines of 4 and 4 lines of 5, so print 48.
+2. Place the chip in the middle of the yard, in line with `bai5` and `arm5`. It's 8 blocks long and runs to your right. Leave 8 blocks behind it and 9 in front.
+3. Run a straight line of crossovers from each plate to its pin: 7 lines of 8 and 4 lines of 9, so print 92.
 4. Two of the pins have no cable. There's a gap in the input plates for `clk`: place the clock right behind that pin, facing the same way as the chip. The other is `state`, right after `rel5`. In front of it, place your `digit` chip from Lab 3. Then stand by the water, facing back toward the chips, and place the display right in front of the `digit` chip.
 5. Right-click the bait box to fill it.
 

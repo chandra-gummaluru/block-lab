@@ -42,7 +42,15 @@ The pattern itself can live in a shift register: a row of flip-flops that pass t
 
 ## Your Tasks
 
-Don't build the circuit as one big tangle of gates. Build these smaller circuits first, working down the table. The lookout has room for all of them. Build each one there, beside the signals it uses, and try it out before you make it a chip. Make sure each chip passes its test bench in the chip tester before you use it anywhere else. A test bench works the clock for you, so leave the clock out of your chips: give each one a `clk` input pin instead.
+Don't build the circuit as one big tangle of gates. Make these smaller parts one at a time, working down the table, and use the parts you've made to build the next ones. There's room for that at the lookout:
+
+1. Build the part, with an input pin for each input and an output pin for each output.
+2. Make it a chip, and check that it passes its test bench in the chip tester.
+3. Take up the gates and wires with your pliers, and use them again in the next part.
+
+Only the last one, `sos`, gets wired to the cover plates.
+
+A test bench works the clock for you, so leave the clock out of your chips: give each one a `clk` input pin instead.
 
 | Chip | Inputs | Outputs | What it works out | Test bench |
 |---|---|---|---|---|
@@ -73,7 +81,7 @@ Once `sos` passes its test bench:
 2. Take the chip and a clock up to the lookout, and clear the floor. Stand with your back to the input plates (`day3` and `swt1`), facing the output (`bcn3`) and the lake.
 3. Place the chip in the middle, in line with `bcn3`. It's 3 blocks long and runs to your right. Its first pin is `clk`, then `day3`, then `swt1`.
 4. The clock has no cable. Place it right behind the `clk` pin, facing the same way as the chip.
-5. Run a straight line of crossovers from each plate to its pin: 3 lines of 4, so print 12.
+5. Run a straight line of crossovers from each plate to its pin: 3 lines of 7, so print 24.
 6. Turn the switch in the house on, and wait for night.
 
 ## Demo Checklist

@@ -62,7 +62,13 @@ The circuit takes 17 input bits: a truth table of 131,072 rows, far too big to w
 
 ## Your Tasks
 
-Don't build the station as one big tangle of gates. Build these smaller circuits first, working down the table. The clearing between the two rows of plates is wide enough for all of them. Build each one there, beside the signals it uses, and try it out before you make it a chip. Make sure each chip passes its test bench in the chip tester before you use it anywhere else.
+Don't build the station as one big tangle of gates. Make these smaller parts one at a time, working down the table, and use the parts you've made to build the next ones. There's room for that in the clearing:
+
+1. Build the part, with an input pin for each input and an output pin for each output.
+2. Make it a chip, and check that it passes its test bench in the chip tester.
+3. Take up the gates and wires with your pliers, and use them again in the next part.
+
+Only the last one, `station`, gets wired to the cover plates.
 
 | Chip | Inputs | Outputs | What it works out | Test bench |
 |---|---|---|---|---|
@@ -86,8 +92,8 @@ Each chip is small enough to reason about on its own, and when something goes wr
 Once `station` passes its test bench, clear the floor of the weather station and wire the chip up the way you did in Lab 2:
 
 1. Stand with your back to the input plates (`sel1` to `tmp3`), facing the outputs (`lbl1` to `ten1`) and the house.
-2. Place the chip in the middle of the clearing, in line with `sel1` and `lbl1`. It's 4 blocks long and runs to your right. Leave 4 blocks behind it and 5 in front.
-3. Run a straight line of crossovers from each plate to its pin: 4 lines of 4 and 4 lines of 5, so print 36.
+2. Place the chip in the middle of the clearing, in line with `sel1` and `lbl1`. It's 4 blocks long and runs to your right. Leave 8 blocks behind it and 9 in front.
+3. Run a straight line of crossovers from each plate to its pin: 4 lines of 8 and 4 lines of 9, so print 68.
 
 ## Demo Checklist
 

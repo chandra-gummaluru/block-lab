@@ -107,11 +107,11 @@ Right-click a switch to flip it.
 
 ## Where to Build
 
-Each lab has its own place, where the signals it needs are already waiting on cover plates: the cellar, the weather station, the terrace, the lookout and the yard. The floor there is clear so that you can lay out your gates and wires right beside them, and try a circuit with the real signals as you go. Look around before you start, and leave space between the parts.
+Each lab has its own place, where the signals it needs are waiting on cover plates: the cellar, the weather station, the terrace, the lookout and the yard. The floor there is clear, so you have room to build each part of your circuit, turn it into a chip, and clear it away before you start the next one. At the end, the finished chip goes in the same place, wired to the plates.
 
 ## Chips
 
-Once a circuit works, you can turn it into a chip: a single part you can place again and again, inside bigger circuits too. It also clears the floor for the next one. Make a chip out of every circuit you build, because later labs are much easier when you can reuse them.
+Once a circuit works, you can turn it into a chip: a single part you can place again and again, inside bigger circuits too. Make a chip out of every circuit you build, because later labs are much easier when you can reuse them.
 
 1. **Build the circuit**, with an input pin for each input and an output pin for each output. Look at each pin and press R to name it, and to set how many bits it has.
 2. **Put a Circuit Chipper beside it**, touching any wire or part of the circuit. The Fabricator prints Chippers for free, from the schematic on the shelf. Right-click it, give the chip a name, and choose **Make a chip**. A chip needs the materials for every part inside it, and you have to be carrying them. If you aren't, choose **Make a schematic** instead, which is free, and print the chip from it in the Fabricator.

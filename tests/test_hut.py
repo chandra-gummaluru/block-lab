@@ -13,10 +13,10 @@ N, S = -29, -19
 # where each lab's controller goes: how high, the walls its inputs come from and its outputs go to, where its first pin is, and its pins, in order. A chip facing south has its first pin furthest east
 ROWS = {
     'waterctl': (50, N, S, 1, 'clg4 ice4 lvl1 lvl2 lvl3 mud4 wet3', 'low1 pmp1 vlv1 vlv2 vlv3 vlv4'),
-    'station': (59, -49, -38, 3, 'sel1 tmp1 tmp2 tmp3', 'lbl1 one1 sgn1 ten1'),
+    'station': (59, -57, -38, 3, 'sel1 tmp1 tmp2 tmp3', 'lbl1 one1 sgn1 ten1'),
     'heatctl': (61, -33, -21, 31, 'dft2 set1 set2 tmp1 tmp2 tmp3', 'frs2 fur1 htr2 vnt2'),
-    'sos': (62, -47, -37, -19, 'clk day3 swt1', 'bcn3'),
-    'fisher': (56, -15, -4, -18, 'bai5 clk flt5 fsh5 ful5 ice4 lin5 out5', 'arm5 cht5 cut5 rel5 state')}
+    'sos': (62, -53, -37, -19, 'clk day3 swt1', 'bcn3'),
+    'fisher': (56, -23, -4, -18, 'bai5 clk flt5 fsh5 ful5 ice4 lin5 out5', 'arm5 cht5 cut5 rel5 state')}
 BY_HAND = ('clk', 'state')      # no cable
 # cable: the part it comes from or goes to
 PARTS = {'lvl1': 'tank', 'lvl2': 'tank', 'lvl3': 'rain_barrel', 'clg4': 'filter', 'mud4': 'sensor_mud', 'ice4': 'sensor_ice', 'wet3': 'sensor_rain', 'pmp1': 'pump', 'vlv1': 'valve', 'vlv2': 'valve', 'vlv3': 'valve', 'vlv4': 'valve',

@@ -22,6 +22,26 @@ function lookOf(item, again) {
   if (!cells.has(item)) { const n = cells.size; if (n >= WIDE * WIDE) return null; cells.set(item, n); paper.imageSmoothingEnabled = false; paper.drawImage(look.img, n % WIDE * CELL, (n / WIDE | 0) * CELL, CELL, CELL); tex.needsUpdate = true; }
   return look;
 }
+// Schematics and recipes are kept rolled up on a shelf, their ends to the front
+const PAPERS = { plan: ['#2f69a8', '#173e6b', '#8fb8e0', '#d8c28a'], dish: ['#f1e4c4', '#a98e60', '#fff8e4', '#c8503c'] };      // the paper, the gaps between its turns, its edge, and the ribbon round it
+const END = ['..eeee..', '.eppppe.', 'epgggppe', 'epgppgpe', 'epgpggpe', 'eppgpppe', '.epppge.', '..eeee..'];
+function paperCell(kind) {      // the end of a roll, 16 x 16, and beside it a patch of each of its colours
+  const key = `roll:${kind}`; if (cells.has(key)) return cells.get(key);
+  const n = cells.size, X = n % WIDE * CELL, Y = (n / WIDE | 0) * CELL, [p, g, e, r] = PAPERS[kind]; cells.set(key, n);
+  END.forEach((row, y) => [...row].forEach((c, x) => { if (c === '.') return; paper.fillStyle = { e, p, g }[c]; paper.fillRect(X + x * 2, Y + y * 2, 2, 2); }));
+  [p, r, e].forEach((c, i) => { paper.fillStyle = c; paper.fillRect(X + 16, Y + i * 8, 16, 8); }); tex.needsUpdate = true; return n;
+}
+/** A roll with the middle of its front end at (x, y, z), w thick and l long, going back into the shelf. In 16ths, from the middle of the block. */
+function roll(o, kind, x, y, z, w, l) {
+  const cell = paperCell(kind), at_ = (u, v) => [(cell % WIDE + u / 32) / WIDE, 1 - ((cell / WIDE | 0) + v / 32) / WIDE];
+  const quad = (ps, shade, uvs) => { const b = o.pos.length / 3; ps.forEach((p, i) => { o.pos.push(p[0] / 16, p[1] / 16, p[2] / 16); o.uv.push(...at_(...uvs[i])); o.col.push(shade, shade, shade); }); o.idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+  const tube = (rx, ry, z0, z1, i) => {      // the sides of a box along z
+    const c = Array(4).fill([24, i * 8 + 4]), [a, b, d, e] = [x - rx, x + rx, y - ry, y + ry];
+    quad([[a, e, z1], [b, e, z1], [b, e, z0], [a, e, z0]], 1, c); quad([[a, d, z0], [b, d, z0], [b, d, z1], [a, d, z1]], .55, c); quad([[b, d, z1], [b, d, z0], [b, e, z0], [b, e, z1]], .8, c); quad([[a, d, z0], [a, d, z1], [a, e, z1], [a, e, z0]], .8, c);
+  };
+  const h = w / 2; tube(h, h / 2, z - l, z, 0); tube(h / 2, h, z - l, z, 0); tube(h * .75, h * .75, z - l, z, 0); tube(h * 1.08, h * .56, z - 1.7, z - .9, 1); tube(h * .56, h * 1.08, z - 1.7, z - .9, 1); tube(h * .82, h * .82, z - 1.7, z - .9, 1);
+  quad([[x - h, y - h, z], [x + h, y - h, z], [x + h, y + h, z], [x - h, y + h, z]], .95, [[0, 16], [16, 16], [16, 0], [0, 0]]);
+}
 /** How much of the sky the block gets: what its own part of the chunk was drawn with. */
 function skyOf(x, y, z) {
   const ch = getChunk(x >> 4, z >> 4), g = ch?.mesh?.geometry; if (!g) return null;
@@ -36,6 +56,8 @@ function show(k) {
   for (const [i, s] of S.slots.entries()) { const it = list[s]; if (it && ITEMS[it[0]]) out.push([S.pack ? out.length : i, ...it]); }
   for (const [spot, item, count] of out) {
     if (!S.spots[spot]) break;
+    const kind = !S.lie && (ITEMS[item].plan ? 'plan' : ITEMS[item].dish ? 'dish' : null);
+    if (kind) { const [x, y, z] = S.spots[spot], w = S.size * .54; for (const [a, b, c] of (count > 1 ? [[-.5, 0, 1.8], [.5, 0, 1.3], [0, .85, .8]] : [[0, 0, 1.6]]).slice(0, count)) roll(made[1], kind, x - 8 + a * w, y + w * (.52 + b), z - 8 + c, w, 9); continue; }
     const look = lookOf(item, () => hide(k)); if (!look) continue;      // drawn again once its picture is there
     const flat = look.flat, o = made[flat ? 1 : 0], size = S.size / 16 * (flat ? 1 : .82), [sx, sy, sz] = S.spots[spot].map(v => v / 16);
     const src = flat ? look.cut : { pos: look.geo.attributes.position.array, uv: look.geo.attributes.uv.array, col: look.geo.attributes.color.array, idx: look.geo.index.array };

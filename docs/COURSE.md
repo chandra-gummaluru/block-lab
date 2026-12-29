@@ -278,8 +278,8 @@ inventory: temperature sensors, dials and displays (Lab 3), the furnace, heater,
 and the computer, screen, keyboard, serial bus, disk drive, bus cable and mining robot (Lab 7). Students make the parts each lab marks with a
 hammer (dials, displays, frost light, clock, radio) with the Fabricator.
 
-Each lab has its own place in *Wired to Survive*, with the signals it needs on cover plates and a clear floor between them. Students build
-and try their circuits there, then make them into chips and clear the floor: the cellar (Lab 2), the weather station (Lab 3), the heating
+Each lab has its own place in *Wired to Survive*, with the signals it needs on cover plates and a clear floor between them. Students make
+the parts of their circuit there one at a time, turning each into a chip and clearing it away before the next: the cellar (Lab 2), the weather station (Lab 3), the heating
 terrace (Lab 4), the lookout (Lab 5) and the fishing yard (Lab 6).
 
 An **irrigation channel** joined to a tank with water in it fills up, along with every channel joined to it, and keeps the farmland near it

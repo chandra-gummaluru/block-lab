@@ -554,7 +554,7 @@ def build(site):
 
     # ===================== the other controllers, each where its work is =====================
     # the weather station: a clearing dug into the slope behind the house, among the instruments, with a mast
-    place(3, 58, -7, 9, ('sel1', 'tmp1', 'tmp2', 'tmp3'), -49, ('lbl1', 'one1', 'sgn1', 'ten1'), -38, lambda x, z: pick('gravel', 'gravel', 'andesite_rubble', 'cobblestone') if x in (-7, 9) or z in (-48, -39) else 'gravel' if rnd.random() < .12 else 'grass', wall, 'Weather')
+    place(3, 58, -7, 9, ('sel1', 'tmp1', 'tmp2', 'tmp3'), -57, ('lbl1', 'one1', 'sgn1', 'ten1'), -38, lambda x, z: pick('gravel', 'gravel', 'andesite_rubble', 'cobblestone') if x in (-7, 9) or z in (-56, -39) else 'gravel' if rnd.random() < .12 else 'grass', wall, 'Weather')
     for y in range(60, 65): s.set(-2, y, -38, 'spruce_fence')
     s.set(-3, 64, -38, 'wool'); s.set(-3, 63, -38, 'wool')
     # the heating: a paved terrace beside the greenhouse, with the firewood
@@ -564,8 +564,8 @@ def build(site):
         s.ground(35, z, 60)
         for y in range(k): s.set(35, 61 + y, z, 'spruce_log', 4)
     # the lookout, on the knoll over the house: for the beacon. (The first pin is the clock's, which goes in there by hand)
-    place(-19, 61, -26, -15, (None, 'day3', 'swt1'), -47, ('bcn3',), -37, lambda x, z: 'grass' if rnd.random() < .5 else pick('gravel', 'andesite', 'cobblestone'), wall, 'Lookout')
-    fell(-30, -12, -51, -18)                                    # with a view down to the lake
+    place(-19, 61, -26, -15, (None, 'day3', 'swt1'), -53, ('bcn3',), -37, lambda x, z: 'grass' if rnd.random() < .5 else pick('gravel', 'andesite', 'cobblestone'), wall, 'Lookout')
+    fell(-30, -12, -57, -18)                                    # with a view down to the lake
     for z in (-41, -40): s.clear(-28, z); s.set(-28, s.H(-28, z) + 1, z, 'spruce_log')
 
     # ===================== the lake line: an intake, and the filter on the way up =====================
@@ -614,7 +614,7 @@ def build(site):
         for y in range(s.H(x, z) + 1, D + 1 + k): s.set(x, y, z, 'spruce_log' if y <= D else 'spruce_fence')
 
     # ===================== the yard: level ground at the water's edge, with a low stone wall round it =====================
-    wx0, wx1, wz0, wz1 = -30, -14, -15, -4
+    wx0, wx1, wz0, wz1 = -30, -14, -23, -4
     for x in range(wx0 - 2, wx1 + 2):
         for z in range(wz0 - 2, wz1 + 2):
             if wx0 <= x <= wx1 and z >= wz0: s.ground(x, z, D, pick('gravel', 'gravel', 'dirt', 'gravel', 'cobblestone') if z <= wz1 else 'gravel' if rnd.random() < .5 else 'sand')
@@ -700,10 +700,15 @@ def build(site):
     # ===================== the hill the cave is in: ledges of bare rock, grass and trees on top, and lower mounds round it =====================
     mx, mz = 23, -12; my = s.H(mx, mz)                          # the way in, at the foot of its west face
     rock = lambda: pick('stone', 'stone', 'stone', 'andesite', 'andesite_rubble', 'cobblestone')
+    def beds(x, y, z):
+        """The rock at a place: it lies in patches that lean and run on from block to block, not a different one for each."""
+        v = noise(x * 1.5 + y * 1.1, z * 1.5 - y * 1.7, 7)
+        return 'andesite_rubble' if v > .68 else 'andesite' if v < .3 else 'cobblestone' if .5 < v < .53 else 'stone'
     mounds = [(44, -27, 9, 7), (32, -35, 8, 6), (50, 2, 8, 7), (54, -13, 10, 9), (36, -45, 9, 6), (19, -5, 4, 2), (14, -34, 5, 3)]
     def raised(x, z):
         h = base = s.H(x, z)
-        if 9 <= x <= 37 and -36 <= z <= -18 or wet(x, z) or x <= 23 and abs(z - mz) <= 2: return base       # the terrace, the lake, and the way up to the cave
+        away = max(22 - x, x - 35, -35 - z, z + 20) + (noise(x * 1.9, z * 1.9, 4) - .5) * 1.6                 # how far from the terrace
+        if 9 <= x <= 21 and -36 <= z <= -18 or 21 <= x <= 35 and -35 <= z <= -20 or wet(x, z) or x <= 23 and abs(z - mz) <= 2: return base       # the greenhouse, the terrace, the lake, and the way up to the cave
         if x <= 12 and z > -32: return base
         q = ((x - 37) / 14.6) ** 2 + ((z + 11) / 13) ** 2 + (noise(x, z, 7) - .5) * .4
         if q < 1: h = max(h, 57 + round(13 * (1 - q) ** (.42 if abs(z - mz) < 7 and x < 31 else .75) + (noise(x * 2.3, z * 2.3, 8) - .5) * 3))
@@ -711,14 +716,15 @@ def build(site):
             q = math.hypot(x - cx, z - cz) / rr + (noise(x, z, 9) - .5) * .5
             if q < 1: h = max(h, base + round(up * (1 - q * q)))
         if 24 <= x <= 32 and abs(z - mz) <= 4: h = max(h, my + 5 + round(3 * noise(x * 2.1, z * 2.1, 6)) - (x == 24) * (abs(z - mz) // 2))      # enough rock over the opening
+        if away < 9: h = max(min(h, 61 + round(max(0, away) * 1.25 + (noise(x * 2.7, z * 2.7, 9) - .35) * 2.6)), min(base, 61) if away < 2 else base)      # it comes down to the terrace in ledges
         shore = lake(x, z)
         return h if shore > 1.5 else min(h, base + int((shore - 1) * 9))
     up_to = {(x, z): raised(x, z) for x in range(9, 66) for z in range(-56, 14)}
     for (x, z), h in up_to.items():
         if h <= s.H(x, z): continue
         steep = max(h - up_to.get((x + a, z + b), h) for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1)))
-        bare_rock = steep >= 2 or noise(x, z, 10) > .6 or math.dist((x, z), (mx + 2, mz)) < 6.5
-        s.ground(x, z, h, ('turf' if rnd.random() < .2 else rock()) if bare_rock else 'grass', 'stone')
+        bare_rock = steep >= 2 and noise(x * 1.7, z * 1.7, 3) > .3 or noise(x, z, 10) > .66 or math.dist((x, z), (mx + 2, mz)) < 5.5
+        s.ground(x, z, h, beds(x, h, z) if bare_rock else 'grass', 'stone')
         if rnd.random() < (.12 if bare_rock else .35): s.set(x, h + 1, z, pick('fern', 'tall_grass', 'shrub', 'fern', 'mushroom_brown'))
     for cx, cz, rr in ((21, -7, 1.6), (22, -15, 1.3), (18, -9, 1.1), (24, -4, 1.9), (17, -3, 1.4), (29, 1, 1.5), (40, -30, 2), (30, -31, 1.7), (21, -4, 1), (47, -6, 1.8), (23.6, -8, 1.5), (24, -16, 1.4), (22, -9, .9)):      # boulders that came down from it
         if wet(cx, cz) or 20 <= cx <= 37 and -36 <= cz <= -17: continue
@@ -727,6 +733,9 @@ def build(site):
             for z in range(cz - 3, cz + 4):
                 for y in range(s.H(x, z) + 1, int(cy + rr) + 2):
                     if math.dist((x, y, z), (cx, cy, cz)) < rr + (noise(x * 3 + y, z * 3, 12) - .5) * .8 and not (x <= 23 and abs(z - mz) <= 2) and s.get(x, y, z) in ('air', 'tall_grass', 'fern', 'shrub', 'mushroom_brown'): s.set(x, y, z, rock())
+    for (x, z), h in up_to.items():                             # and where a side of it shows, the same patches
+        for y in range(56, h):
+            if s.get(x, y, z) == 'stone' and any(s.get(x + a, y, z + b) in ('air', 'tall_grass', 'fern', 'shrub') for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))): s.set(x, y, z, beds(x, y, z))
     path = [(mx, my, mz), (32, my - 6, mz), (44, 44, -5), (37, 36, 2), (22, 25, -2), (16, 15, -14)]
     pts = []
     for (ax, ay, az), (bx, by, bz) in zip(path, path[1:]):
@@ -768,7 +777,7 @@ def build(site):
                     for z in range(int(cz - rx) - 1, int(cz + rx) + 2):
                         q = ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 + ((z - cz) / rx) ** 2 + (noise(x * 1.7 + y, z * 1.7 - y * 1.3, 25) - .5) * 1.1
                         if q < 1 and s.get(x, y, z) == 'air': s.set(x, y, z, leaf)
-    taken = [(-10, -35, 10, -8), (-14, -38, -9, -10), (-10, -52, 12, -35), (9, -36, 21, -14), (20, -36, 37, -18), (-29, -50, -12, -34), (-19, -34, -14, -14), (-33, -17, -11, 15), (17, -16, 27, -7), (-4, -18, 6, 0)]      # the house, the greenhouse, the labs' places, the cave, and the paths between them
+    taken = [(-10, -35, 10, -8), (-14, -38, -9, -10), (-10, -60, 12, -35), (9, -36, 21, -14), (20, -36, 37, -18), (-29, -56, -12, -34), (-19, -34, -14, -14), (-33, -25, -11, 15), (17, -16, 27, -7), (-4, -18, 6, 0)]      # the house, the greenhouse, the labs' places, the cave, and the paths between them
     grown = []
     def plant(x, z, old):
         """One tree, if there's room for it: an old one, thick and tall, or an ordinary one."""
@@ -837,7 +846,20 @@ def build(site):
             for y in range(low + 1, s.H(x, z) + 1):
                 if s.get(x, y, z) == 'dirt' and (x, y, z) not in s.owner['wire'] and (x, y, z) not in s.owner['pipe']: s.set(x, y, z, rock())
 
-    for x0_, x1_, z0_, z1_, h in ((-7, 9, -48, -39, 58), (23, 34, -32, -22, 60), (-26, -15, -46, -38, 61), (-29, -15, -14, -5, D)):      # and nothing hangs over the places to build in
+    # the banks behind the walls there: rocks sticking out of them, bushes and ferns hanging over, a hump here and there, so that they don't look drawn with a ruler
+    for xa, xb, zi, zo, h in ((-7, 9, -57, -38, 58), (23, 34, -33, -21, 60), (-26, -15, -53, -37, 61), (-29, -15, -23, -4, D)):
+        for z, d in ((zi, -1), (zo, 1)):
+            if h == D and d == 1: continue                      # (the water's there)
+            for x in range(xa, xb + 1):
+                on, bank, v = (x, h + 2, z), (x, h + 2, z + d), noise(x * 2.1, z * 5 + h, 4)
+                if s.get(*on) != 'air' or s.get(x, h + 3, z) != 'air' or s.get(*bank) != 'grass': continue
+                if v > .62:                                     # a rock, coming out over the wall
+                    s.set(*bank, beds(x, h + 2, z)); s.set(*on, *(('andesite_rubble',) if v > .72 else pick(('andesite_rubble_slab',), ('cobblestone_slab',), ('andesite_rubble_stairs', 2 if d < 0 else 0))))
+                    if v > .7 and s.get(x, h + 3, z + d) in plants: s.set(x, h + 3, z + d, pick('andesite_rubble_slab', 'fern', 'andesite_rubble'))
+                elif v < .36: s.set(*on, 'spruce_leaves'); s.set(x, h + 3, z + d, pick('spruce_leaves', 'fern', 'shrub'))
+                elif rnd.random() < .3: s.set(*on, 'turf_stairs', 0 if d < 0 else 2)
+                elif s.get(x, h + 3, z + d) == 'air' and rnd.random() < .5: s.set(x, h + 3, z + d, pick('fern', 'tall_grass', 'tall_grass', 'flower_yellow', 'shrub'))
+    for x0_, x1_, z0_, z1_, h in ((-7, 9, -56, -39, 58), (23, 34, -32, -22, 60), (-26, -15, -52, -38, 61), (-29, -15, -22, -5, D)):      # and nothing hangs over the places to build in
         for x in range(x0_, x1_ + 1):
             for z in range(z0_, z1_ + 1):
                 for y in range(h + 1, h + 5):
