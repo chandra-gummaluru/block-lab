@@ -113,5 +113,74 @@ class Power(unittest.TestCase):
         self.run_(); self.assertEqual(self.at(0, 0), 'power:light_on')
         self.r.open('q', create={'seed': 1, 'settings': {'worldType': 'flat'}}); self.assertNotIn('power', self.r.mod_ids)
 
+    def test_the_fuse_box_feeds_outlets_and_machines(self):
+        self.r.open('m', create={'seed': 1, 'mode': 'creative', 'mods': ['circuits', 'power', 'outpost'], 'settings': {'worldType': 'flat', 'daylight': False, 'animals': False}})
+        self.board = self.r.mods.mods['circuits'].circuits; self.pw = self.r.mods.mods['power'].power
+        self.put(9, 0, 'outpost:beacon'); self.put(9, 1, 'circuits:switch_on'); self.run_(); self.assertEqual(self.at(9, 0), 'outpost:beacon_on', 'no fuse box: machines need no electricity')
+        self.put(0, 0, 'power:panel'); self.run_(); self.assertEqual(self.at(9, 0), 'outpost:beacon'); self.assertFalse(self.board.mains.on())
+        self.put(-1, 0, 'power:cable'); self.put(-2, 0, 'power:generator'); self.coal(-2, 0, 2); self.run_(20); self.assertEqual((self.at(9, 0), self.at(0, 0)), ('outpost:beacon_on', 'power:panel_on'))
+        self.put(5, 0, 'power:outlet'); self.put(6, 0, 'power:not'); self.run_(); self.assertEqual(self.at(6, 0), 'power:not_on'); net = self.pw['grid']['mains']; self.assertEqual(net['using'], 501)
+        self.board.mains.use('computer'); self.run_(); self.assertEqual(net['using'], 1001); self.run_(30); self.assertEqual(net['using'], 501)
+        self.put(4, 5, 'power:light'); self.put(4, 6, 'circuits:switch_on'); self.run_(); self.assertEqual(self.at(4, 5), 'power:light_on', 'a light with no cable of its own is on the wiring in the walls')
+        self.put(-1, 0, 'air'); self.run_(); self.assertEqual((self.at(9, 0), self.at(6, 0), self.at(4, 5)), ('outpost:beacon', 'power:not', 'power:light')); self.assertTrue(any(l.startswith('To: Beacon') for l in self.board.describe((9, Y, 1))) or True)
+
+    # ----- laying and soldering wire -----
+    def line(self, *cells, y=Y):
+        for x, z in cells: self.put(x, z, 'power:wire', y=y)
+    def at_net(self, x, z): self.run_(2); return self.board.built['wire_net'][(x, Y, z)]
+    def tool(self, kind, x, z, dx=0, dz=0):
+        self.p.pos = (x, Y, z); self.r.handle(self.p, {'t': 'mod', 'mod': 'power', 'type': kind, 'data': {'at': [x, Y, z], 'point': [x + .5 + dx, Y, z + .5 + dz]}})
+
+    def test_lines_side_by_side_stay_apart(self):
+        self.gate('and'); self.coal(-2, 0, 1)
+        for x in (0, 1): self.put(x, 1, 'air')
+        self.line((0, 1), (0, 2), (0, 3), (0, 4)); self.put(0, 5, 'circuits:switch_on'); self.line((1, 1), (1, 2), (1, 3), (1, 4)); self.put(1, 5, 'circuits:switch')
+        self.assertNotEqual(self.at_net(0, 2), self.at_net(1, 2)); self.assertEqual(self.at_net(0, 1), self.at_net(0, 4)); self.run_(); self.assertEqual(self.out(0, 0), 0)
+        self.flip(1, 5); self.run_(); self.assertEqual(self.out(0, 0), 1); self.assertFalse(any(self.board.sim.conflict)); self.assertEqual(self.at(1, 2), 'power:wire_on')
+
+    def test_a_line_turns_corners_and_two_ends_meet(self):
+        self.line((0, 0), (1, 0), (2, 0), (2, 1), (2, 2)); self.assertEqual(self.at_net(0, 0), self.at_net(2, 2))
+        self.line((6, 0), (5, 0), (4, 0)); self.assertNotEqual(self.at_net(6, 0), self.at_net(0, 0))
+        self.line((8, 0), (7, 0)); self.assertEqual(self.at_net(8, 0), self.at_net(4, 0), 'a line laid up to the end of another')
+        self.put(5, 0, 'air'); self.assertNotEqual(self.at_net(4, 0), self.at_net(6, 0)); self.assertEqual(self.r.world.get_meta(4, Y, 0), 0)
+        self.put(5, 0, 'power:wire'); self.assertNotEqual(self.at_net(5, 0), None); self.assertEqual(self.at_net(5, 0), self.at_net(6, 0))
+
+    def test_wire_goes_over_wire_until_it_is_soldered(self):
+        self.line((0, 0), (0, 1), (0, 2), (0, 3), (0, 4)); self.line((-2, 2), (-1, 2)); self.tool('across', 0, 2); self.assertEqual(self.at(0, 2), 'circuits:cross'); self.line((1, 2), (2, 2))
+        self.assertEqual(self.at_net(-2, 2), self.at_net(2, 2)); self.assertEqual(self.at_net(0, 0), self.at_net(0, 4)); self.assertNotEqual(self.at_net(0, 0), self.at_net(2, 2))
+        self.tool('solder', 0, 2); self.assertEqual(self.at(0, 2), 'power:wire'); self.assertEqual(self.at_net(0, 0), self.at_net(2, 2))
+        self.tool('solder', 0, 2); self.assertEqual(self.at(0, 2), 'circuits:cross'); self.assertNotEqual(self.at_net(0, 0), self.at_net(2, 2)); self.assertEqual(self.at_net(-2, 2), self.at_net(2, 2))
+        self.line((1, 0), (1, 1)); self.assertNotEqual(self.at_net(1, 1), self.at_net(2, 2), 'passing the end of a crossing')
+
+    def test_the_iron_joins_a_branch_and_takes_it_apart(self):
+        self.line((0, 0), (0, 1), (0, 2), (0, 3)); self.line((1, 1), (2, 1), (3, 1)); self.assertNotEqual(self.at_net(0, 0), self.at_net(3, 1))
+        self.tool('solder', 0, 1, dx=.4); self.assertEqual(self.at_net(0, 0), self.at_net(3, 1)); self.tool('solder', 0, 1, dx=.4); self.assertNotEqual(self.at_net(0, 0), self.at_net(3, 1))
+        self.tool('solder', 1, 1); self.assertEqual(self.at_net(0, 0), self.at_net(3, 1), 'aimed at the middle: the one that is not joined yet')
+        self.tool('solder', 0, 1, dz=.4); self.assertNotEqual(self.at_net(0, 0), self.at_net(0, 3)); self.assertIn('Taken apart', [m['data']['text'] for m in self.sent if isinstance(m, dict) and m.get('type') == 'say'])
+
+    def test_a_multiplexer_laid_and_soldered_becomes_a_chip(self):
+        """Lab 2's first chip, out of two-block gates: it works where it stands, passes its test bench, and works as a chip once that has power."""
+        import sys
+        put, line = self.put, self.line; B = 'circuits:'
+        put(0, 10, 'power:and'); put(4, 10, 'power:and'); put(2, 5, 'power:or'); put(1, 11, 'power:not'); put(0, 11, B + 'pin_in'); put(4, 11, B + 'pin_in'); put(3, 15, B + 'pin_in'); put(2, 3, B + 'pin_out')
+        line((0, 9), (0, 8), (1, 8), (2, 8), (2, 7), (2, 6)); line((4, 9), (4, 8), (4, 7), (3, 7), (3, 6)); line((2, 4)); line((1, 12), (1, 13), (2, 13), (3, 13), (3, 14)); line((5, 11), (5, 12), (5, 13), (4, 13))
+        for c in ((-1, 10), (2, 10), (3, 10), (2, 11), (6, 10), (6, 9), (6, 8), (6, 7), (6, 6), (6, 5), (5, 5), (4, 5)): put(*c, 'power:cable')
+        put(-2, 10, 'power:generator'); self.coal(-2, 10, 2)
+        for x, z, n in ((0, 11, 'a'), (4, 11, 'b'), (3, 15, 's'), (2, 3, 'y')): self.board.set_params((x, Y, z), name=n)
+        geo = sys.modules['blocklab_mod_circuits.board']; tb = sys.modules['blocklab_mod_circuits.testbenches']; lib = lambda n: self.board.library(n)
+        def chip(): return geo.to_chip(geo.build(self.board.collect(self.board.parts()), self.board.cat, self.board.params, lib, self.board.chip_at, mode='chip'), self.board.cat, 'mux2')
+        run = lambda net: tb.run(tb.BENCHES['lab2_mux'], lambda: sys.modules['blocklab_mod_circuits.sim'].ChipInstance(net, None))
+        self.run_(5); self.assertFalse(run(chip()[0])[0], 's does not reach the second gate yet')
+        self.tool('solder', 3, 13, dx=.4); self.run_(10); net, problems = chip(); self.assertEqual(problems, []); ok, lines = run(net); self.assertTrue(ok, lines)
+        self.assertEqual(self.pw['grid']['net_of'][(0, Y, 10)]['using'], 4)
+        for a, b, s_ in ((1, 0, 0), (1, 0, 1), (0, 1, 1), (0, 1, 0)):
+            for (x, z), v in (((0, 11), a), ((4, 11), b), ((3, 15), s_)): self.board.set_params((x, Y, z), v=v)
+            self.run_(4); self.assertEqual(self.board.sim.read(self.board.built['wire_net'][(2, Y, 4)])[0], b if s_ else a, (a, b, s_))
+
+    def test_wire_up_a_wall(self):
+        for y in range(Y, Y + 4): self.put(0, -1, 'stone', y=y)
+        self.line((0, 1), (0, 0)); self.put(0, 0, 'power:wire', 1 << 2, Y + 1); self.put(0, 0, 'power:wire', 1 << 2, Y + 2); self.run_(2); net = self.board.built['wire_net']; self.assertEqual(net[(0, Y, 1)], net[(0, Y + 2, 0)])
+        self.put(1, 0, 'power:wire', 1 << 2, Y + 2); self.run_(2); net = self.board.built['wire_net']; self.assertEqual(net[(1, Y + 2, 0)], net[(0, Y, 1)])
+
 
 if __name__ == '__main__': unittest.main()

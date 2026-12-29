@@ -205,7 +205,7 @@ class _Blocks:
 
     def define(self, name, display=None, texture='#b07ce0', hardness=1, tool=None, drops=None, transparent=False, cross=False,
                solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None, facing=False,
-               shape=None, height=3, group=None, connects=False, feeds=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False, pliers=None, hung=None, label=False, container=0, layout=None, shows=None, half=False):
+               shape=None, height=3, group=None, connects=False, feeds=False, laid=False, over=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False, pliers=None, hung=None, label=False, container=0, layout=None, shows=None, half=False):
         """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or {'top':..,'side':..,'bottom':..}.
         pliers: only pliers take it out, so that nobody breaks it by accident. Wires and anything with pins are like that unless you say False.
         facing=True: the block turns to face the way the player looks when placing it (meta & 3: 0 north, 1 east, 2 south,
@@ -214,6 +214,7 @@ class _Blocks:
         shape='plate': a low block, `height` sixteenths tall (default 3), drawn with its top texture on top and the
         bottom rows of its side textures on its sides. shape='wire': a thin strip lying on the block below, reaching
         toward neighbours of the same `group` (wires of one colour) and toward blocks with connects=True.
+        laid: a wire that joins only the wires it was laid or soldered to, each a bit of its meta (power mod); its 'water' texture is the solder. over: a crossing of two.
         feeds: like connects, for wires of the group 'power', which join nothing else (power mod).
         shape='slab': a half block (bottom or top, two make a full one), solid like the built-in slabs.
         shape='model': built from boxes, like a Minecraft block model. parts: a list of
@@ -257,7 +258,7 @@ class _Blocks:
         if not NAME_RE.match(name): raise ModError('Block names use lowercase letters, digits and _')
         full = a._full(name)
         if shape == 'model' and parts and isinstance(texture, dict) and 'rows' not in texture: texture, parts = _fit(texture, parts)
-        faces = _faces(texture, full, facing, extra=(shape in ('model', 'trough', 'pipe', 'spill')))
+        faces = _faces(texture, full, facing, extra=(shape in ('model', 'trough', 'pipe', 'spill') or laid))
         reg = a._host.room.registry
         if shape not in (None, 'plate', 'wire', 'model', 'pipe', 'slab', 'trough', 'spill'): raise ModError(f'{full}: shape is "plate", "wire", "model", "pipe", "slab", "trough" or "spill"')
         if shape == 'model':
@@ -285,7 +286,7 @@ class _Blocks:
                              **({'form': 'parts' if shape == 'model' else shape, 'height': max(1, min(16, int(height))), 'group': group} if shape and not builtin else {'shape': shape} if builtin else {}),
                              **({'parts': parts} if shape == 'model' else {}), **({'hung': hung} if shape == 'model' and hung else {}), **({'sign': label if isinstance(label, str) else 'label'} if label else {}),
                              **({'connects': list(connects) if isinstance(connects, (list, tuple)) else True} if connects else {}),
-                             **({'feeds': list(feeds)} if feeds else {}),
+                             **({'feeds': list(feeds)} if feeds else {}), **({'laid': True} if laid else {}), **({'over': True} if over else {}),
                              **({'only': 'pliers'} if (pliers if pliers is not None else bool(connects or feeds or shape == 'wire')) else {}),
                              **({'container': int(container)} if container else {}), **({'layout': layout} if layout else {}), **({'shows': shows} if shows else {}),
                              **({'wet': True} if wet else {}), **({'mount': True} if mount else {}), **({'upright': upright} if upright else {}), **({'ghost': True} if ghost else {}), **({'half': True} if half else {}),

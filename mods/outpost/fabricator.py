@@ -31,6 +31,7 @@ COSTS = {
     'clock': {'copper': 2, 'gold': 1, 'quartz': 1}, 'dff': {'copper': 4, 'clay': 2, 'gold': 1},
     'pipe': {'iron': 1 / 8}, 'valve': {'iron': 1, 'copper': 2}, 'intake': {'iron': 2}, 'tank': {'iron': 2, 'glass': 1},
     'display': {'copper': 2, 'glass': 1, 'quartz': 1}, 'dial': {'copper': 1, 'iron': 1}, 'light': {'copper': 1, 'glass': 1, 'quartz': 1},
+    'cable': {'copper': 1 / 8, 'clay': 1 / 8}, 'battery': {'copper': 4, 'iron': 4, 'clay': 2}, 'daylight': {'copper': 1, 'glass': 1, 'quartz': 1}, 'iron': {'copper': 1, 'iron': 1},
     'radio': {'copper': 4, 'gold': 1, 'quartz': 2}, 'disk': {'copper': 1, 'iron': 1}, 'wireless': {'copper': 3, 'gold': 1, 'quartz': 1},
 }
 # What the Fabricator can print: (item, how many, cost key, shown as), in groups
@@ -49,6 +50,23 @@ MENU['circuits:terminal'] = ('circuits:terminal', 1, 'terminal', 'Terminal')    
 plan_of = lambda item: f'outpost:schematic_{item.split(":")[1]}'                      # a part -> its schematic
 PLANS = {plan_of(item): item for item in MENU}
 CHEST = [{'item': plan, 'count': 4} for plan, item in PLANS.items() if item not in {'circuits:terminal', 'circuits:tester', *(x[0] for x in dict(GROUPS)['Extras'])}]      # what's in the chest beside it: a few of each, to share
+
+# With electricity (power mod): gates that need it, wire that's soldered instead of crossovers, and what carries and keeps it. The same schematics
+ELECTRIC = {**{f'circuits:{g}': f'power:{g}' for g in ('wire', 'not', 'and', 'or', 'nand', 'nor', 'xor', 'xnor', 'dff')}, 'circuits:cross': None}
+def electric_menu():
+    """(what it prints, the schematics, what's on the shelves) in a world with electricity."""
+    new = {'Wires': [('power:cable', 8, 'cable', 'Power cable')], 'Inputs and outputs': [('power:light', 1, 'light', 'House light')],
+           'Extras': [('power:battery', 1, 'battery', 'Battery'), ('power:daylight', 1, 'daylight', 'Daylight sensor'), ('power:soldering_iron', 1, 'iron', 'Soldering iron')]}
+    menu, shelf = {'circuits:terminal': MENU['circuits:terminal']}, []
+    for title, group in GROUPS:
+        for item, count, key, shown in [*group, *new.get(title, ())]:
+            item = ELECTRIC.get(item, item)
+            if item is None: continue
+            menu[item] = (item, count, key, shown)
+            if title != 'Extras' and item not in ('circuits:tester', 'outpost:radio'): shelf.append({'item': plan_of(item), 'count': 4})      # (the radio's is with the disks)
+    return menu, {plan_of(i): i for i in menu}, shelf
+
+
 STARTING = {'copper': 32, 'clay': 16, 'iron': 8, 'quartz': 4, 'glass': 2, 'gold': 0}   # one person's share, from the plane
 def scrap(stock):
     """Materials, {name: how many}, as slots in a chest."""
@@ -72,6 +90,7 @@ FAMILY_COST = {'display_sign': 'display', 'display_tens': 'display', 'dial_sel':
 def family_cost(fam):
     if fam is None: return {}
     if fam.startswith('wire:'): return COSTS['wire']
+    if fam.startswith('power:'): fam = fam[6:]
     return COSTS.get(FAMILY_COST.get(fam, fam), {})
 
 
@@ -97,6 +116,7 @@ def describe(cost):
 def setup_fabricator(api, board, S, tx, room):
     reg = room.registry
     Grid = tx.Grid
+    menu, plans, shelf = electric_menu() if 'power' in api._host.mods else (MENU, PLANS, CHEST)
 
     def icon(colours, shape):
         t = Grid('.')
@@ -124,7 +144,7 @@ def setup_fabricator(api, board, S, tx, room):
         api.blocks.define(name, display=display, texture=t.tex(pal), hardness=2.5, tool='pickaxe', drops=[(drop, count)])
     ore('quartz_ore', 'Quartz ore', '#f4f4f0', 'quartz')   # copper, iron, gold and clay are the world's own
 
-    for plan, item in PLANS.items(): api.items.define(plan.split(':')[1], display=f'{MENU[item][3]} schematic', stack=16, plan=item)
+    for plan, item in plans.items(): api.items.define(plan.split(':')[1], display=f'{menu[item][3]} schematic', stack=16, plan=item)
 
     api.blocks.define('fabricator', pliers=True, display='Fabricator', hardness=1.5, shape='model', solid=True, facing=True, container=11, layout=[
         {'slots': 1, 'only': r'schematic|^circuits:chip\\.', 'big': True, 'ghost': 'outpost:schematic_and'},
@@ -132,7 +152,7 @@ def setup_fabricator(api, board, S, tx, room):
 
     # Parts given back as materials, never as themselves (in survival); see the block_change rule below
     def no_drops():
-        made = {item for item, _, key, _ in MENU.values() if key}
+        made = {item for item, _, key, _ in menu.values() if key}
         fams = {board.cat.of(i) for i in made} - {None} | set(FAMILY_COST)
         for b in reg.blocks:
             fam = board.cat.of(b.name)
@@ -155,7 +175,7 @@ def setup_fabricator(api, board, S, tx, room):
 
     def plan_for(item):
         """(what it prints, how many at once, the materials for one printing) for a schematic or a chip, or None for anything else."""
-        if item in PLANS: made, n, key, _ = MENU[PLANS[item]]; cost = {m: c * n for m, c in COSTS.get(key, {}).items()}
+        if item in plans: made, n, key, _ = menu[plans[item]]; cost = {m: c * n for m, c in COSTS.get(key, {}).items()}
         elif name := design(item): made, n, cost = board.chip_item(name), 1, chip_cost(board.library(name)['netlist'], lib)
         else: return None
         return made, n, {m: math.ceil(c - 1e-9) for m, c in cost.items() if c}
@@ -184,8 +204,9 @@ def setup_fabricator(api, board, S, tx, room):
         have = have or slots(at); job = jobs.get(at); plan = plan_for((have[PLAN] or {}).get('item')); now = state.get(at, READY)
         if not job and not (now == DONE and have[OUT]): now = state[at] = stuck(have, False) or READY
         wired = board.wired(at) if board.wired else False
-        text = SAYS[now].capitalize() + (f' {job["of"] - job["left"] + 1} of {job["of"]}' if job and job['of'] > 1 else '')
-        api.boxes.note(at, text=text if wired else 'Not plugged into a computer', light={PRINTING: 'yellow', READY: 'green', DONE: 'green', NO_PLAN: ''}.get(now, 'red') if wired else '',
+        off = board.mains and not board.mains.on()
+        text = 'No power' if off else SAYS[now].capitalize() + (f' {job["of"] - job["left"] + 1} of {job["of"]}' if job and job['of'] > 1 else '')
+        api.boxes.note(at, text=text if wired else 'Not plugged into a computer', light='red' if off else {PRINTING: 'yellow', READY: 'green', DONE: 'green', NO_PLAN: ''}.get(now, 'red') if wired else '',
                        bar=round(job['t'] / PRINT_TICKS, 1) if job else 0, need=[[ITEM_OF[m], c, count(have, m) < c] for m, c in plan[2].items()] if plan else [])
 
     def tell(at, job, now):
@@ -211,6 +232,9 @@ def setup_fabricator(api, board, S, tx, room):
     def tick(b):
         for at, job in list(jobs.items()):
             if not is_fab(at): del jobs[at]; continue
+            if board.mains:
+                if not board.mains.on(): show(at); continue      # it carries on when the power's back
+                board.mains.use(('fabricator', at), 5)
             job['t'] += 1
             if job['t'] % 4 == 0: show(at)
             if job['t'] < PRINT_TICKS: continue
@@ -253,7 +277,7 @@ def setup_fabricator(api, board, S, tx, room):
                 p = (x + dx, y + dy, z + dz)
                 if w.get_block(*p) == 0 and reg.blocks[w.get_block(p[0], p[1] - 1, p[2])].solid:
                     w.set_block(*p, reg.B['spruce_chest']); w.boxes[','.join(map(str, p))] = [dict(s) for s in what]; return True
-        if fresh and chest(CHEST): S()['schematics'] = True
+        if fresh and chest(shelf): S()['schematics'] = True
         if S().get('unpacked'): return
         what = scrap(S().get('materials', {}))
         if not (fresh and chest(what)):         # a world that began before they had a shelf, or no room for a chest: they go in its own slots

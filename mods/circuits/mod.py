@@ -59,7 +59,7 @@ def setup(api):
             n = {(False, False): 'cross', (True, False): 'cross_ns', (False, True): 'cross_ew', (True, True): 'cross_on'}[ns, ew]
             looks[ns, ew] = f'circuits:{n}'
             api.blocks.define(n, display='Crossover (two wires that don\'t touch)', hardness=0.1, mount=True, drops='cross', light=4 if ns or ew else 0, shape='model',
-                              connects=['front', 'back', 'left', 'right'], feeds=['front', 'back', 'left', 'right'], texture=tx.crossing(ns, ew), parts=[
+                              connects=['front', 'back', 'left', 'right'], over=True, feeds=['front', 'back', 'left', 'right'], texture=tx.crossing(ns, ew), parts=[
                                   {'box': [0, 0, 6, 16, 1, 10], 'tex': 'ew'},
                                   {'box': [6, 0, 0, 10, 1, 3], 'tex': 'ns'}, {'box': [6, 0, 13, 10, 1, 16], 'tex': 'ns'},
                                   {'box': [6, 0, 3, 10, 5, 4], 'tex': 'ns'}, {'box': [6, 0, 12, 10, 5, 13], 'tex': 'ns'},
@@ -503,6 +503,7 @@ def setup(api):
 
     def tester_menu(player, pos):
         name = tested(pos)
+        if board.mains and not board.mains.on(): tell(player, 'Chip tester', ['There\'s no power.']); return
         if not name: tell(player, 'Chip tester', ['Put a chip in the tester first.']); return
         benches = sorted(testbenches.BENCHES)
         guess = next((b for b in benches if b.endswith('_' + name) or b.split('_', 1)[-1] == name), benches[0])
@@ -515,6 +516,7 @@ def setup(api):
         lib = lambda n: (library(n) or {}).get('netlist')
         try: ok, lines = testbenches.run(b, lambda: ChipInstance(rec['netlist'], lib))
         except ChipError as e: ok, lines = False, [str(e)]
+        if board.mains: board.mains.use(('tester', pos), 40)
         set_tester(pos, 'pass' if ok else 'fail'); answered[pos] = chip
         results = api.data.setdefault('benchResults', {})
         results[f'{chip}:{bname}'] = {'ok': ok, 'tick': board.world.tick_count, 'by': player.name if player else ''}

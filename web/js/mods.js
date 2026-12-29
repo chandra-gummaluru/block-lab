@@ -26,6 +26,8 @@ import { lessonTools } from './tutorial.js';   // loads later: used only inside 
 const modules = new Map();        // url -> imported module (a page imports each mod file once)
 const keyBindings = new Map();    // KeyboardEvent.code -> { fn, help, mod }
 const handlers = new Map();       // "mod\ntype" -> fn
+const blockUses = [];             // what mods' tools do to a block (api.onBlock)
+hooks.useBlock = (t, item) => blockUses.some(fn => { try { return fn({ x: t.x, y: t.y, z: t.z, block: BLOCKS[t.id].name, item: item ?? null, point: [t.point.x, t.point.y, t.point.z] }) === true; } catch (e) { logError(e.message); return false; } });
 export const running = [];        // the mods in the current world: { id, name, version }
 const RESERVED = new Set(['KeyB', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyE', 'KeyF', 'KeyT', 'Space', 'Enter', 'Escape', 'Backquote', 'F3', 'ShiftLeft', 'ShiftRight']);
 
@@ -160,6 +162,8 @@ function clientAPI(mod) {
       const n = ITEMS[item] ? item : `${mod}:${item}`;
       (G.itemUse ||= new Map()).set(n, () => { try { return fn(n); } catch (err) { logError(`${mod} use ${n}: ${err.message}`); } });
     },
+    /** Run fn when the player right-clicks a block: fn({ x, y, z, block, item, point }), where item is what's in their hand and point where they hit it. Return true if it did something. */
+    onBlock(fn) { blockUses.push(fn); },
     /** Run fn when a key is pressed while playing (KeyboardEvent.code, e.g. 'KeyG'). */
     key(code, fn, help = '') {
       if (RESERVED.has(code)) throw new Error(`Key ${code} is used by the game; pick another`);
@@ -204,7 +208,7 @@ async function startClientMods(list) {
   if (dialogOpen) dialogOpen.close(null);
   hooks.lessonsOff?.();
   clearBodies();
-  keyBindings.clear(); handlers.clear(); running.length = 0; nameHooks.length = 0; G.itemUse = new Map();
+  keyBindings.clear(); handlers.clear(); running.length = 0; nameHooks.length = 0; blockUses.length = 0; G.itemUse = new Map();
   $('modPanels').innerHTML = '';
   for (const m of list) {
     running.push({ id: m.id, name: m.name, version: m.version });

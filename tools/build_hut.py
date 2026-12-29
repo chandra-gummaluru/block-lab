@@ -99,9 +99,13 @@ class Site:
         if name: self.call(part, name)
         self.plug(net, via or (part[0], part[1] - 1, part[2]), 2, part=part)
 
+    def outlet(self, x, y, z):
+        """A power outlet on the floor: it's on the house's wiring, however far away it is."""
+        self.set(x, y, z, 'power:outlet'); self.solid.add((x, y, z))
+
     def lead(self, net, cell, part):
         """For a machine with its pin on its side: a wire on the floor beside it, and the cable from under that."""
-        self.set(*cell, 'circuits:wire'); self.solid.add(cell); self.claim('wire', net, cell); self.plug(net, (cell[0], cell[1] - 1, cell[2]), 2, part=part)
+        self.set(*cell, 'power:wire'); self.solid.add(cell); self.claim('wire', net, cell); self.plug(net, (cell[0], cell[1] - 1, cell[2]), 2, part=part)
 
     def wire_up(self, tries=30):
         """Find every cable a way through solid blocks, from end to end, and put the conduits in. Two of them can lie side by side, but not share a block."""
@@ -252,7 +256,7 @@ RECIPES = ('salad', 'baked_potato', 'vegetable_soup', 'tomato_soup', 'pea_soup',
 
 def build(site):
     import fabricator
-    s, rnd, pick = site, site.rnd, site.pick
+    s, rnd, pick = site, site.rnd, site.pick; SHELF = fabricator.electric_menu()[2]
     near = lambda x, z: float(clearing(np.array([float(x)]), np.array([float(z)]), SEED)[0])
     noise = lambda x, z, k=0: s.w.gen.land and float(__import__('blocklab.noise', fromlist=['noise2']).noise2(x / 6, z / 6, SEED + 77 + k))
     wall = lambda: pick('cobblestone', 'cobblestone', 'cobblestone', 'stone', 'andesite_rubble', 'stone_bricks')
@@ -383,7 +387,7 @@ def build(site):
 
     def place(first, D, xa, xb, reads, zi, drives, zo, floor, name):
         """One of those out in the open: a level glade with the plates in an outcrop of rock on either side."""
-        glade(xa, xb, zi, zo, D, floor)
+        glade(xa, xb, zi, zo, D, floor); s.outlet(first + 1, D + 1, zi + 1)
         for nets, z, d in ((reads, zi, -1), (drives, zo, 1)): outcrop(first, len(nets), z, d, D)
         rows(first, D + 1, reads, zi, drives, zo)
         s.set(first + 2, D + 1, zo, 'spruce_log'); s.set(first + 2, D + 2, zo, 'air'); s.sign(first + 2, D + 2, zo, name, S_ | 8)
@@ -394,12 +398,16 @@ def build(site):
             for x in range(-7, 4): s.set(x, y, z, 'spruce_log' if x in (-7, 3) else 'spruce_planks')
     rows(1, F + 1, ('clg4', 'ice4', 'lvl1', 'lvl2', 'lvl3', 'mud4', 'wet3'), -29, ('low1', 'pmp1', 'vlv1', 'vlv2', 'vlv3', 'vlv4'), -19)
     for y in (50, 51, 52): s.set(4, y, -22, 'spruce_log')
+    s.outlet(2, F + 1, -28)                              # power for the controller, at the end of the plates where its first pin is
+    # where the electricity comes from, behind the ladder: the generator, the battery beside it, and the fuse box on the wall that feeds the wiring in all the walls. Lab 1 joins them
+    s.set(5, 50, -28, 'power:generator', N); s.set(7, 50, -28, 'power:battery', N); s.set(6, 51, -28, 'power:meter', N); s.set(8, 51, -28, 'power:panel', N)
+    s.solid.update((x, y, -28) for x in range(5, 9) for y in (50, 51, 52))
     # at the other end, past the ladder, where things are made: two furnaces under a chimney breast, a chest for ore and coal, wood for charcoal,
     # and along the wall the anvil, the crafting table and another chest
     for z in (-25, -24, -23):
         for y in (50, 51, 52): s.set(8, y, z, 'stone_bricks')
     for z in (-25, -23): s.set(8, 50, z, 'furnace')
-    s.set(8, 50, -26, 'spruce_chest', E); s.set(7, 50, -20, 'anvil'); s.set(6, 50, -20, 'crafting_table'); s.set(5, 50, -20, 'spruce_chest', S_); s.set(8, 50, -21, 'spruce_log', 8); s.set(8, 50, -20, 'spruce_log', 8); s.set(8, 51, -20, 'spruce_log', 8)
+    s.set(8, 50, -26, 'spruce_chest', E); s.w.boxes['8,50,-26'] = [{'item': 'coal', 'count': 24}, {'item': 'power:cable', 'count': 24}]; s.set(7, 50, -20, 'anvil'); s.set(6, 50, -20, 'crafting_table'); s.set(5, 50, -20, 'spruce_chest', S_); s.set(8, 50, -21, 'spruce_log', 8); s.set(8, 50, -20, 'spruce_log', 8); s.set(8, 51, -20, 'spruce_log', 8)
     s.solid.update((8, y, z) for y in (50, 51, 52) for z in range(-28, -19))
 
     # --- the pump room: the lake and the barrel come in on the west, and go out to one tank or the other
@@ -507,6 +515,8 @@ def build(site):
     s.set(-3, 59, z0 + 1, 'outpost:thermometer', 1 << 2); s.call((-3, 59, z0 + 1), 'Indoor temperature sensor (tmp1, 5 bits)'); s.plug('tmp1', (-3, 59, z0), 4, part=(-3, 59, z0 + 1)); s.solid.add((-3, 59, z0 + 1))
     # The beacon (Labs 1 and 5), on the right past the hatch: the switch's plate, and the light's two over it, so that one piece of wire between them joins the two.
     # The light's cable comes out in the floor of the deck too, where the light itself goes
+    # The house light (Lab 1): its circuit goes on the floor in the corner under that, with an outlet beside it, and its cable goes up the wall to where the light goes
+    s.plate('lgt1', (4, 58, z0), N); s.plate('lgt1', (4, 60, z0), N); s.outlet(2, 58, z0 + 1)
     s.plate('swt1', (5, 59, -29), E); s.plate('bcn3', (5, 61, -29), E); s.plug('bcn3', (7, 61, -23), 2, 'bcn3', 1)
     # on the left, the kitchen, round the stove that heats the house (Lab 4): a counter, the stove to cook on, and the oven, with the food in the chest at the end and
     # the recipes on a shelf in the wall over the counter
@@ -519,13 +529,13 @@ def build(site):
     # bus toward the window. What's plugged in stands on it: the disk drive, the Fabricator and the chip tester, 0 to 2. The last socket is for Lab 7's radio. The shelves over
     # it are set into the wall: disks, scrapped parts, and the schematics
     rack = lambda z, box: (s.set(5, 60, z, 'teak_shelves', E), s.w.boxes.__setitem__(f'5,60,{z}', box))
-    for i, z in enumerate((-23, -22, -21)): rack(z, [dict(x) for x in fabricator.CHEST[i * 9:i * 9 + 9]])
+    for i, z in enumerate((-23, -22, -21)): rack(z, [dict(x) for x in SHELF[i * 9:i * 9 + 9]])
     s.room.mods.mods['outpost'].outpost['state']()['schematics'] = True
     s.set(4, 58, -25, 'outpost:computer', W); s.set(4, 59, -25, 'outpost:screen', W); s.set(3, 58, -25, 'spruce_slab', 0); s.set(3, 59, -25, 'outpost:keyboard', W)
     for z, b in ((-24, 'outpost:disk_drive'), (-23, 'outpost:fabricator'), (-22, 'circuits:tester'), (-21, None)):
         s.set(4, 58, z, 'outpost:serial_bus_on' if b else 'outpost:serial_bus', W)
         if b: s.set(4, 59, z, b, W)
-    rack(-25, [{'item': 'outpost:disk', 'count': 1} for _ in range(4)] + [{'item': 'outpost:schematic_disk', 'count': 4}])
+    rack(-25, [{'item': 'outpost:disk', 'count': 1} for _ in range(4)] + [{'item': 'outpost:schematic_disk', 'count': 4}, *({'item': f'outpost:schematic_{n}', 'count': 4} for n in ('radio', 'battery', 'daylight', 'soldering_iron'))])
     state = s.room.mods.mods['outpost'].outpost['state'](); rack(-24, fabricator.scrap(state.pop('materials'))); state['unpacked'] = True      # the scrapped parts
     s.set(2, 58, -21, 'book_stand', S_)                         # and the book, by the door
     # a table to eat at
@@ -533,7 +543,7 @@ def build(site):
     # what came off the plane, in a chest beside the front door
     s.set(2, 58, -19, 'spruce_chest', N); s.solid.add((2, 58, -19))
     bare = {(x, z) for x in range(-1, 4) for z in range(-19, -14)} | {(x, z) for x in (-8, -7, -6) for z in (-15, -14, -13)}      # nothing grows right in front of it, or where players start
-    s.w.boxes['2,58,-19'] = [{'item': i, 'count': n} for i, n in (('outpost:beacon', 1), ('iron_axe', 1), ('iron_pickaxe', 1), ('iron_shovel', 1), ('pliers', 1), ('pliers', 1), ('pliers', 1), ('wooden_pail', 1), ('torch', 24), ('flint_and_steel', 1), ('flint_and_steel', 1), ('bandage', 6))]
+    s.w.boxes['2,58,-19'] = [{'item': i, 'count': n} for i, n in (('outpost:beacon', 1), ('iron_axe', 1), ('iron_pickaxe', 1), ('iron_shovel', 1), ('pliers', 1), ('pliers', 1), ('pliers', 1), ('power:soldering_iron', 1), ('power:soldering_iron', 1), ('power:daylight', 1), ('wooden_pail', 1), ('torch', 24), ('flint_and_steel', 1), ('flint_and_steel', 1), ('bandage', 6))]
 
     # ===================== round the hut =====================
     for net, x, z, b in (('wet3', -11, -32, 'sensor_rain'), ('day3', 0, -35, 'daylight'), ('tmp3', 6, -35, 'thermometer')): s.cable(net, (x, s.H(x, z) + 1, z), 'outpost:' + b, name='Outdoor temperature sensor (tmp3, 5 bits)' if net == 'tmp3' else None)
@@ -663,6 +673,7 @@ def build(site):
     for x in range(-23, -16):
         for z in (-4, -3): s.ground(x, z, D, 'cobblestone', 'cobblestone'); s.set(x, D + 1, z, stone_at(x, D + 1, z)); s.open.discard((x, z))
     for x, b in ((-24, 'andesite_rubble'), (-25, 'andesite_rubble_slab'), (-16, 'cobblestone_slab')): s.set(x, D + 1, -4, b)
+    s.outlet(-17, D + 1, wz0 + 1)
     rows(-18, D + 1, ('bai5', None, 'flt5', 'fsh5', 'ful5', 'ice4', 'lin5', 'out5'), wz0, ('arm5', 'cht5', 'cut5', 'rel5'), -4)
     for x in range(-22, -18): s.set(x, D + 1, -2, stone_at(x, D + 1, -2))      # behind the boxes, so their backs don't show from the point
     dev = lambda net, b, m=S_: s.cable(net, (gear[net][0], D + 1, gear[net][1]), 'outpost:' + b, m)
@@ -991,7 +1002,7 @@ def build(site):
 def main(out=ROOT / 'sites' / 'wired-to-survive-hut.json'):
     tmp = Path(tempfile.mkdtemp())
     r = Room(tmp, ROOT / 'mods', log=lambda *a: None)
-    r.open('hut', create={'seed': SEED, 'mode': 'survival', 'mods': ['circuits', 'outpost', 'machines'],
+    r.open('hut', create={'seed': SEED, 'mode': 'survival', 'mods': ['circuits', 'power', 'outpost', 'machines'],
                           'settings': {'geology': False, 'land': 'wilds', 'animals': True, 'predators': True, 'torchMinutes': 5, 'spawn': [-6.5, 57, -13.5]}})
     site = Site(r); info = build(site)
     o = r.mods.mods['outpost'].outpost; o['state']()['places'] = {'house': [-14, 49, -33, 9, 68, -19], 'green': [11, 58, -33, 19, 66, -17]}      # what the thermometers and the heating go by

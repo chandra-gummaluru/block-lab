@@ -44,6 +44,20 @@ def side_vec(side, meta):
     return mounted(meta >> 2 & 7, {'front': (fx, 0, fz), 'back': (-fx, 0, -fz), 'right': (rx, 0, rz), 'left': (-rx, 0, -rz), 'up': (0, 1, 0), 'down': (0, -1, 0)}[side])
 
 
+# Wire that's laid (power mod) joins only the wires it was laid or soldered to: a bit of its meta for each of its sides, as if it lay on the floor
+LAID = (((0, 0, -1), 1), ((1, 0, 0), 2), ((0, 0, 1), 32), ((-1, 0, 0), 64), ((0, 1, 0), 128))
+
+
+def laid(meta):
+    """{which way: its bit} for a piece of laid wire: the sides another wire can be joined to, whether one is or not."""
+    return {mounted(meta >> 2 & 7, v): b for v, b in LAID}
+
+
+def joined(meta):
+    """Which ways a piece of laid wire is joined to another wire."""
+    return [d for d, b in laid(meta).items() if meta & b]
+
+
 def row(pos, meta, n):
     """The n blocks of a part that's a row, from its first, going to its right."""
     r = side_vec('right', meta)
@@ -176,13 +190,15 @@ def build(blocks, cat, params, chips, chip_at, mode='world', conduits=None):
     # wires join same-colour wires
     for pos, node in wire_node.items():
         fam = cat.of(blocks[pos][0])
-        for dx, dy, dz in SIX:
+        own = cat.specs[fam].get('laid')
+        for dx, dy, dz in joined(blocks[pos][1]) if own else SIX:
             n = (pos[0] + dx, pos[1] + dy, pos[2] + dz)
-            if n in wire_node and cat.of(blocks[n][0]) == fam: uf.union(node, wire_node[n])
+            if n in wire_node and cat.of(blocks[n][0]) == fam and (not own or (-dx, -dy, -dz) in joined(blocks[n][1])): uf.union(node, wire_node[n])
     # the ends of a crossover or a conduit join what's next to them
     for (pos, dv), node in end_at.items():
         n = (pos[0] + dv[0], pos[1] + dv[1], pos[2] + dv[2])
         other = wire_node.get(n, end_at.get((n, (-dv[0], -dv[1], -dv[2]))))
+        if n in wire_node and pos in blocks and cat.specs[cat.of(blocks[n][0])].get('laid') and (-dv[0], -dv[1], -dv[2]) not in joined(blocks[n][1]): continue      # a crossing, and a wire that only passes its end
         if other is not None: uf.union(node, other)
     # ports join the wire, crossover or port next to them
     for (pos, dv), node in port_at.items():
@@ -209,7 +225,8 @@ def build(blocks, cat, params, chips, chip_at, mode='world', conduits=None):
         parts.append(part)
     wire_net = {pos: net(node) for pos, node in wire_node.items()}
     cross_net = {at: net(node) for at, node in cross_node.items()}
-    return {'nets': len(net_of_root), 'parts': parts, 'comps': comps, 'wire_net': wire_net, 'cross_net': cross_net, 'conduit_net': {pos: net(node) for pos, node in conduit_node.items()}, 'problems': problems}
+    return {'nets': len(net_of_root), 'parts': parts, 'comps': comps, 'wire_net': wire_net, 'cross_net': cross_net, 'conduit_net': {pos: net(node) for pos, node in conduit_node.items()}, 'problems': problems,
+            'pins': {*port_at, *((p, d) for p, d in end_at if p not in blocks)}}
 
 
 def to_chip(built, cat, name):
@@ -251,6 +268,7 @@ class Board:
         self.chip_price = []    # fn(netlist) -> what a chip of it is made from, in words
         self.rebuilt = []       # fn(board) run when the circuit has been worked out again, before it runs
         self.about = None       # fn(pos, lines or None) -> the lines the info panel says about a block, with what a mod adds (power mod)
+        self.mains = None       # the electricity machines run on (power mod): .on() and .use(what, watts, ticks). None: they don't need any
         self.wired = None       # fn(pos) -> is this machine plugged into a computer? (outpost mod)
         self.chip_making = None # fn(player, chip name): makes one, where chips cost something. Without it they're free
 
@@ -400,7 +418,7 @@ class Board:
             if c['part'] is None or c['part'] < 0: continue
             says = c['p'].get('name') or (self.cat.specs[c['family']].get('display', c['family']) if c['kind'] != 'chip' else 'a chip')
             if n in self.sim.outs[c['part']] and says not in came: came.append(says)
-            if n in self.sim.ins[c['part']] and says not in went: went.append(says)
+            if n in self.sim.wired.get(c['part'], self.sim.ins[c['part']]) and says not in went: went.append(says)
         short = lambda names: ', '.join(names[:3]) + (f' and {len(names) - 3} more' if len(names) > 3 else '')
         return ([f'From: {short(came)}'] if came else []) + ([f'To: {short(went)}'] if went else [])
 

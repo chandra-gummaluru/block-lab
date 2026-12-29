@@ -1,6 +1,6 @@
 # Lab 7: Mining Robot
 
-Deep winter has set in, and it's too cold to spend more than a few seconds outside. But the stove still needs coal from the caves under the valley. Before the cold set in, you built a small robot from the plane's parts and left it down there. Now you'll drive it from the warmth of the house.
+Deep winter has set in, and it's too cold to spend more than a few seconds outside. But the generator still needs coal from the caves under the valley. Before the cold set in, you built a small robot from the plane's parts and left it down there. Now you'll drive it from the warmth of the house.
 
 The robot has a camera, and every few seconds it sends back a picture of the blocks around it. The mountains block any signal out of the valley, but the caves are inside the valley, so the robot can reach the house. All that's missing is a way for the computer to hear it, and a program that shows the robot's pictures on the screen and turns your key presses into commands it can follow.
 

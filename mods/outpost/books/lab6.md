@@ -84,9 +84,10 @@ Once `fisher` passes its test bench, clear the yard and wire the chip up the way
 
 1. Stand with your back to the input plates (`bai5` to `out5`), facing the outputs (`arm5` to `rel5`) and the water.
 2. Place the chip in the middle of the yard, in line with `bai5` and `arm5`. It's 8 blocks long and runs to your right. Leave 8 blocks behind it and 9 in front.
-3. Run a straight line of crossovers from each plate to its pin: 7 lines of 8 and 4 lines of 9, so print 92.
+3. Lay a straight line of wire from each plate to its pin: 7 lines of 8 and 4 lines of 9, so print 96.
 4. Two of the pins have no cable. There's a gap in the input plates for `clk`: place the clock right behind that pin, facing the same way as the chip. The other is `state`, right after `rel5`. In front of it, place your `digit` chip from Lab 3. Then stand by the water, facing back toward the chips, and place the display right in front of the `digit` chip.
-5. Right-click the bait box to fill it.
+5. Give it power: run cable from the outlet, at the end of the input plates, to the left end of the chip. That takes 8 pieces. The power comes out again at the other end: run 5 more pieces from there, round the corner, to the right side of the `digit` chip.
+6. Right-click the bait box to fill it.
 
 ## Demo Checklist
 

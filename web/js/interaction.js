@@ -108,6 +108,7 @@ export function useItem() {
   if (G.target) {
     const def = BLOCKS[G.target.id];
     if (emit('use', { x: G.target.x, y: G.target.y, z: G.target.z, block: def.name, item: G.inv[G.selected]?.item ?? null })) return;
+    if (hooks.useBlock?.(G.target, G.inv[G.selected]?.item)) { mouse.right = false; hooks.did?.('use'); return; }      // a mod's tool, on the block (api.onBlock)
     const use = USE[def.name];
     if (use) { let r; setCause('player'); try { r = use(G.target.x, G.target.y, G.target.z); } catch (e) { logError(e.message); } setCause('script'); if (r) return; }
     else if (def.usable && !def.container) { hooks.use(G.target.x, G.target.y, G.target.z); return; }   // a mod block: its on_use runs on the server

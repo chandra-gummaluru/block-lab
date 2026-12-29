@@ -608,6 +608,14 @@ def setup_computer(api, board, tx, ctx):
                 c['bus'] = bus_devices(unk(key)); c['bus_t'] = t; show_bus(unk(key), c)
                 if room.world.block_name(*unk(key)) != 'outpost:computer':
                     live.pop(key, None); D()['computers'].pop(key, None); continue
+            if board.mains:
+                if not board.mains.on():
+                    if c['cpu'] or c['watch']:
+                        stop(key, 'The power went out.', 'err')
+                        for pid in list(c['watch']): api.net.send('pcOff', {'pos': key}, to=pid)
+                        c['watch'].clear()
+                    continue
+                if c['cpu'] or c['watch']: board.mains.use(('computer', key), 5)
             dev, cpu = c['dev'], c['cpu']
             dev.has_screen, dev.has_keyboard = 'screen' in c['bus'], 'keyboard' in c['bus']
             radio = c['bus'].get('radio')
@@ -648,6 +656,7 @@ def setup_computer(api, board, tx, ctx):
             else: c['watch'].discard(pid)
 
     def open_window(player, pos):
+        if board.mains and not board.mains.on(): api.chat('There\'s no power: the computer won\'t turn on.', to=player); return
         key = k_(pos)
         D()['computers'].setdefault(key, {'source': '', 'running': False})
         c = comp(key)

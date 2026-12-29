@@ -140,3 +140,24 @@ def view(parts, tex):
     """The inventory picture: what you see from its back, which is the side toward you when you put it down."""
     turned = [{**p, 'box': [16 - p['box'][3], p['box'][1], 16 - p['box'][5], 16 - p['box'][0], p['box'][4], 16 - p['box'][2]]} for p in parts]
     return kit.portrait(turned, tex)
+
+
+def panel(on):
+    """The fuse box: a steel box on the wall with two rows of switches, and a light that says there's power."""
+    f = Grid('m'); f.rect(2, 2, 13, 13, 'k')
+    for y in (4, 8):
+        for x in (3, 5, 7, 9, 11): f.rect(x, y, x + 1, y + 2, 'w' if (x + y) % 4 else 'g'); f.px(x, y + 2 if on else y, 'r' if not on else 'c'); f.px(x + 1, y + 2 if on else y, 'r' if not on else 'c')
+    face = f.tex({'m': kit.STEEL, 'k': '#232830', 'w': '#c3c9d1', 'g': '#aab2bc', 'r': '#ff5b4d', 'c': GREEN})
+    parts = [{'box': [1, 2, 0, 15, 15, 3], 'tex': 'steel'}, {'box': [2, 3, 3, 14, 14, 4], 'tex': {'side': 'steel', 'z': 'face'}}, {'box': [0, 6, 0, 1, 10, 2], 'tex': 'brass'}, {'box': [15, 6, 0, 16, 10, 2], 'tex': 'brass'}, {'box': [6, 0, 0, 10, 2, 2], 'tex': 'brass'}]
+    tex = {**MATERIALS, **POWER, 'face': face, 'side': MATERIALS['steel'], 'bottom': MATERIALS['steel']}
+    tex['top'] = view(parts, tex); return dict(texture=tex, parts=parts)
+
+
+def outlet(on):
+    """A power outlet: a post on the floor with a brass socket on each side, and a light on top."""
+    t = Grid('m'); t.frame('n'); t.rect(5, 5, 10, 10, 'n'); t.rect(6, 6, 9, 9, 'g')
+    top = t.tex({'m': kit.STEEL, 'n': kit.STEEL_LO, 'g': GREEN if on else '#2a4a36'})
+    side = [{'box': b, 'tex': {'side': 'power', 'top': 'brass'}, 'fit': True} for b in ([6, 0, 0, 10, 3, 4], [6, 0, 12, 10, 3, 16], [0, 0, 6, 4, 3, 10], [12, 0, 6, 16, 3, 10])]
+    parts = [{'box': [3, 0, 3, 13, 1, 13], 'tex': 'slate'}, {'box': [4, 1, 4, 12, 7, 12], 'tex': {'side': 'steel', 'top': 'lid'}}, *side]
+    tex = {**MATERIALS, **POWER, 'lid': top, 'side': MATERIALS['steel'], 'bottom': MATERIALS['steel']}
+    tex['top'] = view(parts, tex); return dict(texture=tex, parts=parts)

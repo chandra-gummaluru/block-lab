@@ -22,7 +22,7 @@ BY_HAND = ('clk', 'state')      # no cable
 PARTS = {'lvl1': 'tank', 'lvl2': 'tank', 'lvl3': 'rain_barrel', 'clg4': 'filter', 'mud4': 'sensor_mud', 'ice4': 'sensor_ice', 'wet3': 'sensor_rain', 'pmp1': 'pump', 'vlv1': 'valve', 'vlv2': 'valve', 'vlv3': 'valve', 'vlv4': 'valve',
          'low1': None, 'tmp1': 'thermometer', 'tmp2': 'thermometer', 'tmp3': 'thermometer', 'set1': None, 'set2': None, 'dft2': None, 'fur1': 'furnace', 'htr2': 'heater', 'vnt2': 'vents', 'frs2': None,
          'sel1': None, 'lbl1': None, 'sgn1': None, 'ten1': None, 'one1': None, 'day3': 'daylight', 'swt1': None, 'bcn3': None, 'bai5': 'bait_box', 'ful5': 'fish_store', 'out5': 'line_out', 'lin5': 'line_in',
-         'flt5': 'float_sensor', 'fsh5': 'hook_sensor', 'arm5': 'arm', 'rel5': 'reel', 'cht5': 'chute', 'cut5': 'cutter'}
+         'flt5': 'float_sensor', 'fsh5': 'hook_sensor', 'arm5': 'arm', 'rel5': 'reel', 'cht5': 'chute', 'cut5': 'cutter', 'lgt1': None}
 # where people use them
 BY_USE = {'low1': (-10, 51, -28), 'frs2': (11, 59, -21), 'set1': (-4, 59, -32), 'set2': (19, 59, -21), 'dft2': (19, 59, -19), 'swt1': (5, 59, -29), 'bcn3': (5, 61, -29),
           **{net: (x, 59, -32) for x, net in zip(range(-1, 4), ('sel1', 'lbl1', 'sgn1', 'ten1', 'one1'))}}
@@ -30,6 +30,7 @@ def ends(cable):
     pin = cable
     return [(x0 - row.split().index(pin), y, z) for y, zi, zo, x0, a, b in ROWS.values() for row, z in ((a, zi), (b, zo)) if pin in row.split()] + ([BY_USE[cable]] if cable in BY_USE else [])
 CABLES = {c: (part, ends(c)) for c, part in PARTS.items()}      # and its ends: a cover plate each
+CABLES['lgt1'][1].extend([(4, 58, -32), (4, 60, -32)])           # the house light's, both on the back wall
 CABLES['bcn3'][1].append((7, 61, -23))                          # the one in the deck, for the light itself
 
 
@@ -39,8 +40,15 @@ class HutTest(unittest.TestCase):
         cls.tmp = Path(tempfile.mkdtemp()); shutil.copyfile(SITE, cls.tmp / 'hut.json')
         cls.r = Room(cls.tmp, ROOT / 'mods', log=lambda *a: None); cls.r.open('hut')
         cls.load()
-        cls.board = cls.r.mods.mods['circuits'].circuits
-        cls.tick()
+        cls.board = cls.r.mods.mods['circuits'].circuits; cls.pw = cls.r.mods.mods['power'].power
+        cls.tick(); cls.dead = not cls.board.mains.on()
+        cls.electricity(); cls.tick()
+
+    @classmethod
+    def electricity(cls):
+        """What Lab 1 starts with: coal in the generator, and cable from it to the battery and the fuse box."""
+        w = cls.r.world; cls.r.set_box((5, 50, -28), [{'item': 'coal', 'count': 24}])
+        for x in (6, 8): w.set_block(x, 50, -28, w.reg.B['power:cable'])
 
     @classmethod
     def load(cls):
@@ -63,6 +71,33 @@ class HutTest(unittest.TestCase):
     def top(self, x, z): return next(y for y in range(70, 40, -1) if self.name(x, y, z) in ('grass', 'dirt', 'gravel', 'cobblestone'))
 
     def put(self, p, name, meta=0): self.r.world.set_block(*p, self.r.registry.B[name], meta)
+
+    def lay(self, cells, name='power:wire', meta=0):
+        """Put blocks down one after another, as a player does."""
+        w = self.r.world
+        class P: id = 99; name = 'Ada'
+        w.cause, w.actor = 'player', P
+        for p in cells: self.assertIn(self.name(*p), ('air', 'tall_grass', 'clover', 'daisy'), p); w.set_block(*p, self.r.registry.B[name], meta)
+        w.cause, w.actor = 'script', None
+
+    def test_the_electricity(self):
+        """Nothing runs until the generator is joined to the fuse box; then every outlet and machine has power, however far away."""
+        self.assertTrue(self.dead); self.assertTrue(self.board.mains.on()); net = self.pw['grid']['mains']; self.assertEqual((len(net['outlet']), len(net['generator']), len(net['battery']), len(net['meter'])), (6, 1, 1, 1))
+        for p in net['outlet']: self.assertEqual(self.name(*p), 'power:outlet_on')
+        chest = {i['item'] for i in self.r.world.boxes['8,50,-26'] if i}; self.assertLessEqual({'coal', 'power:cable'}, chest)
+
+    def test_the_house_light(self):
+        """Lab 1: the light on its plate comes on when its switch is on and it's dark; with nobody turning it on, it uses nothing."""
+        w = self.r.world; was = self.r.day_time; put = lambda p, n, m=0: self.lay([p], n, m); spots = [(4, 60, -31), (3, 58, -31), (4, 58, -31), (3, 58, -30), (4, 58, -30), (3, 58, -29), (3, 58, -28), (4, 58, -29), (2, 58, -30), (2, 58, -29)]
+        for p in spots: self.assertEqual(self.name(*p), 'air', p)
+        put((4, 60, -31), 'power:light', 1 << 2); put((3, 58, -30), 'power:and'); put((3, 58, -29), 'power:not'); put((3, 58, -28), 'power:daylight'); put((4, 58, -29), 'circuits:switch_on'); self.lay([(3, 58, -31), (4, 58, -31)]); self.lay([(2, 58, -30), (2, 58, -29)], 'power:cable')
+        try:
+            for day, on in ((.2, False), (.7, True)): self.r.day_time = day; self.tick(12); self.assertEqual(self.name(4, 60, -31), 'power:light_on' if on else 'power:light'); self.assertEqual(self.pw['grid']['mains']['users'] != [], True)
+            w.set_block(4, 58, -29, self.r.registry.B['circuits:switch'], 0); self.tick(12); self.assertEqual(self.name(4, 60, -31), 'power:light')
+        finally:
+            self.r.day_time = was
+            for p in spots: w.set_block(*p, 0, 0)
+            self.tick(12)
 
     def test_cables(self):
         b = self.board.built; seen = {}
@@ -94,25 +129,27 @@ class HutTest(unittest.TestCase):
         for lab, xs in (('waterctl', range(-6, 3)), ('station', range(-7, 10)), ('heatctl', range(23, 35)), ('sos', range(-26, -14)), ('fisher', range(-29, -14))):
             y, zi, zo = ROWS[lab][:3]
             for x in xs:
-                for z in range(zi + 1, zo): self.assertTrue(self.name(x, y, z) in ('air', 'tall_grass', 'clover', 'daisy') and self.name(x, y - 1, z) != 'air', (lab, x, y, z, self.name(x, y, z)))
+                for z in range(zi + 1, zo):
+                    if (x, z) == (ROWS[lab][3] + 1, zi + 1): self.assertEqual(self.name(x, y, z), 'power:outlet_on'); continue
+                    self.assertTrue(self.name(x, y, z) in ('air', 'tall_grass', 'clover', 'daisy') and self.name(x, y - 1, z) != 'air', (lab, x, y, z, self.name(x, y, z)))
 
     def test_every_controller_can_be_wired(self):
-        """Each lab's chip in the middle of its place, and a straight line of crossovers from every plate to its pin: there's room, and every pin gets its own cable."""
+        """Each lab's chip in the middle of its place, and a straight line of wire from every plate to its pin, side by side, and power from the outlet: there's room, and every pin gets its own cable."""
         w, B = self.r.world, self.r.registry.B; data = self.r.mods.mods['circuits'].data; placed = []
         def lay(p, name, meta=0):
             self.assertIn(self.name(*p), ('air', 'tall_grass', 'clover', 'daisy'), p); w.set_block(*p, B[name], meta); placed.append(p)
         for chip, (y, zi, zo, x0, ins, outs) in ROWS.items():
             ins, outs = ins.split(), outs.split(); n = max(len(ins), len(outs)); mid = (zi + zo) // 2
-            data.setdefault('chips', {})[chip] = {'netlist': {'nets': 1, 'parts': [{'k': 'src', 'o': [0], 'p': {'w': 1}}] * len(ins), 'inputs': [{'name': p, 'w': 1, 'part': i} for i, p in enumerate(ins)], 'outputs': [{'name': p, 'w': 1, 'net': 0} for p in outs]}}
+            data.setdefault('chips', {})[chip] = {'netlist': {'nets': 1, 'parts': [{'k': 'src', 'o': [0], 'p': {'w': 1}}] * len(ins) + [{'k': 'not', 'i': [0], 'o': [-1]}], 'inputs': [{'name': p, 'w': 1, 'part': i} for i, p in enumerate(ins)], 'outputs': [{'name': p, 'w': 1, 'net': 0} for p in outs]}}
             data.setdefault('chipAt', {})[f'{x0},{y},{mid}'] = {'name': chip, 'f': 2, 'n': n}
             for i in range(n): lay((x0 - i, y, mid), 'circuits:chip', 2 | i << 2)
             for pins, zs in ((ins, range(zi + 1, mid)), (outs, range(mid + 1, zo))):
                 for i, p in enumerate(pins):
-                    if p not in BY_HAND:
-                        for z in zs: lay((x0 - i, y, z), 'circuits:cross')
-        self.board.dirty = True; self.tick(4); b = self.board.built; found = {c['p']['name']: c for c in b['comps'] if c['family'] == 'chip'}; self.assertEqual(set(found), set(ROWS), b['problems'])
+                    if p not in BY_HAND: self.lay([(x0 - i, y, z) for z in zs]); placed.extend((x0 - i, y, z) for z in zs)
+            line = [(x0 + 1, y, z) for z in range(zi + 2, mid + 1)]; self.lay(line, 'power:cable'); placed.extend(line)
+        self.board.dirty = True; self.tick(12); b = self.board.built; found = {c['p']['name']: c for c in b['comps'] if c['family'] == 'chip'}; self.assertEqual(set(found), set(ROWS), b['problems'])
         for chip, (y, zi, zo, x0, ins, outs) in ROWS.items():
-            part = b['parts'][found[chip]['part']]
+            part = b['parts'][found[chip]['part']]; self.assertNotIn(found[chip]['part'], self.board.sim.dead, chip); self.assertIs(self.pw['grid']['net_of'][(x0, y, (zi + zo) // 2)], self.pw['grid']['mains'])
             for pins, nets, z in ((ins.split(), part['i'], zi), (outs.split(), part['o'], zo)):
                 for i, p in enumerate(pins):
                     if p not in BY_HAND: self.assertEqual(nets[i], self.net((x0 - i, y, z)), (chip, p))
@@ -123,10 +160,10 @@ class HutTest(unittest.TestCase):
         """Lab 1: the switch on its plate, a wire from it up to the light's, and the light on the plate in the deck. Lab 5: that wire out, and each is on its own cable."""
         w, B = self.r.world, self.r.registry.B; hole = [(4, 59, -29), (4, 60, -29), (4, 61, -29), (7, 62, -23)]
         for p in hole: self.assertEqual(self.name(*p), 'air', p)
-        for p in hole[1:-1]: w.set_block(*p, B['circuits:wire'], 1 << 2)
+        self.lay(hole[1:-1], meta=1 << 2)
         w.set_block(*hole[-1], B['outpost:beacon'], 0); w.set_block(*hole[0], B['circuits:switch_on'], 2 << 2)
         def tick():
-            for _ in range(3): self.r.tick()
+            for _ in range(8): self.r.tick()
         tick(); self.assertEqual(self.name(*hole[-1]), 'outpost:beacon_on')
         w.set_block(*hole[1], 0, 0); tick(); self.assertEqual(self.name(*hole[-1]), 'outpost:beacon')
         net = self.board.built['wire_net']; self.assertEqual(net[hole[2]], self.net(CABLES['bcn3'][1][0])); self.assertNotEqual(self.net((5, 59, -29)), net[hole[2]])
@@ -137,14 +174,14 @@ class HutTest(unittest.TestCase):
     def test_every_plate_has_its_name(self):
         """The same name at every end of its cable: three letters, and a number for where it is."""
         signs = self.r.world.signs
-        for k, t in signs.items(): self.assertIn(self.name(*map(int, k.split(','))), ('sign', 'name_plate'), k)
+        for k, t in signs.items(): self.assertIn(self.name(*map(int, k.split(','))), ('sign', 'name_plate', 'power:meter'), k)
         for cable, (_, ends) in CABLES.items():
             self.assertRegex(cable, '^[a-z]{3}[1-5]$')
         world = self.r.world; self.assertEqual(sum(len(v['p']) for v in world.conduits.values()), sum(len(e) for _, e in CABLES.values()))
         for p, v in world.conduits.items(): world.chunk(p[0] >> 4, p[2] >> 4); self.assertTrue(world.takes_conduit(world.get_block(*p)), (p, self.name(*p)))
         for (x, y, z), v in world.conduits.items():      # inside, all of it: every side that's open leads on, or is where something plugs in
             for i, (a, b, c) in enumerate(((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))):
-                if v['o'] >> i & 1 and i not in v['p']: q = (x + a, y + b, z + c); self.assertTrue(world.conduits.get(q, {'o': 0})['o'] >> (i ^ 1) & 1 or self.name(*q).startswith(('outpost:', 'circuits:')), ((x, y, z), i, self.name(*q)))
+                if v['o'] >> i & 1 and i not in v['p']: q = (x + a, y + b, z + c); self.assertTrue(world.conduits.get(q, {'o': 0})['o'] >> (i ^ 1) & 1 or self.name(*q).startswith(('outpost:', 'circuits:', 'power:')), ((x, y, z), i, self.name(*q)))
         for y, zi, zo, x0, ins, outs in ROWS.values():
             for pins in (ins.split(), outs.split()): self.assertEqual(pins, sorted(pins), "a chip's pins are in alphabetical order")
 
@@ -162,7 +199,7 @@ class HutTest(unittest.TestCase):
             self.tick(60); self.assertEqual(self.name(-10, 50, -24), 'outpost:pipe_wet'); self.assertEqual(self.name(4, 58, -18), 'outpost:pipe_wet')
             self.load(); self.tick(100); self.assertGreater(t.level(house()), 0, out['flows']()); self.assertEqual(t.level(garden()), 0)
             t.fill(barrel(), 24); drive('vlv1', 0); drive('vlv2', 1); self.load(); self.tick(100); self.assertGreater(t.level(garden()), 0, out['flows']())
-            drive('vlv3', 0); drive("vlv4", 1); self.load(); self.tick(80)
+            drive('vlv3', 0); drive("vlv4", 1); [(self.load(), self.tick(20)) for _ in range(4)]; self.load(); self.tick(5)
             self.assertIn('Filtering lake water into the garden tank', out['flows']())
         finally:
             for c in ('pmp1', 'vlv3', 'vlv1', 'vlv2', 'vlv4'): drive(c, 0)
@@ -206,7 +243,7 @@ class HutTest(unittest.TestCase):
         self.r.handle(p, {'t': 'use', 'at': [4, 58, -25]}); say('dev'); self.assertEqual(lines()[-4:], ['0  Disk drive', '1  Fabricator', '2  Chip tester', '3  empty'])
         self.r.handle(p, {'t': 'boxGet', 'at': [4, 59, -23]}); self.assertFalse(any(self.r.world.boxes.get('4,59,-23') or [])); shelf = self.r.world.boxes['5,60,-24']; self.assertEqual([(i['item'], i['count']) for i in shelf if i], [('copper_ingot', 64), ('copper_ingot', 32), ('clay', 48), ('iron_ingot', 24), ('outpost:quartz', 12), ('glass', 6)]); slots = [None] * 11; slots[1] = dict(shelf[0])
         slots[0] = {'item': 'outpost:schematic_wire', 'count': 1}; self.r.handle(p, {'t': 'boxSet', 'at': [4, 59, -23], 'slots': slots}); say('dev -# 1 run'); self.tick(42)
-        self.assertEqual(lines()[-1], 'from dev 1  0010  done'); self.assertEqual(self.r.world.boxes['4,59,-23'][10], {'item': 'circuits:wire', 'count': 8})
+        self.assertEqual(lines()[-1], 'from dev 1  0010  done'); self.assertEqual(self.r.world.boxes['4,59,-23'][10], {'item': 'power:wire', 'count': 8})
         self.r.handle(p, {'t': 'set', 'list': [[4, 59, -21, 'outpost:radio', 3]]}); self.tick(25); self.assertEqual(self.name(4, 58, -21), 'outpost:serial_bus_on')
         link = self.r.mods.mods['outpost'].data['robot']['link']; say(f'dev -# 3 link {link}'); self.assertEqual(lines()[-1], f'The radio is on link {link}. It can hear the robot.')
         self.r.handle(p, {'t': 'set', 'list': [[4, 59, -21, 'air', 0]]}); self.tick(25); self.r.leave(p)

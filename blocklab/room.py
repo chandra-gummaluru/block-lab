@@ -130,6 +130,9 @@ class Room:
             if missing: self.log(f'World "{name}" was saved with mods that are not here: {", ".join(missing)}. Their blocks become air.')
             mod_ids = [m for m in mod_ids if m in available]
 
+        for m in list(mod_ids):                    # a mod that others build on is loaded before them
+            first = min((mod_ids.index(o) for o in available[m][1].get('before', ()) if o in mod_ids), default=None)
+            if first is not None and first < mod_ids.index(m): mod_ids.remove(m); mod_ids.insert(first, m)
         self.registry = Registry.load()
         rules.install(self.registry)
         self.books.define(self.registry)

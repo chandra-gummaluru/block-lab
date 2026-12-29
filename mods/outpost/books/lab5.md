@@ -36,7 +36,7 @@ Design the circuit that flashes SOS on the beacon light:
 
 ![The SOS circuit you'll build.](sos.png)
 
-Unlike everything you've built so far, this circuit has to remember. Whether the light should be on depends on where it is in the pattern, and that depends on everything that has happened since it started. That memory lives in flip-flops, which take in a new value only on a tick of the clock and hold it until the next. A D flip-flop takes `d` on its back and `clk` on its left, and puts out `q` at its front; it works on values of any width, so one flip-flop can hold a whole 8-bit value.
+Unlike everything you've built so far, this circuit has to remember. Whether the light should be on depends on where it is in the pattern, and that depends on everything that has happened since it started. That memory lives in flip-flops, which take in a new value only on a tick of the clock and hold it until the next. A D flip-flop takes `d` at the back of its left block and `clk` at the back of its right one, and puts out `q` at the front; it works on values of any width, so one flip-flop can hold a whole 8-bit value.
 
 The pattern itself can live in a shift register: a row of flip-flops that pass their values along one place on each step. Join the end of the row back to the start, and the pattern goes round and round.
 
@@ -81,8 +81,9 @@ Once `sos` passes its test bench:
 2. Take the chip and a clock up to the lookout, and clear the floor. Stand with your back to the input plates (`day3` and `swt1`), facing the output (`bcn3`) and the lake.
 3. Place the chip in the middle, in line with `bcn3`. It's 3 blocks long and runs to your right. Its first pin is `clk`, then `day3`, then `swt1`.
 4. The clock has no cable. Place it right behind the `clk` pin, facing the same way as the chip.
-5. Run a straight line of crossovers from each plate to its pin: 3 lines of 7, so print 24.
-6. Turn the switch in the house on, and wait for night.
+5. Lay a straight line of wire from each plate to its pin: 3 lines of 7, so print 24.
+6. Give it power: run cable from the outlet, at the end of the input plates, to the left end of the chip. That takes 7 pieces.
+7. Turn the switch in the house on, and wait for night.
 
 ## Demo Checklist
 

@@ -79,7 +79,7 @@ Only the last one, `station`, gets wired to the cover plates.
 | `label` | `s` (2 bits) | `l` (7 bits) | which segments to light to show o, i or G. `s` is never 3, so it doesn't matter what it does then. | `lab3_label` |
 | `station` | `sel1`, `tmp3`, `tmp1`, `tmp2` | `lbl1` (7 bits), `sgn1`, `ten1`, `one1` (7 bits) | the whole display board: the chips above, wired together. `lbl1` drives the display beside the dial, `sgn1` the sign display, `ten1` the tens display and `one1` the ones display. | `lab3_station` |
 
-A Combiner puts single bits together into one wide value: it has an input for each bit at the back, and one wide output at the front. A Splitter does the opposite: it takes one wide value in at the back, and gives out each of its bits at the front. Both are one block long for every bit, with the highest bit on the left: the bars on top climb toward it, and the notch is at the low end. You choose how many bits when you place one, and right-clicking it changes that. As with a chip, the pins are next to each other, so use crossovers to lead the wires apart. You'll need these parts to build the 7-bit outputs from single bits, and to take the bits of a reading apart.
+A Combiner puts single bits together into one wide value: it has an input for each bit at the back, and one wide output at the front. A Splitter does the opposite: it takes one wide value in at the back, and gives out each of its bits at the front. Both are one block long for every bit, with the highest bit on the left: the bars on top climb toward it, and the notch is at the low end. You choose how many bits when you place one, and right-clicking it changes that. As with a chip, the pins are next to each other, and wires laid side by side from them stay apart. You'll need these parts to build the 7-bit outputs from single bits, and to take the bits of a reading apart.
 
 ![A 4-bit splitter and a 4-bit combiner, from the side with a leg for each bit.](splitter-combiner.png)
 
@@ -93,7 +93,8 @@ Once `station` passes its test bench, clear the floor of the weather station and
 
 1. Stand with your back to the input plates (`sel1` to `tmp3`), facing the outputs (`lbl1` to `ten1`) and the house.
 2. Place the chip in the middle of the clearing, in line with `sel1` and `lbl1`. It's 4 blocks long and runs to your right. Leave 8 blocks behind it and 9 in front.
-3. Run a straight line of crossovers from each plate to its pin: 4 lines of 8 and 4 lines of 9, so print 68.
+3. Lay a straight line of wire from each plate to its pin: 4 lines of 8 and 4 lines of 9, so print 72.
+4. Give it power: run cable from the outlet, at the end of the input plates, to the left end of the chip. That takes 8 pieces.
 
 ## Demo Checklist
 

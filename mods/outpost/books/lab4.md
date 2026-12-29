@@ -4,6 +4,8 @@ Now that you can see how cold it is, you need a way to keep the house warm and t
 
 There is a furnace to warm the house (the heating stove under the chimney, not one of the furnaces in the cellar), a heater to warm the greenhouse, and vents in the greenhouse roof to let outside air in. To set how warm each place should be, you'll put up three dials: one for the house, one for the greenhouse, and a drift dial for how far the greenhouse may stray from its setting before anything happens. You'll also put up a lamp as a frost light, to warn you whenever it's freezing in the greenhouse. Print the dials and the lamp at the Fabricator. The house dial goes on `set1`, at the left end of the back wall of the house, beside the indoor temperature sensor. The other two go in the greenhouse, on the far wall, either side of the water: the greenhouse dial on `set2` and the drift dial on `dft2`. The lamp goes on `frs2`, outside the greenhouse, beside its door.
 
+The furnace, the heater and the vents each use as much power as any other machine, for as long as they're on. Left on all day and night, they would burn 3 pieces of coal every sol.
+
 Everything is already cabled to the terrace, a shelf of rock on the far side of the greenhouse where you'll build the heating controller. To get there, take the path from the front door past the greenhouse, turn left along its far side, and go up the steps on your right. The cover plates are in the rocks on either side:
 
 ![The sensors, dials and outputs cabled to the heating controller.](heating-cabling.png)
@@ -68,7 +70,8 @@ Once `heatctl` passes its test bench, clear the terrace and wire the chip up the
 
 1. Stand with your back to the input plates (`dft2` to `tmp3`), facing the outputs (`frs2` to `vnt2`).
 2. Place the chip in the middle of the terrace, in line with `dft2` and `frs2`. It's 6 blocks long and runs to your right.
-3. Run a straight line of crossovers from each plate to its pin: 10 lines of 5, so print 52.
+3. Lay a straight line of wire from each plate to its pin: 10 lines of 5, so print 56.
+4. Give it power: run cable from the outlet, at the end of the input plates, to the left end of the chip. That takes 5 pieces.
 
 ## Demo Checklist
 

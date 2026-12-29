@@ -73,6 +73,7 @@ class Sim:
                 self.state[c] = fit(self.params[c].get('v', 0), self.params[c].get('w', 1))
             elif k == 'dff':
                 self.state[c] = {'q': EMPTY, 'clk': 0}
+        self.wired = {}                                         # what the inputs of a machine with no electricity are really on
         self.queue = deque(range(len(parts)))
         self.queued = bytearray([1]) * len(parts)
         self.unsettled = False
@@ -92,6 +93,9 @@ class Sim:
         """Cut a part's electricity, or give it back."""
         if dead == (c in self.dead): return
         self.dead = self.dead | {c} if dead else self.dead - {c}
+        if self.kind[c] == 'sink':        # a machine: as if nothing came in on its wire
+            if dead: self.wired[c] = self.ins[c]; self.ins[c] = [-1] * len(self.ins[c])
+            else: self.ins[c] = self.wired.pop(c)
         if dead and self.kind[c] == 'dff': self.state[c] = {'q': EMPTY, 'clk': 0}
         elif dead and self.kind[c] == 'chip': old = self.state[c]; self.state[c] = ChipInstance(old.netlist, *old.made_with)
         self._queue(c)

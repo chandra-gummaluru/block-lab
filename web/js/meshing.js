@@ -132,11 +132,14 @@ export function buildMesh(ch) {
     const f = b.facing ? getM(x, y, z) & 3 : 0, [fx, fz] = D4[f], [rx, rz] = D4[(f + 1) & 3];
     return (dx === fx && dz === fz) ? 'front' : (-dx === fx && -dz === fz) ? 'back' : (dx === rx && dz === rz) ? 'right' : 'left';
   };
+  // laid wire: which bit of its meta says it's joined on each of SIDES, as it would lie on the floor (LAID in mods/circuits/board.py)
+  const LAID = SIDES.map(([a, b, c]) => c < 0 ? 1 : a > 0 ? 2 : c > 0 ? 32 : a < 0 ? 64 : b > 0 ? 128 : 0);
   const allows = (v, side) => v === true || (Array.isArray(v) && v.includes(side));
   const joins = (def, x, y, z, dx, dy, dz, attr = 'connects') => {
     const nx = x + dx, ny = y + dy, nz = z + dz, n = BLOCKS[get(nx, ny, nz)];
     if (!n || !n.id) return false;
     if (attr !== 'plumb' && n.opaque) return opens(nx + X0, ny, nz + Z0, SIDES.findIndex(d => d[0] === -dx && d[1] === -dy && d[2] === -dz));      // the end of a conduit
+    if (def.laid && (n.laid || n.over)) return !!(getM(x, y, z) & LAID[SIDES.findIndex((v, i) => { const t = mountTurn(mountOf(def, getM(x, y, z)), v); return t[0] === dx && t[1] === dy && t[2] === dz; })]);
     if (def.group && n.group === def.group) return true;
     if (attr === 'plumb' && def.plumb && !allows(def.plumb, sideOf(def, x, y, z, dx, dy, dz))) return false;
     if (attr === 'plumb' && n.group === 'pipe') return true;
@@ -276,6 +279,7 @@ export function buildMesh(ch) {
     if (!n && !s && !e && !w && !up && !down) {   // on its own: a short line, so it's easy to see
       box(x, y, z, a, 0, 2 / 16, b, h, a, t, 1, sk); box(x, y, z, a, 0, b, b, h, 14 / 16, t, 1, sk);
     }
+    if (def.laid && n + e + s + w + up > 2) box(x, y, z, 5 / 16, 0, 5 / 16, 11 / 16, 2 / 16, 11 / 16, def.waterTiles, 0, sk);      // solder, where lines meet
     if (up) box(x, y, z, 7 / 16, h, 7 / 16, 9 / 16, 1, 9 / 16, t, 0, sk);
     if (climb) { const [cx, , cz] = climb; box(x, y, z, cx ? (cx > 0 ? 1 - h : 0) : a, h, cz ? (cz > 0 ? 1 - h : 0) : a, cx ? (cx > 0 ? 1 : h) : b, 1, cz ? (cz > 0 ? 1 : h) : b, t, 0, sk); }
   };

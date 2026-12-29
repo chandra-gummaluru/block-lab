@@ -67,10 +67,14 @@ floor. `kit.JOINS['in']` and `kit.JOINS['out']` are what `connects` should be, `
 `kit.pin('in', parts)` draws the terminal. `mount=True` lets a part go on walls and ceilings too. `hung=[...]` gives other boxes to
 show when it's on a wall, written as if it lay on the floor, for something that should hang flat. `label=True` lets players write a name on a block.
 
-**Parts that need electricity** are a trial, in `mods/power`, and only worlds with that mod have them. A part says how many watts it uses in the
-catalogue (`'watts'`), and `feeds=['left', 'right']` in `blocks.define` says where power cable joins it, as `connects` does for signals. A part can be
-several blocks wide: name its other blocks in the catalogue's `'rest'`, and give a port a fourth value, which of its blocks it's on.
-`"trial": true` in `mod.json` keeps a mod out of new worlds unless it's turned on. `sites/power-test.json` (from `tools/build_power.py`) is a world to try it in.
+**Electricity** is in `mods/power`, and only worlds with that mod have it: Wired to Survive does. A part says how many watts it uses in the catalogue
+(`'watts'`), and `feeds=['left', 'right']` in `blocks.define` says where power cable joins it, as `connects` does for signals. A part can be several
+blocks wide: name its other blocks in the catalogue's `'rest'`, and give a port a fourth value, which of its blocks it's on. In a world with a fuse box, the
+outpost's machines and the power outlets are on the wiring in the walls, with no cable of their own. Something that isn't in a circuit asks `board.mains.on()`
+whether there's power, and says it's using some with `board.mains.use(name, ticks)`; `board.mains` is None in a world without electricity.
+
+In those worlds copper wire (`power:wire`) joins only what it was laid or soldered to: see `mods/power/wires.py`. `"trial": true` in `mod.json` keeps a mod
+out of new worlds unless it's turned on, and `"before": [...]` loads it before others. `sites/power-test.json` (from `tools/build_power.py`) is a small world to try it all in.
 
 Make one general thing, not one for each place. There's a single tank, valve, temperature sensor and dial: two tanks together are a bigger tank, a
 temperature sensor reads the place it's in, and pressing R names a part or changes its settings.

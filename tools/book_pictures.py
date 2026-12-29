@@ -37,11 +37,11 @@ KINDS = [('air', '#101018'), ('stone', '#808080'), ('dirt', '#866043'), ('coal',
 
 
 def data():
-    from fabricator import ITEM_OF, COSTS, MENU
+    from fabricator import ITEM_OF, COSTS, electric_menu
     from devices import SEGMENTS
-    names = {'display': '7-segment display', 'pipe': '8 pipes', 'wire': '8 wires', 'cross': '4 crossovers', 'conduit': '4 conduits', 'cover_plate': '4 cover plates', 'const': 'constant', 'intake': 'lake intake'}
+    names = {'display': '7-segment display', 'pipe': '8 pipes', 'wire': '8 wires', 'cable': '8 power cables', 'cross': '4 crossovers', 'conduit': '4 conduits', 'cover_plate': '4 cover plates', 'const': 'constant', 'intake': 'lake intake'}
     parts = []
-    for item, count, key, shown in MENU.values():
+    for item, count, key, shown in electric_menu()[0].values():
         if key in (None, 'terminal', 'wireless', 'disk'): continue      # (terminals aren't used any more, the wireless parts aren't in the labs, and a disk isn't a block)
         cost = {m: round(n * count) for m, n in COSTS[key].items()}
         name = names.get(item.split(':')[1]) or (shown if shown.split()[0].isupper() else shown[0].lower() + shown[1:]).replace('d flip', 'D flip').replace(' (LED)', '')
@@ -56,7 +56,7 @@ async def draw():
         b = await p.chromium.launch(executable_path=chrome, args=['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'])
         pg = await b.new_page(viewport={'width': 600, 'height': 500}); errors = []; pg.on('pageerror', lambda e: errors.append(str(e)))
         await pg.goto(f'http://localhost:{PORT}/'); await pg.wait_for_timeout(2500)
-        await pg.evaluate("game.newWorld({seed:5,mode:'creative',name:'pictures',worldType:'flat',weather:false,animals:false,daylight:false,mods:['circuits','outpost']})")
+        await pg.evaluate("game.newWorld({seed:5,mode:'creative',name:'pictures',worldType:'flat',weather:false,animals:false,daylight:false,mods:['circuits','power','outpost']})")
         await pg.evaluate("import('/js/engine.js').then(e => { window.near = () => [-1, 0, 1].every(x => [-1, 0, 1].every(z => e.getChunk(x, z))); })")
         await pg.wait_for_function('window.near()', timeout=90000); await pg.wait_for_timeout(2000)      # the ground the parts are set up over
         out = await pg.evaluate((ROOT / 'tools' / 'book_pictures.js').read_text(encoding='utf-8'), data())

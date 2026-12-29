@@ -117,7 +117,8 @@ async (D) => {
     const picture = async n => { const im = new Image(); im.src = Ic.icon(n); await im.decode(); const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(im, 0, 0, 32, 32); return c; };      // an item that isn't a block
     for (const [i, it] of list.entries()) {
       const x = 8 + (i / rowsN | 0) * colW, y = 4 + (i % rowsN) * pitch;
-      const row = it.block === 'circuits:splitter' || it.block === 'circuits:combiner', p = En.B[it.block] === undefined ? await picture(it.block) : it.block === 'circuits:wire' ? shoot([[-1, 0, 0, chip3d('wire')], [0, 0, 0, chip3d('wire')]], { p: 1.4 }) : it.block === 'outpost:pipe' ? shoot([[-1, 0, 0, o('pipe_wet'), 19], [0, 0, 0, o('pipe_wet'), 19]], { p: 1.4 })
+      const row = it.block === 'circuits:splitter' || it.block === 'circuits:combiner', p = En.B[it.block] === undefined ? await picture(it.block) : it.block === 'power:wire' ? shoot([[-1, 0, 0, it.block, 66], [0, 0, 0, it.block, 66]], { p: 1.4 }) : it.block === 'power:cable' ? shoot([[-1, 0, 0, it.block], [0, 0, 0, it.block]], { p: 1.4 })
+        : En.B[it.block + '_b'] !== undefined ? shoot([[0, 0, 0, it.block, E], [0, 0, 1, it.block + '_b', E]], { p: 1.3 }) : it.block === 'outpost:pipe' ? shoot([[-1, 0, 0, o('pipe_wet'), 19], [0, 0, 0, o('pipe_wet'), 19]], { p: 1.4 })
         : row ? shoot([[0, 0, 0, it.block, S], [-1, 0, 0, `${it.block}_2_0`, S]], { p: 1.1 }) : shoot([[0, 0, 0, it.block, it.block.includes('display') ? W : E]], { p: p2(it.block) });
       q.img(p, x + 30 - p.width / 2, y + 20 - p.height / 2); q.text(it.name, x + 68, y + 5);
       let xx = x + 68; for (const [m, n] of Object.entries(it.cost)) { q.img(art[m], xx, y + 18); q.text(String(n), xx + 17, y + 22, { col: SOFT }); xx += 17 + q.width(String(n)) + 9; }
@@ -126,22 +127,31 @@ async (D) => {
     for (const m of mats) { q.img(art[m], x, y - 3); q.text(m, x + 19, y, { col: SOFT }); x += 19 + q.width(m) + 14; }
     done('parts', q);
   }
-  function p2(b) { return /tank|valve|intake|radio|display/.test(b) ? 1.1 : /switch|lamp/.test(b) ? 1.4 : /dial|cross|clock/.test(b) ? 1.7 : 2; }
+  function p2(b) { return /tank|valve|intake|radio|display|battery/.test(b) ? 1.1 : /switch|lamp|light$/.test(b) ? 1.4 : /dial|cross|clock/.test(b) ? 1.7 : 2; }
 
   { // an AND gate with a wire on each terminal
-    const w = 'circuits:wire', p = shoot([[0, 0, 0, 'circuits:and', E], [1, 0, 0, w], [2, 0, 0, w], [0, 0, 1, w], [0, 0, 2, w], [0, 0, -1, w], [0, 0, -2, w]], { p: 3 }), q = sheet(484, p.height + 60), x = 242 - p.at(0.5, 0, 0.5)[0], y = 18; q.img(p, x, y);
-    const at = (...a) => { const [u, v] = p.at(...a); return [x + u, y + v]; }, [ax, ay] = at(0.5, 0, 3), [bx, by] = at(0.5, 0, -2), [cx, cy] = at(3, 0, 0.5);
-    q.text('input', ax - 8, ay - 8, { align: 'right' }); q.text('input', bx + 10, by - 6); q.text('output', cx + 8, cy - 8);
+    const w = 'power:wire', c = 'power:cable_on', p = shoot([[0, 0, 0, 'power:and_on', E], [0, 0, 1, 'power:and_b_on', E], [1, 0, 0, w, 66], [2, 0, 0, w, 66], [-1, 0, 0, w, 66], [-2, 0, 0, w, 66], [-1, 0, 1, w, 66], [-2, 0, 1, w, 66], [0, 0, -1, c], [0, 0, -2, c]], { p: 3 }), q = sheet(484, p.height + 60), x = 242 - p.at(0.5, 0, 0.5)[0], y = 18; q.img(p, x, y);
+    const at = (...a) => { const [u, v] = p.at(...a); return [x + u, y + v]; }, [ax, ay] = at(-2, 0, 0.5), [bx, by] = at(-2, 0, 1.5), [cx, cy] = at(3, 0, 0.5), [dx, dy] = at(0.5, 0, -2);
+    q.text('input a', ax - 8, ay - 8, { align: 'right' }); q.text('input b', bx - 8, by - 4, { align: 'right' }); q.text('output', cx + 8, cy - 8); q.text('power', dx + 6, dy - 14);
     const fy = p.height + 38; q.leg(136, fy + 5, 'left', 'in'); q.text('silver: input', 142, fy, { col: SOFT }); q.leg(262, fy + 5, 'left', 'out'); q.text('copper: output', 268, fy, { col: SOFT }); done('and-gate', q);
   }
 
   { // the beacon on its plate in the deck, and the switch on the wall inside, joined to the plate over it. Cut open
     const b = []; for (let x = 0; x < 6; x++) { for (let y = 0; y < 4; y++) b.push([x, y, 0, x === 0 || x === 5 ? 'spruce_log' : 'spruce_planks']); for (let z = 1; z < 4; z++) b.push([x, -1, z, 'spruce_planks']); b.push([x, -1, 0, 'cobblestone']); }
     for (let x = -1; x < 7; x++) for (const z of [-3, -2, -1, 0]) { b.push([x, 4, z, 'spruce_planks']); if (z === -3) b.push([x, 5, z, 'spruce_fence']); }
-    b.push([4, 5, -1, o('beacon_on'), S], [2, 3, 1, 'circuits:wire_on', 4], [2, 2, 1, 'circuits:wire_on', 4], [2, 1, 1, 'circuits:switch_on', N | 4], [4, 0, 1, 'spruce_chest', S]);
+    b.push([4, 5, -1, o('beacon_on'), S], [2, 3, 1, 'power:wire_on', 4 | 32], [2, 2, 1, 'power:wire_on', 4 | 1], [2, 1, 1, 'circuits:switch_on', N | 4], [4, 0, 1, 'spruce_chest', S]);
     const p = shoot(b, { p: 1.5, conduits: [[2, 1, 0, 16, { 4: ['', 0] }], [2, 3, 0, 16, { 4: ['', 0] }], [4, 4, -1, 4, { 2: ['', 0] }]] }), q = sheet(484, p.height + 16), x = 230 - p.width / 2; q.img(p, x, 8); const at = (...a) => { const [u, v] = p.at(...a); return [x + u, 8 + v]; };
     const call = (t, pt, tx, right) => { const [u, v] = at(...pt); q.line(right ? u + 6 : tx + 4, v, right ? tx - 4 : u - 6, v); q.text(t, tx, v - 5, { align: right ? 'left' : 'right' }); };
     call('beacon light', [4.9, 5.6, -.5], 402, true); call('bcn3, and a wire', [2.9, 3.3, 1], 372, true); call('swt1, and the switch', [2.9, 1.5, 1.3], 350, true); done('beacon', q);
+  }
+
+  { // the house light: its circuit on the floor in the corner, an outlet beside it, and the light on the plate above
+    const b = []; for (let x = 1; x < 6; x++) { for (let y = 0; y < 3; y++) b.push([x, y, 0, x === 5 ? 'spruce_log' : y ? 'pine_planks' : 'cobblestone']); for (let z = 0; z < 6; z++) b.push([x, -1, z, 'spruce_planks']); }
+    b.push([3, 0, 1, 'power:wire_on', 2], [4, 0, 1, 'power:wire_on', 64], [4, 2, 1, 'power:light_on', N | 4], [3, 0, 2, 'power:and_on', N], [4, 0, 2, 'power:and_b_on', N], [3, 0, 3, 'power:not_on', N], [3, 0, 4, 'power:daylight', N], [4, 0, 3, 'circuits:switch_on', N], [2, 0, 1, 'power:outlet_on'], [2, 0, 2, 'power:cable_on'], [2, 0, 3, 'power:cable_on']);
+    const p = shoot(b, { p: 2.6, conduits: [[4, 0, 0, 16, { 4: ['', 0] }], [4, 2, 0, 16, { 4: ['', 0] }]] }), q = sheet(484, p.height + 62), x = 242 - p.width / 2; q.img(p, x, 8);
+    const spots = [['daylight sensor', [3.5, .45, 4.5]], ['NOT gate', [3.5, .3, 3.5]], ['AND gate', [4, .3, 2.5]], ['switch', [4.6, .1, 4]], ['house light', [4.5, 2.5, 1.7]], ['power outlet', [2.5, .5, 1.5]]];
+    const dot = (n, u, v) => { q.rect(u - 7, v - 8, 14, 15, '#33261a'); q.rect(u - 6, v - 7, 12, 13, '#fbf3de'); q.text(String(n), u + .5, v - 5, { align: 'center', col: RED }); };
+    spots.forEach(([t, pt], i) => { const [u, v] = p.at(...pt); dot(i + 1, x + u, 8 + v); const X = 30 + (i % 3) * 156, Y = p.height + 26 + (i / 3 | 0) * 20; dot(i + 1, X, Y); q.text(t, X + 14, Y - 5); }); done('house-light', q);
   }
 
   // ----- Lab 2 -----
@@ -182,7 +192,7 @@ async (D) => {
   { // taking a value apart, and putting one together, each seen from the side with a leg for every bit
     const row = (fam, m) => [0, 1, 2, 3].map(i => [m === S ? -i : i, 0, 0, i ? `circuits:${fam}_4_${3 - i}` : `circuits:${fam}_4`, m]), q = sheet(484, 176);
     for (const [fam, m, X, what] of [['splitter', S, 122, 'one value in'], ['combiner', N, 364, 'one value out']]) {
-      const first = m === S ? 0 : 0, p = shoot([...row(fam, m), [first, 0, -1, 'circuits:wire'], [first, 0, -2, 'circuits:wire']], { p: 1.9 }), x = X - p.width / 2, y = 42; q.img(p, x, y); q.text(fam, X, 8, { align: 'center' });
+      const first = m === S ? 0 : 0, p = shoot([...row(fam, m), [first, 0, -1, 'power:wire', 33], [first, 0, -2, 'power:wire', 33]], { p: 1.9 }), x = X - p.width / 2, y = 42; q.img(p, x, y); q.text(fam, X, 8, { align: 'center' });
       for (let k = 0; k < 4; k++) { const [u, v] = p.at((m === S ? -k : k) + 0.5, 0, 1); q.text(`bit ${3 - k}`, x + u - 6, y + v + 6, { align: 'right', col: RED }); }
       const [u, v] = p.at(first + 0.5, 0, -2); q.text(what, m === S ? x + u + 4 : 480, y + v - 14, { align: m === S ? 'center' : 'right' });
     } done('splitter-combiner', q);

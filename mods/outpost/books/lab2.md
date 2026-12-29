@@ -96,8 +96,9 @@ Once `waterctl` passes its test bench, clear the floor of the cellar with your p
 
 1. Stand with your back to the input plates (`clg4` to `wet3`), facing the outputs (`low1` to `vlv4`).
 2. Place the chip in the middle of the room, in line with `clg4` and `low1`. It's 7 blocks long and runs to your right, so every pin ends up straight across from its own plate.
-3. Run a straight line of crossovers from each plate to its pin. The lines are right beside each other, and plain wires would join, but crossovers side by side stay apart. There are 13 lines of 4, so print 52 crossovers.
-4. Look at a few of the plates and press I, to check that the values make sense.
+3. Lay a straight line of wire from each plate to its pin. The lines are right beside each other, but they don't join. There are 13 lines of 4, so print 56 wires.
+4. Give it power: run cable from the outlet, at the end of the input plates, to the left end of the chip. That takes 4 pieces.
+5. Look at a few of the plates and press I, to check that the values make sense.
 
 ## Demo Checklist
 
