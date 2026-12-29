@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './meshing.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { BLOCKS, CHUNK, DIRS6, HEIGHT, OPAQUE, chunks, getBlock, mulberry32, smooth } from './engine.js';
+import { BLOCKS, CHUNK, HEIGHT, chunks, mulberry32, smooth } from './engine.js';
 import { atlas, atlasCanvas } from './textures.js';
 
 import { weather } from './weather.js';
@@ -64,18 +64,15 @@ function litChunks(list) {
     ch.mesh.material = lit ? solidMat : shadeMat;
   }
 }
-/** A live wire inside a wall or under the ground: nothing but solid blocks and more wire round it, so its glow doesn't show. */
-const buried = ([x, y, z]) => DIRS6.every(([dx, dy, dz]) => { const id = getBlock(Math.floor(x) + dx, Math.floor(y) + dy, Math.floor(z) + dz); return OPAQUE[id] || BLOCKS[id].light === 4; });
 /** The other players who carry a burning torch: id -> where they are (net.js). */
 export const carried = new Map();
 export function updateLightUniforms() {
   const c = camera.position, list = [];
   for (const l of lights.values()) { const d = (l[0] - c.x) ** 2 + (l[1] - c.y) ** 2 + (l[2] - c.z) ** 2; if (d < 70 * 70) list.push([d, l]); }
-  if (G.torch && G.state !== 'title') list.push([0, [player.pos.x, player.pos.y + 1.2, player.pos.z, 11]]);   // a torch in hand lights your way, and that of anyone with you
-  for (const p of carried.values()) { const d = p.distanceToSquared(c); if (d < 70 * 70) list.push([d * .05, [p.x, p.y + 1.2, p.z, 11]]); }      // ahead of the many faint lights of live wires
+  if (G.torch && G.state !== 'title') list.push([0, [player.pos.x, player.pos.y + 1.2, player.pos.z, 11 * (0.4 + 0.6 * G.torch) + 0.25 * Math.sin(shaderTime.value * 9) * Math.sin(shaderTime.value * 5.3)]]);   // a torch in hand lights your way, and that of anyone with you
+  for (const p of carried.values()) { const d = p.distanceToSquared(c); if (d < 70 * 70) list.push([d * .05, [p.x, p.y + 1.2, p.z, 11]]); }
   list.sort((a, b) => a[0] - b[0]);
-  const near = [];
-  for (const l of list) { if (near.length === MAX_LIGHTS) break; if (l[1][3] > 4 || !buried(l[1])) near.push(l); }
+  const near = list.slice(0, MAX_LIGHTS);
   near.forEach(([, [x, y, z, r]], i) => lightU.value[i].set(x, y, z, 1 / (r * r)));
   lightCountU.value = near.length;
   litChunks(near);

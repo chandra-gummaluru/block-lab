@@ -134,7 +134,7 @@ def battery(level, cells=6):
     parts = [{'box': [1, 0, 2, 15, 13, 14], 'tex': {'side': 'side', 'top': 'lid', 'bottom': 'lid'}}, *posts, {'box': [0, 13, 1, 16, 14, 15], 'tex': {'side': 'brass', 'top': 'lid'}}, {'box': [0, 0, 1, 16, 1, 15], 'tex': 'brass'},
              {'box': [2, 1, 14, 14, 13, 15], 'tex': {'side': 'lid', 'z': 'gauge'}},
              {'box': [3, 14, 5, 6, 15, 8], 'tex': 'copper'}, {'box': [3, 15, 5, 6, 16, 8], 'tex': 'red'}, {'box': [10, 14, 5, 13, 15, 8], 'tex': 'silver'}, {'box': [10, 15, 5, 13, 16, 8], 'tex': 'black'},
-             {'box': [8, 14, 9, 10, 15, 11], 'tex': 'bolt'}, {'box': [6, 14, 11, 9, 15, 12], 'tex': 'bolt'}, {'box': [6, 14, 12, 8, 15, 14], 'tex': 'bolt'}, *sockets('left', 'right', reach=1)]
+             *kit.contacts({'front': 'out'}, reach=2), {'box': [8, 14, 9, 10, 15, 11], 'tex': 'bolt'}, {'box': [6, 14, 11, 9, 15, 12], 'tex': 'bolt'}, {'box': [6, 14, 12, 8, 15, 14], 'tex': 'bolt'}, *sockets('left', 'right', reach=1)]
     tex = {**MATERIALS, **POWER, 'side': side, 'lid': metal('#2a2f37', '#363c46', '#1f242b'), 'gauge': gauge, 'bolt': bolt, 'red': metal('#c23a32', '#e05a4e', '#8a251e'), 'black': metal('#1d2126', '#2e343c', '#121519'), 'bottom': MATERIALS['slate']}
     tex['top'] = view(parts, tex); return dict(texture=tex, parts=parts)
 
@@ -164,6 +164,18 @@ def view(parts, tex):
     """The inventory picture: what you see from its back, which is the side toward you when you put it down."""
     turned = [{**p, 'box': [16 - p['box'][3], p['box'][1], 16 - p['box'][5], 16 - p['box'][0], p['box'][4], 16 - p['box'][2]]} for p in parts]
     return kit.portrait(turned, tex)
+
+
+def breaker(on):
+    """A breaker: a steel box with a big red lever on its front, up when it's on, and a light by it that's green then. The cable goes through it from side to side."""
+    f = Grid('m'); f.frame('n'); f.rect(6, 2, 9, 13, 'k'); f.rect(7, 3, 8, 12, 'K')
+    f.rect(2, 2, 3, 3, 'g' if on else 'r')      # the light
+    face = f.tex({'m': kit.STEEL, 'n': kit.STEEL_LO, 'k': '#1b2028', 'K': '#0c0f13', 'w': INK, 'g': GREEN, 'r': '#6a2a26'})
+    y = 9 if on else 2
+    parts = [{'box': [2, 0, 3, 14, 1, 14], 'tex': 'slate'}, {'box': [2, 1, 4, 14, 15, 12], 'tex': {'side': 'steel', 'top': 'steel', 'z': 'face'}, 'fit': True}, {'box': [7, y, 12, 9, y + 4, 14], 'tex': 'steel'}, {'box': [5, y + (3 if on else 0), 13, 11, y + (5 if on else 2), 16], 'tex': 'red'},
+             *kit.contacts({'back': 'in'}, reach=4), *sockets('left', 'right', reach=2)]
+    tex = {**MATERIALS, **POWER, 'face': face, 'red': metal('#c23a32', '#e05a4e', '#8a251e'), 'side': MATERIALS['steel'], 'bottom': MATERIALS['steel']}
+    tex['top'] = view(parts, tex); return dict(texture=tex, parts=parts)
 
 
 def panel(on):

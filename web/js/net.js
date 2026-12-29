@@ -3,9 +3,9 @@
 // sends what the player does. Playing alone and hosting work the same way; playing alone, the server is on this
 // computer and the title screen also lists your worlds.
 import './api.js';   // load order: the module before this one runs first
-import { G } from './state.js';
+import { G, emptyEquip } from './state.js';
 import * as THREE from 'three';
-import { addItems, lightConduits, setConduit, setConduits, B, BLOCKS, PROTOCOL_VERSION, SEA, addChunk, chunks, getChunk, hooks, key, loadRegistry, receiveChunk, setBlock, setCause, setSeed, setTickCount, settings } from './engine.js';
+import { ITEMS, addItems, lightConduits, setConduit, setConduits, B, BLOCKS, PROTOCOL_VERSION, SEA, addChunk, chunks, getChunk, hooks, key, loadRegistry, receiveChunk, setBlock, setCause, setSeed, setTickCount, settings } from './engine.js';
 import { buildMips, modTiles, resolveTiles } from './textures.js';
 import { iconCache } from './icons.js';
 import { carried, scene } from './render.js';
@@ -16,11 +16,12 @@ import { FRESH_STATS, player } from './player.js';
 import { $, showScreen, toast } from './ui.js';
 import { animals, removeAnimal } from './animals.js';
 import { wildMessage } from './critters.js';
-import { clearWorld, courseEvent, courseHello, enterWorld, formError, renderTitle, savedSession } from './save.js';
+import { clearWorld, courseEvent, courseHello, enterWorld, formError, playerState, renderTitle, savedSession } from './save.js';
 import { emit } from './scripting.js';
 import { bookEvent } from './staff.js';
 import { setSign, setSigns, signChanged } from './signs.js';
 import { boxGone, boxMessage } from './boxes.js';
+import { inTheirHand } from './hand.js';
 import { bookChanged, otherBooks, showBook, takeBook } from './books.js';
 import { lockPointer, recipesChanged, setMode } from './ui.js';
 
@@ -61,7 +62,7 @@ export function connect() {
   ws.onopen = () => { $('connMsg').classList.add('hidden'); ws.send(JSON.stringify({ t: 'hello', version: PROTOCOL_VERSION, session: savedSession() })); courseHello(); };
   ws.onclose = () => {
     if (net.ws !== ws) return;
-    net.ws = null; const wasIn = G.online; G.online = false; clearOthers();
+    net.ws = null; const wasIn = G.online || G.away; G.online = false; clearOthers();
     if (wasIn) { clearWorld(); G.state = 'title'; showScreen('title'); }
     $('connMsg').textContent = 'Not connected to BlockLab. Is it still running? (Trying again…)'; $('connMsg').classList.remove('hidden');
     setTimeout(connect, 2000);
@@ -82,13 +83,13 @@ function placeChunk(kind, ch) {
   if ((kind === 'C' && G.online) || (kind === 'P' && G.state === 'title')) addChunk(ch);   // 'P': the title screen's backdrop
 }
 async function handle(data) {
-  const msg = JSON.parse(data);
+  const msg = JSON.parse(data); if (G.away && !HEARD_AWAY.has(msg.t)) return;
   switch (msg.t) {
     case 'version': freshPage(msg.version); break;
     case 'items': addItems(msg.items); break;
     case 'lobby':
       net.lobby = msg; net.single = msg.single;
-      if (!G.online) { loadRegistry(msg.registry); applyTextures(); renderTitle(); }
+      if (!G.online && !G.away) { loadRegistry(msg.registry); applyTextures(); renderTitle(); }
       break;
     case 'welcome': otherBooks(); await onWelcome(msg); break;
     case 'session': case 'codeSent': case 'invite': case 'groups': case 'students': case 'notice': courseEvent(msg); break;
@@ -123,7 +124,7 @@ async function handle(data) {
     case 'join': addOther(msg.player); break;
     case 'leave': { const o = net.others.get(msg.id); if (o) { scene.remove(o.group); net.others.delete(msg.id); carried.delete(msg.id); } break; }
     case 'poses':
-      for (const [id, x, y, z, yaw, , torch] of msg.list) { const o = net.others.get(id); if (o) { o.target.set(x, y, z); o.yaw = yaw; carries(o, torch); } }
+      for (const [id, x, y, z, yaw, , torch, held] of msg.list) { const o = net.others.get(id); if (o) { o.target.set(x, y, z); o.yaw = yaw; carries(o, torch, held); } }
       break;
     case 'chat': chatLine(msg.from, msg.text, msg.color); emit('chat', { from: msg.from, text: msg.text }); break;
     case 'wild': wildMessage(msg); break;
@@ -138,6 +139,27 @@ async function handle(data) {
     case 'worldFile': { const fn = net.pending.get('worldFile'); net.pending.delete('worldFile'); fn?.(msg); break; }
   }
 }
+
+// ----- the tutorial's island (island.js): the player leaves the world for a while without the server's doing anything about it -----
+const HEARD_AWAY = new Set(['version', 'lobby', 'welcome', 'kicked', 'error', 'notice', 'toast', 'session', 'groups', 'students']);
+/** Out of the world, to a place whose chunks come from chunkAt(cx, cz). They stand still in the world meanwhile, with everything they had. */
+export function stepOut(chunkAt, spawn) {
+  return net.chain = net.chain.then(async () => {
+    if (!G.online || G.away) return;
+    if (net.outgoing.length) { send({ t: 'set', list: net.outgoing }); net.outgoing = []; }
+    const home = JSON.parse(JSON.stringify(playerState())), was = { ...settings }; if (G.safeSpawn) { delete home.pos; delete home.p; }      // (not settled in there yet)
+    send({ t: 'state', data: home }); send({ t: 'chunks', want: [] });
+    await netModHooks.start([]); G.online = false; clearWorld(); clearOthers(); net.requested.clear(); setSigns({}); setConduits({}, []);
+    G.away = { home, settings: was, chunkAt }; G.rules = null; G.mode = 'survival'; G.dayTime = 0.13; forceWeather('clear');
+    for (const k of Object.keys(settings)) if (settings[k] === true) settings[k] = false;
+    Object.assign(settings, { torchMinutes: 0, dayLength: 0 }); G.torch = false;
+    G.inv = new Array(36).fill(null); G.equip = emptyEquip(); G.selected = 4; G.spawn = [...spawn]; G.safeSpawn = false; G.invDirty = true; G.lastBars = '';
+    Object.assign(player, { ...FRESH_STATS, health: 20, hunger: 20, air: 10, exhaustion: 0, fallPeak: null, flying: false, yaw: 0, pitch: 0 });
+    player.pos.set(...spawn); player.vel.set(0, 0, 0); player.prev.copy(player.pos); player.prevYaw = 0;
+  });
+}
+/** Back into the world, as they left it but for what's in `changed`. */
+export function comeBack(changed = {}) { if (G.away) { send({ t: 'state', data: { ...G.away.home, ...changed } }); send({ t: 'again' }); } }
 
 /** Ask the server something and wait for the answer (finding a biome). */
 export function ask(msg) {
@@ -183,12 +205,13 @@ export function netTick(tick) {
   if (!G.online || !net.ws || net.ws.readyState !== 1) return;
   if (net.outgoing.length) { send({ t: 'set', list: net.outgoing }); net.outgoing = []; }
   if (tick % 2 === 0) {
-    const p = player.pos, s = `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${player.yaw.toFixed(2)},${player.pitch.toFixed(2)},${!!G.torch}`;
-    if (s !== net.lastSent) { net.lastSent = s; send({ t: 'move', p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], yaw: +player.yaw.toFixed(2), pitch: +player.pitch.toFixed(2), torch: !!G.torch }); }
+    const p = player.pos, s = `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${player.yaw.toFixed(2)},${player.pitch.toFixed(2)},${!!G.torch},${G.inv[G.selected]?.item}`;
+    if (s !== net.lastSent) { net.lastSent = s; send({ t: 'move', p: [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)], yaw: +player.yaw.toFixed(2), pitch: +player.pitch.toFixed(2), torch: !!G.torch, held: G.inv[G.selected]?.item || '' }); }
   }
 }
 /** The chunks we'd like, nearest first (meshing.js asks every frame; we tell the server when the list changes). */
 export function wantChunks(list, preview) {
+  if (G.away) { for (const c of list.slice(0, 24)) addChunk(G.away.chunkAt(...c)); return; }
   const now = performance.now();
   const ask = list.filter(c => !(now - (net.requested.get(key(c[0], c[1])) ?? -1e9) < 10000)).slice(0, preview ? 32 : 300);   // not ones already on their way
   if (!ask.length || now - net.wantAt < 250) return;
@@ -229,21 +252,24 @@ function addOther(info            ) {
   const hat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.46), mat(0xb89b62)); hat.position.y = 1.93;
   const brim = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.04, 0.66), mat(0x9c8250)); brim.position.y = 1.86;
   const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.02), mat(0x7fd6e6)); goggles.position.set(0, 1.79, -0.215);
-  // the torch they hold up, seen only while it burns
-  const torch = new THREE.Group(), stick = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.42, 0.07), mat(0x6b4a2b)), flame = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.15, 0.13), new THREE.MeshBasicMaterial({ color: 0xffc34d }));
-  flame.position.y = 0.28; torch.add(stick, flame); torch.position.set(0.36, 1.25, -0.28); torch.rotation.x = -0.25;
+  // an arm hanging at their left, and one held out in front with what's in it
+  const left = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.7, 0.2), mat(0xe2e7eb)); left.position.set(-0.37, 1.07, 0);
+  const right = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.52), mat(0xe2e7eb)); right.position.set(0.37, 1.22, -0.2);
+  const fist = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.13), mat(0xf1d6b8)); fist.position.set(0.37, 1.22, -0.5);
+  const hand = new THREE.Group(); hand.position.set(0.37, 1.3, -0.52);
   const tag = nameTag(info.name); tag.position.y = 2.35;
-  group.add(body, shirt, legs, head, hat, brim, goggles, torch, tag);
-  const [, x, y, z, yaw, , lit] = info.pose; group.position.set(x, y, z); group.rotation.y = yaw;
+  group.add(body, shirt, legs, head, hat, brim, goggles, left, right, fist, hand, tag);
+  const [, x, y, z, yaw, , lit, held] = info.pose; group.position.set(x, y, z); group.rotation.y = yaw;
   scene.add(group);
-  const o = { info, group, torch, target: new THREE.Vector3(x, y, z), yaw }; net.others.set(info.id, o); carries(o, lit);
+  const o = { info, group, hand, target: new THREE.Vector3(x, y, z), yaw }; net.others.set(info.id, o); carries(o, lit, held);
 }
-function carries(o, torch) { o.torch.visible = !!torch; if (torch) carried.set(o.info.id, o.group.position); else carried.delete(o.info.id); }
+function carries(o, torch, held) { inTheirHand(o.hand, ITEMS[held] ? held : '', torch); if (torch) carried.set(o.info.id, o.group.position); else carried.delete(o.info.id); }
 function clearOthers() { carried.clear(); for (const o of net.others.values()) scene.remove(o.group); net.others.clear(); }
 export function renderOthers(dt        ) {
   const k = 1 - Math.exp(-dt * 12);
   for (const o of net.others.values()) {
     o.group.position.lerp(o.target, k);
+    o.hand.model?.lit?.(o.hand.lit ? 1 : 0);
     let d = o.yaw - o.group.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); o.group.rotation.y += d * k;
   }
 }
@@ -265,7 +291,7 @@ function closeChat() {
   G.state = 'playing'; lockPointer();
 }
 addEventListener('keydown', e => {
-  if (G.state === 'playing' && (e.code === 'Enter' || e.code === 'KeyT')) { e.preventDefault(); e.stopImmediatePropagation(); openChat(); return; }
+  if (G.state === 'playing' && (e.code === 'Enter' || e.code === 'KeyT')) { e.preventDefault(); e.stopImmediatePropagation(); if (hooks.may('chat')) openChat(); return; }
   if (G.state !== 'chat') return;
   e.stopImmediatePropagation();
   if (e.code === 'Escape') { e.preventDefault(); closeChat(); }

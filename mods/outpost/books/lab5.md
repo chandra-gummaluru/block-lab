@@ -18,6 +18,8 @@ Everything is already cabled to the lookout on the hill, where you'll build the 
 
 ![The daylight sensor, switch and clock cabled to the SOS circuit.](sos-cabling.png)
 
+There's no power there yet, so start with that. Lay power cable over the ground from the outlet on the back wall of the house to the one in the stone post, at the near side of the lookout. That takes about 15 pieces, or fewer if you start from cable you've already laid.
+
 ## The Inputs
 
 | Sensor | Signal | Bits | What each value means |

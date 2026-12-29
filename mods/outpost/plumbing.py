@@ -121,7 +121,7 @@ def define(api, tx, cat, board, levels, use_filter):
     for on in (False, True):
         parts, tex = appliances.pump(on)
         B.define('pump_on' if on else 'pump', display='Pump (on)' if on else 'Pump (water in the back, out the front)', hardness=0.8,
-                 drops='pump', light=4 if on else 0, connects=SIDE_PIN, facing=True, shape='model', plumb=['front', 'back'],
+                 drops='pump', connects=SIDE_PIN, facing=True, shape='model', plumb=['front', 'back'],
                  texture={**m, **tex, 'top': kit.portrait(parts, tex)}, parts=[*parts, *kit.contacts({'right': 'in'}, reach=3)])
     cat.add('pump', {'kind': 'sink', 'display': 'Pump', 'says': lambda c: levels(c['pos'], True), 'ports': [(('right', 'down'), 'in', 'a')], 'in_chips': False}, ['outpost:pump', 'outpost:pump_on'])
 

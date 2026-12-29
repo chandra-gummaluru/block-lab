@@ -19,7 +19,7 @@ def setup_wires(api, board, geo, tx):
     room = api._host.room; cat = board.cat; SIX, laid, joined, mounted = geo.SIX, geo.laid, geo.joined, geo.mounted
     solder = kit.metal('#cfd6dd', '#f4f7fa', '#a4adb7')
     for on in (False, True):
-        api.blocks.define('wire_on' if on else 'wire', display='Copper wire', shape='wire', group='laid', laid=True, mount=True, hardness=0.1, drops='wire' if on else None, light=4 if on else 0,
+        api.blocks.define('wire_on' if on else 'wire', display='Copper wire', shape='wire', group='laid', laid=True, mount=True, hardness=0.1, drops='wire' if on else None,
                           texture={'top': tx.cable('copper', on), 'side': tx.cable('copper', on), 'bottom': tx.cable('copper', on, True), 'water': solder})
     cat.add('wire:laid', {'kind': 'wire', 'display': 'Copper wire', 'ports': [], 'laid': True}, [OFF, ON])
     api.items.define('soldering_iron', display='Soldering iron', stack=1, icon=IRON)

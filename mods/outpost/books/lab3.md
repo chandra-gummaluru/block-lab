@@ -12,6 +12,8 @@ Everything is already cabled to the weather station, a wide clearing behind the 
 
 ![The sensors, dial and displays cabled to the weather station.](weather-cabling.png)
 
+There's no power there yet, so start with that. Take some power cable from the chest in the cellar, and lay it over the ground from the outlet on the back wall of the house to the one in the stone post, at the near side of the clearing. That takes about 9 pieces. The light on both outlets in the clearing turns green.
+
 ## The Sensors and the Dial
 
 | Sensor | Signal | Bits | What each value means |

@@ -21,7 +21,7 @@ export function slotBar(s) {   // freshness for food, wear for tools
   const it = ITEMS[s.item];
   const maxDur = it.tool ? toolDur(it.tool) : it.maxDur;
   if (maxDur && s.dur !== undefined && settings.durability) { const f = s.dur / maxDur; return `<i class="bar" style="width:${Math.round(f * 100)}%;background:hsl(${f * 120},70%,45%)"></i>`; }
-  if (s.out !== undefined && settings.torchMinutes) { const f = Math.max(0, (s.out - tickCount) / (settings.torchMinutes * 1200)); return `<i class="bar" style="width:${Math.round(f * 100)}%;background:hsl(${f * 40},85%,50%)"></i>`; }      // a torch that's lit
+  if (s.out !== undefined && settings.torchMinutes) { const f = Math.max(0, Math.min(1, s.out / (settings.torchMinutes * 1200))); return `<i class="bar" style="width:${Math.round(f * 100)}%;background:hsl(${f * 40},85%,50%)"></i>`; }      // a torch that's been lit
   const sp = it.info?.spoil;
   if (sp && s.age && settings.spoilage) { const f = 1 - s.age / (sp * DAY_LENGTH); return `<i class="bar" style="width:${Math.round(Math.max(0, f) * 100)}%;background:hsl(${f * 120},70%,45%)"></i>`; }
   return '';
@@ -242,7 +242,7 @@ export function renderInv() {
 export function takeCraft(shift) {
   for (let n = 0; n < (shift ? 64 : 1); n++) {
     const r = G.craftSize ? matchRecipe(G.craft, G.craftSize) : null; if (!r) break;
-    const [item, count] = r.out;
+    const [item, count] = r.out; if (!hooks.may('craft', item)) break;
     if (shift) { if (!canAdd(item, count)) break; }
     else if (G.cursor && (G.cursor.item !== item || G.cursor.count + count > stackMax(item))) break;
     for (let i = 0; i < G.craft.length; i++) if (G.craft[i] && --G.craft[i].count <= 0) G.craft[i] = null;
@@ -328,7 +328,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 addEventListener('keydown', e => { if (G.state === 'playing' && lockWorks && !locked() && e.code !== 'Escape') lockPointer(); }, true);
 export function showScreen(id) { for (const s of ['title', 'courseScreen', 'worldsScreen', 'createScreen', 'controlsScreen', 'pause', 'dead', 'invScreen', 'stationScreen', 'worldFile', 'texScreen', 'modsScreen']) $(s).classList.toggle('hidden', s !== id); }
-export function pause() { $('quitBtn').textContent = net.single ? 'Save and quit to title' : 'Leave world'; G.state = 'paused'; keys.clear(); mouse.left = mouse.right = false; if (locked()) document.exitPointerLock(); showScreen('pause'); $('rdVal').textContent = G.RENDER_DIST; $('soundBtn').textContent = (G.soundOn ? 'On' : 'Off'); $('pauseInfo').textContent = `${net.single ? `Seed ${SEED} · ${cap(settings.worldType)} world · tick ${tickCount}. ` : ''}The world is saved automatically.`; save(); }
+export function pause() { $('quitBtn').textContent = net.single ? 'Save and quit to title' : 'Leave world'; G.state = 'paused'; keys.clear(); mouse.left = mouse.right = false; if (locked()) document.exitPointerLock(); showScreen('pause'); $('rdVal').textContent = G.RENDER_DIST; $('soundBtn').textContent = (G.soundOn ? 'On' : 'Off'); $('pauseInfo').textContent = `${net.single ? `Seed ${SEED} · ${cap(settings.worldType)} world · tick ${tickCount}. ` : ''}${G.away ? '' : 'The world is saved automatically.'}`; save(); }
 export function resume() { showScreen(null); G.state = consoleOpen ? 'console' : 'playing'; initAudio(); if (!consoleOpen) lockPointer(); }
 export function die(why) { G.state = 'dead'; keys.clear(); mouse.left = mouse.right = false; if (document.pointerLockElement) document.exitPointerLock(); $('deathMsg').textContent = `${why || ''} Your inventory is kept.`; showScreen('dead'); }
 $('resumeBtn').onclick = resume;
@@ -546,12 +546,12 @@ addEventListener('keydown', e => {
     keys.add(e.code);
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault();
     if (e.code.startsWith('Digit')) { const n = +e.code.slice(5); if (n >= 1 && n <= 9) selectSlot(n - 1); }
-    if (e.code === 'KeyE') openInventory(0);
-    if (e.code === 'KeyQ') throwHeld(e.ctrlKey || e.metaKey);
+    if (e.code === 'KeyE' && hooks.may('pack')) openInventory(0);
+    if (e.code === 'KeyQ' && hooks.may('drop')) throwHeld(e.ctrlKey || e.metaKey);
     if (e.code === 'KeyN') nameTarget();
     if (e.code === 'KeyF' && G.mode === 'creative') { player.flying = !player.flying; player.vel.set(0, 0, 0); toast(player.flying ? 'Flying' : 'Walking'); }
     if (e.code === 'Escape') pause();
-    if (e.code === 'Backquote') { e.preventDefault(); if (G.rules && !G.rules.console) toast('The script console is turned off in this world.'); else openConsole(); }
+    if (e.code === 'Backquote' && hooks.may('console')) { e.preventDefault(); if (G.rules && !G.rules.console) toast('The script console is turned off in this world.'); else openConsole(); }
   } else if (G.state === 'inventory' && e.code === 'KeyE' && ['recipeSearch', 'palSearch'].includes(document.activeElement?.id)) { /* typing a search */ }
   else if (G.state === 'station' && (e.code === 'Escape' || (e.code === 'KeyE' && document.activeElement?.id !== 'stationSearch'))) closeStation();
   else if (G.state === 'inventory' && (e.code === 'KeyE' || e.code === 'Escape')) closeInventory();

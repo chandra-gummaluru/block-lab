@@ -10,6 +10,8 @@ Everything is already cabled to the terrace, a shelf of rock on the far side of 
 
 ![The sensors, dials and outputs cabled to the heating controller.](heating-cabling.png)
 
+There's no power there yet, so start with that. Lay power cable over the ground from the outlet beside the front door to the one in the stone post, at the near side of the terrace, the same way you walk there. That takes about 30 pieces.
+
 ## The Sensors and Dials
 
 | Sensor | Signal | Bits | What each value means |

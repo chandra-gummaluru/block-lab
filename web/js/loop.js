@@ -17,6 +17,7 @@ import { emit } from './scripting.js';
 import { updateSigns } from './signs.js';
 import { updateBoxes } from './boxes.js';
 import { showInside } from './fittings.js';
+import { drawHand } from './hand.js';
 import { net, netTick, renderOthers } from './net.js';
 let signTick = 0;
 export let last = performance.now(), fps = 0, fpsAcc = 0, fpsN = 0;
@@ -73,7 +74,7 @@ export function frame(now) {
   // looks like a soft, out-of-focus background and costs a small part of a full frame
   const scale = G.state === 'title' ? 0.5 : (G.state === 'playing' || G.state === 'chat' || G.state === 'console' || G.control) ? 1 : 0.5;
   if (renderer.getPixelRatio() !== scale) { renderer.setPixelRatio(scale); renderer.domElement.style.imageRendering = scale < 1 ? 'auto' : ''; }
-  renderer.render(scene, camera);
+  renderer.render(scene, camera); drawHand(dt);
   if (G.state !== 'title') renderHUD();
   for (const id of ['hud', 'crosshair', 'weatherHud', 'vitals', 'poisonTint', 'coldTint', 'hotTint', 'modPanels']) $(id).style.visibility = G.state === 'title' ? 'hidden' : '';
   if (!$('debug').classList.contains('hidden')) {

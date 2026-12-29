@@ -452,7 +452,7 @@ def _check_texture(t, block):
     rows = t.get('rows') if isinstance(t, dict) else None
     if not isinstance(rows, list) or len(rows) != 16 or any(not isinstance(r, str) or len(r) != 16 for r in rows):
         raise ModError(f'{block}: a texture needs 16 rows of 16 characters')
-    return {'pal': t.get('pal', {}), 'rows': rows}
+    return {'pal': t.get('pal', {}), 'rows': rows, **({'dead': t['dead']} if t.get('dead') else {})}
 
 
 def _shrink(t, w, h):
@@ -466,7 +466,7 @@ def _shrink(t, w, h):
                 for x in range(int(x0), min(16, int(x1 + .999))):
                     c = t['rows'][y][x]; n[c] = n.get(c, 0) + max(0, min(x + 1, x1) - max(x, x0)) * max(0, min(y + 1, y1) - max(y, y0))
             rows[16 - h + j][i] = max(n, key=n.get)
-    return {'pal': t['pal'], 'rows': [''.join(r) for r in rows]}
+    return {**t, 'rows': [''.join(r) for r in rows]}
 
 
 def _fit(texture, parts):

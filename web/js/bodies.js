@@ -19,6 +19,8 @@ let useFn = null, rideFn = null;
 const TURN_FACES = [[0, 1, 2, 3, 4, 5], [5, 4, 2, 3, 0, 1], [1, 0, 2, 3, 5, 4], [4, 5, 2, 3, 1, 0]];   // as in meshing.js
 const turnBox = (bx, f) => { let [x0, y0, z0, x1, y1, z1] = bx; for (let i = 0; i < f; i++) [x0, z0, x1, z1] = [16 - z1, x0, 16 - z0, x1]; return [x0, y0, z0, x1, y1, z1]; };
 
+// grass, leaves and water are drawn in greys and get their colour from where they stand in the world; here it's a meadow's
+const GREENS = { grass: [0.056, 0.43, 0.106], foliage: [0.036, 0.325, 0.076], water: [0.029, 0.24, 0.7] };
 /** blocks: [[x, y, z, name, meta]], in the body's own block coordinates. One mesh, with the world's textures and light. */
 export function bodyGeometry(blocks, only) {      // only: just these boxes of a block's model, such as a lid
   const at = new Map(); for (const b of blocks) at.set(`${b[0]},${b[1]},${b[2]}`, b);
@@ -26,8 +28,8 @@ export function bodyGeometry(blocks, only) {      // only: just these boxes of a
   const o = { pos: [], uv: [], col: [], idx: [] };
   const vert = (x, y, z, u, v, c) => { o.pos.push(x, y, z); o.uv.push(u, v); o.col.push(c[0], c[1], c[2]); };
   // one face of a box inside the block at (x, y, z), showing the matching part of its tile (or, with fit, all of it)
-  const face = (x, y, z, bx, f, tile, fit, turn = 0) => {
-    const F = FACES[f], [u0, v0, u1, v1] = tileUV(tile), lo = bx, hi = [bx[3], bx[4], bx[5]];
+  const face = (x, y, z, bx, f, tile, fit, turn = 0, green = null) => {
+    const F = FACES[f], shade = green ? F.c.map((v, i) => v * green[i]) : F.c, [u0, v0, u1, v1] = tileUV(tile), lo = bx, hi = [bx[3], bx[4], bx[5]];
     const ua = F.u[0] ? 0 : F.u[1] ? 1 : 2, va = F.v[0] ? 0 : F.v[1] ? 1 : 2, us = F.u[ua], vs = F.v[va], base = o.pos.length / 3;
     for (let i = 0; i < 4; i++) {
       const c = [0, 0, 0];
@@ -36,7 +38,7 @@ export function bodyGeometry(blocks, only) {      // only: just these boxes of a
       if (fit) { fu = CU[i]; fv = CV[i]; }
       for (let r = 0; r < turn; r++) [fu, fv] = [1 - fv, fu];
       if (fit) { const w = hi[ua] - lo[ua], h = hi[va] - lo[va]; fu *= turn & 1 ? h : w; fv *= turn & 1 ? w : h; }      // drawn at the face's own size, in its tile's corner
-      vert(x + c[0], y + c[1], z + c[2], u0 + (u1 - u0) * fu, v0 + (v1 - v0) * fv, F.c);
+      vert(x + c[0], y + c[1], z + c[2], u0 + (u1 - u0) * fu, v0 + (v1 - v0) * fv, shade);
     }
     o.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
@@ -46,7 +48,7 @@ export function bodyGeometry(blocks, only) {      // only: just these boxes of a
     if (CROSS[id]) {
       const [u0, v0, u1, v1] = tileUV(def.tiles[0]);
       for (const [a, b] of CROSS_QUADS) {
-        const base = o.pos.length / 3, c = [0.9, 0.9, 0.9];
+        const base = o.pos.length / 3, c = (GREENS[def.tint[0]] || [1, 1, 1]).map(v => v * 0.9);
         vert(x + a[0], y, z + a[1], u0, v0, c); vert(x + b[0], y, z + b[1], u1, v0, c); vert(x + b[0], y + 1, z + b[1], u1, v1, c); vert(x + a[0], y + 1, z + a[1], u0, v1, c);
         o.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
       }
@@ -61,7 +63,7 @@ export function bodyGeometry(blocks, only) {      // only: just these boxes of a
       for (const [nth, bx] of boxes.entries()) for (let f = 0; f < 6; f++) {
         const n = FACES[f].n, ax = n[0] ? 0 : n[1] ? 1 : 2, edge = n[ax] > 0 ? bx[ax + 3] === 1 : bx[ax] === 0;
         if (edge && OPAQUE[get(x + n[0], y + n[1], z + n[2])]) continue;
-        face(x, y, z, bx, f, paint ? paint[nth] : t[f], false, def.rtiles && f === 2 ? meta & 3 : 0);
+        face(x, y, z, bx, f, paint ? paint[nth] : t[f], false, def.rtiles && f === 2 ? meta & 3 : 0, GREENS[def.tint?.[f]]);
       }
     }
     if (def.mount) mountPoints(mountOf(def, meta), o.pos, from, x, y, z);

@@ -53,6 +53,7 @@ class Player:
         self.pos, self.yaw, self.pitch = (0.5, 80.0, 0.5), 0.0, 0.0
         self.box = None        # the last chest or machine whose slots they looked in
         self.moved = self.torch = False      # torch: they're carrying one that burns
+        self.held = ''         # the item in their hand
         self.set_budget = 400
         self.wanted = []            # chunks the player asked for, nearest first
         self.sent = set()           # chunks the player has
@@ -247,7 +248,7 @@ class Room:
         return {'id': p.id, 'name': p.name, 'color': p.color, 'pose': self.pose(p)}
 
     def pose(self, p):
-        return [p.id, *p.pos, p.yaw, p.pitch, int(p.torch)]
+        return [p.id, *p.pos, p.yaw, p.pitch, int(p.torch), p.held]
 
     def player_refs(self):
         return [p.ref() for p in self.players.values()]
@@ -260,6 +261,7 @@ class Room:
             v = msg.get('p', [])
             if len(v) == 3 and all(isinstance(a, (int, float)) and math.isfinite(a) for a in (*v, msg.get('yaw', 0), msg.get('pitch', 0))):
                 p.pos, p.yaw, p.pitch, p.torch, p.moved = tuple(v), msg.get('yaw', 0), msg.get('pitch', 0), msg.get('torch') is True, True
+                p.held = msg['held'] if isinstance(msg.get('held'), str) and msg['held'] in self.registry.items else ''
         elif t == 'chunks':
             want = [(int(c[0]), int(c[1])) for c in msg.get('want', [])[:400] if isinstance(c, list) and len(c) == 2]
             p.wanted = [c for c in want if c not in p.sent]
@@ -330,6 +332,8 @@ class Room:
         elif t == 'state':   # the player's own things (inventory, health, where they are), kept with the world
             if isinstance(msg.get('data'), dict) and len(json.dumps(msg['data'])) < 200_000:
                 self.players_saved[p.key] = msg['data']; self.dirty = True
+        elif t == 'again':     # back from the tutorial's island (web/js/island.js), which the server knows nothing of: into the world once more
+            self.look_in(p, None); self.welcome(p); self.mods.emit('player_join', p.ref())
         elif t == 'wild': self.wildlife.message(p, msg)
         elif t == 'fire': self.fires.message(p, msg)
         elif t == 'admin' and (self.single or p.local):

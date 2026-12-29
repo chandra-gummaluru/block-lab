@@ -124,6 +124,28 @@ class Power(unittest.TestCase):
         self.put(4, 5, 'power:light'); self.put(4, 6, 'circuits:switch_on'); self.run_(); self.assertEqual(self.at(4, 5), 'power:light_on', 'a light with no cable of its own is on the wiring in the walls')
         self.put(-1, 0, 'air'); self.run_(); self.assertEqual((self.at(9, 0), self.at(6, 0), self.at(4, 5)), ('outpost:beacon', 'power:not', 'power:light')); self.assertTrue(any(l.startswith('To: Beacon') for l in self.board.describe((9, Y, 1))) or True)
 
+    def test_cable_goes_up_and_down_steps(self):
+        """Up a step a block high and down the other side; up two, it needs a piece on the side of the step."""
+        for x in range(2, 6): self.put(x, 0, 'stone')
+        self.put(-1, 0, 'power:generator'); self.coal(-1, 0, 1)
+        for x in (0, 1, 6): self.put(x, 0, 'power:cable')
+        for x in range(2, 6): self.put(x, 0, 'power:cable', y=Y + 1)
+        self.put(7, 0, 'power:not'); self.run_(); self.assertEqual(self.at(7, 0), 'power:not_on')
+        self.put(1, 0, 'stone', y=Y + 1); self.run_(); self.assertEqual(self.at(7, 0), 'power:not', 'a block over the lower piece is in the way'); self.put(1, 0, 'air', y=Y + 1); self.run_(); self.assertEqual(self.at(7, 0), 'power:not_on')
+        for x in range(2, 6): self.put(x, 0, 'stone', y=Y + 1); self.put(x, 0, 'power:cable', y=Y + 2)
+        self.run_(); self.assertEqual(self.at(7, 0), 'power:not'); self.put(1, 0, 'power:cable', 2 << 2, Y + 1); self.put(6, 0, 'power:cable', 4 << 2, Y + 1); self.run_(); self.assertEqual(self.at(7, 0), 'power:not_on')
+
+    def test_a_breaker_cuts_a_cable(self):
+        """By its lever, and by a 1 on its pin; with nothing on its pin it's the lever that counts."""
+        self.light(); self.flip(0, 1); self.put(-1, 0, 'power:breaker'); self.coal(-2, 0, 2); self.run_(20); self.assertEqual((self.at(-1, 0), self.at(0, 0)), ('power:breaker_on', 'power:light_on'))
+        use = lambda: self.r.handle(self.p, {'t': 'use', 'at': [-1, Y, 0]}); use(); self.run_(20); self.assertEqual((self.at(-1, 0), self.at(0, 0)), ('power:breaker', 'power:light')); self.assertIn('Off', self.board.describe((-1, Y, 0)))
+        use(); self.put(-1, 1, 'circuits:switch'); self.run_(20); self.assertEqual(self.at(0, 0), 'power:light_on'); self.flip(-1, 1); self.run_(20); self.assertEqual((self.at(-1, 0), self.at(0, 0)), ('power:breaker', 'power:light'))
+        self.flip(-1, 1); self.run_(20); self.assertEqual(self.at(0, 0), 'power:light_on')
+
+    def test_a_battery_says_how_full_it_is(self):
+        self.put(0, 0, 'power:battery'); self.put(0, -1, 'circuits:wire'); self.run_(30); read = lambda: self.board.sim.read(self.board.built['wire_net'][(0, Y, -1)]); self.assertEqual(read(), (0, 3))
+        for part, lv in ((.05, 1), (.5, 4), (1, 6)): self.pw['stored']()['0,41,0'] = part * self.pw['BATTERY']; self.run_(30); self.assertEqual(read(), (lv, 3)); self.assertEqual(self.at(0, 0), f'power:battery_{lv}')
+
     # ----- laying and soldering wire -----
     def line(self, *cells, y=Y):
         for x, z in cells: self.put(x, z, 'power:wire', y=y)

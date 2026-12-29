@@ -3,9 +3,12 @@
 A generator burns coal, a battery keeps some for later, and power cable carries it. Power cable never joins signal wires. Everything that needs power has
 a socket on its left and one on its right, and power goes straight through it, so gates side by side only need cable at one end of the row.
 
-A fuse box joins a cable to the house's wiring: every machine and the workshop's things are on it. Outlets are where cable that runs inside a wall comes out (a
-conduit marked as power, with a plate), so they have power only if they're joined to something. In a world without one, machines
-need no electricity, and anything that has its own sockets needs a cable.
+Cable also runs inside walls and under the ground (conduits marked as power), and comes out at outlets, which have power only if they're joined to something.
+In a world that says so (data['mains']), every machine and the workshop's things are on the biggest of those: the house's wiring. In others machines need no
+electricity, and anything that has its own sockets needs a cable. Cable on the ground goes up and down steps a block high.
+
+A breaker is a switch in a cable. Its lever joins its two sides or cuts them apart, and so can a circuit: a 1 on its pin cuts it, so that when a circuit
+loses its power the breaker is back to what its lever says. A battery's pin puts out how full it is, 0 to 6, in 3 bits.
 
 What uses it, in watts: a device (a light, a pump, a heater, the computer...) DEVICE while it's on, and a gate or a flip-flop GATE all the time. A chip uses as much as the gates in
 it. Wires, switches, sensors, valves, lamps and displays use none. One coal runs one device for one sol. When a cable has nothing left, everything on it stops: gates put out 0,
@@ -25,6 +28,7 @@ CHARGE = 4 * DEVICE                 # how fast a generator fills batteries, on t
 EVERY = 5                           # ticks between looks at what's used
 FUEL = ('coal', 'charcoal')
 FREE = ('warning', 'frost', 'display', 'display_sign', 'display_tens', 'valve', 'valve_house', 'valve_garden', 'valve_barrel', 'valve_lake')      # the outpost's, that run on their signal
+STEPS = {1: (0, -1), 2: (1, 0), 3: (0, 1), 4: (-1, 0)}      # what a cable is fixed to (mount in board.py) -> the way to that wall
 LABELS = {'and': 'AND', 'or': 'OR', 'xor': 'XOR', 'nand': 'NAND', 'nor': 'NOR', 'xnor': 'XNOR'}
 FULL = 'power:'
 
@@ -90,13 +94,25 @@ def setup(api):
                           on_use=lambda x, y, z, w: say(api.actor(), (x, y, z)))
     api.blocks.define('meter', listed=False, display='Power meter', facing=True, shape='model', hardness=0.5, feeds=['left', 'right', 'down'], label='meter', on_use=lambda x, y, z, w: say(api.actor(), (x, y, z)), **looks.meter())
 
+    def flip(x, y, z, w):
+        off = api.data.setdefault('open', {}); k = key(x, y, z)
+        if not off.pop(k, None): off[k] = True
+        grid['stale'] = True; return True
     for on in (False, True):
-        api.blocks.define('panel_on' if on else 'panel', display='Fuse box', facing=True, shape='model', hardness=0.5, drops='panel' if on else None, feeds=['left', 'right', 'down'], on_use=lambda x, y, z, w: say(api.actor(), (x, y, z)), **looks.panel(on))
+        api.blocks.define('breaker_on' if on else 'breaker', display='Breaker', facing=True, shape='model', solid=True, hardness=0.6, drops='breaker' if on else None, connects=kit.JOINS['in'], feeds=['left', 'right'], on_use=flip, **looks.breaker(on))
+    closed = lambda pos: key(*pos) not in api.data.get('open', {}) and not any(board.sim.read(n)[0] for c in [board.comp_at.get(tuple(pos))] if c and board.sim for n in board.sim.ins[c['part']])
+    cat.add('power:breaker', {'kind': 'sink', 'display': 'Breaker', 'ports': kit.PORT['in'], 'in_chips': False, 'lit': lambda b, c: closed(c['pos'])}, ['power:breaker', 'power:breaker_on'])
+    cat.add('power:battery', {'kind': 'src', 'display': 'Battery', 'ports': kit.PORT['out'], 'in_chips': False, 'read': lambda b, c: (level(c['pos']), 3)}, [f'power:battery_{n}' if n else 'power:battery' for n in range(CELLS + 1)])
+
+    # no world gets these any more, but some may still have them
+    for on in (False, True):
+        api.blocks.define('panel_on' if on else 'panel', listed=False, display='Fuse box', facing=True, shape='model', hardness=0.5, drops='panel' if on else None, feeds=['left', 'right', 'down'], on_use=lambda x, y, z, w: say(api.actor(), (x, y, z)), **looks.panel(on))
         api.blocks.define('outlet_on' if on else 'outlet', listed=False, display='Power outlet', shape='model', hardness=0.5, drops='outlet' if on else None, feeds=['front', 'back', 'left', 'right', 'up', 'down'], on_use=lambda x, y, z, w: say(api.actor(), (x, y, z)), **looks.outlet(on))
 
     api.blocks.define('fittings', facing=True, listed=False, texture=looks.fittings())      # only for its pictures: an outlet in a wall, without power and with it
 
-    PLAIN = {**{f'power:{k}{s}': k for k in ('panel', 'outlet') for s in ('', '_on')}, 'power:cable': 'cable', 'power:cable_on': 'cable', 'power:generator': 'generator', 'power:generator_on': 'generator', 'power:meter': 'meter', **{f'power:battery_{n}' if n else 'power:battery': 'battery' for n in range(CELLS + 1)}}
+    PLAIN = {**{f'power:{k}{s}': k for k in ('panel', 'outlet') for s in ('', '_on')}, 'power:cable': 'cable', 'power:cable_on': 'cable', 'power:generator': 'generator', 'power:generator_on': 'generator', 'power:meter': 'meter', **{f'power:battery_{n}' if n else 'power:battery': 'battery' for n in range(CELLS + 1)},
+             'power:breaker': 'breaker', 'power:breaker_on': 'breaker'}
 
     # ===================== putting them down and taking them out =====================
     busy = []
@@ -114,11 +130,12 @@ def setup(api):
         pa, pb = PLAIN.get(a), PLAIN.get(b)
         if pa != pb:
             kept = api.data.setdefault('parts', {}); k = key(*pos); kept.pop(k, None)
-            for d in ('left', 'stored'): api.data.setdefault(d, {}).pop(k, None)
+            for d in ('left', 'stored', 'open'): api.data.setdefault(d, {}).pop(k, None)
             if pb: kept[k] = pb
             if pb == 'panel': api.data['mains'] = True
             if pa == 'meter': board.world.signs.pop(k, None)
             grid['stale'] = True
+        elif not pa and not grid['stale'] and any(key(*(p + q for p, q in zip(pos, d))) in api.data.get('parts', {}) for d in SIX): grid['stale'] = True      # what a cable lies on, or a step it goes up
         if a.startswith('circuits:cross') != b.startswith('circuits:cross'): grid['stale'] = True
         if busy: return
         wa, wb = wide.get(a), wide.get(b); same = wa and wb and wa == wb
@@ -167,6 +184,8 @@ def setup(api):
             i = new()
             if kind == 'cable': cables[pos] = i; continue
             made.append((kind, pos, i))
+            if kind == 'breaker':
+                ends[pos, side_vec('left', meta & 3)] = i; ends[pos, side_vec('right', meta & 3)] = i if closed(pos) else new(); continue
             if kind == 'outlet':
                 for d in SIX: ends[pos, d] = i
                 walls.append(i); continue
@@ -193,18 +212,28 @@ def setup(api):
             first, last = c['segs'][0], c['segs'][-1]; meta = board.block(first)[1]
             if c['kind'] == 'chip': meta &= 3
             ends[first, side_vec('left', meta)] = i; ends[last, side_vec('right', meta)] = i
+        solid = lambda *p: board.world.reg.blocks[board.world.get_block(*p)].opaque; on_what = lambda p: board.block(p)[1] >> 2 & 7
         for pos, i in cables.items():
             for d in SIX:
                 j = cables.get(tuple(a + b for a, b in zip(pos, d)))
                 if j is not None: join(i, j)
+            x, y, z = pos
+            for wall, (dx, dz) in STEPS.items():      # up a step, to the cable that lies on top of it
+                j = cables.get((x + dx, y + 1, z + dz))
+                if j is not None and solid(x + dx, y, z + dz) and not solid(x, y + 1, z) and on_what((x + dx, y + 1, z + dz)) == 0 and on_what(pos) in (0, wall): join(i, j)
         for (pos, d), i in ends.items():
             n = tuple(a + b for a, b in zip(pos, d)); j = cables.get(n, ends.get((n, tuple(-a for a in d))))
             if j is not None: join(i, j)
+        if api.data.get('mains') and not walls and inside:      # the house's wiring: the most of the cable that's in walls and in the ground
+            size = {}
+            for pos, i in inside:
+                if board.world.conduits[pos].get('w'): size[find(i)] = size.get(find(i), 0) + 1
+            if size: walls.append(max(size, key=lambda i: (size[i], i)))
         fed_by = {find(i) for i in [*cables.values(), *(i for _, _, i in made)]}
         for i in loose:                            # a machine with no cable of its own is on the wiring in the walls
             if walls and find(i) not in fed_by: join(i, walls[0])
         nets = {}
-        at = lambda i: nets.setdefault(find(i), {'cable': [], 'generator': [], 'battery': [], 'meter': [], 'panel': [], 'outlet': [], 'inside': [], 'users': [], 'on': None, 'using': 0})
+        at = lambda i: nets.setdefault(find(i), {'cable': [], 'generator': [], 'battery': [], 'meter': [], 'panel': [], 'outlet': [], 'breaker': [], 'inside': [], 'users': [], 'on': None, 'using': 0})
         for pos, i in cables.items(): at(i)['cable'].append(pos)
         for kind, pos, i in made: at(i)[kind].append(pos)
         for c, i in users: at(i)['users'].append(c)
@@ -212,7 +241,7 @@ def setup(api):
             if find(i) in nets: nets[find(i)]['inside'].append(pos)
         grid['nets'] = list(nets.values()); grid['net_of'] = {}; grid['mains'] = nets.get(find(walls[0])) if walls else None
         for n in grid['nets']:
-            for kind in ('cable', 'generator', 'battery', 'meter', 'panel', 'outlet', 'inside'):
+            for kind in ('cable', 'generator', 'battery', 'meter', 'panel', 'outlet', 'breaker', 'inside'):
                 for pos in n[kind]: grid['net_of'][pos] = n
             for c in n['users']:
                 for s in c['segs']: grid['net_of'][s] = n
@@ -278,7 +307,12 @@ def setup(api):
         if not on: n['using'] = 0
         n['spent'] = need - max(0, short)
 
+    was_closed, told = {}, {}
+    @api.on('player_join')
+    def tell(p): api.net.send('mains', board.mains.on(), to=p)
     def tick(b):
+        for pos in [p for n in grid['nets'] for p in n['breaker']]:
+            if was_closed.get(pos) != closed(pos): was_closed[pos] = closed(pos); grid['stale'] = True
         if grid['stale']: work_out()
         t = board.world.tick_count
         for k in [k for k, (_, until) in loads.items() if until < t]: del loads[k]
@@ -287,10 +321,12 @@ def setup(api):
             if not (n['generator'] or n['battery']):
                 if n['on']: switch(n, False)
             elif room.players: run(n, EVERY); keep(n, t)
-            elif energy(n) > 0 and not n['on']: switch(n, True)
+            elif (energy(n) > 0) != n['on']: switch(n, energy(n) > 0)
             if t % 20 == 0: show(n)
         if t % 20 == 0:
             for pos in seen(): note(pos)
+        on = board.mains.on()
+        if told.get('on') != on: told['on'] = on; api.net.send('mains', on)
     board.devices.append(tick)
 
     # what has been used, in twentieths of a sol, for the meter
@@ -304,9 +340,10 @@ def setup(api):
     number = lambda v: f'{v:.1f}'.rstrip('0').rstrip('.') if v < 10 else f'{v:.0f}' if v < 100 else 'over 99'
     def lasts(n): return energy(n) / (n['using'] * SOL) if n['using'] else None
 
+    def level(p): f = stored().get(key(*p), 0) / BATTERY; return 0 if f <= 0 else min(CELLS, 1 + int(f * CELLS))
     def show(n):
         for p in n['battery']:
-            f = stored().get(key(*p), 0) / BATTERY; lv = 0 if f <= 0 else min(CELLS, 1 + int(f * CELLS)); look(p, f'power:battery_{lv}' if lv else 'power:battery')
+            lv = level(p); look(p, f'power:battery_{lv}' if lv else 'power:battery')
         text = 'No power' if not n['on'] else f'{n["using"]} W\n' + (f'{number(lasts(n))} sols'.replace('over ', '>') if n['using'] else 'nothing on')
         for p in n['meter']:
             if board.world.signs.get(key(*p)) != text: room.write_sign(*p, text)
@@ -330,6 +367,7 @@ def setup(api):
         name = board.block(pos)[0]; kind = PLAIN.get(name); n = grid['net_of'].get(tuple(pos)); out = []
         if kind: out.append(room.registry.items[name]['display'])
         if kind == 'generator': out.append(f'Coal: {number(energy_at(pos) / COAL)}')
+        if kind == 'breaker': return [*out, 'On: its two sides are joined' if closed(pos) else 'Off' if key(*pos) in api.data.get('open', {}) else 'Cut by a 1 on its pin']
         if kind == 'battery': f = stored().get(key(*pos), 0) / BATTERY; out.append(f'{f * 100:.0f}% full: as much as {number(f * BATTERY / COAL)} coal')
         if kind and n:
             on = sum(1 for c in n['users'] if c['kind'] == 'sink' and wants(c)) + (len(loads) if n is grid.get('mains') else 0) if n['on'] and board.sim else 0; gates = sum(watts_of(c) for c in n['users'] if c['kind'] != 'sink') if n['on'] else 0

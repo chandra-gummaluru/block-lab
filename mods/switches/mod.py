@@ -37,7 +37,7 @@ def setup(api):
 
     for on in (False, True):
         n = '_on' if on else ''
-        api.blocks.define('wire' + n, display='Signal wire (carrying a signal)' if on else 'Signal wire', hardness=0.2, drops='wire', light=4 if on else 0, on_update=update_wire,
+        api.blocks.define('wire' + n, display='Signal wire (carrying a signal)' if on else 'Signal wire', hardness=0.2, drops='wire', on_update=update_wire,
                           shape='wire', group='signal', listed=False if on else listed, texture=wire(on))
         api.blocks.define('lamp' + n, display='Light bulb (lit)' if on else 'Light bulb', hardness=0.3, drops='lamp', light=15 if on else 0, on_update=update_lamp,
                           shape='model', mount=True, connects=True, listed=False if on else listed, **lamp(on))

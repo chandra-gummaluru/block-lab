@@ -55,6 +55,7 @@ export function seedFrom(str) {
 
 // ----- leaving and entering worlds -----
 export function clearWorld() {
+  if (G.away) { Object.assign(settings, G.away.settings); G.away = null; }
   clearWild(); clearBoxes();
   $('chatLog').replaceChildren(); $('chatLog').classList.remove('open'); $('chatInput').value = ''; $('chatInput').classList.add('hidden');      // what was said in it stays in it
   hooks.worldCleared?.();

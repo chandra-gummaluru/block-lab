@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import './physics.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, BLOCKS, blockAtPos, getChunk, settings } from './engine.js';
+import { B, BLOCKS, blockAtPos, getChunk, hooks, settings } from './engine.js';
 import { moveEntity } from './physics.js';
 import { hurt } from './survival.js';
 
@@ -17,7 +17,8 @@ export const keys = new Set     ();
 export function readInput() {
   if (G.control) return { f: !!G.control.forward, b: !!G.control.back, l: !!G.control.left, r: !!G.control.right, jump: !!G.control.jump, shift: !!(G.control.sprint || G.control.sneak) };
   if (G.state !== 'playing') return null;
-  return { f: keys.has('KeyW'), b: keys.has('KeyS'), l: keys.has('KeyA'), r: keys.has('KeyD'), jump: keys.has('Space'), shift: keys.has('ShiftLeft') || keys.has('ShiftRight') };
+  const on = (what, ...codes) => codes.some(c => keys.has(c)) && hooks.may(what);
+  return { f: on('walk', 'KeyW'), b: on('walk', 'KeyS'), l: on('walk', 'KeyA'), r: on('walk', 'KeyD'), jump: on('jump', 'Space'), shift: on('run', 'ShiftLeft', 'ShiftRight') };
 }
 export function updatePlayer(dt, input) {
   const p = player;
@@ -56,7 +57,7 @@ export function updatePlayer(dt, input) {
       }
     }
   }
-  moveEntity(p, dt);
+  moveEntity(p, dt); hooks.keepIn?.(p);
   if (p.flying || p.inWater || G.mode === 'creative' || !settings.fallDamage) p.fallPeak = null;
   else if (!p.onGround) p.fallPeak = Math.max(p.fallPeak ?? p.pos.y, p.pos.y);
   else if (p.fallPeak !== null) { const d = p.fallPeak - p.pos.y; if (d > 3.5) hurt(Math.floor(d - 3), 'You fell too far.'); p.fallPeak = null; }

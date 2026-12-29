@@ -81,6 +81,21 @@ class RoomTest(unittest.TestCase):
         r.group = 'g01'; self.assertFalse(due(r, 'Staff', local=True)[1]); self.assertTrue(due(r, 'Cat', local=False)[1])
         r.players_saved = {}; self.assertTrue(due(r, 'Ada', local=False)[1], 'the world was started over')
 
+    def test_others_see_what_you_hold(self):
+        r = self.room(); r.open('w', create={'seed': 7, 'settings': {'worldType': 'flat'}}); a, b = Inbox(), Inbox(); p = r.join('Ada', a); r.join('Ben', b)
+        for held, want in (('torch', 'torch'), ('no such thing', ''), (7, '')):
+            r.handle(p, {'t': 'move', 'p': [1, 41, 1], 'yaw': 0, 'pitch': 0, 'torch': held == 'torch', 'held': held}); r.tick(); r.tick()
+            self.assertEqual(b.last('poses')['list'][0][6:], [int(held == 'torch'), want])
+
+    def test_back_from_the_tutorials_island(self):
+        """The island is only in the browser. Coming back, the server welcomes them once more, as they were, and sends the chunks again."""
+        r = self.room(); r.open('w', create={'seed': 7, 'mode': 'survival', 'settings': {'worldType': 'flat'}})
+        a, b = Inbox(), Inbox(); p = r.join('Ada', a); r.join('Ben', b)
+        r.handle(p, {'t': 'chunks', 'want': [[0, 0]]}); r.tick(); self.assertEqual(len(a.chunks()), 1)
+        r.handle(p, {'t': 'state', 'data': {'pos': [3, 41, 4], 'tutorial': 'done', 'inv': [{'item': 'planks', 'count': 5}]}}); r.handle(p, {'t': 'again'})
+        w = a.last('welcome'); self.assertEqual((w['spawn'], w['you']['inv'][0]['count'], w['tutorial'], w['id']), ([3, 41, 4], 5, False, p.id)); self.assertEqual(len(r.players), 2)
+        r.handle(p, {'t': 'chunks', 'want': [[0, 0]]}); r.tick(); self.assertEqual(len(a.chunks()), 2, 'the chunk comes again')
+
     def test_switches_mod_circuit_commands_messages_and_saving(self):
         r = self.room(); r.open('w', create={'seed': 7, 'settings': {'worldType': 'flat'}})
         a = Inbox(); pa = r.join('Ada', a)

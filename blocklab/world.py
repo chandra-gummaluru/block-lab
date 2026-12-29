@@ -15,7 +15,7 @@ from . import rules
 DEFAULT_SETTINGS = {'worldType': 'normal', 'weather': True, 'animals': True, 'predators': True, 'hunger': True, 'thirst': True,
                     'temperature': True, 'fatigue': True, 'spoilage': True, 'injuries': True, 'durability': True, 'daylight': True,
                     'fallDamage': True, 'geology': True, 'oreGrowth': True,
-                    'torchMinutes': 0}      # how long a torch burns once somebody has held it (0: for ever, and you can leave it standing)
+                    'torchMinutes': 0}      # how long a torch burns in somebody's hand (0: for ever, and you can leave it standing)
 MAX_UPDATES_PER_TICK = 4096
 DIRS6 = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 

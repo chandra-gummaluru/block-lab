@@ -127,6 +127,8 @@ BED = {'boxes': [[0, 0, 14, 16, 10, 16], [0, 3, 0, 16, 5, 14], [1, 5, 0, 15, 7, 
        'head': [[0, 0, 0, 16, 14, 2], [0, 3, 2, 16, 5, 16], [1, 5, 2, 15, 8, 9], [3, 8, 3, 13, 10, 8], [0, 5, 9, 16, 9, 16], [0, 7, 8, 16, 10, 11]], 'headPaint': ['wood', 'wood', 'sheet', 'sheet', 'top', 'sheet'], 'bed': True}
 BEDROLL = {'boxes': [[1, 0, 0, 15, 2, 16], [2, 2, 0, 14, 4, 14]], 'paint': ['mat', 'top'],
            'head': [[1, 0, 0, 15, 2, 16], [2, 2, 8, 14, 4, 16], [3, 2, 2, 13, 5, 7], [2, 2, 7, 14, 5, 10]], 'headPaint': ['mat', 'top', 'sheet', 'sheet'], 'bed': True}
+# the horn points away from you when you put it down: a foot, a waist, the face on top, and the horn, a little lower and thinner to its tip
+ANVIL = {'boxes': [[2, 0, 3, 14, 3, 13], [3, 3, 4, 13, 4, 12], [5, 4, 5, 11, 8, 11], [4, 8, 4, 12, 9, 13], [3, 9, 4, 13, 14, 16], [4, 10, 2, 12, 14, 4], [5, 11, 1, 11, 14, 2], [6, 12, 0, 10, 14, 1]]}
 LANTERN = {'boxes': [[5, 0, 5, 11, 8, 11], [6, 8, 6, 10, 10, 10]]}
 
 # Crops: name, display, how it grows (the picture), leaf colour, crop colour, what you harvest, its display, food,
@@ -401,7 +403,7 @@ class _Gen:
         self.recipe('kiln', [('log', 2)], 'charcoal', 2, time=20)
         # the anvil: hammered from iron, a smith's workstation
         self.block('anvil', 'Anvil', {'top': {'pattern': 'anvil_top', 'color': '#5a5e68'}, 'side': {'pattern': 'anvil_side', 'color': '#5a5e68'}},
-                   hardness=5, tool='pickaxe', tier=2, station='anvil', transparent=True)
+                   shape='model', model=ANVIL, hardness=5, tool='pickaxe', tier=2, station='anvil')
         self.shaped(['III', ' I ', 'III'], {'I': 'iron_ingot'}, 'anvil')
         rgb = lambda h, k=1.0: [max(0, min(255, int(int(h[i:i + 2], 16) * k))) for i in (1, 3, 5)]
         for name, disp, col, ore, tools in METALS:

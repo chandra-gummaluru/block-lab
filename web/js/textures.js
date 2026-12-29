@@ -371,6 +371,23 @@ atlas.magFilter = THREE.NearestFilter; atlas.minFilter = THREE.NearestMipmapLine
 atlas.colorSpace = THREE.SRGBColorSpace;
 // Hand-built mipmaps: each tile is shrunk on its own and wrapped into its own cell at every level, so distant
 // blocks never pick up colour from the neighbouring tile in the atlas.
+/** The smaller copies of these tiles, after their pictures changed (buildMips makes them all). */
+function redrawMips(list) {
+  const mips = atlas.mipmaps; if (!mips?.length || !list.length) return;
+  let tiles = list.map(i => { const c = document.createElement('canvas'); c.width = c.height = S; c.getContext('2d').drawImage(atlasCanvas, (i % COLS) * CELL + GUT, Math.floor(i / COLS) * CELL + GUT, S, S, 0, 0, S, S); return c; });
+  for (let L = 1; CELL >> L >= 1 && L < mips.length; L++) {
+    const cell = CELL >> L, s = Math.max(1, S >> L), g = mips[L].getContext('2d');
+    tiles = tiles.map(t => { const c = document.createElement('canvas'); c.width = c.height = s; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(t, 0, 0, s, s); return c; });
+    tiles.forEach((t, k) => mipTile(g, t, list[k], cell, s));
+  }
+  atlas.needsUpdate = true;
+}
+function mipTile(g, t, i, cell, s) {
+  const cx = (i % COLS) * cell, cy = Math.floor(i / COLS) * cell, gut = (cell - s) / 2;
+  g.save(); g.beginPath(); g.rect(cx, cy, cell, cell); g.clip(); g.clearRect(cx, cy, cell, cell);
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) g.drawImage(t, cx + gut + dx * s, cy + gut + dy * s);
+  g.restore();
+}
 export function buildMips() {
   const W = atlasCanvas.width, H = atlasCanvas.height, mips = [atlasCanvas];
   let tiles = [];
@@ -382,14 +399,9 @@ export function buildMips() {
     const w = Math.max(1, W >> L), h = Math.max(1, H >> L), cv = document.createElement('canvas'); cv.width = w; cv.height = h;
     const g = cv.getContext('2d'), cell = CELL >> L;
     if (cell >= 1) {
-      const s = Math.max(1, S >> L), gut = (cell - s) / 2;
+      const s = Math.max(1, S >> L);
       tiles = tiles.map(t => { const c = document.createElement('canvas'); c.width = c.height = s; const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high'; x.drawImage(t, 0, 0, s, s); return c; });
-      tiles.forEach((t, i) => {
-        const cx = (i % COLS) * cell, cy = Math.floor(i / COLS) * cell;
-        g.save(); g.beginPath(); g.rect(cx, cy, cell, cell); g.clip();
-        for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) g.drawImage(t, cx + gut + dx * s, cy + gut + dy * s);
-        g.restore();
-      });
+      tiles.forEach((t, i) => mipTile(g, t, i, cell, s));
     } else { g.imageSmoothingEnabled = true; g.drawImage(mips[L - 1], 0, 0, w, h); }
     mips.push(cv);
     if (w === 1 && h === 1) break;
@@ -714,6 +726,13 @@ export const HAND_TILES = {
     '................', '................',
   ] },
 };
+/** Tiles with something on them that's dark while the machines have no electricity: which tile, and both pictures of it. */
+const live = []; let powered = true;
+export function setPowered(on) {
+  if (on === powered) return; powered = on;
+  for (const l of live) putTile(l.i, on ? l.on : l.off);
+  redrawMips(live.map(l => l.i));
+}
 export function drawGrid(t) {
   const c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
   t.rows.forEach((row, y) => { for (let x = 0; x < S; x++) { const col = t.pal[row[x]]; if (!col) continue; g.fillStyle = col; g.fillRect(x, y, 1, 1); } });
@@ -805,10 +824,14 @@ const GEN = {
     for (let k = 0; k < S; k++) { px(g, k, 0, P[4]); px(g, 0, k, P[3]); px(g, k, S - 1, P[0]); px(g, S - 1, k, P[1]); }
     for (let k = 3; k < 13; k++) { px(g, k, 3, P[3]); px(g, 3, k, P[3]); px(g, k, 12, P[1]); px(g, 12, k, P[1]); }
   },
-  anvil_top: (g, r, P) => { fill(g, P[0]); for (let y = 3; y < 13; y++) for (let x = 1; x < 15; x++) px(g, x, y, y === 3 ? P[4] : y === 12 ? P[1] : P[2]); for (let x = 2; x < 14; x += 3) px(g, x, 7, P[3]); },
-  anvil_side: (g, r, P) => {   // the anvil's outline; the rest is see-through (the block is transparent)
-    sprite(g, ['hhhhhhhhhhhhhhhh', 'cccccccccccccccc', 'cccccccccccccccc', 'dddddddddddddddd', '....cccccccc....', '.....cccccc.....', '.....cccccc.....', '.....cccccc.....',
-      '.....cccccc.....', '....cccccccc....', '..cccccccccccc..', '..dddddddddddd..'], { h: P[4], c: P[2], d: P[0] }, 0, 3);
+  anvil_top: (g, r, P) => {   // the face: worn bright where the hammer lands, with a square hole and a round one at the back
+    fill(g, P[2]); speckle(g, r, 18, [P[1], P[3]]); for (let y = 5; y < 12; y++) for (let x = 4; x < 12; x++) px(g, x, y, r() < 0.3 ? P[4] : P[3]);
+    for (let x = 3; x < 13; x++) { px(g, x, 4, P[4]); px(g, x, 15, P[0]); } for (let y = 4; y < 16; y++) { px(g, 3, y, P[4]); px(g, 12, y, P[1]); }
+    for (const [x, y] of [[9, 13], [10, 13], [9, 14], [10, 14], [5, 13]]) px(g, x, y, '#15171b'); for (const [x, y] of [[6, 9], [7, 8], [8, 9], [10, 7]]) px(g, x, y, P[1]);
+  },
+  anvil_side: (g, r, P) => {   // dark forged iron: hammer marks, a bright edge along the top of the face and of the foot, and shadow under them
+    fill(g, P[1]); speckle(g, r, 46, [P[0], P[2]]); speckle(g, r, 10, [P[3]]);
+    for (let x = 0; x < S; x++) { px(g, x, 2, P[4]); px(g, x, 3, P[2]); px(g, x, 6, P[0]); px(g, x, 7, P[0]); px(g, x, 12, P[3]); px(g, x, 13, P[2]); px(g, x, 15, P[0]); }
   },
   // farming
   farmland: (g, r, P) => {   // tilled rows: ridges and furrows
@@ -983,6 +1006,7 @@ export function modTiles(b) {
     if (seen.has(k)) { T[tname] = seen.get(k); continue; }
     if (tileCount >= COLS * ROWS) throw new Error('No texture space left for more mod blocks');
     tile(tname, paintSpec(spec), { raw: typeof spec !== 'string' && !spec.pattern });   // pixel grids keep their exact colours
+    if (spec?.dead) { const l = { i: T[tname], on: drawGrid(spec), off: drawGrid({ ...spec, pal: { ...spec.pal, ...spec.dead } }) }; live.push(l); if (!powered) putTile(l.i, l.off); }
     seen.set(k, T[tname]); if (spec && spec.pattern) GEN_CACHE.set(k, T[tname]); made = true;
   }
   return made;

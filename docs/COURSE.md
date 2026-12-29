@@ -178,10 +178,11 @@ For owners, a world that comes with BlockLab (one named *Wired to Survive*) also
 has a newer version of it: that replaces the template and anything built in it, keeps the old one (**Undo update** puts it
 back), and leaves groups that have started alone. Owners also have the mods here.
 
-**The tutorial**: the first time someone enters a world, a window asks whether they want one. If they do, it takes them through the
-game a step at a time: moving, digging and building, the inventory, crafting a pickaxe, and mining with it. It waits until they've done
-each step. **Tab** skips one, and the pause menu can stop it or start it again. It's the same in every world. It's kept with the world,
-so it asks again when the world is replaced or started over. Staff who visit a group's copy don't get it.
+**The tutorial**: the first time someone enters a world, a window asks whether they want one. If they do, it takes them to a little
+island of its own and through the game a step at a time: moving, digging and building, crafting a pickaxe, and mining with it. Each step
+allows only what it's about, and waits until it's done. Then they're back in the world as they left it. The island is part of the game,
+made in their browser: it isn't saved and isn't in any list of worlds. The pause menu can start it again, or stop it. The world remembers
+that they've been asked, so it asks again when the world is replaced or started over. Staff who visit a group's copy aren't asked.
 
 **Deleting a world** (owners only): at the bottom of the **World** tab, type the world's name and press **Delete world**. It
 can't be done while someone is playing in it. The world, with its template and its groups, is moved to the course's

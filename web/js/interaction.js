@@ -104,6 +104,7 @@ export function breakBlock(x, y, z) {   // the player breaks a block (water flow
 }
 export function intersectsEntity(e, x, y, z) { const p = e.pos; return p.x - e.hw < x + 1 && p.x + e.hw > x && p.y < y + 1 && p.y + e.h > y && p.z - e.hw < z + 1 && p.z + e.hw > z; }
 export function useItem() {
+  if (!hooks.may('use', G.target)) return;
   if (hooks.useMachine?.(eye, lookDir, G.target ? G.target.t : REACH)) return;   // a moving machine is nearer than the block behind it
   if (G.target) {
     const def = BLOCKS[G.target.id];
@@ -434,7 +435,8 @@ export function updateInteraction(dt) {
   if (G.targetAnimal) {
     G.mining = null;
     if (mouse.clicked && mouse.attackCd <= 0) { attackAnimal(G.targetAnimal); mouse.attackCd = 0.4; }
-  } else if (mouse.left && breakFitting(heldTool()?.type, mouse.clicked, buildingOff)) G.mining = null;      // there's a conduit or a plate in the way
+  } else if (mouse.left && !hooks.may('break', G.target)) G.mining = null;
+  else if (mouse.left && breakFitting(heldTool()?.type, mouse.clicked, buildingOff)) G.mining = null;      // there's a conduit or a plate in the way
   else if (mouse.left && G.target && !rightTool(BLOCKS[G.target.id])) {      // a wire or a part: safe from a stray click
     G.mining = null; if (mouse.clicked) toast(BLOCKS[G.target.id].only ? 'Use pliers to take this out' : 'Pliers only take out electrical parts');
   } else if (mouse.left && G.target) {

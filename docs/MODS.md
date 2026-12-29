@@ -69,10 +69,13 @@ show when it's on a wall, written as if it lay on the floor, for something that 
 
 **Electricity** is in `mods/power`, and only worlds with that mod have it: Wired to Survive does. A part says how many watts it uses in the catalogue
 (`'watts'`), and `feeds=['left', 'right']` in `blocks.define` says where power cable joins it, as `connects` does for signals. A part can be several
-blocks wide: name its other blocks in the catalogue's `'rest'`, and give a port a fourth value, which of its blocks it's on. In a world with a fuse box, the
-outpost's machines are on the house's wiring, with no cable of their own. A power outlet is a conduit marked as power (`'w': True`) with a plate, and has power
+blocks wide: name its other blocks in the catalogue's `'rest'`, and give a port a fourth value, which of its blocks it's on. In a world that says so
+(`data['mains']` of the power mod), the outpost's machines are on the house's wiring, the biggest cable in its walls and ground, with no cable of their own. A power outlet is a conduit marked as power (`'w': True`) with a plate, and has power
 only if it's joined to something. Something that isn't in a circuit asks `board.mains.on()`
 whether there's power, and says it's using some with `board.mains.use(name, ticks)`; `board.mains` is None in a world without electricity.
+A texture can give colours that are different while the house has no power: `{'pal': {...}, 'rows': [...], 'dead': {'g': '#20262f'}}`, for a screen or a light
+(`kit.power_light(on)` is a machine's little light). Cable goes up and down steps a block high. A breaker joins its two sides, or cuts them apart by its lever or by
+a 1 on its pin, and a battery puts out how full it is (0 to 6, 3 bits).
 
 In those worlds copper wire (`power:wire`) joins only what it was laid or soldered to: see `mods/power/wires.py`. `"trial": true` in `mod.json` keeps a mod
 out of new worlds unless it's turned on, and `"before": [...]` loads it before others. `sites/power-test.json` (from `tools/build_power.py`) is a small world to try it all in.

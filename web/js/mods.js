@@ -21,6 +21,7 @@ import { clearBodies, machineAPI } from './bodies.js';
 import { nameHooks, swapHeld } from './interaction.js';
 import { makeBook } from './book.js';
 import { icon } from './icons.js';
+import { setPowered } from './textures.js';
 
 const modules = new Map();        // url -> imported module (a page imports each mod file once)
 const keyBindings = new Map();    // KeyboardEvent.code -> { fn, help, mod }
@@ -176,6 +177,8 @@ function clientAPI(mod) {
     mode: () => G.mode,
     /** Where the player is looking: the block and the face hit, or null. */
     target: () => { const t = G.target; return t ? { x: t.x, y: t.y, z: t.z, block: BLOCKS[t.id ?? 0]?.name ?? 'air', face: t.normal ? [...t.normal] : [0, 0, 0] } : null; },
+    /** Whether the machines have electricity: their lights and screens are dark without it (the colours a texture gives as `dead`). */
+    powered: on => setPowered(on),
     /** Groups of blocks that move: see machineAPI in bodies.js and docs/MODS.md. */
     machines: machineAPI(mod),
     give: (item, count = 1) => { const n = ITEMS[item] ? item : `${mod}:${item}`; if (!ITEMS[n]) throw new Error(`No item "${item}"`); addItem(n, count); },
@@ -201,7 +204,7 @@ function clientAPI(mod) {
 /** A world opened: take down the last world's mod panels and keys, then start this world's client mods. */
 async function startClientMods(list) {
   if (dialogOpen) dialogOpen.close(null);
-  clearBodies();
+  clearBodies(); setPowered(true);
   keyBindings.clear(); handlers.clear(); running.length = 0; nameHooks.length = 0; blockUses.length = 0; G.itemUse = new Map();
   $('modPanels').innerHTML = '';
   for (const m of list) {

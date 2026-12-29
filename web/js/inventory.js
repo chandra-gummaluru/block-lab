@@ -16,7 +16,7 @@ const isPail = it => { const b = it.block !== undefined && BLOCKS[it.block]; ret
 export const stackMax = name => (G.mode === 'creative' && isPail(ITEMS[name]) ? Math.max(16, ITEMS[name].stack) : ITEMS[name].stack);
 /** How many more fit on a stack (none, if it was made in creative and is already more than you could stack now). */
 export const roomOn = s => Math.max(0, stackMax(s.item) - s.count);
-/** out: when the lit torch in this stack burns out (see below); it goes to the first slot that takes some. Returns how many didn't fit. */
+/** out: how much longer the torch in this stack that's been lit burns (see below); it goes to the first slot that takes some. Returns how many didn't fit. */
 export function addItem(name, count = 1, out) {
   if (!ITEMS[name]) return count;
   const lit = s => { if (out !== undefined) { s.out = Math.min(s.out ?? Infinity, out); out = undefined; } };
@@ -35,18 +35,18 @@ export function canAdd(name, count) {
 /** Move n of the things in s onto the stack t, which holds the same. */
 export function pour(s, t, n) { t.count += n; s.count -= n; if (!s.count && s.out !== undefined) t.out = Math.min(t.out ?? Infinity, s.out); }
 
-// Torches. In a world with torchMinutes set, a torch lights when you first hold it and burns down from then on, wherever it is: a stack's `out` is the
-// world's tick at which its lit torch is gone. Then the next one lights, if you're still holding them. You carry them; they can't be left standing.
+// Torches. In a world with torchMinutes set, a torch burns while it's in one of your hands, and goes out when you put it away. Each lasts that long in all:
+// a stack's `out` is how many ticks are left of the one that's been lit. When it's burned out the next one lights. They can't be left standing.
 export const torchesBurn = () => settings.torchMinutes > 0 && G.mode !== 'creative';
-const inHand = () => [G.inv[G.selected], G.equip?.left].find(s => s?.item === 'torch');
-/** Every tick. G.torch: is there a burning torch in one of your hands? (render.js lights the way with it, net.js tells the others.) */
+const inHand = () => [G.inv[G.selected], G.equip?.left].find(s => s?.item === 'torch'), full = () => settings.torchMinutes * 1200;
+/** Every tick. G.torch: is there a burning torch in one of your hands? How bright, from 0 to 1. (render.js lights the way with it, hand.js shows it, net.js tells the others.) */
 export function burnTorches() {
-  if (!torchesBurn()) { G.torch = !!inHand(); return; }
-  const gone = (s, clear) => { if (s?.out === undefined || s.out > tickCount) return; delete s.out; if (--s.count <= 0) clear(); G.invDirty = true; toast('Your torch burned out'); };
-  G.inv.forEach((s, i) => gone(s, () => { G.inv[i] = null; })); gone(G.equip?.left, () => { G.equip.left = null; }); gone(G.cursor, () => { G.cursor = null; });
-  const s = inHand(); if (s && s.out === undefined && G.state === 'playing') { s.out = tickCount + settings.torchMinutes * 1200; G.invDirty = true; toast(`Torch lit: it burns for ${settings.torchMinutes} minutes`); }
-  G.torch = !!s && s.out > tickCount;
-  if (tickCount % 100 === 0 && [...G.inv, G.equip?.left].some(s => s?.out)) G.invDirty = true;      // the bar that shows how much is left
+  const s = inHand(); if (!torchesBurn() || !s) { G.torch = s ? 1 : 0; return; }
+  if (s.out === undefined) { G.invDirty = true; toast(`This torch burns for ${settings.torchMinutes} minutes in your hand`); }
+  s.out = Math.min(s.out ?? full(), full()) - 1;
+  if (s.out <= 0) { delete s.out; if (--s.count <= 0) { if (G.inv[G.selected] === s) G.inv[G.selected] = null; else G.equip.left = null; } G.invDirty = true; toast(s.count > 0 ? 'Your torch burned out. You light the next one' : 'Your torch burned out'); }
+  G.torch = s.count > 0 ? 0.45 + 0.55 * Math.min(1, (s.out ?? full()) / 500) : 0;      // it burns low before it goes out
+  if (tickCount % 100 === 0) G.invDirty = true;      // the bar that shows how much is left
 }
 export function consumeSelected(n = 1) { const s = G.inv[G.selected]; if (!s) return; s.count -= n; if (s.count <= 0) G.inv[G.selected] = null; G.invDirty = true; }
 export function selectSlot(i) { G.selected = (i + 9) % 9; G.invDirty = true; const s = G.inv[G.selected]; toast(s ? s.title || ITEMS[s.item].display : ''); }

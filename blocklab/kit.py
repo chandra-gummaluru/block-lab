@@ -74,8 +74,9 @@ class Grid:
         self.rect(6, y + 1, 9, y + 1, c)
         self.rect(5, y + 2, 10, y + 2, c)
 
-    def tex(self, pal):
-        return {'pal': pal, 'rows': [''.join(r) for r in self.g]}
+    def tex(self, pal, dead=None):
+        """dead: the colours that are different while the machines have no electricity (a screen, a light), by letter."""
+        return {'pal': pal, 'rows': [''.join(r) for r in self.g], **({'dead': dead} if dead else {})}
 
 
 # ===================== materials =====================
@@ -117,6 +118,11 @@ def board():
 MATERIALS = {'slate': metal(SLATE, SLATE_HI, SLATE_LO), 'dark': metal(SLATE_LO, SLATE, '#1f252e'), 'steel': metal(STEEL, STEEL_HI, STEEL_LO), 'copper': metal(COPPER, '#cf8d5a', '#8a5230'),
              'brass': metal(BRASS, '#c9a868', '#8c6e38'), 'in': contact('in'), 'out': contact('out'), 'in_top': screw('in'), 'out_top': screw('out'),
              'pcb': board(), 'epoxy': metal('#1d2126', '#272c33', '#171a1f'), 'silver': metal('#c3c9d1', '#e4e8ed', '#9ea6b0'), 'lead': metal('#5f6873', '#77818d', '#4a525c'), 'gold': metal(GOLD, '#efd17c', '#a98630')}
+
+def power_light(on=False, colour=GREEN):
+    """A machine's little light: amber while it's ready, its own colour while it's at work, and dark without electricity."""
+    return Grid('a').tex({'a': colour if on else AMBER}, {'a': '#33291c'})
+
 
 TERMINALS = {k: MATERIALS[k] for k in ('in', 'out', 'in_top', 'out_top')}
 
@@ -257,9 +263,9 @@ def beacon(on):
             if d < 5.6: t.px(x, y, 'm')
             if d < 4.6: t.px(x, y, 'r')
     t.rect(7, 2, 8, 13, 'm'); t.rect(2, 7, 13, 8, 'm'); t.rect(5, 5, 6, 5, 'w')
-    return dict(texture={**MATERIALS, 'side': MATERIALS['slate'], 'bottom': MATERIALS['steel'], 'top': t.tex(PAL), 'lens': lens(RED, on)},
+    return dict(texture={**MATERIALS, 'side': MATERIALS['slate'], 'bottom': MATERIALS['steel'], 'top': t.tex(PAL), 'lens': lens(RED, on), 'led': power_light(on)},
                 parts=[{'box': [1, 0, 1, 15, 2, 15], 'tex': 'steel'}, {'box': [2, 2, 2, 14, 4, 14], 'tex': 'slate'}, {'box': [3, 4, 3, 13, 13, 13], 'tex': 'lens', 'fit': True}, *posts,
-                       {'box': [1, 14, 1, 15, 16, 15], 'tex': 'steel'}, {'box': [2, 13, 2, 14, 14, 14], 'tex': 'slate'}, *contacts({'back': 'in'}, reach=1)])
+                       {'box': [1, 14, 1, 15, 16, 15], 'tex': 'steel'}, {'box': [2, 13, 2, 14, 14, 14], 'tex': 'slate'}, {'box': [11, 2, 1, 13, 4, 2], 'tex': 'led'}, *contacts({'back': 'in'}, reach=1)])
 
 
 def ribbon():
@@ -333,6 +339,7 @@ def bits(kind, bit, n):
 def tester(state):
     """The chip tester: an instrument with a socket on top for the chip, and its answer on its screen."""
     m = cabinet(SCOPE[state], {'idle': AMBER, 'pass': GREEN, 'fail': RED}[state], on=True, ports=None)
+    m['texture']['face']['dead'] = {k: '#20262f' for k in 'AEL'}
     t = Grid('m'); t.frame('M'); t.rect(2, 2, 13, 13, 'p')
     for y in (4, 11):
         t.rect(3, y - 1, 12, y + 1, 'k')

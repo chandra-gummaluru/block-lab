@@ -99,9 +99,9 @@ class Site:
         if name: self.call(part, name)
         self.plug(net, via or (part[0], part[1] - 1, part[2]), 2, part=part)
 
-    def outlet(self, x, y, z, back):
-        """A power outlet in this block of a wall. All of them are on one cable, which starts at the fuse box and runs through the walls and the ground like the others."""
-        self.plug('power', (x, y, z), {N: 4, E: 1, S_: 5, W: 0}[back], '')
+    def outlet(self, x, y, z, back, net='power'):
+        """A power outlet in this block of a wall. Those in the house are on one cable, which starts at the battery and runs through the walls and the ground like the others."""
+        self.plug(net, (x, y, z), {N: 4, E: 1, S_: 5, W: 0}[back], '')
 
     def lead(self, net, cell, part):
         """For a machine with its pin on its side: a wire on the floor beside it, and the cable from under that."""
@@ -158,7 +158,7 @@ class Site:
                 assert w.takes_conduit(w.get_block(*cells[0])), (net, cells[0], self.get(*cells[0]))
                 sides[cells[0]] = sides.get(cells[0], 0) | 1 << side
                 if name is not None: plates.setdefault(cells[0], {})[side] = [name, turn]
-            for c, o in sides.items(): w.set_conduit(c, {'o': o, 'p': plates.get(c), 'w': net == 'power'}); self.claim('wire', net, c)
+            for c, o in sides.items(): w.set_conduit(c, {'o': o, 'p': plates.get(c), 'w': net.startswith('power')}); self.claim('wire', net, c)
         return {net: list({c for p in pairs for c in p}) for net, pairs in joined.items()}
 
     def allowed(self, kind, net, p):
@@ -340,7 +340,7 @@ def build(site):
                     n = s.get(x, y, z)
                     if n.endswith('leaves') or (n.endswith('log') and (inside_ or mine < 3)): s.set(x, y, z, 'air')
 
-    s.open = set(); s.rocks = []                                # the level ground of the glades, where nothing grows; (x, z, height) of the rocks the plates are in
+    s.posts = {}; s.open = set(); s.rocks = []                                # the level ground of the glades, where nothing grows; (x, z, height) of the rocks the plates are in
     def stone_at(x, y, z):                                      # rock lies in patches, not a different one for each block
         v = noise(x * 1.5 + y * 1.1, z * 1.5 - y * 1.7, 7)
         return 'andesite_rubble' if v > .66 else 'andesite' if v < .3 else 'cobblestone' if .47 < v < .56 else 'stone'
@@ -389,7 +389,7 @@ def build(site):
         """One of those out in the open: a level glade with the plates in an outcrop of rock on either side."""
         glade(xa, xb, zi, zo, D, floor)
         for nets, z, d in ((reads, zi, -1), (drives, zo, 1)): outcrop(first, len(nets), z, d, D)
-        s.outlet(first + 1, D + 1, zi, N)
+        s.outlet(first + 1, D + 1, zi, N, 'power_' + name.lower())
         rows(first, D + 1, reads, zi, drives, zo)
         s.set(first + 2, D + 1, zo, 'spruce_log'); s.set(first + 2, D + 2, zo, 'air'); s.sign(first + 2, D + 2, zo, name, S_ | 8)
         s.keep(xa, D + 1, zi, xb, D + 4, zo); s.solid.update((x, D, z) for x in range(xa, xb + 1) for z in range(zi, zo + 1))
@@ -400,15 +400,18 @@ def build(site):
     rows(1, F + 1, ('clg4', 'ice4', 'lvl1', 'lvl2', 'lvl3', 'mud4', 'wet3'), -29, ('low1', 'pmp1', 'vlv1', 'vlv2', 'vlv3', 'vlv4'), -19)
     for y in (50, 51, 52): s.set(4, y, -22, 'spruce_log')
     s.outlet(2, F + 1, -29, N)                           # power for the controller, at the end of the plates where its first pin is
-    # where the electricity comes from, behind the ladder: the generator, the battery beside it, and the fuse box on the wall, where the cable to every outlet starts. Lab 1 joins them
-    s.set(5, 50, -28, 'power:generator', N); s.set(7, 50, -28, 'power:battery', N); s.set(8, 51, -28, 'power:panel', N)
-    s.plug('power', (8, 51, -29), 4, part=(8, 51, -28)); s.solid.update((x, y, -28) for x in range(5, 9) for y in (50, 51, 52))
+    # where the electricity comes from, behind the ladder: the generator, the breaker that cuts it off, the battery, and the cable that goes into the wall and to all the house.
+    # How full the battery is comes out next to what the water controller reads, and a circuit can work the breaker from across from there
+    s.set(5, 50, -28, 'power:generator', N); s.cable('brk1', (6, 50, -28), 'power:breaker', N, name='Breaker (brk1, 1 bit)'); s.cable('bat1', (7, 50, -28), 'power:battery', N, name='Battery (bat1, 3 bits)')
+    s.plate('bat1', (-6, F + 1, -29), N); s.plate('brk1', (-6, F + 1, -19), S_)
+    s.set(8, 50, -28, 'power:cable'); s.plug('power', (8, 50, -29), 4, part=(8, 50, -28)); s.solid.update((x, y, -28) for x in range(5, 9) for y in (50, 51, 52))
+    s.room.mods.mods['power'].data['mains'] = True
     # at the other end, past the ladder, where things are made: two furnaces under a chimney breast, a chest for ore and coal, wood for charcoal,
     # and along the wall the anvil, the crafting table and another chest
     for z in (-25, -24, -23):
         for y in (50, 51, 52): s.set(8, y, z, 'stone_bricks')
     for z in (-25, -23): s.set(8, 50, z, 'furnace')
-    s.set(8, 50, -26, 'spruce_chest', E); s.w.boxes['8,50,-26'] = [{'item': 'coal', 'count': 24}, {'item': 'power:cable', 'count': 24}]; s.set(7, 50, -20, 'anvil'); s.set(6, 50, -20, 'crafting_table'); s.set(5, 50, -20, 'spruce_chest', S_); s.set(8, 50, -21, 'spruce_log', 8); s.set(8, 50, -20, 'spruce_log', 8); s.set(8, 51, -20, 'spruce_log', 8)
+    s.set(8, 50, -26, 'spruce_chest', E); s.w.boxes['8,50,-26'] = [{'item': 'coal', 'count': 24}, *({'item': 'power:cable', 'count': n} for n in (64, 64, 32))]; s.set(7, 50, -20, 'anvil'); s.set(6, 50, -20, 'crafting_table'); s.set(5, 50, -20, 'spruce_chest', S_); s.set(8, 50, -21, 'spruce_log', 8); s.set(8, 50, -20, 'spruce_log', 8); s.set(8, 51, -20, 'spruce_log', 8)
     s.solid.update((8, y, z) for y in (50, 51, 52) for z in range(-28, -19))
 
     # --- the pump room: the lake and the barrel come in on the west, and go out to one tank or the other
@@ -520,6 +523,7 @@ def build(site):
     s.plate('lgt1', (4, 58, z0), N); s.plate('lgt1', (4, 60, z0), N); s.plug('power', (2, Y, z0 + 1), 2, '')
     for x, y, z, b in ((-5, 58, -30, W), (3, 58, z1, S_)): s.outlet(x, y, z, b)      # and more, wherever somebody might need one: by the back wall, by the workshop, and in the loft, between the beds
     s.plug('power', [(2, y, z1) for y in (62, 61, 60)], 5, '')
+    s.outlet(5, 58, z1, N); s.outlet(-5, 58, z0, S_)      # and outside, by the front door and at the back: from there the players run cable to where they build
     s.plug('power', (5, 58, -25), 1, part=(4, 58, -25))      # the workshop's own
     s.plate('swt1', (5, 59, -29), E); s.plate('bcn3', (5, 61, -29), E); s.plug('bcn3', (7, 61, -23), 2, 'bcn3', 1)
     # on the left, the kitchen, round the stove that heats the house (Lab 4): a counter, the stove to cook on, and the oven, with the food in the chest at the end and
@@ -677,13 +681,19 @@ def build(site):
     for x in range(-23, -16):
         for z in (-4, -3): s.ground(x, z, D, 'cobblestone', 'cobblestone'); s.set(x, D + 1, z, stone_at(x, D + 1, z)); s.open.discard((x, z))
     for x, b in ((-24, 'andesite_rubble'), (-25, 'andesite_rubble_slab'), (-16, 'cobblestone_slab')): s.set(x, D + 1, -4, b)
-    s.outlet(-17, D + 1, wz0, N)
+    s.outlet(-17, D + 1, wz0, N, 'power_yard')
     rows(-18, D + 1, ('bai5', None, 'flt5', 'fsh5', 'ful5', 'ice4', 'lin5', 'out5'), wz0, ('arm5', 'cht5', 'cut5', 'rel5'), -4)
     for x in range(-22, -18): s.set(x, D + 1, -2, stone_at(x, D + 1, -2))      # behind the boxes, so their backs don't show from the point
     dev = lambda net, b, m=S_: s.cable(net, (gear[net][0], D + 1, gear[net][1]), 'outpost:' + b, m)
     dev('arm5', 'arm'); dev('rel5', 'reel', E); dev('cut5', 'cutter', W); dev('lin5', 'line_in', E); dev('out5', 'line_out', W); dev('flt5', 'float_sensor', W); dev('fsh5', 'hook_sensor'); dev('cht5', 'chute', E)
     fx, fz_ = gear['store']; s.set(fx, D + 1, fz_, 'outpost:fish_store', W); s.solid.add((fx, D + 1, fz_)); s.plug('ful5', (fx, D, fz_), 2, part=(fx, D + 1, fz_))
     bait = (-33, -8); s.clear(*bait); s.cable('bai5', (bait[0], s.H(*bait) + 1, bait[1]), 'outpost:bait_box', E)       # where the ground is soft, for worms
+
+    # An outlet at the near side of each of those places, on a cable of its own to the one by the plates. The players run cable to it from one on the house (the back for the
+    # weather station, the lookout and the yard, the front for the heating)
+    for name, x, z, back in (('weather', -8, -39, N), ('lookout', -14, -39, N), ('yard', -14, -19, W), ('heating', 22, -22, E)):
+        dx, dz = {N: (0, 1), W: (1, 0), E: (-1, 0)}[back]; y = s.H(x + dx, z + dz) + 1; s.ground(x, z, y - 1); s.set(x, y, z, 'stone_bricks'); s.outlet(x, y, z, back, 'power_' + name); s.solid.add((x, y, z)); s.open.discard((x, z)); s.posts[name] = (x, y, z)
+        s.clear(x + dx, z + dz); s.open.add((x + dx, z + dz))
 
     # ===================== a bench along the front wall, the fire, and what's lying about =====================
     s.set(-5, s.H(-5, -19) + 1, -19, 'barrel')

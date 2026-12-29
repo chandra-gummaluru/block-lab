@@ -99,6 +99,6 @@ export function takeBook(d) {
   G.inv[i] = { item: 'book', count: 1, book: d.book, title: d.title }; G.invDirty = true;
 }
 hooks.readBook = readBook;
-addEventListener('keydown', e => { if (e.code === 'KeyB' && G.state === 'playing' && !e.repeat && net.ws) readBook(at.book, at.chapter); });      // where you were, or (when a chapter has opened since) the newest one
+addEventListener('keydown', e => { if (e.code === 'KeyB' && G.state === 'playing' && !e.repeat && net.ws && hooks.may('book')) readBook(at.book, at.chapter); });      // where you were, or (when a chapter has opened since) the newest one
 /** Another world: its own books. */
 export const otherBooks = () => { at = {}; };

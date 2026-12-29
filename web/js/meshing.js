@@ -268,6 +268,15 @@ export function buildMesh(ch) {
       const [ux, uy, uz] = mountTurn(mt, [0, 1, 0]), nd = BLOCKS[get(x + ux, y + uy, z + uz)];
       if (nd.form === 'wire' && nd.mount) { const t2 = mountBack(mt, mountTurn(mountOf(nd, getM(x + ux, y + uy, z + uz)), [0, -1, 0])); if (!t2[1]) { climb = t2; up = false; if (t2[2] < 0) n = true; else if (t2[2] > 0) s = true; else if (t2[0] > 0) e = true; else w = true; } }
     }
+    const rise = [];                     // power cable goes up and down steps in the ground: over to the face of the step, and up it
+    if (def.group === 'power') {
+      const cable = (a, b, c) => BLOCKS[get(a, b, c)]?.group === 'power', on = (a, b, c) => mountOf(BLOCKS[get(a, b, c)], getM(a, b, c)), arm = ([a, , c]) => { if (c < 0) n = true; else if (c > 0) s = true; else if (a > 0) e = true; else w = true; };
+      D4.forEach(([dx, dz], k) => {
+        const u = [x + dx, y + 1, z + dz], l = [x + dx, y - 1, z + dz];
+        if (cable(...u) && !on(...u) && OPAQUE[get(x + dx, y, z + dz)] && !OPAQUE[get(x, y + 1, z)]) { if (!mt) { arm([dx, 0, dz]); rise.push([dx, 0, dz]); } else if (mt === k + 1) arm(mountBack(mt, [0, 1, 0])); }
+        if (!mt && y && cable(...l) && [0, (k + 2) % 4 + 1].includes(on(...l)) && OPAQUE[get(x, y - 1, z)] && !OPAQUE[get(x + dx, y, z + dz)]) arm([dx, 0, dz]);
+      });
+    }
     // the texture's top is a stripe running east-west, turned a quarter for arms that run north-south; where
     // the wire turns or branches, the middle shows the bottom tile instead (a plus)
     const ew = e || w, ns = n || s, mid = ew && ns ? [t[0], t[1], t[3], t[3], t[4], t[5]] : t;
@@ -281,7 +290,7 @@ export function buildMesh(ch) {
     }
     if (def.laid && n + e + s + w + up > 2) box(x, y, z, 5 / 16, 0, 5 / 16, 11 / 16, 2 / 16, 11 / 16, def.waterTiles, 0, sk);      // solder, where lines meet
     if (up) box(x, y, z, 7 / 16, h, 7 / 16, 9 / 16, 1, 9 / 16, t, 0, sk);
-    if (climb) { const [cx, , cz] = climb; box(x, y, z, cx ? (cx > 0 ? 1 - h : 0) : a, h, cz ? (cz > 0 ? 1 - h : 0) : a, cx ? (cx > 0 ? 1 : h) : b, 1, cz ? (cz > 0 ? 1 : h) : b, t, 0, sk); }
+    for (const [cx, , cz] of climb ? [climb, ...rise] : rise) { box(x, y, z, cx ? (cx > 0 ? 1 - h : 0) : a, h, cz ? (cz > 0 ? 1 - h : 0) : a, cx ? (cx > 0 ? 1 : h) : b, 1, cz ? (cz > 0 ? 1 : h) : b, t, 0, sk); }
   };
   const settle = (from, down) => { if (down) for (let i = from * 3 + 1; i < S.n * 3; i += 3) S.pos[i] -= down; };
   for (let y = 0; y <= maxY; y++) for (let z = 0; z < CHUNK; z++) for (let x = 0; x < CHUNK; x++) {

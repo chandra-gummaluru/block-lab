@@ -12,6 +12,8 @@ Everything is already cabled to the yard, where you'll build the controller. The
 
 ![Everything cabled to the fishing controller in the yard.](fishing-cabling.png)
 
+There's no power there yet, so start with that. Lay power cable over the ground from the outlet on the back wall of the house, or from cable you've already laid, to the one in the stone post, at the near side of the yard. From the house that takes about 30 pieces.
+
 ## The Sensors
 
 | Sensor | Signal | Bits | What each value means |

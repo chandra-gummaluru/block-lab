@@ -306,6 +306,7 @@ export const hooks = {
   chunkReady(_ch) {},                       // a chunk arrived from the server
   chunkReplaced(_old) {},                   // a chunk was replaced by a newer copy
   error(msg) { console.warn(msg); },
+  may(_what, _on) { return true; },         // is the player allowed to do this now? The tutorial says no to all but what it's showing (tutorial.js)
   use(_x, _y, _z) {},                      // right-click on a block whose rule runs on the server (net.js sends it)
   api: null,
 };

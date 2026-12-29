@@ -27,7 +27,7 @@ In the days after the crash, you threw together a small house by the lake from l
 | The loft | the ladder beside the front door | Your beds, each with a shelf to keep things on, and a door out to the deck. |
 | The beacon deck | the door at the end of the loft | A deck on the side of the roof, where the beacon light goes. |
 | The porch | outside, along the front of the house | The chest from the plane, and a rain barrel. |
-| The cellar | the hatch in the floor, along the right wall of the house | Behind the ladder, the generator, the battery and the fuse box. Two furnaces for smelting, an anvil, a crafting table, and chests for ore, coal and what you make. At the other end, the house tank, the pump and the pipes. |
+| The cellar | the hatch in the floor, along the right wall of the house | Behind the ladder, the generator, the breaker and the battery. Two furnaces for smelting, an anvil, a crafting table, and chests for ore, coal and what you make. At the other end, the house tank, the pump and the pipes. |
 | The greenhouse | next to the house, on the way to the cave | Where your food grows, in long beds with channels of water between them. The heating terrace is on its far side. |
 | The weather station | the path round the back of the house, to the mast with a white flag | A wide clearing in the woods, among the weather instruments. |
 | The lookout | the same path, on up the hill | High ground, with a view of the lake. |
@@ -38,7 +38,7 @@ There's nothing else here but the lake for water, and the forest all around for 
 
 You keep a log of the days and number them. You call them *sols*: one sol is a whole day and night in the valley, and passes in 20 minutes of real time. Your world keeps running even when nobody is online, so sols keep passing and the outpost keeps using its supplies. Press O at any time to see the sol, your supplies and the weather. Only the electricity waits for you: the generator burns coal only while someone in your group is there.
 
-Nights are dark, and so are the cellar and the cave. The house has no light yet, so someone has to carry a torch: there are 24 in the chest beside the front door. A torch lights the first time you hold it and burns for 5 minutes from then on, even if you put it away. The bar under it shows how much is left. It lights the way for everyone near you, so one person in your group can carry it for the others. When you run out, make 4 more from a piece of coal and a stick.
+Nights are dark, and so are the cellar and the cave. The house has no light yet, so someone has to carry a torch: there are 24 in the chest beside the front door. A torch burns while it's in your hand, for 5 minutes in all: put it away and it goes out, and what's left of it is there for later. The bar under it shows how much that is. It lights the way for everyone near you, so one person in your group can carry it for the others. When you run out, make 4 more from a piece of coal and a stick.
 
 After dark the animals of the valley go to sleep, and the wolves and bears come out. They keep away from fire and torches, and they don't come indoors. The campfire in front of the house burns wood: right-click it with a log to add some, or with an empty hand to put it out. The flint and steel in the chest beside the front door lights it again.
 
@@ -46,13 +46,13 @@ Each lab gets one part of the outpost ready for winter. Only this lab's book can
 
 ## Electricity
 
-Everything at the outpost runs on electricity: the computer, the Fabricator, the chip tester, the lights, the pump, the heating, the fishing machine, and every circuit you build. Until the generator is running, none of it works.
+Everything at the outpost runs on electricity: the computer, the Fabricator, the chip tester, the lights, the pump, the heating, the fishing machine, and every circuit you build. It's all connected already, but there's no coal in the generator yet, so none of it works.
 
 - **The generator** burns coal. Right-click it to put coal in. It burns only as much as it needs to, and when nothing is using power, it stops.
-- **The battery** stores what the generator makes when there's some to spare, up to 2 coal's worth, and takes over when the coal runs out. The bars on its front show how full it is. Right-click it to see what's using power, and how long your coal will last at that rate.
-- **Power cable** is black with a yellow stripe, which is bright when there's power in it. It never joins copper wire, so the two can run right beside each other.
-- **The fuse box**, on the cellar wall, is where the power for the whole outpost goes out. Every machine is already connected to it.
-- **Power outlets** are where you plug in the circuits you build. Lay power cable from one, just as you lay wire from a cover plate. There are a few around the house, and one in each place where you'll build a circuit, at the end of the row of cover plates. They're all joined to the fuse box by cable that runs through the walls and the ground. The light on an outlet is green when it has power.
+- **The breaker** is the switch with the big red lever, between the generator and the battery. Right-click it to cut the generator off from everything else, and again to join them.
+- **The battery** stores what the generator makes when there's some to spare, up to 2 coal's worth, and takes over when the coal runs out or the breaker is off. The bars on its front show how full it is. Right-click it to see what's using power, and how long your coal will last at that rate.
+- **Power cable** is black with a yellow stripe, which is bright when there's power in it. It never joins copper wire, so the two can run right beside each other. It joins any other piece of power cable that it touches, and it goes up and down steps in the ground.
+- **Power outlets** are where you plug in the circuits you build. Lay power cable from one, just as you lay wire from a cover plate. The light on an outlet is green when it has power. The ones around the house always do, as long as the battery isn't empty, and so do the two on the outside of it: one beside the front door, and one on the back wall. Each place outdoors where you'll build a circuit has two of its own: one in a stone post at the near side of it, and one at the end of the row of cover plates. They're joined to each other under the ground, but not to the house. That's the first thing to do there: run cable over the ground from an outlet on the house to the one in the post.
 
 One piece of coal runs one machine for one sol. A machine uses 500 watts, but only while it's on: a light while it's lit, the pump while it's pumping, the Fabricator while it's printing, the computer while someone is using it. Gates and flip-flops use 1 watt each, all the time. Wires, switches, sensors, valves, displays and the small lamps from the Fabricator use none.
 
@@ -157,9 +157,9 @@ You have three jobs: get the electricity going, set up the beacon light, and mak
 
 ### Turn on the power
 
-1. Go down the hatch to the cellar, with a torch. The generator is behind the ladder, with the battery on its right, and the fuse box is on the wall past the battery. There's coal and power cable in the chest beside them.
-2. Put coal in the generator.
-3. Put a piece of cable on the floor between the generator and the battery, and another on the floor under the fuse box. The lights on the fuse box turn green, and the battery starts to fill.
+1. Go down the hatch to the cellar, with a torch. The generator is behind the ladder, with the breaker and the battery on its right. There's coal and power cable in the chest beside them.
+2. Put coal in the generator. The battery starts to fill, and the lights on the machines upstairs come on.
+3. Wait until the battery has a few bars, and switch the breaker off. Everything keeps running, on what's in the battery. Switch it back on.
 
 ### Set up the beacon
 
@@ -193,7 +193,7 @@ Before your demo, make sure you can show your TA:
 - [ ] the beacon light placed on the deck on the roof
 - [ ] a switch inside the house, wired to the light
 - [ ] the beacon light turning on and off as you flip its switch
-- [ ] the generator, the battery and the fuse box joined by power cable
+- [ ] coal in the generator, and the house still running with the breaker off
 - [ ] the house light, on only when its switch is on and it's dark outside
 - [ ] on the battery, how long your coal will last with the house light on, and with it off
 

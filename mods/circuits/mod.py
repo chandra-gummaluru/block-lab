@@ -48,7 +48,7 @@ def setup(api):
         disp = 'Copper wire' if colour == 'copper' else f'Copper wire ({colour} band)'
         api.blocks.define(n, display=disp, texture={'top': tx.cable(colour, False), 'side': tx.cable(colour, False), 'bottom': tx.cable(colour, False, True)}, hardness=0.1, mount=True, shape='wire', group=colour,
                           listed=None if colour == 'copper' else False)
-        api.blocks.define(f'{n}_on', display=f'{disp}, carrying a 1', texture={'top': tx.cable(colour, True), 'side': tx.cable(colour, True), 'bottom': tx.cable(colour, True, True)}, hardness=0.1, mount=True, drops=n, light=4,
+        api.blocks.define(f'{n}_on', display=f'{disp}, carrying a 1', texture={'top': tx.cable(colour, True), 'side': tx.cable(colour, True), 'bottom': tx.cable(colour, True, True)}, hardness=0.1, mount=True, drops=n,
                           shape='wire', group=colour)
         cat.add(f'wire:{colour}', {'kind': 'wire', 'display': disp, 'ports': []}, [f'circuits:{n}', f'circuits:{n}_on'])
 
@@ -58,7 +58,7 @@ def setup(api):
         for ew in (False, True):
             n = {(False, False): 'cross', (True, False): 'cross_ns', (False, True): 'cross_ew', (True, True): 'cross_on'}[ns, ew]
             looks[ns, ew] = f'circuits:{n}'
-            api.blocks.define(n, display='Crossover (two wires that don\'t touch)', hardness=0.1, mount=True, drops='cross', light=4 if ns or ew else 0, shape='model',
+            api.blocks.define(n, display='Crossover (two wires that don\'t touch)', hardness=0.1, mount=True, drops='cross', shape='model',
                               connects=['front', 'back', 'left', 'right'], over=True, feeds=['front', 'back', 'left', 'right'], texture=tx.crossing(ns, ew), parts=[
                                   {'box': [0, 0, 6, 16, 1, 10], 'tex': 'ew'},
                                   {'box': [6, 0, 0, 10, 1, 3], 'tex': 'ns'}, {'box': [6, 0, 13, 10, 1, 16], 'tex': 'ns'},
