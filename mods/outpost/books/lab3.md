@@ -2,7 +2,7 @@
 
 Winter is coming, and before you can keep the house warm and the greenhouse alive, you need to know how cold it is, inside and out. Temperature is measured in *notches*. Water freezes at 0 notches: above that, rain falls and the lake flows; below it, it snows and the lake ices over.
 
-There are three thermometers: one outside, one inside the house and one in the greenhouse. On the back wall of the house, across from the door, is an empty temperature board: five cover plates in a row. Print a dial and four 7-segment displays at the Fabricator, and hang them on it, from left to right:
+There are three thermometers: one outside, one inside the house and one in the greenhouse. On the back wall of the house, across from the door, is an empty temperature display: five cover plates in a row, beside the indoor thermometer. Print a dial and four 7-segment displays at the Fabricator, and hang them on it, from left to right:
 
 - the dial on `sel1`, to choose which temperature to show
 - a display on `lbl1`, to say which one you're looking at

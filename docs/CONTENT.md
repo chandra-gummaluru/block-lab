@@ -32,6 +32,12 @@ Each workstation makes its own kind of thing. Right-click one to see what it can
 | Anvil | 7 iron ingots | plates, rods, wire, nails, tools, blocks of metal (and back to ingots), iron doors and trapdoors, lanterns |
 | Dye vat | planks | dyes from flowers, cactus, coal, nuts and limestone; dyed wool; mixed colours |
 
+The kitchen counter, the brick oven and the stove have slots (`blocklab/kitchen.py`): a recipe card, the ingredients, and what's made. The oven and the
+stove also take coal or charcoal (a piece lasts 40 seconds) and have a dial that turns them on. They make as many as there are ingredients for, even with
+nobody watching, and turn themselves off when that's done or the fuel is gone. Every dish has a card, `recipe_<dish>`, made at the carpenter's bench from planks.
+
+A **pressure plate** (2 cobblestone) opens the doors beside it while somebody stands on it, and closes them again when they've gone through (`blocklab/plates.py`).
+
 Pliers (3 iron ingots and 2 sticks, crafted by hand on a 3 x 3 grid) are the only thing that takes out wires, circuit parts, pipes and machines with pins.
 
 The kiln and furnace burn **fuel** (coal, or charcoal made in the kiln) and take **time**: the screen shows how long one
@@ -94,6 +100,9 @@ boxes and a recipe.
 Where seeds come from: tall grass sometimes has wheat, barley, oat or rye seeds, and ripe wild crops now and then
 come up on grass in the biome they come from (maize, tomatoes and beans in savanna and jungle; cabbage, garlic and
 peas in forests...). In creative mode they're all in the item list.
+
+Woodland animals (deer, foxes, rabbits, squirrels, hedgehogs), and bees, butterflies, songbirds and ducks turn up near the players.
+In a shared world the server moves them (`blocklab/wildlife.py`), so everyone sees the same ones, and there are never any predators. Turn them off with the world's `animals` setting.
 
 Animals: hens (plains, savanna, jungle) lay eggs every few minutes; right-click a grown cow or goat with an empty
 wooden pail to milk it (once every two minutes). A pail also fills from any water, by hand or placed beside it. Hens like seeds, cows and sheep like grain.

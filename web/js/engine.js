@@ -8,7 +8,7 @@ export const CHUNK = 16, HEIGHT = 128, SEA = 40, LAYER = CHUNK * CHUNK, FLAT_H =
 export const DAY_LENGTH = 600;            // seconds for one full day + night
 export const TICK = 0.05;                 // seconds per tick (20 ticks per second)
 export const REACH = 5;                   // block reach in blocks
-export const MAX_ANIMALS = 60;
+export const MAX_ANIMALS = 44;
 export const PROTOCOL_VERSION = 2;
 export const TOOL_DUR = { 1: 60, 2: 130, 3: 250, 4: 500 };   // uses per tier; a tool's own `dur` overrides
 export const toolDur = t => t.dur ?? TOOL_DUR[t.tier];
@@ -151,7 +151,7 @@ function sits(b, id) {
 /** How far down the block at (x, y, z) is drawn: half a block on a half slab, or on something that's half a block down itself (a screen on a computer). */
 export function sunk(x, y, z, at = getBlock, metaAt = getMeta) {
   for (let id = at(x, y, z); SITS[id] && !(BLOCKS[id].mount && metaAt(x, y, z) >> 2 & 7);) {
-    id = at(x, --y, z);
+    const shelf = MODEL[id]?.shelf; id = at(x, --y, z); if (shelf && SHAPE[id] !== 1) return 0;
     if (SHAPE[id] === 1) return metaAt(x, y, z) === 0 ? 0.5 : 0;
   }
   return 0;

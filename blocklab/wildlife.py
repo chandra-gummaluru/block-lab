@@ -1,0 +1,278 @@
+"""The animals of a world, the same ones for everybody in it. The server decides where each one goes, a stretch at a time: a path, how fast, and since when.
+Players are only told when one sets off, so it costs little, and their browsers (web/js/critters.js) work out where along it the animal is. They're kept near
+the players: what's left behind goes, and others turn up a little way off.
+
+Bees, butterflies, songbirds and ducks are the server's in every world. Whoever plays alone has the bigger animals, and the predators, in their own browser
+(web/js/animals.js); in a shared world those come from here too, without the predators."""
+import math
+import random
+
+TICK = 0.05
+#         speed, health, height in blocks, shy of people, what it drops
+LAND = {'cow': (1.3, 10, 2, 0, [('raw_meat', 1, 3)]), 'sheep': (1.1, 8, 2, 0, [('raw_meat', 1, 2), ('wool', 1, 2)]), 'chicken': (1.0, 4, 1, 0, [('raw_meat', 1, 1)]), 'deer': (2.0, 8, 2, 1, [('raw_meat', 1, 3)]),
+        'rabbit': (2.2, 3, 1, 1, [('raw_meat', 1, 1)]), 'fox': (2.1, 6, 1, 1, []), 'squirrel': (2.4, 2, 1, 1, []), 'hedgehog': (0.6, 3, 1, 0, []), 'goat': (1.5, 8, 2, 0, [('raw_meat', 1, 2)]),
+        'penguin': (0.9, 6, 1, 0, []), 'frog': (1.6, 3, 1, 0, []), 'capybara': (1.0, 8, 1, 0, [('raw_meat', 1, 2)])}
+FISH = (1.6, 2, 1, 0, [('raw_fish', 1, 1)])
+LIKES = {'cow': ('plant_fiber', 'apple', 'carrot', 'wheat', 'barley'), 'sheep': ('plant_fiber', 'carrot', 'wheat', 'oats'), 'goat': ('plant_fiber', 'apple', 'cabbage'),
+         'chicken': ('wheat_seeds', 'barley_seeds', 'oats_seeds', 'rye_seeds', 'maize_seeds', 'sunflower_seeds'), 'deer': ('apple', 'carrot', 'berries'), 'rabbit': ('carrot', 'berries'), 'fox': ('berries', 'raw_fish'),
+         'squirrel': ('apple', 'berries'), 'hedgehog': ('berries', 'mushroom_brown'), 'capybara': ('berries', 'apple'), 'penguin': ('raw_fish',), 'frog': ('berries',)}
+MOST = {'land': 13, 'fish': 5, 'duck': 5, 'bird': 7, 'bee': 5, 'butterfly': 4}       # around each player
+RING = {'land': (22, 42), 'fish': (10, 34), 'duck': (16, 40), 'bird': (18, 36), 'bee': (7, 22), 'butterfly': (7, 22)}      # how far off they turn up
+FAR, NEAR = 72, 48            # blocks: farther than this from everybody, it goes; closer, it counts as being around someone
+LOVE, REST, GROW = 30, 300, 600      # seconds: in love, until the next time, and until a baby is grown
+GROUND = {'grass', 'dirt', 'coarse_dirt', 'podzol', 'mud', 'sand', 'red_sand', 'gravel', 'snow_block', 'stone', 'moss_block', 'ice', 'packed_ice'}
+
+
+class Creature:
+    def __init__(self, id, kind, x, y, z, yaw):
+        self.id, self.kind, self.seed, self.yaw = id, kind, random.randrange(1 << 16), yaw
+        self.group = kind if kind in MOST else 'land'
+        self.speed, self.hp, self.tall, self.shy, self.drops = LAND.get(kind) or FISH
+        self.mode, self.path, self.pace, self.since, self.until, self.rise = 'rest', [(x, y, z)], 0, 0, 0, 0
+        self.born, self.love, self.ready, self.home, self.scared = None, 0, 0, (x, y, z), 0
+
+
+class Wildlife:
+    def __init__(self, room):
+        self.room = room; self.rng = random.Random(); self.clear()
+
+    def clear(self): self.all, self.next, self.now, self.news, self.gone, self.was = {}, 1, 0.0, set(), [], {}
+
+    # ----- where they are -----
+    def at(self, c):
+        """Where it is now: the same sum as in critters.js."""
+        p, t = c.path, self.now - c.since
+        if len(p) == 1: return p[0]
+        if c.mode == 'fly':
+            k = min(1, t / max(.01, c.until - c.since)); e = k * k * (3 - 2 * k); a, b = p
+            return (a[0] + (b[0] - a[0]) * e, a[1] + (b[1] - a[1]) * e + math.sin(k * math.pi) * c.rise, a[2] + (b[2] - a[2]) * e)
+        d = t * c.pace
+        for a, b in zip(p, p[1:]):
+            n = math.dist(a, b) if c.mode == 'flit' else math.hypot(b[0] - a[0], b[2] - a[2])
+            if d <= n:
+                k = d / n if n else 1
+                return (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * (k if c.mode != 'walk' else max(0, min(1, (k - (.1 if b[1] > a[1] else .5)) / .4))), a[2] + (b[2] - a[2]) * k)
+            d -= n
+        return p[-1]
+
+    def go(self, c, mode, path, pace, stay=None, rise=0):
+        """Sets it off along a path (or has it stay where it is, for stay seconds), and tells everybody."""
+        n = sum(math.dist(a, b) if mode == 'flit' else math.hypot(b[0] - a[0], b[2] - a[2]) for a, b in zip(path, path[1:]))
+        c.mode, c.path, c.pace, c.since, c.rise = mode, path, pace, self.now, rise; c.until = self.now + (stay if stay is not None else n / pace)
+        if len(path) > 1: a, b = path[-2:]; c.yaw = math.atan2(a[0] - b[0], a[2] - b[2])
+        self.news.add(c.id)
+
+    def entry(self, c):
+        g = 1 if c.born is None else min(1, round((self.now - c.born) / GROW, 2))
+        return [c.id, c.kind, c.seed, c.mode, round(c.pace, 2), round(self.now - c.since, 2), round(c.until - c.since, 2), round(c.yaw, 2), round(c.rise, 1), g, [round(v, 2) for p in c.path for v in p]]
+
+    # ----- the lie of the land -----
+    def block(self, x, y, z): return self.room.registry.blocks[self.room.world.get_block(x, y, z)]
+    def loaded(self, x, z): return (x >> 4, z >> 4) in self.room.world.chunks
+    def top(self, x, z): return self.room.world.top_at(x, z) if self.loaded(x, z) else -1
+    def open(self, x, y, z): b = self.block(x, y, z); return not b.solid and b.name != 'water'
+    def stands(self, x, y, z, tall): b = self.block(x, y - 1, z); return b.name in GROUND and all(self.open(x, y + k, z) for k in range(tall))
+    def wet(self, x, y, z): return self.block(x, y, z).name == 'water'
+
+    def step(self, x, y, z, tall):
+        """The height it would stand at in that column, coming from height y, or None."""
+        if not self.loaded(x, z): return None
+        return next((q for q in (y, y + 1, y - 1, y - 2) if self.stands(x, q, z, tall)), None)
+
+    def floats(self, x, z):
+        """The height of the water's surface there, if there's open water, else None."""
+        y = self.top(x, z); return y + .82 if y > 0 and self.wet(x, y, z) else None
+
+    def ground(self, x, z):
+        """The natural ground under the trees at a column, or None: not on roofs, decks or fields."""
+        y = self.top(x, z)
+        while y > 1:
+            b = self.block(x, y, z)
+            if b.name in GROUND: return y + 1
+            if b.solid and not any(w in b.name for w in ('leaves', 'log')) or b.name == 'water': return None
+            y -= 1
+
+    def flower(self, x, z, r):
+        for _ in range(24):
+            a, b = int(math.floor(x + self.rng.uniform(-r, r))), int(math.floor(z + self.rng.uniform(-r, r))); y = self.top(a, b)
+            if y > 0 and ((n := self.block(a, y, b)).name.startswith('flower') or n.name == 'berry_bush' or n.name == 'sunflower'): return (a + .5, y + (1.15 if n.solid else .85), b + .5)
+
+    def perch(self, x, z, r):
+        """Somewhere a bird would sit: a treetop, a roof or, more often than not, the open ground, where people can see it."""
+        got = []
+        for _ in range(12):
+            a, b = int(math.floor(x + self.rng.uniform(-r, r))), int(math.floor(z + self.rng.uniform(-r, r))); y = self.top(a, b)
+            if y > 0 and self.block(a, y, b).solid: got.append((a + .5, y + 1, b + .5))
+            if len(got) == 3: break
+        return None if not got else got[0] if self.rng.random() < .35 else min(got, key=lambda p: p[1])
+
+    # ----- deciding what to do next -----
+    def people(self): return [p for p in self.room.players.values()]
+    def closest(self, x, z): return min(((math.hypot(p.pos[0] - x, p.pos[2] - z), p) for p in self.people()), key=lambda q: q[0], default=(1e9, None))
+
+    def line(self, c, at, yaw, far):
+        """A walk that way, cell by cell, as far as it can go."""
+        dx, dz, x, y, z = -math.sin(yaw), -math.cos(yaw), *at; cx, cz, cy = int(math.floor(x)), int(math.floor(z)), int(round(y)); path = [at]
+        for k in range(1, int(far * 2) + 1):
+            nx, nz = int(math.floor(x + dx * k / 2)), int(math.floor(z + dz * k / 2))
+            if (nx, nz) == (cx, cz): continue
+            if c.kind == 'fish':
+                if not all(self.wet(a, cy, b) for a, b in ((nx, nz), (cx, nz), (nx, cz))): break
+                up = self.rng.choice((0, 0, 0, 1, -1)); ny = cy + up if self.wet(nx, cy + up, nz) and self.wet(nx, cy + up + 1, nz) else cy; spot = (nx + .5, ny + .3, nz + .5)
+            elif c.kind == 'duck':
+                if self.floats(nx, nz) != at[1] or self.floats(cx, nz) is None or self.floats(nx, cz) is None or self.floats(nx + (dx > 0) - (dx < 0), nz + (dz > 0) - (dz < 0)) is None: break
+                ny = cy; spot = (nx + .5, at[1], nz + .5)
+            else:
+                ny = self.step(nx, cy, nz, c.tall)
+                if ny is None or nx != cx and nz != cz and (self.step(cx, cy, nz, c.tall) is None or self.step(nx, cy, cz, c.tall) is None): break      # not round a corner through a wall
+                spot = (nx + .5, ny, nz + .5)
+            path.append(spot); cx, cz, cy = nx, nz, ny
+        return path
+
+    def wander(self, c, yaw=None, wide=math.pi, far=None, fast=1):
+        at = self.at(c); best = [at]
+        for k in range(7):
+            p = self.line(c, at, (c.yaw if yaw is None else yaw) + self.rng.uniform(-wide, wide) * (1 if k < 4 else 2), far or self.rng.uniform(3, 9))
+            if len(p) > len(best): best = p
+            if len(best) > (3 if far is None else 6): break
+        if len(best) == 1: self.go(c, 'rest', best, 0, stay=self.rng.uniform(1, 3)); return
+        self.go(c, 'walk', best, c.speed * fast * (.35 if c.kind == 'duck' and fast == 1 else 1))
+
+    def think(self, c):
+        x, y, z = at = self.at(c); r = self.rng; d, p = self.closest(x, z)
+        if c.kind == 'bird':
+            if c.mode == 'rest':
+                to = self.perch(x, z, 14)
+                if to: self.fly(c, to); return
+            self.go(c, 'rest', [at], 0, stay=r.uniform(3, 11)); return
+        if c.kind in ('bee', 'butterfly'):
+            if c.mode == 'rest': to = self.flower(x, z, 10) or tuple(v + r.uniform(-1.5, 1.5) * (k != 1) for k, v in enumerate(c.home)); self.go(c, 'flit', [at, to], 2.2 if c.kind == 'bee' else 1.3)
+            else: self.go(c, 'rest', [at], 0, stay=r.uniform(1.5, 6))
+            return
+        if c.group == 'land':
+            cx, cz = int(math.floor(x)), int(math.floor(z)); ny = self.step(cx, int(round(y)), cz, c.tall)      # somebody may have dug it away, or built there
+            if ny is None: ny = self.ground(cx, cz)
+            if ny is None: self.remove(c); return
+            if ny != round(y): c.path = [(x, ny, z)]; c.mode = 'rest'; self.news.add(c.id)
+            mate = self.mate(c)
+            if mate: q = self.at(mate); self.wander(c, math.atan2(x - q[0], z - q[2]), .3, max(1, min(8, math.dist(at, q)))); return
+        if c.mode == 'walk' and r.random() < .75: self.go(c, 'rest', [at], 0, stay=r.uniform(2, 7))
+        elif c.born is not None and (m := min((o for o in self.all.values() if o.kind == c.kind and o.born is None), key=lambda o: math.dist(self.at(o), at), default=None)) and math.dist(self.at(m), at) > 4: q = self.at(m); self.wander(c, math.atan2(x - q[0], z - q[2]), .4)
+        elif p and d > 13 and c.group == 'land' and r.random() < .4: self.wander(c, math.atan2(x - p.pos[0], z - p.pos[2]), .6)      # they drift your way, up to a point
+        else: self.wander(c)
+
+    def fly(self, c, to):
+        a = self.at(c); d = math.hypot(to[0] - a[0], to[2] - a[2]); self.go(c, 'fly', [a, to], 1, stay=.8 + d / 6, rise=1.5 + d * .22)
+
+    def scare(self, c, x, z):
+        """Away from there, quickly."""
+        a = self.at(c); c.scared = self.now + 2.5
+        if c.kind == 'bird':
+            for _ in range(4):
+                t = math.atan2(a[2] - z, a[0] - x) + self.rng.uniform(-1, 1); d = self.rng.uniform(14, 28); to = self.perch(a[0] + math.cos(t) * d, a[2] + math.sin(t) * d, 4)
+                if to: self.fly(c, to); return
+        else: self.wander(c, math.atan2(x - a[0], z - a[2]), .5, 9, 2.2)
+
+    def look_out(self):
+        """The shy ones run from somebody running, and birds and ducks from anybody close."""
+        run = {}
+        for p in self.people():
+            o = self.was.get(p.id); self.was[p.id] = p.pos; run[p.id] = o is not None and math.hypot(p.pos[0] - o[0], p.pos[2] - o[2]) / (4 * TICK) > 5
+        for c in list(self.all.values()):
+            if c.scared > self.now or c.mode == 'fly' or not (c.shy or c.kind in ('bird', 'duck')): continue
+            a = self.at(c)
+            for p in self.people():
+                d = math.dist(p.pos, a)
+                if d < (4.5 if c.kind in ('bird', 'duck') else 7 if run[p.id] else 1.8): self.scare(c, p.pos[0], p.pos[2]); break
+
+    # ----- coming and going -----
+    def add(self, kind, x, y, z):
+        c = Creature(self.next, kind, x, y, z, self.rng.uniform(-math.pi, math.pi)); self.next += 1; self.all[c.id] = c
+        self.go(c, 'rest', [(x, y, z)], 0, stay=self.rng.uniform(.2, 5)); return c
+
+    def remove(self, c): self.all.pop(c.id, None); self.news.discard(c.id); self.gone.append(c.id)
+
+    def turn_up(self, group, p):
+        r = self.rng; a, b = RING[group]; t, d = r.uniform(0, math.tau), r.uniform(a, b); x, z = p.pos[0] + math.cos(t) * d, p.pos[2] + math.sin(t) * d; cx, cz = int(math.floor(x)), int(math.floor(z))
+        if not self.loaded(cx, cz) or self.closest(x, z)[0] < a - 1: return
+        if group == 'land':
+            ch = self.room.world.chunks[(cx >> 4, cz >> 4)]; kinds = [k for k in self.room.registry.biomes[ch.biome[(cx & 15) + (cz & 15) * 16]]['animals'] if k in LAND]; y = self.ground(cx, cz)
+            if not kinds or y is None: return
+            kind = r.choice(kinds)
+            if self.stands(cx, y, cz, LAND[kind][2]):
+                self.add(kind, cx + .5, y, cz + .5)
+                if kind == 'deer' and r.random() < .5 and self.step(cx + 1, y, cz, 2) is not None: self.add(kind, cx + 1.5, self.step(cx + 1, y, cz, 2), cz + .5)
+        elif group == 'fish':
+            y = self.top(cx, cz) - r.randint(1, 3)
+            if y > 1 and self.wet(cx, y, cz) and self.wet(cx, y + 1, cz): self.add('fish', cx + .5, y + .3, cz + .5)
+        elif group == 'duck':
+            y = self.floats(cx, cz)
+            if y is not None and all(self.floats(cx + i, cz + j) == y for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))): self.add('duck', cx + .5, y, cz + .5)
+        else:
+            at = self.perch(x, z, 3) if group == 'bird' else self.flower(x, z, 5)
+            if at and self.closest(at[0], at[2])[0] > 5: self.add(group, *at)
+
+    def wanted(self, group, p):
+        if group in ('bee', 'butterfly'):
+            x, z = int(p.pos[0]), int(p.pos[2]); ch = self.room.world.chunks.get((x >> 4, z >> 4))
+            if self.room.weather != 'clear' or ch and self.room.registry.biomes[ch.biome[(x & 15) + (z & 15) * 16]]['precip'] == 'snow': return False
+        return group in ('land', 'fish', 'duck') or .01 < self.room.day_time < .49      # the rest sleep at night
+
+    def manage(self):
+        groups = [g for g in MOST if not self.room.single or g not in ('land', 'fish')]; ps = self.people()
+        for c in list(self.all.values()):
+            a = self.at(c); d, p = self.closest(a[0], a[2])
+            if d > FAR or p and d > 12 and not self.wanted(c.group, p): self.remove(c)
+            elif c.born is not None and self.now - c.born > GROW: c.born = None; self.news.add(c.id)
+        where = [(c.group, *self.at(c)) for c in self.all.values()]
+        for p in ps:
+            for g in groups:
+                n = sum(1 for k, x, _, z in where if k == g and abs(x - p.pos[0]) < NEAR and abs(z - p.pos[2]) < NEAR)
+                if n < MOST[g] and self.wanted(g, p): self.turn_up(g, p)
+
+    # ----- what people do to them -----
+    def hit(self, p, id, damage):
+        c = self.all.get(id)
+        if not c or c.group not in ('land', 'fish') or math.dist(self.at(c), p.pos) > 9: return
+        c.hp -= max(1, min(12, damage))
+        if c.hp > 0: self.room.broadcast({'t': 'wild', 'hurt': id}); self.scare(c, p.pos[0], p.pos[2]); return
+        a = self.at(c); self.remove(c)
+        if c.born is None and c.drops: p.send({'t': 'wild', 'drops': [[i, self.rng.randint(lo, hi)] for i, lo, hi in c.drops], 'at': [round(v, 2) for v in a]})
+
+    def feed(self, p, id, item):
+        c = self.all.get(id)
+        if not c or item not in LIKES.get(c.kind, ()) or math.dist(self.at(c), p.pos) > 9: return
+        ok = c.born is not None or c.ready <= self.now
+        if ok and c.born is not None: c.born -= GROW * .1; self.news.add(id)
+        elif ok: c.love = self.now + LOVE; self.room.broadcast({'t': 'wild', 'love': id})
+        p.send({'t': 'wild', 'fed': id, 'ok': ok})
+
+    def mate(self, c):
+        """Another one in love, close by. Once they meet there's a baby."""
+        if c.love <= self.now: return None
+        a = self.at(c); o = min((o for o in self.all.values() if o is not c and o.kind == c.kind and o.love > self.now), key=lambda o: math.dist(self.at(o), a), default=None)
+        if not o or math.dist(self.at(o), a) > 14: return None
+        if math.dist(self.at(o), a) < 2.2:
+            c.love = o.love = 0; c.ready = o.ready = self.now + REST; b = self.add(c.kind, *a); b.born = self.now; self.room.broadcast({'t': 'wild', 'born': b.id}); return None
+        return o
+
+    # ----- every tick -----
+    def on(self): s = self.room.world.settings; return s.get('animals', True) and s.get('worldType', 'normal') == 'normal'
+
+    def tick(self):
+        self.now += TICK; n = self.room.world.tick_count
+        if not self.on() or not self.room.players:
+            for c in list(self.all.values()): self.remove(c)
+        else:
+            if n % 4 == 0: self.look_out()
+            if n % 10 == 0: self.manage()
+            for c in list(self.all.values()):
+                if c.until <= self.now and c.id in self.all: self.think(c)
+        if self.news or self.gone:
+            self.room.broadcast({'t': 'wild', 'list': [self.entry(self.all[i]) for i in self.news if i in self.all], 'gone': self.gone}); self.news, self.gone = set(), []
+
+    def message(self, p, m):
+        id = m.get('id')
+        if not isinstance(id, int): return
+        if m.get('op') == 'hit' and isinstance(m.get('n'), (int, float)): self.hit(p, id, m['n'])
+        elif m.get('op') == 'feed' and isinstance(m.get('item'), str): self.feed(p, id, m['item'])

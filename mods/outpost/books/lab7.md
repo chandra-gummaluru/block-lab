@@ -6,7 +6,7 @@ The robot has a camera, and every few seconds it sends back a picture of the blo
 
 There's the computer you salvaged from the cockpit, with its screen and keyboard. The robot has a radio built in, and you'll attach another radio to the computer, so the two can talk. Every radio has a link address: set the computer's radio to the same link address as the robot's, and they're connected. Someone has to go down to the robot once to read its link address: follow the cave from its opening in the rocky hill, past the greenhouse, all the way to the bottom, and right-click the robot. Take torches, food and warm clothes. Then print a radio at the Fabricator and plug it into the computer.
 
-The long black chip beside the computer is its serial bus. Each block of it is a socket for one device, with a light that's on when something is plugged in, so there's no wiring pin by pin. The disk drive, the Fabricator and the chip tester are in sockets 0 to 2, and socket 3, at the window end of the bench, is empty. Put the radio on the bench right behind that socket, and its light comes on:
+The long black chip on the bench is its serial bus. Each block of it is a socket for one device, with a light that's on when something is plugged in, so there's no wiring pin by pin. The disk drive, the Fabricator and the chip tester are in sockets 0 to 2, and socket 3, at the window end of the bench, is empty. Put the radio on the bench right behind that socket, and its light comes on:
 
 ![The computer and its serial bus, with the radio in socket 3.](computer-bus.png)
 
@@ -14,7 +14,7 @@ A device also works from further away if a bus cable runs from it to its socket.
 
 ## The Computer
 
-Your program lives on a disk. There are blank ones on the shelf over the bench, and the Fabricator prints more. Right-click the disk drive and put one in, then right-click the computer. The disk drive is number 0:
+Your program lives on a disk. There are blank ones on the first shelf over the bench, and the Fabricator prints more. Right-click the disk drive and put one in, then right-click the computer. The disk drive is number 0:
 
 | Command | What it does |
 |---|---|

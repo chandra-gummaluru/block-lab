@@ -197,9 +197,18 @@ function planIcon(of) {
   pg.putImageData(d, 0, 0); g.drawImage(p, (64 - p.width * k) >> 1, (64 - p.height * k) >> 1, p.width * k, p.height * k);
   return c.toDataURL();
 }
+/** A recipe card: cream card with a red line across the top, and the dish on it. */
+function dishIcon(of) {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
+  const box = (x, y, w, h, col) => { g.fillStyle = col; g.fillRect(x * 4, y * 4, w * 4, h * 4); };
+  box(1, 0, 14, 16, '#7a5c3a'); box(1.5, .5, 13, 15, '#f1e4c4'); box(1.5, 2, 13, .5, '#c8503c'); box(1.5, 14, 13, .5, '#d9c79c'); box(1.5, 12.5, 13, .5, '#d9c79c');
+  const art = artOf(of), k = Math.max(1, Math.floor(44 / Math.max(art.width, art.height))); g.drawImage(art, (64 - art.width * k) >> 1, 34 - ((art.height * k) >> 1), art.width * k, art.height * k);
+  return c.toDataURL();
+}
 export function icon(name) {
   if (iconCache[name]) return iconCache[name];
   if (ITEMS[name].plan) return iconCache[name] = planIcon(ITEMS[name].plan);
+  if (ITEMS[name].dish) return iconCache[name] = dishIcon(ITEMS[name].dish);
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const g = c.getContext('2d'); g.imageSmoothingEnabled = false;
   const art = artOf(name);

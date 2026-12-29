@@ -33,7 +33,7 @@
     {"name": "flower_yellow", "display": "Yellow Flower", "tex": "flower_yellow", "hardness": 0, "cross": true},
     {"name": "flower_blue", "display": "Blue Flower", "tex": "flower_blue", "hardness": 0, "cross": true},
     {"name": "dead_bush", "display": "Dead Bush", "tex": "dead_bush", "hardness": 0, "drops": [["stick", 1, 2, 1]], "cross": true},
-    {"name": "campfire", "display": "Campfire", "tex": "campfire", "hardness": 0.5, "drops": [["stick", 2, 2, 1]], "cross": true, "light": 13},
+    {"name": "campfire", "display": "Campfire", "tex": "campfire", "hardness": 0.5, "drops": [["stick", 2, 2, 1]], "shape": "model", "solid": false, "light": 13},
     {"name": "torch", "display": "Torch", "tex": "torch", "hardness": 0, "cross": true, "light": 9},
     {"name": "mushroom_brown", "display": "Brown Mushroom", "tex": "mushroom_brown", "hardness": 0, "cross": true},
     {"name": "mushroom_red", "display": "Red Mushroom", "tex": "mushroom_red", "hardness": 0, "cross": true},

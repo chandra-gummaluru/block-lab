@@ -14,6 +14,8 @@ import { forceWeather } from './ui.js';
 import { setWeather, weather } from './weather.js';
 import { FRESH_STATS, player } from './player.js';
 import { $, showScreen, toast } from './ui.js';
+import { animals, removeAnimal } from './animals.js';
+import { wildMessage } from './critters.js';
 import { clearWorld, courseEvent, courseHello, enterWorld, formError, renderTitle, savedSession } from './save.js';
 import { emit } from './scripting.js';
 import { bookEvent } from './staff.js';
@@ -122,6 +124,7 @@ async function handle(data) {
       for (const [id, x, y, z, yaw, , torch] of msg.list) { const o = net.others.get(id); if (o) { o.target.set(x, y, z); o.yaw = yaw; carries(o, torch); } }
       break;
     case 'chat': chatLine(msg.from, msg.text, msg.color); emit('chat', { from: msg.from, text: msg.text }); break;
+    case 'wild': wildMessage(msg); break;
     case 'mod': netModHooks.message(msg.mod, msg.type, msg.data); break;
     case 'clock':
       G.dayTime = msg.dayTime; setTickCount(msg.tick);
@@ -149,7 +152,8 @@ function applyTextures() {
 }
 function applyServerSettings(s) {
   Object.assign(settings, s);
-  if (!net.single) { settings.animals = false; settings.predators = false; }   // animals live in each browser, so a shared world has none for now
+  if (!net.single) settings.predators = false;   // in a shared world the animals are the server's (wildlife.py), and it has no predators
+  if (!settings.animals) for (const a of [...animals]) removeAnimal(a);
 }
 
 async function onWelcome(msg) {

@@ -15,6 +15,9 @@ from pathlib import Path
 
 from .registry import Registry
 from .books import Books, CHECK_TICKS
+from .kitchen import Kitchen
+from .plates import Plates
+from .wildlife import Wildlife
 from .world import World, make_world, DEFAULT_SETTINGS
 from .worldgen import CHUNK, HEIGHT, LAYER
 from .mods import ModHost, find_mods, ModError
@@ -75,6 +78,7 @@ class Room:
         self.placing = None
         self.box_notes = {}         # (x, y, z) -> what the window of a machine with slots says (api.boxes.note)
         self.books = Books(self)
+        self.kitchen, self.plates, self.wildlife = Kitchen(self), Plates(self), Wildlife(self)
         self.group = None           # whose copy of a course's world this is (None: the template, or no course)
         self.world_rules = None     # a course world's settings, the same for every group's copy (None outside a course)
         self.tz = None              # a course world's time zone (None outside a course: this machine's)
@@ -123,7 +127,7 @@ class Room:
         rules.install(self.registry)
         self.books.define(self.registry)
         self.mods = ModHost(self)
-        self.world = None
+        self.world = None; self.wildlife.clear()
         for mid in mod_ids:   # mods first: saved blocks are translated by name, so mod blocks must exist
             folder, manifest = available[mid]
             self.mods.load(mid, folder, manifest)
@@ -211,6 +215,7 @@ class Room:
                 'tutorial': (saved or {}).get('tutorial') != 'done' and not (self.group and p.local),
                 'mods': [{'id': m, 'name': self.available_mods[m][1]['name'], 'version': self.available_mods[m][1]['version'],
                           'client': f'mods/{m}/client.js' if self.available_mods[m][1]['hasClient'] else None} for m in self.mod_ids]})
+        if self.wildlife.all: p.send({'t': 'wild', 'list': [self.wildlife.entry(c) for c in self.wildlife.all.values()], 'gone': []})
 
     def world_info(self):
         w = self.world
@@ -223,6 +228,7 @@ class Room:
             self.broadcast({'t': 'leave', 'id': p.id})
             self.system_chat(f'{p.name} left')
             self.mods.emit('player_leave', p.ref())
+            if not self.players: self.plates.release()
         self.log(f'- {p.name} ({len(self.players)} here)')
 
     def info(self, p):
@@ -294,7 +300,7 @@ class Room:
             if len(at) != 3 or not 0 <= side < 6 or not 0 < at[1] < HEIGHT or abs(at[0]) > 1e6 or abs(at[2]) > 1e6: return
             self.world.chunk(at[0] >> 4, at[2] >> 4)
             if self.world.takes_conduit(self.world.get_block(*at)): self.world.fit(at, side, msg.get('op'), msg.get('name') or '', turn)
-        elif t in ('boxGet', 'boxSet'):
+        elif t in ('boxGet', 'boxSet', 'boxTurn'):
             self.box_msg(p, t, msg)
         elif t == 'chat':
             text = str(msg.get('text', '')).strip()[:240]
@@ -312,6 +318,7 @@ class Room:
         elif t == 'state':   # the player's own things (inventory, health, where they are), kept with the world
             if isinstance(msg.get('data'), dict) and len(json.dumps(msg['data'])) < 200_000:
                 self.players_saved[p.key] = msg['data']; self.dirty = True
+        elif t == 'wild': self.wildlife.message(p, msg)
         elif t == 'admin' and (self.single or p.local):
             op, v = msg.get('op'), msg.get('value')
             if op == 'time' and isinstance(v, (int, float)): self.day_time = float(v) % 1; self.clock()
@@ -389,7 +396,7 @@ class Room:
         for p in self.players.values(): p.set_budget = min(400, p.set_budget + 40)
         self._stream_chunks()
         self.mods.emit('tick', w.tick_count)
-        w.tick()
+        w.tick(); self.kitchen.tick(); self.plates.tick(); self.wildlife.tick()
         for p in self.players.values():
             cx, cz = int(p.pos[0]) >> 4, int(p.pos[2]) >> 4
             w.random_ticks(cx, cz, KEEP_RADIUS)
@@ -458,6 +465,7 @@ class Room:
         w.chunk(x >> 4, z >> 4)
         size = self.registry.blocks[w.get_block(x, y, z)].extra.get('container')
         if not size: return
+        if t == 'boxTurn': self.kitchen.turn(p, (x, y, z)); return
         if t == 'boxSet':
             got = msg.get('slots')
             if not isinstance(got, list) or len(got) > size: return
@@ -467,9 +475,9 @@ class Room:
                 slots.append({'item': s['item'], 'count': s['count'], **{k: s[k] for k in ('dur', 'age', 'out') if isinstance(s.get(k), (int, float))}, **{k: s[k][:80] for k in ('book', 'title') if isinstance(s.get(k), str)}} if ok else None)
             w.boxes[key] = slots + [None] * (size - len(slots)); self.dirty = True
             self.broadcast({'t': 'box', 'at': [x, y, z], 'slots': w.boxes[key]}, except_=p)
-            self.mods.emit('box_change', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
+            self.kitchen.changed((x, y, z)); self.mods.emit('box_change', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
         else:
-            p.box = (x, y, z); self.mods.emit('box_open', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
+            p.box = (x, y, z); self.kitchen.changed((x, y, z)); self.mods.emit('box_open', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
             p.send({'t': 'box', 'at': [x, y, z], 'slots': w.boxes.get(key) or [None] * size, 'note': self.box_notes.get((x, y, z))})
 
     def set_box(self, at, slots=None, note=None):
@@ -514,6 +522,7 @@ class Room:
         reg = self.registry
         if self.world.jobs and reg.blocks[old].station and reg.blocks[new].station != reg.blocks[old].station:
             self.world.jobs.pop(f'{x},{y},{z}', None)   # breaking a furnace loses what was in it
+        elif self.world.jobs and reg.blocks[old].extra.get('cooker') and reg.blocks[new].extra.get('cooker') != reg.blocks[old].extra['cooker']: self.world.jobs.pop(f'{x},{y},{z}', None)
         self.pending.append([x, y, z, reg.blocks[new].name, meta]); self.dirty = True
         if self.mods.events.get('block_change'):
             self.mods.emit('block_change', {'x': x, 'y': y, 'z': z, 'from': reg.blocks[old].name, 'to': reg.blocks[new].name, 'meta': meta, 'cause': cause,

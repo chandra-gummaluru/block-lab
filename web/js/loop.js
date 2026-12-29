@@ -7,14 +7,16 @@ import { burnTorches } from './inventory.js';
 import { camera, crack, highlight, renderer, scene, shaderTime, updateLightUniforms, updateSky } from './render.js';
 import { updateWeather, weatherLabel } from './weather.js';
 import { EYE, keys, player, readInput, updatePlayer } from './player.js';
-import { animals, nightSpawns, renderAnimals, updateAnimals, updateFloaters } from './animals.js';
+import { updateEffects } from './effects.js';
+import { updateCritters } from './critters.js';
+import { animals, moreAnimals, nightSpawns, renderAnimals, updateAnimals, updateFloaters } from './animals.js';
 import { renderFishing, updateDrops, updateInteraction } from './interaction.js';
 import { updateSurvival } from './survival.js';
 import { $, renderHUD } from './ui.js';
 import { emit } from './scripting.js';
 import { updateSigns } from './signs.js';
 import { showInside } from './fittings.js';
-import { netTick, renderOthers } from './net.js';
+import { net, netTick, renderOthers } from './net.js';
 let signTick = 0;
 export let last = performance.now(), fps = 0, fpsAcc = 0, fpsN = 0;
 let titleView = false;
@@ -27,7 +29,7 @@ export function tick() {   // one fixed step of the whole world
   if (G.state === 'playing' || G.control) updateInteraction(TICK); else { highlight.visible = false; crack.visible = false; }
   if (G.state === 'playing' || G.control || G.state === 'title') updateDrops(TICK);
   updateSurvival(TICK); burnTorches();
-  if (settings.animals) { updateAnimals(TICK); nightSpawns(TICK); }
+  if (settings.animals) { updateAnimals(TICK); if (net.single) { moreAnimals(TICK); nightSpawns(TICK); } }
   // block rules, weather and the clock run on the server; between its clock messages the day moves on here too
   if (settings.daylight) G.dayTime = (G.dayTime + TICK / (settings.dayLength || DAY_LENGTH)) % 1;   // a world (or mod) can set its own day length in seconds
   netTick(tickCount);
@@ -62,7 +64,7 @@ export function frame(now) {
   camera.rotation.set(player.pitch, player.yaw, 0);
   renderAnimals(alpha); updateFloaters(dt); hooks.machinesFrame?.(alpha, dt); renderFishing(); renderOthers(dt);
   if (G.state !== 'paused') shaderTime.value += dt;
-  updateWeather(G.state === 'paused' ? 0 : dt);
+  updateWeather(G.state === 'paused' ? 0 : dt); updateEffects(G.state === 'paused' ? 0 : dt); updateCritters(G.state === 'paused' ? 0 : dt);
   updateSky(dt);
   updateLightUniforms();
   $('waterTint').classList.toggle('hidden', !player.headInWater || G.state === 'title');

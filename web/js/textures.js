@@ -797,16 +797,33 @@ const GEN = {
   // kitchen workstations
   quern_top: (g, r, P) => { GEN.polished(g, r, P); each((x, y) => { const d = Math.hypot(x - 7.5, y - 7.5); if (d < 6.5) px(g, x, y, d > 5.6 ? P[0] : d < 1.5 ? '#2a2a2a' : ((x * 7 + y * 3) % 5 ? P[2] : P[1])); }); sprite(g, ['hh', 'hh'], { h: '#8a6440' }, 11, 3); },
   counter_top: (g, r, P) => { GEN.polished(g, r, P); sprite(g, ['bbbbbb', 'bBBBBb', 'bBBBBb', 'bbbbbb'], { b: '#8a6440', B: '#c09060' }, 2, 8); sprite(g, ['.ww', 'ww.', 'k..'], { w: '#c8ccd4', k: '#3a2a1a' }, 10, 3); },
-  oven_side: (g, r, P) => {
-    GEN.bricks_clay(g, r, P);
-    sprite(g, ['..dddddddddd..', '.dddddddddddd.', 'ddoooooooooodd', 'ddoyyoyyoyyodd', 'ddooooooooood', 'dddddddddddddd'], { d: '#2a1a14', o: '#d0602a', y: '#ffd060' }, 1, 8);
+  embers: (g, r, P) => { fill(g, '#2a1814'); for (let i = 0; i < 70; i++) px(g, ri(r, S), ri(r, S), ['#ff9a2e', '#e4502a', '#ffd060', '#8a2a18', '#4a2018'][ri(r, 5)]); },
+  counter_side: (g, r, P) => {   // a stone top, a panel under it, and a foot
+    fill(g, P[2]); for (let y = 6; y < 13; y++) for (let x = 2; x < 14; x++) px(g, x, y, y === 6 || x === 2 ? P[1] : y === 12 || x === 13 ? P[4] : P[3]);
+    for (let x = 0; x < S; x++) { px(g, x, 0, '#d2cec2'); px(g, x, 1, '#b8b4a8'); px(g, x, 2, '#8c897f'); px(g, x, 3, P[0]); px(g, x, 14, P[0]); px(g, x, 15, '#2e2620'); }
   },
+  counter_front: (g, r, P) => {   // a drawer over two cupboard doors
+    GEN.counter_side(g, r, P);
+    const box = (x0, y0, x1, y1) => { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) px(g, x, y, y === y0 || x === x0 ? P[4] : y === y1 || x === x1 ? P[1] : P[3]); };
+    for (let y = 4; y < 14; y++) for (let x = 0; x < S; x++) px(g, x, y, P[0]);
+    box(1, 4, 14, 6); box(1, 8, 7, 13); box(8, 8, 14, 13);
+    for (const [x, y] of [[7, 5], [8, 5], [6, 10], [9, 10]]) px(g, x, y, '#d8dce2');
+  },
+  oven_side: (g, r, P, spec) => {   // the mouth of the oven; _on: with a fire in it
+    GEN.bricks_clay(g, r, P); const on = spec?.on;
+    sprite(g, ['..dddddddddd..', '.dddddddddddd.', 'ddoooooooooodd', 'ddoyyoyyoyyodd', 'ddoooooooooodd', 'dddddddddddddd'], on ? { d: '#2a1a14', o: '#d0602a', y: '#ffd060' } : { d: '#2a1a14', o: '#17100c', y: '#17100c' }, 1, 8);
+  },
+  oven_side_on: (g, r, P) => GEN.oven_side(g, r, P, { on: true }),
   stove_top: (g, r, P) => { fill(g, P[1]); for (const [cx, cy] of [[4, 4], [11, 4], [4, 11], [11, 11]]) each((x, y) => { const d = Math.hypot(x - cx, y - cy); if (d < 3) px(g, x, y, d < 1.5 ? P[0] : P[3]); }); },
-  stove_side: (g, r, P) => {
-    fill(g, P[2]); for (let k = 0; k < S; k++) { px(g, k, 0, P[4]); px(g, k, 1, P[3]); px(g, k, S - 1, P[0]); }
-    sprite(g, ['kkkkkkkkkk', 'kooooooook', 'koyyYYyyok', 'koyYYYYyok', 'kooooooook', 'kkkkkkkkkk'], { k: '#1a1a1e', o: '#c05020', y: '#ff9a30', Y: '#ffe080' }, 3, 6);
-    px(g, 3, 13, P[0]); px(g, 12, 13, P[0]); px(g, 3, 14, P[0]); px(g, 12, 14, P[0]);
+  stove_top_on: (g, r, P) => { GEN.stove_top(g, r, P); for (const [cx, cy] of [[4, 4], [11, 4], [4, 11], [11, 11]]) each((x, y) => { const d = Math.hypot(x - cx, y - cy); if (d < 3) px(g, x, y, d < 1.5 ? '#ffb050' : '#d0502a'); }); },
+  stove_side: (g, r, P) => { fill(g, P[2]); for (let k = 0; k < S; k++) { px(g, k, 0, P[4]); px(g, k, 1, P[3]); px(g, k, S - 1, P[0]); px(g, 0, k, P[3]); px(g, S - 1, k, P[1]); } },
+  stove_front: (g, r, P, spec) => {   // its dial between two knobs, and the window of the firebox; _on: with a fire in it, and the dial turned
+    const on = spec?.on; GEN.stove_side(g, r, P);
+    sprite(g, on ? ['.wwww.', 'wwwwww', 'wwwrrr', 'wwwwww', '.dddd.'] : ['.wkkw.', 'wwkkww', 'wwwwww', 'wwwwww', '.dddd.'], { w: '#d8dce2', d: '#9aa1ab', k: '#2a2b30', r: '#ff4b20' }, 5, 2);
+    for (const x of [2, 3, 12, 13]) for (const y of [3, 4]) px(g, x, y, y === 3 ? '#a9b0ba' : '#6f7782');
+    sprite(g, ['kkkkkkkkkk', 'kooooooook', 'koyyYYyyok', 'koyYYYYyok', 'kooooooook', 'kkkkkkkkkk'], { k: '#1a1a1e', ...(on ? { o: '#c05020', y: '#ff9a30', Y: '#ffe080' } : { o: '#26272c', y: '#2e3036', Y: '#2e3036' }) }, 3, 8);
   },
+  stove_front_on: (g, r, P) => GEN.stove_front(g, r, P, { on: true }),
   // furniture and fixtures
   door: (g, r, P, spec) => {   // vertical boards in a frame, with two cross rails and a latch. join: the sides where another of these carries on ('l', 'r', 'lr')
     const J = spec?.join || '', L = J.includes('l'), R = J.includes('r');

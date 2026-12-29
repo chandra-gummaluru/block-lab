@@ -497,13 +497,26 @@ def setup_computer(api, board, tx, ctx):
                     if q not in seen: seen.add(q); todo.append(q)
         return None
 
+    def desk(pos):
+        """What stands on the desk beside a computer on the floor: the spots over the slabs that touch it, nearest first."""
+        slab = lambda p: room.registry.blocks[room.world.get_block(*p)].shape == 'slab' and room.world.get_meta(*p) == 0
+        todo = [p for p in (at_(pos, d) for d in FLAT) if name_at(p) and slab(p)]; seen = set(todo)
+        for p in todo:
+            for q in (at_(p, d) for d in FLAT):
+                if q not in seen and len(seen) < 60 and name_at(q) and slab(q): seen.add(q); todo.append(q)
+        return [at_(p, (0, 1, 0)) for p in todo]
+
     def bus_blocks(pos):
-        """The row of bus blocks that starts against the computer: (its direction, the blocks)."""
-        for d in FLAT:
+        """The row of bus blocks that starts against the computer, or at the end nearest to it on its desk: (its direction, the blocks)."""
+        def run(p, d):
             row = []
-            while len(row) < MAX_SOCKETS and name_at(at_(pos, d, len(row) + 1)) in BUS: row.append(at_(pos, d, len(row) + 1))
+            while len(row) < MAX_SOCKETS and name_at(at_(p, d, len(row))) in BUS: row.append(at_(p, d, len(row)))
+            return row
+        for d in FLAT:
+            row = run(at_(pos, d), d)
             if row: return d, row
-        return None, []
+        first = next((p for p in desk(pos) if name_at(p) in BUS), None)
+        return max(((d, run(first, d)) for d in FLAT), key=lambda r: len(r[1])) if first else (None, [])
 
     def sockets(pos):
         """What's in each socket of a computer's bus, in order: (kind, where it is) or None."""
@@ -519,7 +532,7 @@ def setup_computer(api, board, tx, ctx):
         """What the computer has: its screen and keyboard, and the first radio on its bus."""
         found = {}
         for k in ('screen', 'keyboard'):
-            p = reached([at_(pos, d) for d in SIX], lambda n, q: n == f'outpost:{k}')
+            p = reached([at_(pos, d) for d in SIX] + desk(pos), lambda n, q: n == f'outpost:{k}')
             if p: found[k] = p
         found['sockets'] = sockets(pos)
         for s in found['sockets']:
@@ -660,7 +673,10 @@ def setup_computer(api, board, tx, ctx):
                     if pl is not None: open_window(pl, q)
                     return True
                 if n == 'outpost:bus': todo.append(q)
-        pl = api.actor()
+        pl = api.actor(); on = next((c for c in computers() if (x, y, z) in bus_devices(c).values()), None)      # it's on the desk of one that's on the floor
+        if on:
+            if pl is not None: open_window(pl, on)
+            return True
         if pl is not None: api.chat('This isn\'t plugged into a computer.', to=pl)
         return True
 

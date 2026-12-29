@@ -4,7 +4,7 @@
 import { G } from './state.js';
 import './player.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, BIOMES, CHUNK, ITEMS, LAYER, MAX_ANIMALS, SEA, SEED, SOLID, TICK, biomeAtPos, blockAtPos, getBlock, getChunk, hash, makeRng, rand, settings, topAt } from './engine.js';
+import { B, BIOMES, BLOCKS, CHUNK, ITEMS, LAYER, MAX_ANIMALS, SEA, SEED, SOLID, TICK, biomeAtPos, blockAtPos, getBlock, getChunk, hash, makeRng, rand, settings, topAt } from './engine.js';
 import { lit } from './textures.js';
 import { paintIcon } from './icons.js';
 
@@ -16,6 +16,8 @@ import { heldTool, isNight, spawnDrop, wearTool } from './interaction.js';
 import { hurt } from './survival.js';
 import { toast } from './ui.js';
 import { emit } from './scripting.js';
+import { stepWild } from './critters.js';
+import { send } from './net.js';
 export const SPECIES = {
   cow: { name: 'Highland cow', w: 0.9, h: 1.3, speed: 1.3, hp: 10, neck: [0, 1.15, -0.6], drops: [['raw_meat', 1, 3]], parts: [
     ['body', 0.9, 0.8, 1.3, 0, 0.95, 0, 0xb5652b], ['head', 0.55, 0.5, 0.5, 0, 1.25, -0.88, 0xa85a24], ['head', 0.36, 0.22, 0.12, 0, 1.1, -1.16, 0xd9a37a],
@@ -44,7 +46,22 @@ export const SPECIES = {
     ['leg', 0.12, 0.88, 0.12, -0.2, 0.88, -0.42, 0x7d5634], ['leg', 0.12, 0.88, 0.12, 0.2, 0.88, -0.42, 0x7d5634], ['leg', 0.12, 0.88, 0.12, -0.2, 0.88, 0.42, 0x7d5634], ['leg', 0.12, 0.88, 0.12, 0.2, 0.88, 0.42, 0x7d5634]] },
   rabbit: { name: 'Rabbit', w: 0.4, h: 0.5, speed: 2.2, hp: 3, hop: true, skittish: true, neck: [0, 0.3, -0.15], drops: [['raw_meat', 1, 1]], fur: { snow: 0xf2f2f2, sand: 0xd6b98a, default: 0x9b7b5a }, parts: [
     ['body', 0.32, 0.3, 0.46, 0, 0.22, 0.02, 'FUR'], ['head', 0.26, 0.26, 0.26, 0, 0.38, -0.26, 'FUR'], ['head', 0.07, 0.26, 0.05, -0.07, 0.63, -0.24, 'FUR'], ['head', 0.07, 0.26, 0.05, 0.07, 0.63, -0.24, 'FUR'],
-    ['head', 0.06, 0.06, 0.04, 0, 0.4, -0.4, 0xd88a8a], ['tail', 0.1, 0.1, 0.08, 0, 0.28, 0.27, 0xf6f6f6]] },
+    ['head', 0.06, 0.06, 0.04, 0, 0.36, -0.4, 0xd88a8a], ['head', 0.05, 0.06, 0.02, -0.08, 0.44, -0.395, 0x1c1612], ['head', 0.05, 0.06, 0.02, 0.08, 0.44, -0.395, 0x1c1612], ['tail', 0.1, 0.1, 0.08, 0, 0.28, 0.27, 0xf6f6f6]] },
+  fox: { name: 'Fox', w: 0.5, h: 0.65, speed: 2.1, hp: 6, skittish: true, neck: [0, 0.5, -0.32], drops: [], parts: [      // rust red, with a white bib and dark stockings
+    ['body', 0.32, 0.3, 0.7, 0, 0.46, 0, 0xc8622a], ['body', 0.24, 0.12, 0.3, 0, 0.35, -0.24, 0xf2ebe0], ['body', 0.2, 0.2, 0.2, 0, 0.56, -0.34, 0xc8622a],
+    ['head', 0.3, 0.26, 0.26, 0, 0.7, -0.46, 0xd06a2e], ['head', 0.13, 0.11, 0.2, 0, 0.63, -0.67, 0xf2ebe0], ['head', 0.06, 0.05, 0.04, 0, 0.68, -0.78, 0x1c1612], ['head', 0.32, 0.1, 0.1, 0, 0.6, -0.53, 0xf2ebe0],
+    ['head', 0.09, 0.15, 0.05, -0.1, 0.89, -0.42, 0xc8622a], ['head', 0.09, 0.15, 0.05, 0.1, 0.89, -0.42, 0xc8622a], ['head', 0.05, 0.09, 0.02, -0.1, 0.88, -0.45, 0x2a1d16], ['head', 0.05, 0.09, 0.02, 0.1, 0.88, -0.45, 0x2a1d16],
+    ['head', 0.05, 0.05, 0.02, -0.09, 0.75, -0.595, 0x1c1612], ['head', 0.05, 0.05, 0.02, 0.09, 0.75, -0.595, 0x1c1612],
+    ['body', 0.18, 0.18, 0.4, 0, 0.44, 0.5, 0xc8622a], ['body', 0.22, 0.22, 0.24, 0, 0.4, 0.72, 0xd06a2e], ['body', 0.15, 0.15, 0.16, 0, 0.38, 0.9, 0xf6f1e8],
+    ['leg', 0.09, 0.32, 0.09, -0.1, 0.32, -0.25, 0x2a1d16], ['leg', 0.09, 0.32, 0.09, 0.1, 0.32, -0.25, 0x2a1d16], ['leg', 0.09, 0.32, 0.09, -0.1, 0.32, 0.25, 0x2a1d16], ['leg', 0.09, 0.32, 0.09, 0.1, 0.32, 0.25, 0x2a1d16]] },
+  squirrel: { name: 'Squirrel', w: 0.3, h: 0.35, speed: 2.4, hp: 2, hop: true, skittish: true, neck: [0, 0.22, -0.1], drops: [], fur: { list: [0xa8552a, 0x7a6a5c] }, parts: [      // its tail over its back
+    ['body', 0.16, 0.18, 0.26, 0, 0.15, 0, 'FUR'], ['body', 0.11, 0.1, 0.16, 0, 0.11, -0.07, 0xf0e4d0], ['head', 0.16, 0.15, 0.16, 0, 0.3, -0.18, 'FUR'], ['head', 0.05, 0.07, 0.03, -0.05, 0.4, -0.15, 'FUR'], ['head', 0.05, 0.07, 0.03, 0.05, 0.4, -0.15, 'FUR'],
+    ['head', 0.17, 0.035, 0.03, 0, 0.32, -0.24, 0x1c1612], ['head', 0.04, 0.03, 0.03, 0, 0.27, -0.27, 0x2a1d16], ['body', 0.12, 0.14, 0.12, 0, 0.2, 0.17, 'FUR'], ['body', 0.15, 0.26, 0.12, 0, 0.36, 0.22, 'FUR'], ['body', 0.13, 0.1, 0.14, 0, 0.5, 0.16, 'FUR'],
+    ['body', 0.06, 0.05, 0.12, -0.07, 0.03, 0.04, 'FUR'], ['body', 0.06, 0.05, 0.12, 0.07, 0.03, 0.04, 'FUR']] },
+  hedgehog: { name: 'Hedgehog', w: 0.35, h: 0.3, speed: 0.6, hp: 3, neck: [0, 0.12, -0.14], drops: [], parts: [
+    ['body', 0.28, 0.2, 0.36, 0, 0.16, 0.02, 0x6a5240], ['body', 0.22, 0.07, 0.3, 0, 0.28, 0.02, 0x57422f], ['body', 0.32, 0.12, 0.28, 0, 0.17, 0.03, 0x7c6350], ['body', 0.04, 0.05, 0.04, -0.07, 0.32, -0.05, 0xb09a80], ['body', 0.04, 0.05, 0.04, 0.06, 0.32, 0.06, 0xb09a80], ['body', 0.04, 0.05, 0.04, 0, 0.32, 0.13, 0xb09a80],
+    ['head', 0.16, 0.13, 0.14, 0, 0.12, -0.2, 0xcbb08c], ['head', 0.07, 0.06, 0.08, 0, 0.1, -0.3, 0xcbb08c], ['head', 0.04, 0.04, 0.03, 0, 0.11, -0.345, 0x1c1612], ['head', 0.12, 0.025, 0.02, 0, 0.15, -0.275, 0x1c1612],
+    ['leg', 0.05, 0.06, 0.05, -0.09, 0.06, -0.09, 0xa88c68], ['leg', 0.05, 0.06, 0.05, 0.09, 0.06, -0.09, 0xa88c68], ['leg', 0.05, 0.06, 0.05, -0.09, 0.06, 0.12, 0xa88c68], ['leg', 0.05, 0.06, 0.05, 0.09, 0.06, 0.12, 0xa88c68]] },
   goat: { name: 'Mountain goat', w: 0.7, h: 1.3, speed: 1.5, hp: 8, neck: [0, 1.05, -0.45], drops: [['raw_meat', 1, 2]], parts: [
     ['body', 0.6, 0.6, 0.95, 0, 0.9, 0, 0xdcd8cf], ['head', 0.34, 0.36, 0.46, 0, 1.25, -0.62, 0xdcd8cf], ['head', 0.08, 0.3, 0.08, -0.1, 1.52, -0.55, 0x7b7166], ['head', 0.08, 0.3, 0.08, 0.1, 1.52, -0.55, 0x7b7166],
     ['head', 0.12, 0.2, 0.08, 0, 1.02, -0.82, 0xbdb6aa], ['tail', 0.1, 0.14, 0.08, 0, 1.08, 0.5, 0xdcd8cf],
@@ -94,26 +111,41 @@ export const toonRamp = (() => { const t = new THREE.DataTexture(new Uint8Array(
 export const lambert = c => matCache[c] ??= new THREE.MeshToonMaterial({ color: c, gradientMap: toonRamp });
 export const hurtMat = new THREE.MeshLambertMaterial({ color: 0xff3030, emissive: 0x661010 });
 export const boxGeo = (x, y, z) => geoCache[`${x},${y},${z}`] ??= new THREE.BoxGeometry(x, y, z);
+/** Boxes made into one shape, coloured corner by corner, so that a whole body is drawn in one go: [width, height, length, x, y, z, colour]. */
+export const toonAll = new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: toonRamp });
+export function mergeParts(parts) {
+  const P = [], N = [], C = [], I = [], k = new THREE.Color();
+  for (const [sx, sy, sz, x, y, z, col] of parts) {
+    const b = new THREE.BoxGeometry(sx, sy, sz), p = b.attributes.position, n = b.attributes.normal, at = P.length / 3; k.set(col);
+    for (let i = 0; i < p.count; i++) { P.push(p.getX(i) + x, p.getY(i) + y, p.getZ(i) + z); N.push(n.getX(i), n.getY(i), n.getZ(i)); C.push(k.r, k.g, k.b); }
+    for (const i of b.index.array) I.push(i + at); b.dispose();
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I); return g;
+}
 export function buildModel(sp, fur) {
   const g = new THREE.Group(), head = new THREE.Group(), rig = { legs: [], tails: [], wings: [], head, meshes: [] };
   head.position.set(...(sp.neck                            )); g.add(head);
+  for (const part of ['body', 'head']) {      // what moves together is one shape
+    const o = part === 'head' ? sp.neck : [0, 0, 0], list = sp.parts.filter(p => p[0] === part).map(([, sx, sy, sz, x, y, z, c]) => [sx, sy, sz, x - o[0], y - o[1], z - o[2], c === 'FUR' ? fur : c]);
+    if (!list.length) continue; const mesh = new THREE.Mesh(geoCache[`${sp.name}:${fur}:${part}`] ??= mergeParts(list), toonAll); rig.meshes.push(mesh); (part === 'head' ? head : g).add(mesh);
+  }
   for (const [kind, sx, sy, sz, x, y, z, col] of sp.parts) {
+    if (kind === 'body' || kind === 'head') continue;
     const mesh = new THREE.Mesh(boxGeo(sx, sy, sz), lambert(col === 'FUR' ? fur : col));
     rig.meshes.push(mesh);
-    if (kind === 'head') { mesh.position.set(x - sp.neck[0], y - sp.neck[1], z - sp.neck[2]); head.add(mesh); }
-    else if (kind === 'leg' || kind === 'wing' || kind === 'tail') {
+    {
       const pivot = new THREE.Group();
       if (kind === 'tail' && sp.aquatic) { pivot.position.set(x, y, z - sz / 2); mesh.position.set(0, 0, sz / 2); }
       else { pivot.position.set(x, y + (kind === 'leg' ? 0 : sy / 2 - 0.02), z); mesh.position.set(0, -sy / 2, 0); }
       pivot.add(mesh); g.add(pivot);
       (kind === 'leg' ? rig.legs : kind === 'wing' ? rig.wings : rig.tails).push({ pivot, sign: (x < 0) !== (z < 0) ? 1 : -1, side: Math.sign(x) || 1 });
-    } else { mesh.position.set(x, y, z); g.add(mesh); }
+    }
   }
   return { group: g, rig };
 }
 export function spawnAnimal(type, x, y, z, biomeKey, opts      = {}) {
-  if (animals.length >= MAX_ANIMALS || !SPECIES[type]) return null;
-  const sp = SPECIES[type], rng = makeRng(hash(Math.floor(x * 8), Math.floor(y * 8), Math.floor(z * 8), SEED) * 4294967296);
+  if (animals.length >= MAX_ANIMALS && opts.seed === undefined || !SPECIES[type]) return null;
+  const sp = SPECIES[type], rng = makeRng(opts.seed !== undefined ? opts.seed * 65537 + 1 : hash(Math.floor(x * 8), Math.floor(y * 8), Math.floor(z * 8), SEED) * 4294967296);
   let fur = 0xffffff;
   if (sp.fur) {
     if (sp.fur.list) fur = sp.fur.list[rng() * sp.fur.list.length | 0];
@@ -146,6 +178,18 @@ export function spawnAnimalsFor(ch, heights) {
     }
   }
 }
+/** Now and then one more turns up out of sight, as long as there are only a few around, so that a walk in the woods always meets someone. */
+const WANT = 14; let moreT = 0;
+export function moreAnimals(dt) {
+  if ((moreT -= dt) > 0 || settings.worldType !== 'normal') return; moreT = 1.5;
+  if (animals.filter(a => !a.sp.predator && !a.sp.aquatic && Math.abs(a.pos.x - player.pos.x) < 48 && Math.abs(a.pos.z - player.pos.z) < 48).length >= WANT || animals.length >= MAX_ANIMALS - 6) return;
+  const t = rand() * 6.283, d = 18 + rand() * 22, x = Math.floor(player.pos.x + Math.cos(t) * d), z = Math.floor(player.pos.z + Math.sin(t) * d), bio = biomeAtPos(x, z), kinds = bio.animals.filter(k => !SPECIES[k]?.aquatic);
+  const fx = -Math.sin(player.yaw), fz = -Math.cos(player.yaw); if (!kinds.length || d < 30 && fx * Math.cos(t) + fz * Math.sin(t) > 0.5) return;      // not right in front of you
+  let y = topAt(x, z); while (y > SEA - 2 && !NATURAL.test(BLOCKS[getBlock(x, y, z)].name)) { const n = BLOCKS[getBlock(x, y, z)].name; if (n !== 'air' && !/leaves|log|grass$|fern|flower|bush|shrub/.test(n)) return; y--; }
+  if (!NATURAL.test(BLOCKS[getBlock(x, y, z)].name) || SOLID[getBlock(x, y + 1, z)] || SOLID[getBlock(x, y + 2, z)] || getBlock(x, y + 1, z) === B.water) return;
+  const kind = kinds[rand() * kinds.length | 0]; for (let i = kind === 'deer' && rand() < 0.5 ? 2 : 1; i--;) spawnAnimal(kind, x + 0.5 + i * 0.3, y + 1, z + 0.5, bio.key);
+}
+const NATURAL = /^(grass|dirt|coarse_dirt|podzol|mud|snow|sand)$/;
 export function spawnPredatorsFor(ch, heights) {
   if (hash(ch.cx, 81, ch.cz, SEED + 63) > 0.07 || animals.length >= MAX_ANIMALS - 4) return;
   if (Math.hypot(ch.cx * CHUNK + 8 - G.spawn[0], ch.cz * CHUNK + 8 - G.spawn[2]) < 40) return;   // give new players a safe start
@@ -193,7 +237,7 @@ export function updateAnimal(a, dt) {
   else if (a.fleeT > 0) { const f = a.fleeFrom || player.pos; a.targetYaw = Math.atan2(-(p.x - f.x), -(p.z - f.z)); a.moving = true; }   // face away from the threat
   else if (a.timer <= 0) {
     if (a.moving) { a.moving = false; a.timer = 2 + a.rng() * 5; }
-    else { a.moving = true; a.timer = 1.5 + a.rng() * 4; a.targetYaw = a.rng() * Math.PI * 2; }
+    else { a.moving = true; a.timer = 1.5 + a.rng() * 4; a.targetYaw = !sp.predator && !sp.aquatic && distP > 13 && a.rng() < 0.4 ? Math.atan2(dxp, dzp) + (a.rng() - 0.5) : a.rng() * Math.PI * 2; }      // the peaceful ones drift your way, up to a point
   }
   let dy = a.targetYaw - a.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   a.yaw += Math.sign(dy) * Math.min(Math.abs(dy), 4 * dt);
@@ -224,7 +268,10 @@ export function updateAnimal(a, dt) {
   }
   moveEntity(a, dt);
   if (a.hitWall && a.onGround && !a.moving) a.targetYaw += 1;
-  // animation
+  animate(a, dt, inWater);
+}
+function animate(a, dt, inWater) {
+  const sp = a.sp;
   const moveAmt = Math.min(1, Math.hypot(a.vel.x, a.vel.z) / Math.max(0.5, sp.speed));
   a.phase += dt * (4 + sp.speed * 4) * (moveAmt > 0.05 ? 1 : 0.2);
   for (const l of a.rig.legs) l.pivot.rotation.x = Math.sin(a.phase) * 0.7 * moveAmt * l.sign;
@@ -236,11 +283,13 @@ export function updateAnimal(a, dt) {
   if (hurtNow !== a.showHurt) { a.showHurt = hurtNow; for (const m of a.rig.meshes) { if (hurtNow) { m.userData.mat = m.material; m.material = hurtMat; } else if (m.userData.mat) m.material = m.userData.mat; } }
 }
 export function updateAnimals(dt) {
-  const lim = (G.RENDER_DIST + 1) * CHUNK;
+  const lim = Math.min(76, (G.RENDER_DIST + 1) * CHUNK);
   for (let i = animals.length - 1; i >= 0; i--) {
     const a = animals[i];
     a.prev.copy(a.pos); a.prevYaw = a.yaw;
+    if (a.wild) { stepWild(a, dt); a.group.visible = Math.max(Math.abs(a.pos.x - player.pos.x), Math.abs(a.pos.z - player.pos.z)) < 56; if (a.group.visible) animate(a, dt, false); continue; }
     if (Math.abs(a.pos.x - player.pos.x) > lim || Math.abs(a.pos.z - player.pos.z) > lim || a.pos.y < -20) { removeAnimal(a); continue; }
+    const far = Math.max(Math.abs(a.pos.x - player.pos.x), Math.abs(a.pos.z - player.pos.z)) > 52; a.group.visible = !far; if (far) continue;      // too far off to see: it waits
     updateAnimal(a, dt);
     if (a.sp.eggs && !a.baby) {   // hens lay an egg every few minutes
       a.eggT = (a.eggT ?? 120 + a.rng() * 240) - dt;
@@ -285,10 +334,11 @@ export function bite(a, t) {
 // ----- Breeding: feed two adults of the same kind a food they like; a baby appears and grows up -----
 export const FAVORITE = { cow: ['plant_fiber', 'apple', 'carrot', 'wheat', 'barley'], sheep: ['plant_fiber', 'carrot', 'wheat', 'oats'], goat: ['plant_fiber', 'apple', 'cabbage'],
   chicken: ['wheat_seeds', 'barley_seeds', 'oats_seeds', 'rye_seeds', 'maize_seeds', 'sunflower_seeds'], deer: ['apple', 'carrot', 'berries'],
-  rabbit: ['carrot', 'berries'], capybara: ['berries', 'apple'], penguin: ['raw_fish'], frog: ['berries'] };
+  rabbit: ['carrot', 'berries'], fox: ['berries', 'raw_fish'], squirrel: ['apple', 'berries'], hedgehog: ['berries', 'mushroom_brown'], capybara: ['berries', 'apple'], penguin: ['raw_fish'], frog: ['berries'] };
 export const BREED_COOLDOWN = 300, GROW_TIME = 600;   // seconds
 export function feedAnimal(a, item, fromPlayer) {
   const fav = FAVORITE[a.type];
+  if (a.wild && fav?.includes(item)) { send({ t: 'wild', op: 'feed', id: a.wild.id, item }); return true; }
   if (!item || !fav) return false;
   if (!fav.includes(item)) { if (fromPlayer && (ITEMS[item].food || item === 'plant_fiber')) toast(`${a.sp.name} doesn't eat that. Try: ${fav.map(n => ITEMS[n].display).join(', ')}`); return false; }
   if (a.baby) a.growth = Math.min(1, a.growth + 0.1);
@@ -363,6 +413,7 @@ export function rayBox(o, d, a) {
 export function attackAnimal(a) {
   const tool = heldTool();
   const dmg = !tool ? 1 : tool.type === 'axe' ? 3 + tool.tier : tool.type === 'pickaxe' ? 2 + tool.tier : 1 + tool.tier;
+  if (a.wild) { send({ t: 'wild', op: 'hit', id: a.wild.id, n: dmg }); a.hurtT = 0.3; wearTool(); player.exhaustion += 0.1; return; }      // the server's: it says what comes of it
   a.hp -= dmg; a.hurtT = 0.3;
   if (a.sp.predator && a.hp > a.sp.hp * 0.3) a.provoked = 30; else { a.fleeT = 5; a.fleeFrom = player.pos; }
   wearTool();

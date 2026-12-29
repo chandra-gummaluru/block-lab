@@ -69,7 +69,7 @@ const PARTS = [
   ] },
   { id: 'craft', title: 'Making things', when: () => survival() && build() && (has(logItem) || tree()) && (has(n => n === 'crafting_table') || table()), steps: [
     { text: 'Get a log', keys: ['left'], more: 'Break a tree trunk, and pick up what falls out.', mark: tree, done: () => has(logItem) },
-    { text: 'Open a crafting table', keys: ['right'], more: () => table() ? '' : 'Put yours down first.', mark: table, done: () => G.state === 'inventory' && G.craftSize === 3 },
+    { text: 'Open a crafting table', keys: ['right'], more: () => { const t = table(); return !t ? 'Put yours down first.' : t[1] < player.pos.y - 4 ? 'It\'s downstairs, where it\'s dark. Bring a torch.' : ''; }, mark: table, done: () => G.state === 'inventory' && G.craftSize === 3 },
     { text: 'Make planks', inside: 'table', show: '#craftWrap', more: 'Put the log in the grid, then click the planks it makes.', done: m => m.craft },
   ] },
   { id: 'last', title: 'Before you go', steps: [

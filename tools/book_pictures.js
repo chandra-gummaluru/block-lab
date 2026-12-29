@@ -210,9 +210,9 @@ async (D) => {
 
   // ----- Lab 7 -----
   { // the computer, and what's in each socket of its bus
-    const b = [[0, 0, 1, o('computer'), S], [0, 1, 1, o('screen'), S], [0, 0, 2, o('keyboard'), S], [1, 0, 0, o('disk_drive'), S], [2, 0, 0, o('fabricator'), S], [3, 0, 0, 'circuits:tester', S], [4, 0, 0, o('radio'), S], [0, -1, 2, 'spruce_planks']];
+    const b = [[-1, -1, 2, o('computer'), S], [0, 0, 1, o('screen'), S], [0, 0, 2, o('keyboard'), S], [1, 0, 0, o('disk_drive'), S], [2, 0, 0, o('fabricator'), S], [3, 0, 0, 'circuits:tester', S], [4, 0, 0, o('radio'), S], [0, -1, 2, 'spruce_planks']];
     for (let x = 0; x < 5; x++) { if (x) b.push([x, 0, 1, o('serial_bus_on'), 0]); for (const z of [0, 1]) b.push([x, -1, z, 'spruce_planks']); }
-    const p = shoot(b, { p: 2.1 }), q = sheet(484, p.height + 62), x = 236 - p.width / 2, at = (...a) => { const [u, v] = p.at(...a); return [Math.round(x + u), 46 + v]; }; q.img(p, x, 46);
+    const p = shoot(b, { p: 2.1 }), q = sheet(484, p.height + 92), x = 236 - p.width / 2, at = (...a) => { const [u, v] = p.at(...a); return [Math.round(x + u), 76 + v]; }; q.img(p, x, 76);
     const over = (t, pt, len) => { const [u, v] = at(...pt); q.line(u, v - len, u, v - 2); q.text(t, u + 5, v - len); return [u, v - len]; };
     over('0: disk drive', [1.5, 0.6, 0.5], 92); over('1: Fabricator', [2.5, 1, 0.5], 74); over('2: chip tester', [3.5, 1, 0.5], 66); { const [u, v] = over('3: radio', [4.5, 0.95, 0.5], 58); q.yours(u + 9 + q.width('3: radio'), v - 1); }
     { const [u, v] = at(3, 0.1, 2); q.line(u, v - 6, u, v + 58, '#f6ecd2'); q.line(u, v + 40, u, v + 58); q.text('serial bus', u - 5, v + 49, { align: 'right' }); } done('computer-bus', q);

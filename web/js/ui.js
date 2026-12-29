@@ -133,9 +133,16 @@ function layBox(def) {
   grid.innerHTML = ''; boxRules = [];
   for (const g of def.layout) {
     const d = document.createElement('div'); grid.appendChild(d);
+    if (g === 'row') { d.className = 'boxRow'; continue; }
+    if (g === 'dial' || g.act) {      // turned with a click: what comes of it is up to the server
+      d.className = g === 'dial' ? 'boxDial' : 'boxAct'; const b = document.createElement('button'); b.type = 'button'; d.appendChild(b);
+      if (g === 'dial') { b.setAttribute('aria-label', 'On or off'); b.innerHTML = '<i></i>'; d.insertAdjacentHTML('beforeend', '<span>Off</span>'); } else b.textContent = g.act;
+      b.onclick = () => send({ t: 'boxTurn', at: boxAt }); continue;
+    }
     if (g === 'arrow') { d.className = 'boxArrow'; d.appendChild(document.createElement('i')); continue; }
     d.className = `grid${g.big ? ' big' : ''}`; d.style.gridTemplateColumns = `repeat(${g.cols || g.slots},auto)`; makeSlots(d, g.slots, 'box', boxRules.length);
     for (let i = 0; i < g.slots; i++) boxRules.push(g);
+    if (g.meter) d.insertAdjacentHTML('beforeend', '<span class="boxMeter"><i></i></span>');
   }
 }
 function boxSays(n) {
@@ -146,6 +153,10 @@ function boxSays(n) {
   if (n.light !== undefined) add('i', `lamp ${n.light}`);
   if (n.text) add('span', '', n.text);
   if (n.button) add('button', '', n.button).onclick = () => { const at = boxAt; closeInventory(); hooks.use(...at); };
+  const dial = document.querySelector('.boxDial'), act = document.querySelector('.boxAct button'), meter = document.querySelector('.boxMeter i');
+  if (dial) { dial.classList.toggle('on', !!n.dial); dial.querySelector('button').setAttribute('aria-pressed', String(!!n.dial)); dial.querySelector('span').textContent = n.dial ? 'On' : 'Off'; }
+  if (act) act.disabled = !n.act;
+  if (meter) meter.style.height = `${Math.round((n.meter || 0) * 100)}%`;
   const bar = document.querySelector('#boxGrid .boxArrow i'); if (bar) bar.style.width = `${Math.round((n.bar || 0) * 100)}%`;
 }
 export function openBox(at, def) {

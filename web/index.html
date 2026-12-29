@@ -801,6 +801,13 @@ input[type=number]{appearance:textfield;-moz-appearance:textfield}input[type=num
 .slot .cnt,#boxNote .need{font-family:VT323,ui-monospace,monospace;font-size:21px;line-height:1}      /* the game's own letters have a 2 that looks like an 8 */
 #boxGrid.laid{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:22px;padding:6px 0 2px}#boxGrid.laid .big .slot{width:calc(var(--slot)*1.3);height:calc(var(--slot)*1.3)}
 .slot img.ghost{opacity:.25;filter:grayscale(1)}
+.boxRow{flex-basis:100%;height:0}#boxGrid.laid .grid{position:relative}
+.boxMeter{position:absolute;left:calc(100% + 8px);top:0;bottom:0;width:10px;background:#17161c;box-shadow:0 0 0 3px #0c0b10}.boxMeter i{position:absolute;left:0;right:0;bottom:0;height:0;background:#e08a30}
+.boxDial{display:flex;align-items:center;gap:12px;margin-left:14px;font-size:17px;color:var(--text)}.boxDial span{width:28px}
+.boxDial button{width:52px;height:52px;padding:0;border:0;background:#2a2930;box-shadow:0 0 0 4px #0c0b10,inset 4px 4px 0 #4a4954,inset -4px -4px 0 #17161c;cursor:pointer;display:grid;place-items:center}
+.boxDial i{display:block;width:32px;height:32px;position:relative;background:#b9b6ad;clip-path:polygon(25% 0,75% 0,75% 12.5%,87.5% 12.5%,87.5% 25%,100% 25%,100% 75%,87.5% 75%,87.5% 87.5%,75% 87.5%,75% 100%,25% 100%,25% 87.5%,12.5% 87.5%,12.5% 75%,0 75%,0 25%,12.5% 25%,12.5% 12.5%,25% 12.5%)}
+.boxDial i::after{content:'';position:absolute;left:14px;top:3px;width:5px;height:14px;background:#2a2930}.boxDial.on i::after{left:15px;top:14px;width:14px;height:5px;background:#d0402a}.boxDial button:hover{background:#383742}
+.boxAct button{font:inherit;font-size:18px;padding:8px 22px}.boxAct button:disabled{opacity:.45;cursor:default}
 .boxArrow{width:58px;height:24px;background:#17161c;clip-path:polygon(0 30%,60% 30%,60% 0,100% 50%,60% 100%,60% 70%,0 70%)}.boxArrow i{display:block;height:100%;width:0;background:var(--gold)}
 #boxNote.says{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;min-height:26px;margin:10px 0 0;font-size:17px;color:var(--text)}#boxNote .br{flex-basis:100%;height:0}
 #boxNote .need{display:flex;align-items:center;gap:5px}#boxNote .need img{width:22px;height:22px;image-rendering:pixelated}#boxNote .short{color:#ff9a8a}
@@ -815,7 +822,7 @@ body:has(#invScreen:not(.hidden)) #hotbar{visibility:hidden}
 .boxed .invTop{flex-direction:column;align-items:center;gap:0}.boxed .invTop>.panel{padding:22px 24px;min-width:0;display:flex;flex-direction:column;align-items:center}.boxed .invTop>.panel.hidden{display:none}
 .boxed #packWrap{align-self:stretch;border-top:2px solid rgba(227,180,72,.45);padding:18px 24px 0!important}.boxed .panel.hot{align-self:center;border:0;padding:18px 0 0}.boxed .invTop:not(.packed)~.hot{align-self:stretch;border-top:2px solid rgba(227,180,72,.45);display:flex;justify-content:center}.boxed .invTop:not(.packed) #packWrap{display:none}
 .boxed.showRecipes #invRecipes{padding:16px 22px 0;box-sizing:border-box}
-#boxNote:empty{display:none}#boxNote.says{margin-top:16px}
+#boxNote:empty{display:none}#boxNote.says{margin:14px auto 0;max-width:calc(var(--slot)*11)}
 /* the inventory's tabs look like every other choice of one (.pick) */
 .inv-tabs{flex-wrap:wrap;gap:0;box-sizing:border-box;margin:3px 3px 6px;padding:4px;background:#17161c;box-shadow:0 0 0 3px #0c0b10,inset 3px 3px 0 #000}
 .inv-tabs .gtab{flex:1 1 auto;width:auto;min-width:0;height:40px;min-height:0;margin:0;padding:0 14px;font-size:18px;text-align:center;color:var(--muted);background:none;box-shadow:none}.inv-tabs .gtab:hover{color:#fffaee;background:none;box-shadow:none;filter:none}

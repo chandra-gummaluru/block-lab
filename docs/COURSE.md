@@ -278,8 +278,8 @@ inventory: thermometers, dials and displays (Lab 3), the furnace, heater, vents 
 and the computer, screen, keyboard, serial bus, disk drive, bus cable and mining robot (Lab 7). Students make the parts each lab marks with a
 hammer (dials, displays, frost light, clock, radio) with the Fabricator.
 
-The **Fabricator** has a slot for a schematic, nine for materials and one for what it made. The schematics for the basic parts are in a chest
-beside the bench (in a world that has none yet, the chest appears beside it the first time it's opened). It has no buttons: a computer it's plugged into
+The **Fabricator** has a slot for a schematic, nine for materials and one for what it made. The schematics for the basic parts are on the shelves
+over the bench (in a world that has none yet, the chest appears beside it the first time it's opened). It has no buttons: a computer it's plugged into
 starts it. A **Circuit Chipper** put beside a circuit turns it into a chip, if the player carries the materials, or into a schematic to print the
 chip from. Chips are items: they stack, go in chests, and come out whole with pliers. Right-click a Chipper with no circuit beside it for the
 schematic of any design the group has saved. Breaking a part gives half its materials to the player who broke it.
@@ -302,7 +302,7 @@ A **transmitter** sends what's on its wire to every **receiver** on the same cha
 A **conduit** takes a wire through a solid block. Right-click a side of a block with one: the wire goes in there and out of the side across from it, and
 right-clicking other sides opens and closes them. A **cover plate** goes on any side of a block and has a name; wires and parts go straight onto it.
 Pliers take both out again. All the cables in *Wired to Survive* are conduits, and they show through the walls while you hold a conduit, a plate or pliers.
-None of the labs use them, and their schematics aren't in the chest: give them out from the creative inventory if you want students to have them.
+None of the labs use them, and their schematics aren't on the shelves: give them out from the creative inventory if you want students to have them.
 
 Staff commands, to set up situations for a demo (`/outpost help` lists them):
 

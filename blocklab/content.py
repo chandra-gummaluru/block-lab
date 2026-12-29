@@ -8,6 +8,7 @@ Block names are stable (saved worlds store names), so families can grow; ids are
 Workstation recipes are {"station": name, "in": [[item, count], ...], "out": [item, count]}. The crafting table keeps
 its shaped recipes (recipes.json).
 """
+from . import kitchen
 
 # ----- wood: real species. The first five grow in the world already (their logs exist under these names). -----
 WOODS = [
@@ -91,6 +92,11 @@ TREE_SPECIES = {   # which real trees grow where the world's tree shapes are (wo
 # Furniture and fixtures: each is a few boxes, in sixteenths of a block, drawn with the back of the thing at -z
 # (the far side as you place it). model: boxes; open: the boxes when opened (doors, gates); door: two blocks tall;
 # flip: placed against a ceiling it hangs from the top (trapdoors); wall: hangs on the wall you click (ladders).
+# a ring of stones, a bed of embers, and four logs across it (the flames are the browser's: effects.js). paint: which texture each box wears
+_RING = [[1, 0, 1, 4, 2.5, 4], [6, 0, 0, 9, 2, 2.5], [11, 0, 1, 15, 3, 4], [13.5, 0, 6, 16, 2, 9.5], [12, 0, 12, 15, 2.5, 15], [6.5, 0, 13.5, 10, 3, 16], [1, 0, 12, 4, 2, 15], [0, 0, 6, 2.5, 3, 10]]
+_LOGS = [[3, .8, 4.5, 13, 3.3, 7], [3, .8, 9, 13, 3.3, 11.5], [4.5, 3.3, 3, 7, 5.6, 13], [9, 3.3, 3, 11.5, 5.6, 13]]
+FIRE = {'boxes': [*_RING, [2.5, 0, 2.5, 13.5, .8, 13.5], *_LOGS], 'paint': ['side'] * 8 + ['embers'] + ['log'] * 4}
+PRESS = {'boxes': [[1, 0, 1, 15, 1, 15]], 'open': [[1, 0, 1, 15, .4, 15]]}
 DOOR = {'boxes': [[0, 0, 0, 16, 16, 3]], 'open': [[0, 0, 0, 3, 16, 16]], 'door': True}
 TRAPDOOR = {'boxes': [[0, 0, 0, 16, 3, 16]], 'open': [[0, 0, 0, 16, 16, 3]], 'flip': True}
 GATE = {'boxes': [[0, 0, 7, 2, 15, 9], [14, 0, 7, 16, 15, 9], [2, 6, 7, 14, 9, 9], [2, 12, 7, 14, 15, 9]],
@@ -103,7 +109,7 @@ PLATE = {'boxes': [[1, 0, 0, 15, 6, 1]], 'wall': True}
 TABLE = {'boxes': [[0, 13, 0, 16, 16, 16], [1, 0, 1, 3, 13, 3], [13, 0, 1, 15, 13, 3], [1, 0, 13, 3, 13, 15], [13, 0, 13, 15, 13, 15]]}
 CHAIR = {'boxes': [[2, 7, 2, 14, 9, 14], [2, 9, 2, 14, 16, 4], [2, 0, 2, 4, 7, 4], [12, 0, 2, 14, 7, 4], [2, 0, 12, 4, 7, 14], [12, 0, 12, 14, 7, 14]]}
 BENCH = {'boxes': [[0, 7, 3, 16, 9, 13], [1, 0, 4, 3, 7, 12], [13, 0, 4, 15, 7, 12]]}
-SHELVES = {'boxes': [[0, 0, 0, 1, 16, 16], [15, 0, 0, 16, 16, 16], [1, 0, 0, 15, 16, 1], [1, 0, 1, 15, 1, 16], [1, 7, 1, 15, 8, 16], [1, 15, 1, 15, 16, 16]]}
+SHELVES = {'boxes': [[0, 0, 0, 1, 16, 16], [15, 0, 0, 16, 16, 16], [1, 0, 0, 15, 16, 1], [1, 0, 1, 15, 1, 16], [1, 7, 1, 15, 8, 16], [1, 15, 1, 15, 16, 16]], 'shelf': True}      # shelf: it hangs over what's under it, except right on a slab
 CHEST = {'boxes': [[1, 0, 1, 15, 14, 15]]}
 # bed: two blocks long, like a door is two blocks tall: boxes for the foot, head for the half with the pillow (meta 8), further on.
 # paint: which texture each box wears, by its number in boxes and in head (the rest wear the block's own).
@@ -461,6 +467,9 @@ class _Gen:
                    shape='model', model=LADDER, climb=True, hardness=1, tool='axe')
         self.reg.items['ladder']['iconSpec'] = {'pattern': 'ladder', 'color': '#a88458'}
         self.recipe('carpenters_bench', [('stick', 7)], 'ladder', 3)
+        self.block('pressure_plate', 'Pressure Plate', {'top': {'pattern': 'polished', 'color': '#8d8a82'}, 'side': {'pattern': 'polished', 'color': '#8d8a82'}},
+                   hardness=0.5, tool='pickaxe', shape='model', model=PRESS)      # opens the doors beside it (plates.py)
+        self.shaped(['CC'], {'C': 'cobblestone'}, 'pressure_plate')
         self.block('sign', 'Sign', {'top': {'pattern': 'sign', 'color': '#c9a56c'}, 'side': {'pattern': 'sign', 'color': '#c9a56c'}},
                    hardness=1, tool='axe', shape='model', model=SIGN, solid=False, sign=True)
         self.recipe('carpenters_bench', [('planks', 1), ('stick', 1)], 'sign', 2)
@@ -571,14 +580,16 @@ class _Gen:
         self.block('quern', 'Quern', {'top': {'pattern': 'quern_top', 'color': '#9a9890'}, 'side': {'pattern': 'polished', 'color': '#9a9890'}},
                    hardness=3, tool='pickaxe', station='quern')
         self.shaped([' S ', 'CCC', 'CCC'], {'S': 'stick', 'C': 'cobblestone'}, 'quern')
-        self.block('kitchen_counter', 'Kitchen Counter', {'top': {'pattern': 'counter_top', 'color': '#b8b4a8'}, 'side': {'pattern': 'bench_side', 'color': '#a07850'}},
-                   hardness=2, tool='axe', station='kitchen_counter')
+        self.block('kitchen_counter', 'Kitchen Counter', {'top': {'pattern': 'counter_top', 'color': '#b8b4a8'}, 'side': {'pattern': 'counter_side', 'color': '#8a6440'}, 'front': {'pattern': 'counter_front', 'color': '#8a6440'}},
+                   hardness=2, tool='axe', facing=True, container=13, layout=kitchen.layout('recipe_salad', False), cooker={'station': 'kitchen_counter'})
         self.shaped(['CCC', 'P P', 'PPP'], {'C': 'cobblestone', 'P': 'planks'}, 'kitchen_counter')
-        self.block('oven', 'Brick Oven', {'top': {'pattern': 'bricks_clay', 'color': '#a0583e'}, 'side': {'pattern': 'oven_side', 'color': '#a0583e'}},
-                   hardness=3, tool='pickaxe', station='oven')
+        for name, top, front, wall, col, hard, card in (('oven', 'bricks_clay', 'oven_side', 'bricks_clay', '#a0583e', 3, 'recipe_bread'), ('stove', 'stove_top', 'stove_front', 'stove_side', '#3a3c42', 4, 'recipe_vegetable_soup')):
+            for lit in (False, True):
+                p = lambda k: {'pattern': k + ('_on' if lit and k in ('stove_top', 'stove_front', 'oven_side') else ''), 'color': col}
+                self.block(name + '_on' * lit, {'oven': 'Brick Oven', 'stove': 'Stove'}[name], {'top': p(top), 'side': p(wall), 'front': p(front)}, hardness=hard, tool='pickaxe', facing=True, container=14,
+                           layout=kitchen.layout(card, True), cooker={'station': name, 'on': name + '_on', 'off': name}, **({'light': 9, 'drops': [[name, 1, 1, 1]]} if lit else {}))
+            self.reg.items[name + '_on']['state'] = name
         self.shaped(['BBB', 'B B', 'BBB'], {'B': 'bricks'}, 'oven')
-        self.block('stove', 'Stove', {'top': {'pattern': 'stove_top', 'color': '#3a3c42'}, 'side': {'pattern': 'stove_side', 'color': '#3a3c42'}},
-                   hardness=4, tool='pickaxe', station='stove')
         self.recipe('anvil', [('iron_plate', 5), ('iron_rod', 2)], 'stove', 1)
         # containers: bowls for soup, a pail for milk
         thing('wooden_bowl', 'Wooden Bowl', 'bowl', '#6e4c30', stack=16)
@@ -647,6 +658,14 @@ class _Gen:
         for ins, out, n, t, back in stove:
             self.recipe('stove', ins + [('fuel', 1)], out, n, time=t)
             if back: self.reg.recipes[-1]['back'] = back
+        # the campfire
+        fire = self.reg.blocks[self.reg.B['campfire']]; fire.extra['model'] = FIRE
+        fire.tex_data = {'top': 'tile:cobblestone', 'side': 'tile:cobblestone', 'bottom': 'tile:cobblestone', 'log': 'tile:log_side', 'embers': {'pattern': 'embers', 'color': '#e4502a'}}; fire.tex = {f: f'campfire#{f}' for f in fire.tex_data}
+        self.reg.items['campfire']['icon'] = {'pal': {'y': '#ffe066', 'o': '#ff9a2e', 'r': '#e4502a', 'w': '#fff0a8', 'L': '#986642', 'l': '#5e3a28', 's': '#8a8f9c', 'S': '#5f6470'}, 'rows': ['', '.......y', '......yy.y', '.....yoy.y', '.....yooyy', '....yoooy', '...yoorroy', '...yorrroy', '...yorwroy', '....orwwo', '.LLLLwwwLLLLL', '.lllLLLLLllll', '.ss.lllll.ss', 'sSSssSSSssSSs', '.SS.SSSS..SS']}
+        # a card for each dish, which goes in the counter, the oven or the stove like a schematic (kitchen.py)
+        for r in [r for r in self.reg.recipes if r.get('station') in ('kitchen_counter', 'oven', 'stove')]:
+            it = self.reg.items[r['out'][0]]; self.item(f'recipe_{r["out"][0]}', f'Recipe: {it["display"]}', dish=r['out'][0], stack=16)
+            self.recipe('carpenters_bench', [('planks', 1)], f'recipe_{r["out"][0]}', 1)
 
     # ----- concrete: cement, sand and gravel, cast into blocks; pigments colour it -----
     def concrete(self):
@@ -677,8 +696,8 @@ STATIONS = {
     'dye_vat': ('Dye Vat', 'Makes dyes from plants and minerals, and dyes wool.'),
     'carpenters_bench': ("Carpenter's Bench", 'Makes doors, trapdoors, fences, gates, ladders, tables, chairs, benches, shelves, chests, barrels and beds.'),
     'quern': ('Quern', 'Two millstones turned by hand: grinds grain into flour and meal, and presses oil from seeds.'),
-    'kitchen_counter': ('Kitchen Counter', 'Mixes dough and pastry, churns butter, and puts together salads and sandwiches.'),
-    'oven': ('Brick Oven', 'Bakes bread, pies and cakes, and roasts meat. Needs fuel and time.'),
-    'stove': ('Stove', 'A pot on an iron stove: soups, stews, porridge, sugar, and boiled water. Needs fuel and time.'),
+    'kitchen_counter': ('Kitchen Counter', 'Mixes dough and pastry, churns butter, and puts together salads and sandwiches. Put in a recipe and what it asks for.'),
+    'oven': ('Brick Oven', 'Bakes bread, pies and cakes, and roasts meat. Put in a recipe, what it asks for and some fuel, and turn the dial.'),
+    'stove': ('Stove', 'A pot on an iron stove: soups, stews, porridge, sugar, and boiled water. Put in a recipe, what it asks for and some fuel, and turn the dial.'),
     'anvil': ('Anvil', 'Hammers ingots into plates, rods, wire, nails, tools and blocks of metal.'),
 }
