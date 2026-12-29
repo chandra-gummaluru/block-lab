@@ -19,6 +19,7 @@ from .kitchen import Kitchen
 from .plates import Plates
 from .wildlife import Wildlife
 from .fires import Fires
+from .veins import Veins
 from .world import World, make_world, DEFAULT_SETTINGS
 from .worldgen import CHUNK, HEIGHT, LAYER
 from .mods import ModHost, find_mods, ModError
@@ -84,7 +85,7 @@ class Room:
         self.box_notes = {}         # (x, y, z) -> what the window of a machine with slots says (api.boxes.note)
         self.books = Books(self)
         self.kitchen, self.plates, self.wildlife = Kitchen(self), Plates(self), Wildlife(self)
-        self.fires = Fires(self)
+        self.fires = Fires(self); self.veins = Veins(self)
         self.group = None           # whose copy of a course's world this is (None: the template, or no course)
         self.world_rules = None     # a course world's settings, the same for every group's copy (None outside a course)
         self.tz = None              # a course world's time zone (None outside a course: this machine's)
@@ -405,7 +406,7 @@ class Room:
         for p in self.players.values(): p.set_budget = min(400, p.set_budget + 40)
         self._stream_chunks()
         self.mods.emit('tick', w.tick_count)
-        w.tick(); self.kitchen.tick(); self.plates.tick(); self.wildlife.tick(); self.fires.tick()
+        w.tick(); self.kitchen.tick(); self.plates.tick(); self.wildlife.tick(); self.fires.tick(); self.veins.tick()
         for p in self.players.values():
             cx, cz = int(p.pos[0]) >> 4, int(p.pos[2]) >> 4
             w.random_ticks(cx, cz, KEEP_RADIUS)
@@ -551,6 +552,7 @@ class Room:
             self.world.jobs.pop(f'{x},{y},{z}', None)   # breaking a furnace loses what was in it
         elif self.world.jobs and reg.blocks[old].extra.get('cooker') and reg.blocks[new].extra.get('cooker') != reg.blocks[old].extra['cooker']: self.world.jobs.pop(f'{x},{y},{z}', None)
         if 'campfire' in reg.blocks[old].name or 'campfire' in reg.blocks[new].name: self.fires.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
+        self.veins.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
         self.pending.append([x, y, z, reg.blocks[new].name, meta]); self.dirty = True
         if self.mods.events.get('block_change'):
             self.mods.emit('block_change', {'x': x, 'y': y, 'z': z, 'from': reg.blocks[old].name, 'to': reg.blocks[new].name, 'meta': meta, 'cause': cause,

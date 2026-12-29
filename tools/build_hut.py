@@ -489,7 +489,7 @@ def build(site):
     s.set(3, 63, -22, 'air')
     for y in (62, 63): s.set(3, y, -23, 'air'); s.set(4, y, -22, 'glass_pane')
     s.set(4, 62, -23, 'mahogany_door', E); s.set(4, 63, -23, 'mahogany_door', E | 8)
-    for x in (-1, 1, 3): s.set(x, 63, -21, 'teak_shelves', S_); s.set(x, 63, z1, *BOARDS)
+    for x in (-1, 1, 3): s.set(x, 63, z1, 'teak_shelves', S_)
     dk = range(-25, -19)
     for x in range(5, 9):
         for z in dk:
@@ -509,25 +509,24 @@ def build(site):
     # The light's cable comes out in the floor of the deck too, where the light itself goes
     s.plate('swt1', (5, 59, -29), E); s.plate('bcn3', (5, 61, -29), E); s.plug('bcn3', (7, 61, -23), 2, 'bcn3', 1)
     # on the left, the kitchen, round the stove that heats the house (Lab 4): a counter, the stove to cook on, and the oven, with the food in the chest at the end and
-    # the recipes on the shelf over the counter
+    # the recipes on a shelf in the wall over the counter
     s.cable('fur1', (-4, 58, -25), 'outpost:furnace', E)
     s.set(-4, 58, -28, 'spruce_chest', W); s.w.boxes['-4,58,-28'] = [{'item': i, 'count': n} for i, n in (('ration', 16), ('ration', 16), ('ration', 16), *[('flask_clean', 1)] * 12, ('potato', 12), ('carrot', 6), ('onion', 6), ('cabbage', 4), ('lettuce', 4), ('tomato', 4), ('wooden_bowl', 8), ('coal', 6))]
-    s.set(-4, 60, -27, 'teak_shelves', W); s.w.boxes['-4,60,-27'] = [{'item': 'recipe_' + i, 'count': 1} for i in RECIPES]
+    s.set(-5, 60, -27, 'teak_shelves', W); s.w.boxes['-5,60,-27'] = [{'item': 'recipe_' + i, 'count': 1} for i in RECIPES]
     s.set(-4, 58, -26, 'stove', E); s.set(-4, 58, -27, 'kitchen_counter', E); s.set(-4, 58, -24, 'oven', E)
     for z in (z1 + 1, z1 - 1): s.set(0, 58, z, 'pressure_plate')      # the front door opens by itself
-    # on the right, past the hatch, the workshop: a long low bench of slabs. At its far end the computer stands on the floor against the wall, with the screen on top and
-    # the keyboard on the slab in front, and its bus runs along the bench toward the window. The disk drive, the Fabricator and the chip tester are plugged in, 0 to 2, and the last socket is for Lab 7's radio. Over it runs one shelf: disks,
-    # scrapped parts, and the schematics
-    for z in range(-25, -20):
-        for x in (3, 4): s.set(x, 58, z, 'spruce_slab', 0)
-    for i, z in enumerate((-23, -22, -21)): s.set(4, 60, z, 'teak_shelves', E); s.w.boxes[f'4,60,{z}'] = [dict(x) for x in fabricator.CHEST[i * 9:i * 9 + 9]]
+    # on the right, past the hatch, the workshop, all in one row along the wall: the computer, with the screen on top of it and the keyboard on a slab in front, and then its
+    # bus toward the window. What's plugged in stands on it: the disk drive, the Fabricator and the chip tester, 0 to 2. The last socket is for Lab 7's radio. The shelves over
+    # it are set into the wall: disks, scrapped parts, and the schematics
+    rack = lambda z, box: (s.set(5, 60, z, 'teak_shelves', E), s.w.boxes.__setitem__(f'5,60,{z}', box))
+    for i, z in enumerate((-23, -22, -21)): rack(z, [dict(x) for x in fabricator.CHEST[i * 9:i * 9 + 9]])
     s.room.mods.mods['outpost'].outpost['state']()['schematics'] = True
-    s.set(4, 58, -25, 'outpost:computer', W); s.set(4, 59, -25, 'outpost:screen', W); s.set(3, 59, -25, 'outpost:keyboard', W)
+    s.set(4, 58, -25, 'outpost:computer', W); s.set(4, 59, -25, 'outpost:screen', W); s.set(3, 58, -25, 'spruce_slab', 0); s.set(3, 59, -25, 'outpost:keyboard', W)
     for z, b in ((-24, 'outpost:disk_drive'), (-23, 'outpost:fabricator'), (-22, 'circuits:tester'), (-21, None)):
-        s.set(3, 59, z, 'outpost:serial_bus_on' if b else 'outpost:serial_bus', W)
+        s.set(4, 58, z, 'outpost:serial_bus_on' if b else 'outpost:serial_bus', W)
         if b: s.set(4, 59, z, b, W)
-    s.set(4, 60, -25, 'teak_shelves', E); s.w.boxes['4,60,-25'] = [{'item': 'outpost:disk', 'count': 1} for _ in range(4)] + [{'item': 'outpost:schematic_disk', 'count': 4}]
-    s.set(4, 60, -24, 'teak_shelves', E); state = s.room.mods.mods['outpost'].outpost['state'](); s.w.boxes['4,60,-24'] = fabricator.scrap(state.pop('materials')); state['unpacked'] = True      # the scrapped parts
+    rack(-25, [{'item': 'outpost:disk', 'count': 1} for _ in range(4)] + [{'item': 'outpost:schematic_disk', 'count': 4}])
+    state = s.room.mods.mods['outpost'].outpost['state'](); rack(-24, fabricator.scrap(state.pop('materials'))); state['unpacked'] = True      # the scrapped parts
     s.set(2, 58, -21, 'book_stand', S_)                         # and the book, by the door
     # a table to eat at
     for x in (-1, 0): s.set(x, 58, -27, 'spruce_table'); s.set(x, 58, -28, 'spruce_chair', N); s.set(x, 58, -26, 'spruce_chair', S_)

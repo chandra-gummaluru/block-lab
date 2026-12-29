@@ -296,7 +296,7 @@ chip from. Chips are items: they stack, go in chests, and come out whole with pl
 schematic of any design the group has saved. Breaking a part gives half its materials to the player who broke it.
 
 The **computer** opens a small command line. Put a **serial bus** block against it, and more beside that one, for a socket each: a disk drive, a
-Fabricator, a chip tester or a radio plugs in by touching its socket, or through bus cable. Devices are numbered by socket, from 0 at the computer:
+Fabricator, a chip tester or a radio plugs in by standing on its socket or touching it, or through bus cable. Devices are numbered by socket, from 0 at the computer:
 
 | Command | What it does |
 |---|---|

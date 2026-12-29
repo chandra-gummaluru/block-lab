@@ -14,7 +14,7 @@ From the plane, you've salvaged:
 - the plane's beacon light, which still works
 - the plane's emergency rations of water and food
 
-The beacon light, the tools and some torches are in the chest beside the front door. The Fabricator, the computer, its screen and its keyboard are set up inside, with the scrapped parts on the shelves over the bench. The rations are in the kitchen. When you're tired of those, cook: put a recipe from the shelf in the stove or the oven, add what it asks for and a piece of coal, and turn the dial.
+The beacon light, the tools and some torches are in the chest beside the front door. The Fabricator, the computer, its screen and its keyboard are set up inside, with the scrapped parts on the shelves over them. The rations are in the kitchen. When you're tired of those, cook: put a recipe from the shelf in the stove or the oven, add what it asks for and a piece of coal, and turn the dial.
 
 ## Your Outpost
 
@@ -22,7 +22,7 @@ In the days after the crash, you threw together a small house by the lake from l
 
 | Place | How to get there | What's there |
 |---|---|---|
-| The house | the front door, facing the lake | On the right as you come in, the workshop: a long bench with the computer at its end, the screen on top of it and the keyboard in front, and then the disk drive, the Fabricator and the chip tester. Over it are five shelves, from left to right: disks, scrapped parts, and three of schematics. On the left, the kitchen: a chest of food, a counter, a stove, an oven, and a shelf of recipes. The one with the chimney, between the stove and the oven, is the heating stove, which warms the house. The back wall is for everything about temperature. The book stand is by the door. |
+| The house | the front door, facing the lake | On the right as you come in, the workshop, in a row along the wall: the computer, with the screen on top of it and the keyboard in front, and then the disk drive, the Fabricator and the chip tester, standing on a long black chip that plugs them into the computer. In the wall over them are five shelves, from left to right: disks, scrapped parts, and three of schematics. On the left, the kitchen: a chest of food, a counter, a stove, an oven, and a shelf of recipes. The one with the chimney, between the stove and the oven, is the heating stove, which warms the house. The back wall is for everything about temperature. The book stand is by the door. |
 | The loft | the ladder beside the front door | Your beds, each with a shelf to keep things on, and a door out to the deck. |
 | The beacon deck | the door at the end of the loft | A deck on the side of the roof, where the beacon light goes. |
 | The porch | outside, along the front of the house | The chest from the plane, and a rain barrel. |
@@ -45,7 +45,7 @@ Each lab gets one part of the outpost ready for winter. Only this lab's book can
 
 ## Building Circuits
 
-Every part has to be printed by the Fabricator from materials you've gathered, so a wrong design costs you resources. It prints from schematics. The ones for all the basic parts are on the three shelves at the window end of the bench: take the ones you need, and leave the rest for your group.
+Every part has to be printed by the Fabricator from materials you've gathered, so a wrong design costs you resources. It prints from schematics. The ones for all the basic parts are on the three shelves nearest the window: take the ones you need, and leave the rest for your group.
 
 The Fabricator has a slot for a schematic, nine slots for materials, and one where the finished parts come out. It has no buttons: the computer tells it when to start. To print a part:
 
@@ -71,13 +71,15 @@ The scrapped parts from the plane are on the shelf to the left of the schematics
 
 | Material | Where it comes from |
 |---|---|
-| Copper, iron | Mine the ore in the cave, then smelt it in a furnace. |
+| Copper, iron | Mine the ore in the cave, then smelt it in a furnace. Copper is the easiest to find. |
 | Quartz | Mine the ore in the cave. It doesn't need smelting. |
 | Gold | Mine the ore in the deepest parts of the cave, then smelt it. |
 | Glass | Smelt sand from the lake shore. |
-| Clay | Dig it out of the cave floor, near the water at the bottom. |
+| Clay | Dig it out of the walls and floor of the cave. |
 
-The furnaces are in the cellar. They burn coal, which is also in the cave.
+The furnaces are in the cellar. They burn coal, which is also in the cave. A piece of coal smelts one ore, or eight if you put them in together, so wait until you have a full load.
+
+The cave holds far more than you'll need, but some of it takes a while to find. The ore you mine slowly grows back in the rock nearby while you're away, the rare kinds slowest of all.
 
 ![What the Fabricator needs to print each part.](parts.png)
 
@@ -115,7 +117,7 @@ Once a circuit works, you can turn it into a chip: a single part you can place a
 
 1. **Build the circuit**, with an input pin for each input and an output pin for each output. Look at each pin and press R to name it, and to set how many bits it has.
 2. **Put a Circuit Chipper beside it**, touching any wire or part of the circuit. The Fabricator prints Chippers for free, from the schematic on the shelf. Right-click it, give the chip a name, and choose **Make a chip**. A chip needs the materials for every part inside it, and you have to be carrying them. If you aren't, choose **Make a schematic** instead, which is free, and print the chip from it in the Fabricator.
-3. **Test it.** Right-click the chip tester on the bench and put the chip in it. It's number 2 on the computer: type `dev -# 2 test` for the list of test benches, then the name of the one you want, as in `dev -# 2 test lab2_mux`. The computer says what went wrong if the chip fails. The tester lights green if the chip passes and red if it doesn't.
+3. **Test it.** Right-click the chip tester, beside the Fabricator, and put the chip in it. It's number 2 on the computer: type `dev -# 2 test` for the list of test benches, then the name of the one you want, as in `dev -# 2 test lab2_mux`. The computer says what went wrong if the chip fails. The tester lights green if the chip passes and red if it doesn't.
 4. **Make copies.** Put the chip, or its schematic, in the Fabricator, just as you would for any other part.
 
 If the test fails, fix the circuit you built and use the Chipper again with the same name. Every chip with that name changes to the new circuit, including the ones you've already placed.
@@ -127,7 +129,7 @@ When you place a chip, its inputs face you and its outputs point away from you. 
 Your first job is a small one: set the plane's beacon light up on the deck on the roof and wire it to a switch inside the house, so you can flash the light on and off by hand. It's not much of a signal yet, but in a later lab you'll connect it to a circuit that flashes SOS on its own.
 
 1. Take the beacon light and a pair of pliers from the chest beside the front door.
-2. Take the schematics for a switch and for copper wire from the shelves over the bench. Put the switch's in the Fabricator, with 1 copper and 1 iron from the shelf of scrapped parts. Then type `dev -# 1 run` on the computer, and take the switch out. Do the same with the wire's, which takes 1 copper and prints 8 wires.
+2. Take the schematics for a switch and for copper wire from the shelves over the Fabricator. Put the switch's in the Fabricator, with 1 copper and 1 iron from the shelf of scrapped parts. Then type `dev -# 1 run` on the computer, and take the switch out. Do the same with the wire's, which takes 1 copper and prints 8 wires.
 3. On the right wall of the house, past the hatch, there's a sign that says Beacon. Next to it are two cover plates, one above the other. The lower one, `swt1`, is for the switch: put your switch on it. The upper one, `bcn3`, is one end of the beacon's cable.
 4. Join the two: put a wire on the wall right above the switch, and another on the `bcn3` plate.
 5. Go up to the loft and out onto the deck. The other end of the beacon's cable is a cover plate in the floor, also called `bcn3`. Place the beacon light on it.

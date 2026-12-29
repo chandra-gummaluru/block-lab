@@ -389,7 +389,7 @@ class _Gen:
             self.recipe('furnace', [('glass', 4), (f'{name}_dye', 1), ('fuel', 1)], f'{name}_glass', 4, time=10)
             self.recipe('masons_bench', [(f'{name}_glass', 3)], f'{name}_glass_pane', 8)
         # glass is sand melted in a furnace, and iron is smelted there: both need fuel
-        self.recipe('furnace', [('sand', 2), ('fuel', 1)], 'glass', 2, time=8)
+        self.recipe('furnace', [('sand', 2), ('fuel', 1)], 'glass', 2, time=8); self.recipe('furnace', [('sand', 8), ('fuel', 1)], 'glass', 8, time=14)
         self.recipe('furnace', [('red_sand', 2), ('fuel', 1)], 'glass', 2, time=8)
         self.recipe('kiln', [('cobblestone', 1), ('fuel', 1)], 'stone', 1, time=10)   # rubble fired back into solid stone
 
@@ -413,11 +413,11 @@ class _Gen:
                 raw = f'raw_{name}'
                 self.item(raw, f'Raw {disp}', icon=self.icon_from('raw_iron', {'k': rgb(mineral, 0.85), 'K': rgb(mineral, 1.2)}))
                 self.block(f'{name}_ore', odisp, {'top': {'pattern': 'ore', 'color': mineral}, 'side': {'pattern': 'ore', 'color': mineral}},
-                           hardness=3, tool='pickaxe', tier=tier, drops=[[raw, 1, 1, 1]])
+                           hardness=3, tool='pickaxe', tier=tier, drops=[[raw, *{'copper': (2, 4), 'tin': (1, 3), 'zinc': (1, 3), 'lead': (1, 2)}.get(name, (1, 1)), 1]])
                 self.reg.ore_veins.append((f'{name}_ore', lo, hi, {'copper': 0.79, 'silver': 0.9, 'gold': 0.92}.get(name, 0.83)))
-                self.recipe('furnace', [(raw, 1), ('fuel', 1)], ingot, 1, time=10)
+                self.recipe('furnace', [(raw, 1), ('fuel', 1)], ingot, 1, time=10); self.recipe('furnace', [(raw, 8), ('fuel', 1)], ingot, 8, time=16)      # a full load makes the most of the coal
             elif name == 'iron':
-                self.recipe('furnace', [('raw_iron', 1), ('fuel', 1)], ingot, 1, time=10)
+                self.recipe('furnace', [('raw_iron', 1), ('fuel', 1)], ingot, 1, time=10); self.recipe('furnace', [('raw_iron', 8), ('fuel', 1)], ingot, 8, time=16)
             else:
                 ins, n = ALLOYS[name]
                 self.recipe('furnace', ins + [('fuel', 1)], ingot, n, time=14)

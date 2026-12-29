@@ -18,7 +18,7 @@ import { consoleOpen, openConsole } from './scripting.js';
 import { ask, joinShared, net, send } from './net.js';
 import { forget, renderStaff, staffEvent } from './staff.js';
 
-export const SETTING_LABELS = { weather: 'Weather', animals: 'Animals', predators: 'Predators', hunger: 'Hunger', thirst: 'Thirst', temperature: 'Temperature', fatigue: 'Sleep', spoilage: 'Food spoils', injuries: 'Injuries', durability: 'Tool wear', daylight: 'Day/night cycle', fallDamage: 'Fall damage' };
+export const SETTING_LABELS = { weather: 'Weather', animals: 'Animals', predators: 'Predators', hunger: 'Hunger', thirst: 'Thirst', temperature: 'Temperature', fatigue: 'Sleep', spoilage: 'Food spoils', injuries: 'Injuries', durability: 'Tool wear', daylight: 'Day/night cycle', fallDamage: 'Fall damage', oreGrowth: 'Ore grows back' };
 export function applySetting(k, v) {
   settings[k] = v; G.lastBars = '';
   if (G.online) send({ t: 'admin', op: 'settings', value: { [k]: v } });   // the world's settings live on the server

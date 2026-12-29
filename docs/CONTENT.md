@@ -61,6 +61,11 @@ In creative mode they work instantly.
 Ores come in small veins; one kind is common in a region and another in the next, so go looking. Tools are forged on
 the anvil: 3 ingots and 2 sticks for a pickaxe or axe, 1 and 2 for a shovel.
 
+A piece of coal smelts one ore, or eight put in together. Copper ore gives two to four pieces of raw copper, and tin and zinc one to three.
+
+Ore grows back (`blocklab/veins.py`). About half an hour after somebody mines some, new ore of the same kind comes up in the rock
+nearby, once nobody is close enough to see it. Silver and gold take an hour or more. The setting is called **Ore grows back**.
+
 ## Furniture and fixtures
 
 | Thing | What it does |

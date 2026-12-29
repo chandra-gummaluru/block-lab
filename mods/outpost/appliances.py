@@ -297,13 +297,15 @@ def fabricator():
                 part=metal('#e08a3a', '#f5ab62', '#c06f26'), head=metal('#b3352c', '#cf5046', '#8a2620'), reel=WHITE)
 
 def serial_bus(on):
-    """One block of the bus: a black chip on silver legs, with a socket for one device and a light that's on when there's one
-    in it. Blocks side by side make one long chip."""
-    f = Grid('k'); f.rect(4, 11, 11, 13, 's'); f.rect(5, 12, 10, 12, 'd')
-    for x in (5, 7, 9): f.px(x, 12, 'g')
-    t = Grid('k'); t.rect(0, 7, 15, 8, 'l')
-    return look([B(0, 1, 3, 16, 6, 13, {'side': 'black', 'z': 'sock', 'top': 'lid'}), *[B(x, 0, z, x + 2, 3, z + 1, 'chrome') for x in (1, 5, 9, 13) for z in (2, 13)], B(7, 6, 10, 9, 7, 12, 'led')],
-                sock=f.tex({'k': '#2c2f35', 's': '#aab2bc', 'd': '#12161c', 'g': '#e3b448'}), lid=t.tex({'k': '#2c2f35', 'l': '#3b3f47'}), led=lit(kit.GREEN, on))
+    """One block of the bus: a black chip on silver legs, half a block high, with a socket on top for the device that stands on it (or one in front or behind plugs into its
+    side) and a light that's on when there's one. Blocks side by side make one long chip."""
+    f = Grid('k'); f.rect(0, 8, 15, 8, 'l'); f.rect(5, 10, 10, 12, 's'); f.rect(6, 11, 9, 11, 'd')
+    for x in (6, 8): f.px(x, 11, 'g')
+    t = Grid('k'); t.rect(0, 2, 15, 2, 'l'); t.rect(0, 13, 15, 13, 'l'); t.rect(3, 5, 12, 10, 's'); t.rect(4, 6, 11, 9, 'd')
+    for x in (5, 7, 9): t.rect(x, 7, x, 8, 'g')
+    pal = {'k': '#2c2f35', 'l': '#3b3f47', 's': '#aab2bc', 'd': '#12161c', 'g': '#e3b448'}
+    legs = [b for x in (1, 5, 9, 13) for z, o in ((1, 0), (14, 15)) for b in (B(x, 3, z, x + 2, 5, z + 1, 'chrome'), B(x, 0, o, x + 2, 5, o + 1, 'chrome'))]
+    return {**look([B(0, 2, 2, 16, 8, 14, {'side': 'black', 'z': 'sock', 'top': 'lid'}), *legs, *[B(2, 6, z, 4, 7, z + 1, 'led') for z in (1, 14)]], sock=f.tex(pal), lid=t.tex(pal), led=lit(kit.GREEN, on)), 'half': True}
 
 
 def disk_drive(full):

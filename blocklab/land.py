@@ -41,8 +41,9 @@ MOUTHS = [[(-44, 34, -128), (-62, 40, -118), (-72, 47, -106), (-76, 54, -96), (-
 # the biggest mountains: (x, z), how high they stand above the ground, and how wide they are. The mine goes in under the first.
 PEAKS = [((-14, -152), 50, 46), ((74, -146), 38, 40), ((-150, -20), 40, 44), ((178, 30), 44, 42), ((30, 158), 44, 46)]
 # what the veins hold, and how often. Circuits need copper, clay, iron, quartz, glass (sand) and gold.
-ORES = [('copper_ore', 20), ('iron_ore', 18), ('clay', 13), ('outpost:quartz_ore', 13), ('sand', 9), ('gold_ore', 8), ('coal_ore', 14),
-        ('tin_ore', 6), ('zinc_ore', 5), ('silver_ore', 4), ('lead_ore', 4)]
+ORES = [('copper_ore', 24), ('iron_ore', 16), ('clay', 20), ('outpost:quartz_ore', 9), ('sand', 6), ('gold_ore', 5), ('coal_ore', 17),
+        ('tin_ore', 4), ('zinc_ore', 4), ('silver_ore', 3), ('lead_ore', 4)]
+DEEP = {'gold_ore': (22, 'coal_ore'), 'silver_ore': (30, 'copper_ore'), 'outpost:quartz_ore': (40, 'clay')}      # the rarer ones are only below a certain height, with a commoner one above it
 FAVOURITE = {'quartz': 'outpost:quartz_ore', 'gold': 'gold_ore', 'copper': 'copper_ore', 'iron': 'iron_ore'}
 ROCKS = (('granite', 0.0, 0.2), ('andesite', 0.29, 0.36), ('limestone', 0.6, 0.68), ('slate', 0.72, 0.79), ('marble', 0.86, 0.94))
 
@@ -153,6 +154,8 @@ class Valley:
                 c3[:, i:] |= g[:, :-i]; c3[:, :-i] |= g[:, i:]; c3[:, :, i:] |= g[:, :, :-i]; c3[:, :, :-i] |= g[:, :, i:]
             u = hash3_v(np.floor_divide(rx, 11), np.floor_divide(ry, 8), np.floor_divide(rz, 11), S + 383)
             kind = self.ore_ids[np.minimum(np.searchsorted(self.ore_at, u), len(self.ore_ids) - 1)]
+            for n, (top, other) in DEEP.items():
+                if n in B: kind = np.where((kind == B[n]) & (ry > top), B[other], kind)
             fav = gem[rock]; kind = np.where((fav > 0) & (hash3_v(np.floor_divide(rx, 6), np.floor_divide(ry, 6), np.floor_divide(rz, 6), S + 389) < .6), fav, kind)
             blob = noise3_v(rx / 3.1, ry / 3.1, rz / 3.1, S + 397)
             vein = blob > np.where(close[rock], .70, .79)

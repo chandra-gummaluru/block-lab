@@ -14,7 +14,7 @@ from . import rules
 
 DEFAULT_SETTINGS = {'worldType': 'normal', 'weather': True, 'animals': True, 'predators': True, 'hunger': True, 'thirst': True,
                     'temperature': True, 'fatigue': True, 'spoilage': True, 'injuries': True, 'durability': True, 'daylight': True,
-                    'fallDamage': True, 'geology': True,
+                    'fallDamage': True, 'geology': True, 'oreGrowth': True,
                     'torchMinutes': 0}      # how long a torch burns once somebody has held it (0: for ever, and you can leave it standing)
 MAX_UPDATES_PER_TICK = 4096
 DIRS6 = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
@@ -55,6 +55,7 @@ class World:
         self.on_conduit = lambda at, v: None
         self.boxes = {}  # 'x,y,z' -> what a chest, barrel or shelves there holds: a list of slots, None or {item, count}
         self.jobs = {}   # 'x,y,z' -> what a furnace or kiln there is making: {out: [item, n], start: tick, dur: ticks}
+        self.mined = []  # ore that was mined, and when some comes up again nearby: [x, y, z, name, tick] (see veins.py)
         self.gen = Generator(registry, self.seed, self.settings['worldType'], self.settings.get('geology', True), self.settings.get('land'))
         self.chunks = {}                 # (cx, cz) -> Chunk
         self.edits = {}                  # (cx, cz) -> {cell index: id | meta << 16}; the changes, saved with the world
@@ -237,7 +238,7 @@ class World:
 
     def to_json(self):
         return {'format': 'blocklab-world', 'version': 4, 'seed': self.seed, 'settings': self.settings, 'tick': self.tick_count,
-                'rng': self.rng.get_state(), 'edits': self.edits_to_json(), 'blockNames': self.reg.names(), 'jobs': self.jobs, 'boxes': self.boxes, 'signs': self.signs,
+                'rng': self.rng.get_state(), 'edits': self.edits_to_json(), 'blockNames': self.reg.names(), 'jobs': self.jobs, 'boxes': self.boxes, 'signs': self.signs, 'mined': self.mined,
                 'conduits': {','.join(map(str, at)): self.conduit_json(v) for at, v in self.conduits.items()}}
 
     @classmethod
@@ -253,6 +254,7 @@ class World:
         for k, v in (d.get('conduits') or {}).items():
             w.conduits[tuple(map(int, k.split(',')))] = {'o': int(v[0]), 'p': {int(s): [str(p[0]), int(p[1])] for s, p in (v[1] if len(v) > 1 else {}).items()}}
         w.jobs = {k: j for k, j in (d.get('jobs') or {}).items() if isinstance(j, dict) and ('out' in j or 'done' in j or 'wood' in j)}
+        w.mined = [[int(m[0]), int(m[1]), int(m[2]), str(m[3]), int(m[4])] for m in d.get('mined') or [] if isinstance(m, list) and len(m) == 5]
         return w
 
     # ----- finding places -----

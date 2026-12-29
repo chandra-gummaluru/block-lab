@@ -393,7 +393,7 @@ def setup_computer(api, board, tx, ctx):
     api.blocks.define('bus', display='Bus cable', hardness=0.1, shape='wire', group='bus', texture=kit.ribbon())
 
     for on in (False, True):
-        api.blocks.define('serial_bus_on' if on else 'serial_bus', pliers=True, display='Serial bus', hardness=0.5, shape='model', facing=True, connects=['front', 'back'], group='bus',
+        api.blocks.define('serial_bus_on' if on else 'serial_bus', pliers=True, display='Serial bus', hardness=0.5, shape='model', solid=True, facing=True, connects=['front', 'back'], group='bus',
                           drops='serial_bus' if on else None, **appliances.serial_bus(on))
         api.blocks.define('disk_drive_in' if on else 'disk_drive', pliers=True, display='Disk drive', hardness=0.8, shape='model', solid=True, facing=True, drops='disk_drive' if on else None,
                           container=1, layout=[{'slots': 1, 'only': r'^outpost:disk(\\.|$)', 'big': True, 'ghost': 'outpost:disk'}], **appliances.disk_drive(on))
@@ -522,7 +522,7 @@ def setup_computer(api, board, tx, ctx):
         """What's in each socket of a computer's bus, in order: (kind, where it is) or None."""
         d, row = bus_blocks(pos); out = []; taken = set()
         for p in row:
-            sides = [at_(p, q) for q in ((d[2], 0, d[0]), (-d[2], 0, -d[0]), (0, 1, 0), (0, -1, 0))]
+            sides = [at_(p, q) for q in ((0, 1, 0), (d[2], 0, d[0]), (-d[2], 0, -d[0]), (0, -1, 0))]
             got = reached(sides, lambda n, q: n in PLUGS and q not in taken)
             if got: taken.add(got)
             out.append((PLUGS[name_at(got)], got) if got else None)

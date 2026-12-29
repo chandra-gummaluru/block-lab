@@ -154,6 +154,7 @@ export function sunk(x, y, z, at = getBlock, metaAt = getMeta) {
   for (let id = at(x, y, z); SITS[id] && !(BLOCKS[id].mount && metaAt(x, y, z) >> 2 & 7);) {
     const shelf = MODEL[id]?.shelf; id = at(x, --y, z); if (shelf && SHAPE[id] !== 1) return 0;
     if (SHAPE[id] === 1) return metaAt(x, y, z) === 0 ? 0.5 : 0;
+    if (BLOCKS[id].half) return 0.5 + (SITS[id] ? sunk(x, y, z, at, metaAt) : 0);      // a block that's only half as high itself (the computer's bus)
   }
   return 0;
 }
