@@ -15,6 +15,7 @@ import time
 from fabricator import setup_fabricator, STARTING
 from devices import setup_devices
 from computer import setup_computer
+from irrigation import setup_irrigation
 from sensors import models as sensor_models
 import plumbing as pl
 from datetime import datetime
@@ -307,6 +308,8 @@ def setup(api):
                 if took < need: note(f'Sol {sol}: the house tank ran dry. You went thirsty.')
         s['lastSol'] = now
 
+    irrigate = setup_irrigation(api, S, tanks)
+
     def note(text):
         log = S()['log']; log.append(text); del log[:-20]
 
@@ -326,6 +329,7 @@ def setup(api):
             s['mudUntil'] = max(s['mudUntil'], sol_now() + 0.25)
         if t % 20: return
         for g in tanks.all(): tanks.fill(g, tanks.level(g))       # it settles: a tank joined on shares the water
+        irrigate(t)
         msg, running, spills = pump_water(s)
         show_levels(s); show_water(running, spills)
         flows['text'] = ' '.join(msg)

@@ -2,9 +2,9 @@
 
 Now that you can see how cold it is, you need a way to keep the house warm and the greenhouse at the right temperature. The house is the easy part: it just has to stay warm enough to live in. The greenhouse is harder. Once the plane's food runs out, everything you eat will grow in there, and it can freeze on a clear night and overheat on a sunny afternoon. You can't watch it around the clock, so the heating has to look after itself.
 
-There is a furnace to warm the house (the heating stove under the chimney, not one of the furnaces in the cellar), a heater to warm the greenhouse, and vents in the greenhouse roof to let outside air in. To set how warm each place should be, you'll put up three dials: one for the house, one for the greenhouse, and a drift dial for how far the greenhouse may stray from its setting before anything happens. You'll also put up a lamp as a frost light, to warn you whenever it's freezing in the greenhouse. Print the dials and the lamp at the Fabricator. The house dial goes on `set1`, at the left end of the back wall of the house, beside the indoor thermometer. The other two go in the greenhouse, on the far wall, either side of the water: the greenhouse dial on `set2` and the drift dial on `dft2`. The lamp goes on `frs2`, outside the greenhouse, beside its door.
+There is a furnace to warm the house (the heating stove under the chimney, not one of the furnaces in the cellar), a heater to warm the greenhouse, and vents in the greenhouse roof to let outside air in. To set how warm each place should be, you'll put up three dials: one for the house, one for the greenhouse, and a drift dial for how far the greenhouse may stray from its setting before anything happens. You'll also put up a lamp as a frost light, to warn you whenever it's freezing in the greenhouse. Print the dials and the lamp at the Fabricator. The house dial goes on `set1`, at the left end of the back wall of the house, beside the indoor temperature sensor. The other two go in the greenhouse, on the far wall, either side of the water: the greenhouse dial on `set2` and the drift dial on `dft2`. The lamp goes on `frs2`, outside the greenhouse, beside its door.
 
-Everything is already cabled to the paved terrace on the far side of the greenhouse, where the heating controller will go. To get there, take the path from the front door past the greenhouse, and go up the steps on the left. The cover plates are on the low walls on either side:
+Everything is already cabled to the paved terrace on the far side of the greenhouse, where you'll build the heating controller. To get there, take the path from the front door past the greenhouse, turn left along its far side, and go up the steps on your right. The cover plates are on the low walls on either side:
 
 ![The sensors, dials and outputs cabled to the heating controller.](heating-cabling.png)
 
@@ -12,9 +12,9 @@ Everything is already cabled to the paved terrace on the far side of the greenho
 
 | Sensor | Signal | Bits | What each value means |
 |---|---|---|---|
-| Indoor thermometer | `tmp1` | 5 | the temperature inside the house in notches, in two's complement, from −15 to 15, as in Lab 3 |
-| Greenhouse thermometer | `tmp2` | 5 | the same, inside the greenhouse |
-| Outdoor thermometer | `tmp3` | 5 | the same, outside |
+| Indoor temperature sensor | `tmp1` | 5 | the temperature inside the house in notches, in two's complement, from −15 to 15, as in Lab 3 |
+| Greenhouse temperature sensor | `tmp2` | 5 | the same, inside the greenhouse |
+| Outdoor temperature sensor | `tmp3` | 5 | the same, outside |
 | House dial | `set1` | 4 | the temperature the house should be kept at. It has 16 positions, from 0 to 15 notches. |
 | Greenhouse dial | `set2` | 4 | the temperature the greenhouse should be kept at. It has 16 positions, from 0 to 15 notches. |
 | Drift dial | `dft2` | 2 | how many notches the greenhouse may drift either side of its target before anything happens. It has 4 positions, from 0 to 3 notches. |
@@ -29,7 +29,7 @@ The furnace warms the house and the heater warms the greenhouse, but neither is 
 
 ## The Problem
 
-Design one circuit that reads all three thermometers and the three dials, and drives the furnace, the greenhouse heater, the vents and the frost light:
+Design one circuit that reads all three temperature sensors and the three dials, and drives the furnace, the greenhouse heater, the vents and the frost light:
 
 - Light the furnace whenever it's colder inside the house than the house dial says.
 - Leave the greenhouse alone while it's within the drift dial's reach of its target, either way.
@@ -43,7 +43,7 @@ The circuit takes 25 input bits, far too many for a truth table. Every decision 
 
 ## Your Tasks
 
-Don't build the heating as one big tangle of gates. Build these smaller circuits first, working down the table. Save each one as a chip, and make sure it passes its test bench in the chip tester before you use it anywhere else.
+Don't build the heating as one big tangle of gates. Build these smaller circuits first, working down the table. The terrace has room for all of them. Build each one there, beside the signals it uses, and try it out before you make it a chip. Make sure each chip passes its test bench in the chip tester before you use it anywhere else.
 
 | Chip | Inputs | Outputs | What it works out | Test bench |
 |---|---|---|---|---|
@@ -58,18 +58,18 @@ Each chip is small enough to reason about on its own, and when something goes wr
 
 ## Putting It in Place
 
-Once `heatctl` passes its test bench, take it out to the terrace and wire it up the way you did in Lab 2:
+Once `heatctl` passes its test bench, clear the terrace and wire the chip up the way you did in Lab 2:
 
 1. Stand with your back to the input plates (`dft2` to `tmp3`), facing the outputs (`frs2` to `vnt2`).
 2. Place the chip in the middle of the terrace, in line with `dft2` and `frs2`. It's 6 blocks long and runs to your right.
-3. Run a straight line of crossovers from each plate to its pin: 10 lines of 3, so print 32.
+3. Run a straight line of crossovers from each plate to its pin: 10 lines of 5, so print 52.
 
 ## Demo Checklist
 
 Before your demo, make sure you can show your TA:
 
 - [ ] every chip in the table passing its test bench in the chip tester
-- [ ] `heatctl` placed and wired to the three thermometers, the three dials, the furnace, the greenhouse heater, the vents and the frost light
+- [ ] `heatctl` placed and wired to the three temperature sensors, the three dials, the furnace, the greenhouse heater, the vents and the frost light
 - [ ] the furnace lit when the house is colder than the house dial, and off once it reaches it
 - [ ] the greenhouse left alone while it's within the drift dial of its target
 - [ ] the greenhouse heater lit when it drifts too far below its target

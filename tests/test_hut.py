@@ -13,10 +13,10 @@ N, S = -29, -19
 # where each lab's controller goes: how high, the walls its inputs come from and its outputs go to, where its first pin is, and its pins, in order. A chip facing south has its first pin furthest east
 ROWS = {
     'waterctl': (50, N, S, 1, 'clg4 ice4 lvl1 lvl2 lvl3 mud4 wet3', 'low1 pmp1 vlv1 vlv2 vlv3 vlv4'),
-    'station': (59, -46, -38, 3, 'sel1 tmp1 tmp2 tmp3', 'lbl1 one1 sgn1 ten1'),
-    'heatctl': (61, -25, -17, 25, 'dft2 set1 set2 tmp1 tmp2 tmp3', 'frs2 fur1 htr2 vnt2'),
-    'sos': (62, -43, -37, -19, 'clk day3 swt1', 'bcn3'),
-    'fisher': (56, -12, -4, -18, 'bai5 clk flt5 fsh5 ful5 ice4 lin5 out5', 'arm5 cht5 cut5 rel5 state')}
+    'station': (59, -49, -38, 3, 'sel1 tmp1 tmp2 tmp3', 'lbl1 one1 sgn1 ten1'),
+    'heatctl': (61, -33, -21, 31, 'dft2 set1 set2 tmp1 tmp2 tmp3', 'frs2 fur1 htr2 vnt2'),
+    'sos': (62, -47, -37, -19, 'clk day3 swt1', 'bcn3'),
+    'fisher': (56, -15, -4, -18, 'bai5 clk flt5 fsh5 ful5 ice4 lin5 out5', 'arm5 cht5 cut5 rel5 state')}
 BY_HAND = ('clk', 'state')      # no cable
 # cable: the part it comes from or goes to
 PARTS = {'lvl1': 'tank', 'lvl2': 'tank', 'lvl3': 'rain_barrel', 'clg4': 'filter', 'mud4': 'sensor_mud', 'ice4': 'sensor_ice', 'wet3': 'sensor_rain', 'pmp1': 'pump', 'vlv1': 'valve', 'vlv2': 'valve', 'vlv3': 'valve', 'vlv4': 'valve',
@@ -24,7 +24,7 @@ PARTS = {'lvl1': 'tank', 'lvl2': 'tank', 'lvl3': 'rain_barrel', 'clg4': 'filter'
          'sel1': None, 'lbl1': None, 'sgn1': None, 'ten1': None, 'one1': None, 'day3': 'daylight', 'swt1': None, 'bcn3': None, 'bai5': 'bait_box', 'ful5': 'fish_store', 'out5': 'line_out', 'lin5': 'line_in',
          'flt5': 'float_sensor', 'fsh5': 'hook_sensor', 'arm5': 'arm', 'rel5': 'reel', 'cht5': 'chute', 'cut5': 'cutter'}
 # where people use them
-BY_USE = {'low1': (-10, 51, -28), 'frs2': (11, 59, -21), 'set1': (-4, 59, -32), 'set2': (17, 59, -21), 'dft2': (17, 59, -19), 'swt1': (5, 59, -29), 'bcn3': (5, 61, -29),
+BY_USE = {'low1': (-10, 51, -28), 'frs2': (11, 59, -21), 'set1': (-4, 59, -32), 'set2': (19, 59, -21), 'dft2': (19, 59, -19), 'swt1': (5, 59, -29), 'bcn3': (5, 61, -29),
           **{net: (x, 59, -32) for x, net in zip(range(-1, 4), ('sel1', 'lbl1', 'sgn1', 'ten1', 'one1'))}}
 def ends(cable):
     pin = cable
@@ -78,6 +78,13 @@ class HutTest(unittest.TestCase):
             if part: self.assertLessEqual(ids, parts.get(part, set()), f'{cable} does not reach its {part}')
             self.assertNotIn(ids.copy().pop(), seen, f'{cable} touches {seen.get(min(ids))}'); seen[ids.pop()] = cable
         self.assertFalse(any(self.board.sim.conflict))
+
+    def test_there_is_room_to_build(self):
+        """The floor between the plates is clear and level, wall to wall: big enough for the gates themselves, and not only for the finished chip."""
+        for lab, xs in (('waterctl', range(-6, 3)), ('station', range(-7, 10)), ('heatctl', range(23, 35)), ('sos', range(-26, -14)), ('fisher', range(-29, -14))):
+            y, zi, zo = ROWS[lab][:3]
+            for x in xs:
+                for z in range(zi + 1, zo): self.assertTrue(self.name(x, y, z) in ('air', 'tall_grass') and self.name(x, y - 1, z) != 'air', (lab, x, y, z, self.name(x, y, z)))
 
     def test_every_controller_can_be_wired(self):
         """Each lab's chip in the middle of its place, and a straight line of crossovers from every plate to its pin: there's room, and every pin gets its own cable."""
@@ -136,7 +143,7 @@ class HutTest(unittest.TestCase):
         self.assertTrue(any(l.startswith('To: Pump') for l in self.board.describe(CABLES['pmp1'][1][0])))
 
     def test_water(self):
-        out = self.r.mods.mods['outpost'].outpost; s = out['state'](); t = out['tanks']; house, garden, barrel = (lambda p=p: t.at(p) for p in ((-9, 50, -26), (16, 59, -22), (3, 58, -18)))
+        out = self.r.mods.mods['outpost'].outpost; s = out['state'](); t = out['tanks']; house, garden, barrel = (lambda p=p: t.at(p) for p in ((-9, 50, -26), (15, 59, -31), (3, 58, -18)))
         self.assertEqual((t.cap(house()), t.cap(garden()), t.cap(barrel()), t.level(house()), t.level(garden())), (128, 64, 64, 40, 16))
         drive = lambda cable, v: self.put(next((x, y, z - 1) for x, y, z in CABLES[cable][1]), 'circuits:switch_on' if v else 'air', 12)      # a switch on the wall, on the cable's plate
         t.fill(house(), 0); t.fill(garden(), 0); t.fill(barrel(), 24); s['grit'] = 0; s['forced'].update(frozen=0, muddy=0, clogged=0, raining=0)
@@ -173,7 +180,7 @@ class HutTest(unittest.TestCase):
                     if not (open_(*q) and open_(q[0], q[1] + 1, q[2]) and solid(q[0], q[1] - 1, q[2])): continue
                     if dy == 1 and not open_(x, y + 2, z) or dy < 0 and not all(open_(q[0], h, q[2]) for h in range(q[1], y + 2)): continue
                     seen.add(q); todo.append(q)
-        self.assertTrue((-20, 56, -7) in seen, 'the yard'); self.assertTrue((-19, 56, 11) in seen, 'the jetty'); self.assertTrue((21, self.top(21, -12) + 1, -12) in seen, 'the way to the cave'); self.assertEqual([self.name(8, 50, z) for z in (-25, -23)], ['furnace'] * 2); self.assertEqual((self.name(-4, 58, -26), self.name(6, 50, -20)), ('stove', 'crafting_table'))
+        self.assertTrue((-20, 56, -7) in seen, 'the yard'); self.assertTrue((25, 61, -26) in seen, 'the terrace'); self.assertTrue((0, 59, -44) in seen, 'the weather station'); self.assertTrue((-20, 62, -42) in seen, 'the lookout'); self.assertTrue((9, 59, -20) in seen, 'the greenhouse door'); self.assertTrue((27, my := next(y for y in range(60, 45, -1) if (27, y, -12) in seen), -12) in seen, 'into the cave'); self.assertTrue((-19, 56, 11) in seen, 'the jetty'); self.assertTrue((21, self.top(21, -12) + 1, -12) in seen, 'the way to the cave'); self.assertEqual([self.name(8, 50, z) for z in (-25, -23)], ['furnace'] * 2); self.assertEqual((self.name(-4, 58, -26), self.name(6, 50, -20)), ('stove', 'crafting_table'))
         r = self.r.mods.data['outpost']['robot']['pos']; self.assertTrue(any((r[0] + a, r[1], r[2] + b) in seen for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))), 'the robot')
 
     def test_the_way_out_to_the_deck_on_the_roof(self):
@@ -184,9 +191,9 @@ class HutTest(unittest.TestCase):
 
     def test_the_workshop(self):
         """Lab 1's printing and Lab 7's radio, as the books tell it: by number, on the bench as it stands."""
-        got = []; p = self.r.join('Ada', got.append); say = lambda text: self.r.handle(p, {'t': 'mod', 'mod': 'outpost', 'type': 'pcCmd', 'data': {'pos': '3,58,-25', 'text': text}})
+        got = []; p = self.r.join('Ada', got.append); say = lambda text: self.r.handle(p, {'t': 'mod', 'mod': 'outpost', 'type': 'pcCmd', 'data': {'pos': '4,58,-25', 'text': text}})
         lines = lambda: [t for m in got if isinstance(m, dict) and m.get('type') == 'pcLog' for t, _ in m['data']['lines']]
-        self.r.handle(p, {'t': 'use', 'at': [3, 58, -25]}); say('dev'); self.assertEqual(lines()[-4:], ['0  Disk drive', '1  Fabricator', '2  Chip tester', '3  empty'])
+        self.r.handle(p, {'t': 'use', 'at': [4, 58, -25]}); say('dev'); self.assertEqual(lines()[-4:], ['0  Disk drive', '1  Fabricator', '2  Chip tester', '3  empty'])
         self.r.handle(p, {'t': 'boxGet', 'at': [4, 59, -23]}); self.assertFalse(any(self.r.world.boxes.get('4,59,-23') or [])); shelf = self.r.world.boxes['4,60,-24']; self.assertEqual([(i['item'], i['count']) for i in shelf if i], [('copper_ingot', 64), ('copper_ingot', 32), ('clay', 48), ('iron_ingot', 24), ('outpost:quartz', 12), ('glass', 6)]); slots = [None] * 11; slots[1] = dict(shelf[0])
         slots[0] = {'item': 'outpost:schematic_wire', 'count': 1}; self.r.handle(p, {'t': 'boxSet', 'at': [4, 59, -23], 'slots': slots}); say('dev -# 1 run'); self.tick(42)
         self.assertEqual(lines()[-1], 'from dev 1  0010  done'); self.assertEqual(self.r.world.boxes['4,59,-23'][10], {'item': 'circuits:wire', 'count': 8})
@@ -200,6 +207,13 @@ class HutTest(unittest.TestCase):
         for z in (-20.5, -19.5, -18.5): at(z); self.assertEqual(open_(), [True, True], z)
         at(-16); self.assertEqual(open_(), [True, True], 'it takes a moment'); self.tick(20); self.assertEqual(open_(), [False, False]); self.assertEqual(self.r.world.get_meta(0, 58, -19) & 4, 0)
         at(-18.5); self.assertEqual(open_(), [True, True]); self.r.leave(p); self.assertEqual(open_(), [False, False], 'nobody left to stand on it')
+
+    def test_the_greenhouse_waters_itself(self):
+        """The channels fill from the garden tank and keep the beds wet; with the tank empty they run dry, and a pail in it starts them again."""
+        w = self.r.world; rows = [(x, 59, z) for x in (13, 17) for z in range(-31, -21)] + [(14, 59, -31), (16, 59, -31)]; o = self.r.mods.mods['outpost'].outpost
+        look = lambda: {self.name(*p) for p in rows}; self.tick(200); self.assertEqual(look(), {'outpost:channel_wet'}); water = o['state']()['water']; had = water['15,59,-31']; self.assertGreater(had, 0)
+        water['15,59,-31'] = 0; self.tick(400); self.assertEqual(look(), {'outpost:channel'}); water['15,59,-31'] = had; self.tick(400); self.assertEqual(look(), {'outpost:channel_wet'}); water['15,59,-31'] = 16
+        self.assertEqual(sum(self.name(x, 58, z).startswith('farmland') for x in (12, 14, 16, 18) for z in range(-31, -21)), 36)
 
     def test_what_the_labs_need_is_there(self):
         self.load(); w = self.r.world; found = {}
@@ -217,8 +231,8 @@ class HutTest(unittest.TestCase):
         self.assertLessEqual({'outpost:beacon', 'iron_axe', 'iron_pickaxe', 'iron_shovel', 'pliers', 'torch'}, chest); self.assertLessEqual({'ration', 'flask_clean'}, {i['item'] for i in w.boxes['-4,58,-28']}); self.assertLessEqual(len(w.boxes['2,58,-19']), 27)
         self.assertIn('torch', chest)
         self.assertLessEqual({i for i in chest if ':' not in i}, set(w.reg.items))
-        self.assertEqual([self.name(4, 59, z) for z in (-24, -23, -22, -21)], ['outpost:disk_drive', 'outpost:fabricator', 'circuits:tester', 'air']); self.assertEqual([self.name(3, 59, z) for z in (-25, -24, -21)], ['outpost:screen', 'outpost:serial_bus_on', 'outpost:serial_bus'])
-        self.assertEqual([self.name(*p) for p in ((3, 58, -25), (2, 59, -25), (-4, 58, -27), (-4, 58, -26), (-4, 58, -24), (0, 58, -21), (0, 58, -19))], ['outpost:computer', 'outpost:keyboard', 'kitchen_counter', 'stove', 'oven', 'pressure_plate', 'pressure_plate'])
+        self.assertEqual([self.name(4, 59, z) for z in (-24, -23, -22, -21)], ['outpost:disk_drive', 'outpost:fabricator', 'circuits:tester', 'air']); self.assertEqual([self.name(3, 59, z) for z in (-25, -24, -21)], ['outpost:keyboard', 'outpost:serial_bus_on', 'outpost:serial_bus'])
+        self.assertEqual([self.name(*p) for p in ((4, 58, -25), (4, 59, -25), (-4, 58, -27), (-4, 58, -26), (-4, 58, -24), (0, 58, -21), (0, 58, -19))], ['outpost:computer', 'outpost:screen', 'kitchen_counter', 'stove', 'oven', 'pressure_plate', 'pressure_plate'])
         plans = {i['item'] for z in (-23, -22, -21) for i in w.boxes[f'4,60,{z}']}; self.assertEqual([s['item'] for s in w.boxes['4,60,-25']].count('outpost:disk'), 4); self.assertTrue({'outpost:schematic_and', 'outpost:schematic_chipper', 'outpost:schematic_wire'} <= plans); self.assertLessEqual({i['item'] for i in w.boxes['-4,60,-27']}, set(w.reg.items))
         x, y, z = (int(v // 1) for v in w.spawn_point()); self.assertEqual((self.name(x, y, z) in ('air', 'tall_grass', 'fern', 'shrub'), self.name(x, y + 1, z), self.name(x, y - 1, z) != 'air'), (True, 'air', True), (x, y, z))
         self.assertEqual(w.settings['land'], 'wilds')

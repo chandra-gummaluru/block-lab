@@ -101,24 +101,26 @@ def setup_devices(api, board, cat, tx, ctx):
 
     # ===================== Lab 3: thermometers, the dial, displays =====================
     def thermo_tex(colour):
-        t = tx.Grid('w'); t.rect(4, 1, 11, 1, 'e'); t.rect(4, 13, 11, 13, 'e'); t.rect(4, 1, 4, 13, 'e'); t.rect(11, 1, 11, 13, 'e')      # it's 8 wide and 13 high
-        for y in range(3, 10, 2): t.rect(9, y, 10 if y % 4 == 3 else 9, y, 'k')
-        t.rect(6, 3, 7, 9, 'g'); t.rect(6, 6, 7, 9, 'r'); t.rect(5, 10, 8, 11, 'r'); t.px(6, 10, 'R')
-        return t.tex({'w': '#eeece4', 'e': colour, 'k': '#2b2f37', 'g': '#c3dbe8', 'r': '#e04a3f', 'R': '#ff9a8c'})
+        """A temperature sensor: a white housing with slots for the air, a small chip's worth of label and a light that says it's on. No scale: what it reads
+        comes out as bits."""
+        t = tx.Grid('w'); t.rect(4, 1, 11, 1, 'l'); t.rect(4, 13, 11, 13, 'd'); t.rect(11, 2, 11, 13, 'd')      # it's 8 wide and 13 high
+        for y in (3, 5, 7): t.rect(5, y, 10, y, 'k'); t.rect(5, y + 1, 10, y + 1, 's')
+        t.rect(5, 10, 7, 11, 'c'); t.px(10, 10, 'g'); t.px(10, 11, 'd')
+        return t.tex({'w': '#e9e7df', 'l': '#ffffff', 'd': '#b9b6aa', 'k': '#3a3e46', 's': '#cfccc0', 'c': colour, 'g': '#58e07a'})
 
-    def thermo_parts(face):
-        return [kit.FOOT, {'box': [3, 1, 8, 13, 16, 10], 'tex': 'slate'},
-                {'box': [4, 2, 7, 12, 15, 8], 'tex': {'z': face, 'side': 'steel', 'top': 'steel'}}, {'box': [4, 2, 10, 12, 15, 11], 'tex': {'z': face, 'side': 'steel', 'top': 'steel'}},
+    def thermo_parts(face):      # on its foot, with the probe sticking up out of the top
+        return [kit.FOOT, {'box': [3, 1, 8, 13, 13, 10], 'tex': 'slate'},
+                {'box': [4, 2, 6, 12, 13, 12], 'tex': {'z': face, 'side': 'steel', 'top': 'steel'}}, {'box': [7, 13, 8, 9, 14, 10], 'tex': 'brass'}, {'box': [7.5, 14, 8.5, 8.5, 16, 9.5], 'tex': 'steel'},
                 *kit.pin('out', [kit.FOOT])]
-    thermo_hung = [{'box': [0, 0, 0, 16, 1, 16], 'tex': 'slate'}, {'box': [3, 1, 0, 13, 2, 15], 'tex': 'steel'}, {'box': [4, 2, 1, 12, 3, 14], 'tex': {'top': 'face', 'side': 'steel'}}]      # flat against a wall
+    thermo_hung = [{'box': [2, 0, 1, 14, 1, 15], 'tex': 'slate'}, {'box': [4, 1, 2, 12, 5, 15], 'tex': {'top': 'face', 'side': 'steel'}}, {'box': [7, 2, 0, 9, 4, 2], 'tex': 'brass'}]      # flat against a wall
 
     def temp_bits(t):
         return int(round(t)) & 31
 
     # one thermometer: it reads the place it's in (outside, unless it's in the house or the greenhouse). The other three each read one place, wherever they are; they're from before.
-    for name, disp, colour, which in (('thermometer', 'Thermometer (the place it\'s in, 5 bits)', '#c8372d', None), ('thermo_out', 'Outdoor thermometer (5 bits)', '#3f76e4', 'out'),
-                                      ('thermo_house', 'Indoor thermometer (5 bits)', '#c07a45', 'house'),
-                                      ('thermo_green', 'Greenhouse thermometer (5 bits)', '#4fbf6a', 'green')):
+    for name, disp, colour, which in (('thermometer', 'Temperature sensor (the place it\'s in, 5 bits)', '#c8372d', None), ('thermo_out', 'Outdoor temperature sensor (5 bits)', '#3f76e4', 'out'),
+                                      ('thermo_house', 'Indoor temperature sensor (5 bits)', '#c07a45', 'house'),
+                                      ('thermo_green', 'Greenhouse temperature sensor (5 bits)', '#4fbf6a', 'green')):
         face = thermo_tex(colour)
         src(name, disp, 5, (lambda w: lambda c: temp_bits(temps()[w or place_of(c['pos']) or 'out']))(which),
             dict(texture={**kit.MATERIALS, 'top': kit.portrait(thermo_parts('face')[:4], {**kit.MATERIALS, 'face': face}), 'side': kit.MATERIALS['slate'], 'face': face}, parts=thermo_parts('face'), hung=thermo_hung), listed=None if which is None else False)

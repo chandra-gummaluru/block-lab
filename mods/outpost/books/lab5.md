@@ -14,7 +14,7 @@ Written as bits, 1 for light and 0 for dark, from unit 0 to unit 39:
 
 The beacon light is already on the deck, and the switch from Lab 1 is inside the house. A daylight sensor behind the house tells you when it's dark. You'll add a clock to time the flashes, which you can print at the Fabricator.
 
-Everything is already cabled to the lookout on the hill, where the SOS circuit will go. To get there, take the path round the back of the house and carry on up the hill. The cover plates are on the low walls on either side:
+Everything is already cabled to the lookout on the hill, where you'll build the SOS circuit. To get there, take the path round the back of the house and carry on up the hill. The cover plates are on the low walls on either side:
 
 ![The daylight sensor, switch and clock cabled to the SOS circuit.](sos-cabling.png)
 
@@ -42,7 +42,7 @@ The pattern itself can live in a shift register: a row of flip-flops that pass t
 
 ## Your Tasks
 
-Don't build the circuit as one big tangle of gates. Build these smaller circuits first, working down the table. Save each one as a chip, and make sure it passes its test bench in the chip tester before you use it anywhere else. A test bench works the clock for you, so leave the clock out of your chips: give each one a `clk` input pin instead.
+Don't build the circuit as one big tangle of gates. Build these smaller circuits first, working down the table. The lookout has room for all of them. Build each one there, beside the signals it uses, and try it out before you make it a chip. Make sure each chip passes its test bench in the chip tester before you use it anywhere else. A test bench works the clock for you, so leave the clock out of your chips: give each one a `clk` input pin instead.
 
 | Chip | Inputs | Outputs | What it works out | Test bench |
 |---|---|---|---|---|
@@ -70,10 +70,10 @@ Each chip is small enough to reason about on its own, and when something goes wr
 Once `sos` passes its test bench:
 
 1. In the house, look at your switch and wire from Lab 1. The switch is on the plate for its own cable, `swt1`, and the wire joins it to `bcn3`, the cable for the beacon light. With pliers, take out the wire right above the switch. The switch is now connected only to its own cable, and the light only to its own.
-2. Take the chip and a clock up to the lookout. Stand with your back to the input plates (`day3` and `swt1`), facing the output (`bcn3`) and the lake.
+2. Take the chip and a clock up to the lookout, and clear the floor. Stand with your back to the input plates (`day3` and `swt1`), facing the output (`bcn3`) and the lake.
 3. Place the chip in the middle, in line with `bcn3`. It's 3 blocks long and runs to your right. Its first pin is `clk`, then `day3`, then `swt1`.
 4. The clock has no cable. Place it right behind the `clk` pin, facing the same way as the chip.
-5. Run a straight line of crossovers from each plate to its pin: 3 lines of 2, so print 8.
+5. Run a straight line of crossovers from each plate to its pin: 3 lines of 4, so print 12.
 6. Turn the switch in the house on, and wait for night.
 
 ## Demo Checklist

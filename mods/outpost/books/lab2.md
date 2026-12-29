@@ -4,7 +4,7 @@ Water is the first thing you need. Each of you drinks a cup every sol (a bucket 
 
 There's a lake nearby, but its water has to be filtered before it's safe to drink. Your only filter is a small one, and it's slow: it gives only 2 cups per sol, which is enough to drink but nothing else. It needs looking after as well. As it fills up with grit, it slows down, to 1 cup per sol and eventually to nothing, until someone cleans it by hand. It's on the shore, just up from where the pipe comes out of the lake: right-click it to clean it. Muddy water clogs it much faster.
 
-A tank holds 8 buckets, and tanks put together make one bigger tank. In the cellar there are two, one on top of the other: that's the house tank, and it holds 16. The garden tank in the greenhouse is a single one, so it holds 8. Outside, by the front door, there's a rain barrel, which holds 8 as well. Rain doesn't come often (about once every 5 sols), but when it rains, it pours and fills the barrel quickly. Once the barrel is full, whatever isn't pumped into the tanks is lost.
+A tank holds 8 buckets, and tanks put together make one bigger tank. In the cellar there are two, one on top of the other: that's the house tank, and it holds 16. The garden tank in the greenhouse is a single one, so it holds 8. It feeds the channels between the beds, and when it runs dry, so do they. Outside, by the front door, there's a rain barrel, which holds 8 as well. Rain doesn't come often (about once every 5 sols), but when it rains, it pours and fills the barrel quickly. Once the barrel is full, whatever isn't pumped into the tanks is lost.
 
 Pipes run from the lake and the rain barrel to both tanks, with a pump to move the water and four valves to choose where it comes from and where it goes. You can also fill a tank by hand, by right-clicking it with a pail of water. The filter sits on the lake line. The pipes are glass, so you can see the water run through them. Sensors report how much water is in each tank and the barrel, whether it's raining, whether the filter is clogged, and whether the lake is muddy or frozen. You'll put up a warning light to tell you when the house is running low and nothing can refill it. The warning light is a lamp from the Fabricator. Hang it on the cover plate named `low1`, on the cellar wall beside the house tank, and right-click it to change its colour.
 
@@ -69,7 +69,7 @@ The circuit takes 14 input bits, so its truth table would have 16,384 rows: far 
 
 ## Your Tasks
 
-Don't build the water controller as one big tangle of gates. Build these smaller circuits first, working down the table. Save each one as a chip, and make sure it passes its test bench in the chip tester before you use it anywhere else.
+Don't build the water controller as one big tangle of gates. Build these smaller circuits first, working down the table. The cellar floor between the two rows of plates is clear, so there's room for all of them. Build each one there, beside the signals it uses, and try it out before you make it a chip. Make sure each chip passes its test bench in the chip tester before you use it anywhere else.
 
 | Chip | Inputs | Outputs | What it works out | Test bench |
 |---|---|---|---|---|
@@ -86,7 +86,7 @@ Each chip is small enough to reason about on its own, and when something goes wr
 
 ## Putting It in Place
 
-Once `waterctl` passes its test bench, take it down to the cellar:
+Once `waterctl` passes its test bench, clear the floor of the cellar with your pliers and put the chip in:
 
 1. Stand with your back to the input plates (`clg4` to `wet3`), facing the outputs (`low1` to `vlv4`).
 2. Place the chip in the middle of the room, in line with `clg4` and `low1`. It's 7 blocks long and runs to your right, so every pin ends up straight across from its own plate.

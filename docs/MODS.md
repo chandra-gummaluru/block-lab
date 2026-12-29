@@ -67,8 +67,8 @@ floor. `kit.JOINS['in']` and `kit.JOINS['out']` are what `connects` should be, `
 `kit.pin('in', parts)` draws the terminal. `mount=True` lets a part go on walls and ceilings too. `hung=[...]` gives other boxes to
 show when it's on a wall, written as if it lay on the floor, for something that should hang flat. `label=True` lets players write a name on a block.
 
-Make one general thing, not one for each place. There's a single tank, valve, thermometer and dial: two tanks together are a bigger tank, a
-thermometer reads the place it's in, and pressing R names a part or changes its settings.
+Make one general thing, not one for each place. There's a single tank, valve, temperature sensor and dial: two tanks together are a bigger tank, a
+temperature sensor reads the place it's in, and pressing R names a part or changes its settings.
 
 For anything more particular, build it from boxes: `mods/outpost/appliances.py` has a stove, a heater, louvres, a pump, a 3D printer and more to copy from.
 `kit.portrait(parts, texture)` draws the inventory picture from the model. Keep one pixel to a sixteenth of a block, so everything has the same amount of detail.

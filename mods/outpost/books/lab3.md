@@ -2,23 +2,23 @@
 
 Winter is coming, and before you can keep the house warm and the greenhouse alive, you need to know how cold it is, inside and out. Temperature is measured in *notches*. Water freezes at 0 notches: above that, rain falls and the lake flows; below it, it snows and the lake ices over.
 
-There are three thermometers: one outside, one inside the house and one in the greenhouse. On the back wall of the house, across from the door, is an empty temperature display: five cover plates in a row, beside the indoor thermometer. Print a dial and four 7-segment displays at the Fabricator, and hang them on it, from left to right:
+There are three temperature sensors: one outside, one inside the house and one in the greenhouse. On the back wall of the house, across from the door, is an empty temperature display: five cover plates in a row, beside the indoor temperature sensor. Print a dial and four 7-segment displays at the Fabricator, and hang them on it, from left to right:
 
 - the dial on `sel1`, to choose which temperature to show
 - a display on `lbl1`, to say which one you're looking at
 - displays on `sgn1`, `ten1` and `one1`, for the reading itself: the minus sign, the tens and the ones
 
-Everything is already cabled to the weather station, a clearing behind the house, where your circuit will go. To get there, take the path round the back of the house to the mast with a white flag. The cover plates are on the low walls on either side of the clearing:
+Everything is already cabled to the weather station, a wide clearing behind the house, where you'll build your circuit. To get there, take the path round the back of the house to the mast with a white flag. The cover plates are on the low walls on either side of the clearing:
 
-![The thermometers, dial and displays cabled to the weather station.](weather-cabling.png)
+![The sensors, dial and displays cabled to the weather station.](weather-cabling.png)
 
 ## The Sensors and the Dial
 
 | Sensor | Signal | Bits | What each value means |
 |---|---|---|---|
-| Outdoor thermometer | `tmp3` | 5 | the temperature in notches, in two's complement: 00000 is 0, 01111 is 15, 11111 is −1 and 10001 is −15. It always reads between −15 and 15. |
-| Indoor thermometer | `tmp1` | 5 | the same, for inside the house |
-| Greenhouse thermometer | `tmp2` | 5 | the same, for inside the greenhouse |
+| Outdoor temperature sensor | `tmp3` | 5 | the temperature in notches, in two's complement: 00000 is 0, 01111 is 15, 11111 is −1 and 10001 is −15. It always reads between −15 and 15. |
+| Indoor temperature sensor | `tmp1` | 5 | the same, for inside the house |
+| Greenhouse temperature sensor | `tmp2` | 5 | the same, for inside the greenhouse |
 | Dial | `sel1` | 2 | the dial's position: 00 for outside, 01 for inside, 10 for the greenhouse. Press R on the dial and set it to go up to 2, so it has only three positions and never reads 11. Right-click it to turn it. |
 
 ## The Displays
@@ -49,7 +49,7 @@ Show the digits and the labels with these segments:
 
 ## The Problem
 
-Design one circuit that reads all three thermometers and the dial, and drives the displays:
+Design one circuit that reads all three temperature sensors and the dial, and drives the displays:
 
 - Turn the dial to pick which temperature is showing.
 - The display beside the dial shows which one you're looking at: o for outside, i for inside and G for the greenhouse. (A lowercase g would look just like a 9.)
@@ -62,7 +62,7 @@ The circuit takes 17 input bits: a truth table of 131,072 rows, far too big to w
 
 ## Your Tasks
 
-Don't build the station as one big tangle of gates. Build these smaller circuits first, working down the table. Save each one as a chip, and make sure it passes its test bench in the chip tester before you use it anywhere else.
+Don't build the station as one big tangle of gates. Build these smaller circuits first, working down the table. The clearing between the two rows of plates is wide enough for all of them. Build each one there, beside the signals it uses, and try it out before you make it a chip. Make sure each chip passes its test bench in the chip tester before you use it anywhere else.
 
 | Chip | Inputs | Outputs | What it works out | Test bench |
 |---|---|---|---|---|
@@ -83,18 +83,18 @@ Each chip is small enough to reason about on its own, and when something goes wr
 
 ## Putting It in Place
 
-Once `station` passes its test bench, take it out to the weather station and wire it up the way you did in Lab 2:
+Once `station` passes its test bench, clear the floor of the weather station and wire the chip up the way you did in Lab 2:
 
 1. Stand with your back to the input plates (`sel1` to `tmp3`), facing the outputs (`lbl1` to `ten1`) and the house.
-2. Place the chip in the middle of the clearing, in line with `sel1` and `lbl1`. It's 4 blocks long and runs to your right.
-3. Run a straight line of crossovers from each plate to its pin: 8 lines of 3, so print 24.
+2. Place the chip in the middle of the clearing, in line with `sel1` and `lbl1`. It's 4 blocks long and runs to your right. Leave 4 blocks behind it and 5 in front.
+3. Run a straight line of crossovers from each plate to its pin: 4 lines of 4 and 4 lines of 5, so print 36.
 
 ## Demo Checklist
 
 Before your demo, make sure you can show your TA:
 
 - [ ] every chip in the table passing its test bench in the chip tester
-- [ ] `station` placed and wired to all three thermometers, the dial and all four displays
+- [ ] `station` placed and wired to all three temperature sensors, the dial and all four displays
 - [ ] the dial changing the reading, with o, i or G beside it to match
 - [ ] a reading under 10 with the tens display dark, and one of 10 or more with a 1
 - [ ] a reading below freezing with the minus sign, such as −15 shown as a minus, a 1 and a 5

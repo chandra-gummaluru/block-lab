@@ -27,8 +27,8 @@ In the days after the crash, you threw together a small house by the lake from l
 | The beacon deck | the door at the end of the loft | A deck on the side of the roof, where the beacon light goes. |
 | The porch | outside, along the front of the house | The chest from the plane, and a rain barrel. |
 | The cellar | the hatch in the floor, along the right wall of the house | Two furnaces for smelting, an anvil, a crafting table, and chests for ore, coal and what you make. At the other end, the house tank, the pump and the pipes. |
-| The greenhouse | next to the house, on the way to the cave | Where your food grows. The heating terrace is on its far side. |
-| The weather station | the path round the back of the house, to the mast with a white flag | A clearing among the weather instruments. |
+| The greenhouse | next to the house, on the way to the cave | Where your food grows, in long beds with channels of water between them. The heating terrace is on its far side. |
+| The weather station | the path round the back of the house, to the mast with a white flag | A wide clearing among the weather instruments. |
 | The lookout | the same path, on up the hill | High ground, with a view of the lake. |
 | The yard | the path along the shore | A stone-walled yard by the water, with the fishing machine on the point in front of it. |
 | The cave | the path from the front door, past the greenhouse | A dark opening at the foot of a rocky hill. It goes a long way down, so bring a torch. |
@@ -105,9 +105,13 @@ These keys help while you build:
 
 Right-click a switch to flip it.
 
+## Where to Build
+
+Each lab has its own place, where the signals it needs are already waiting on cover plates: the cellar, the weather station, the terrace, the lookout and the yard. The floor there is clear so that you can lay out your gates and wires right beside them, and try a circuit with the real signals as you go. Look around before you start, and leave space between the parts.
+
 ## Chips
 
-Once a circuit works, you can turn it into a chip: a single part you can place again and again, inside bigger circuits too. Make a chip out of every circuit you build, because later labs are much easier when you can reuse them.
+Once a circuit works, you can turn it into a chip: a single part you can place again and again, inside bigger circuits too. It also clears the floor for the next one. Make a chip out of every circuit you build, because later labs are much easier when you can reuse them.
 
 1. **Build the circuit**, with an input pin for each input and an output pin for each output. Look at each pin and press R to name it, and to set how many bits it has.
 2. **Put a Circuit Chipper beside it**, touching any wire or part of the circuit. The Fabricator prints Chippers for free, from the schematic on the shelf. Right-click it, give the chip a name, and choose **Make a chip**. A chip needs the materials for every part inside it, and you have to be carrying them. If you aren't, choose **Make a schematic** instead, which is free, and print the chip from it in the Fabricator.

@@ -172,7 +172,7 @@ async (D) => {
   controller('water-controller', 'waterctl', water.ins, water.outs, 190);
 
   // ----- Lab 3 -----
-  cabling('weather-cabling', 'station', [['thermometer', 'outdoor|thermometer', 'tmp3', 5], ['thermometer', 'indoor|thermometer', 'tmp1', 5], ['thermometer', 'greenhouse|thermometer', 'tmp2', 5], ['dial_1', 'dial', 'sel1', 2, 1]],
+  cabling('weather-cabling', 'station', [['thermometer', 'outdoor|sensor', 'tmp3', 5], ['thermometer', 'indoor|sensor', 'tmp1', 5], ['thermometer', 'greenhouse|sensor', 'tmp2', 5], ['dial_1', 'dial', 'sel1', 2, 1]],
     [['display_92', 'what is|shown', 'lbl1', 7, 1], ['display_sign_on', 'sign', 'sgn1', 1, 1], ['display_tens_on', 'tens', 'ten1', 1, 1], ['display_109', 'ones', 'one1', 7, 1]], { pitch: 78 });
   controller('station', 'station', [['sel1', 2], ['tmp3', 5], ['tmp1', 5], ['tmp2', 5]], [['lbl1', 7], ['sgn1', 1], ['ten1', 1], ['one1', 7]]);
   { // the display from the front, with every segment lit, and its numbers
@@ -189,7 +189,7 @@ async (D) => {
   }
 
   // ----- Lab 4 -----
-  cabling('heating-cabling', 'heatctl', [['thermometer', 'indoor|thermometer', 'tmp1', 5], ['dial_9', 'house dial', 'set1', 4, 1], ['thermometer', 'greenhouse|thermometer', 'tmp2', 5], ['thermometer', 'outdoor|thermometer', 'tmp3', 5], ['dial_6', 'greenhouse|dial', 'set2', 4, 1], ['dial_2', 'drift dial', 'dft2', 2, 1]],
+  cabling('heating-cabling', 'heatctl', [['thermometer', 'indoor|sensor', 'tmp1', 5], ['dial_9', 'house dial', 'set1', 4, 1], ['thermometer', 'greenhouse|sensor', 'tmp2', 5], ['thermometer', 'outdoor|sensor', 'tmp3', 5], ['dial_6', 'greenhouse|dial', 'set2', 4, 1], ['dial_2', 'drift dial', 'dft2', 2, 1]],
     [['furnace_on', 'furnace', 'fur1', 1], ['heater_on', 'greenhouse|heater', 'htr2', 1], ['vents', 'greenhouse|vents', 'vnt2', 1], ['circuits:lamp_blue_on', 'frost light', 'frs2', 1, 1]]);
   controller('heating', 'heatctl', [['tmp1', 5], ['set1', 4], ['tmp2', 5], ['tmp3', 5], ['set2', 4], ['dft2', 2]], [['fur1', 1], ['htr2', 1], ['vnt2', 1], ['frs2', 1]]);
 
@@ -210,8 +210,8 @@ async (D) => {
 
   // ----- Lab 7 -----
   { // the computer, and what's in each socket of its bus
-    const b = [[0, -1, 1, o('computer'), S], [0, 0, 1, o('screen'), S], [0, 0, 2, o('keyboard'), S], [1, 0, 0, o('disk_drive'), S], [2, 0, 0, o('fabricator'), S], [3, 0, 0, 'circuits:tester', S], [4, 0, 0, o('radio'), S], [0, -1, 2, 'spruce_planks']];
-    for (let x = 0; x < 5; x++) { if (x) b.push([x, 0, 1, o('serial_bus_on'), 0]); for (const z of [0, 1]) if (x || !z) b.push([x, -1, z, 'spruce_planks']); }
+    const b = [[0, -1, 0, o('computer'), S], [0, 0, 0, o('screen'), S], [0, 0, 1, o('keyboard'), S], [1, 0, 0, o('disk_drive'), S], [2, 0, 0, o('fabricator'), S], [3, 0, 0, 'circuits:tester', S], [4, 0, 0, o('radio'), S], [0, -1, 1, 'spruce_planks']];
+    for (let x = 0; x < 5; x++) { if (x) b.push([x, 0, 1, o('serial_bus_on'), 0]); for (const z of [0, 1]) if (x) b.push([x, -1, z, 'spruce_planks']); }
     const p = shoot(b, { p: 2.1 }), q = sheet(484, p.height + 92), x = 236 - p.width / 2, at = (...a) => { const [u, v] = p.at(...a); return [Math.round(x + u), 76 + v]; }; q.img(p, x, 76);
     const over = (t, pt, len) => { const [u, v] = at(...pt); q.line(u, v - len, u, v - 2); q.text(t, u + 5, v - len); return [u, v - len]; };
     over('0: disk drive', [1.5, 0.6, 0.5], 92); over('1: Fabricator', [2.5, 1, 0.5], 74); over('2: chip tester', [3.5, 1, 0.5], 66); { const [u, v] = over('3: radio', [4.5, 0.95, 0.5], 58); q.yours(u + 9 + q.width('3: radio'), v - 1); }
