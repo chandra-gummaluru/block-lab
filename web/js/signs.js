@@ -8,10 +8,10 @@ import { send } from './net.js';
 
 const words = new Map(), shown = new Map(), FAR = 40;      // 'x,y,z' -> text; and -> the mesh that shows it
 // where the words go: how wide and high (in 16ths), how high their middle is, and how far out from the back of the block
-const KINDS = { cover: { w: 12, h: 4 }, true: { w: 14, h: 9, up: 8, out: 1 }, plate: { w: 14, h: 4, up: 3, out: 1 }, label: { w: 14, h: 4, up: 13, out: 16 } };
+const KINDS = { cover: { w: 12, h: 4 }, true: { w: 14, h: 9, up: 8, out: 1 }, plate: { w: 14, h: 4, up: 3, out: 1 }, label: { w: 14, h: 4, up: 13, out: 16 }, meter: { w: 10, h: 6, up: 8, out: 3, ink: '#ffc94a' } };
 let font = null;
 /** The words as large as they fit, in the middle: on the lines they were written on if that's large enough to read, and otherwise wrapped. */
-function picture(text, { w, h }) {
+function picture(text, { w, h, ink = '#2e1c0c' }) {
   const W = w * 16, H = h * 16;
   const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'), rows = text.split('\n');
   const wide = l => g.measureText(l).width > W, at = n => { g.font = `${n}px VT323, monospace`; return n; };
@@ -22,7 +22,7 @@ function picture(text, { w, h }) {
     if (!lines.some(wide) && lines.length * size * 0.86 <= H) break;
   }
   at(size);
-  g.fillStyle = '#2e1c0c'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle';
   lines.forEach((l, i) => g.fillText(l, W / 2, H / 2 + (i - (lines.length - 1) / 2) * size * 0.86));
   const t = new THREE.CanvasTexture(c); t.magFilter = THREE.NearestFilter; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }

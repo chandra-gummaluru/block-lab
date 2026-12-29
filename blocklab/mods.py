@@ -205,7 +205,7 @@ class _Blocks:
 
     def define(self, name, display=None, texture='#b07ce0', hardness=1, tool=None, drops=None, transparent=False, cross=False,
                solid=None, light=0, on_update=None, on_tick=None, on_random_tick=None, on_use=None, facing=False,
-               shape=None, height=3, group=None, connects=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False, pliers=None, hung=None, label=False, container=0, layout=None, shows=None, half=False):
+               shape=None, height=3, group=None, connects=False, feeds=False, parts=None, plumb=False, fills=None, listed=None, wet=False, mount=False, upright=None, ghost=False, pliers=None, hung=None, label=False, container=0, layout=None, shows=None, half=False):
         """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or {'top':..,'side':..,'bottom':..}.
         pliers: only pliers take it out, so that nobody breaks it by accident. Wires and anything with pins are like that unless you say False.
         facing=True: the block turns to face the way the player looks when placing it (meta & 3: 0 north, 1 east, 2 south,
@@ -214,6 +214,7 @@ class _Blocks:
         shape='plate': a low block, `height` sixteenths tall (default 3), drawn with its top texture on top and the
         bottom rows of its side textures on its sides. shape='wire': a thin strip lying on the block below, reaching
         toward neighbours of the same `group` (wires of one colour) and toward blocks with connects=True.
+        feeds: like connects, for wires of the group 'power', which join nothing else (power mod).
         shape='slab': a half block (bottom or top, two make a full one), solid like the built-in slabs.
         shape='model': built from boxes, like a Minecraft block model. parts: a list of
         {'box': [x0, y0, z0, x1, y1, z1] in sixteenths, 'tex': name, 'fit': bool}, where name is a key of `texture`
@@ -245,6 +246,7 @@ class _Blocks:
         shows: what's in it stands where everybody can see it (schematics and recipes rolled up): {'spots': [[x, y, z], ...] in 16ths, seen from the front, 'slots': [which slots], 'size': in 16ths}.
         half=True: it's only half a block high, and what's put on top comes down to stand on it.
         label=True: a name can be written on it, near the top of its back side, the one toward the player who places it.
+        label='meter': words that only the mod writes, as a lit readout (room.write_sign).
         wet: there's water in it: soil near it is watered, and players can drink and fill flasks and pails from it.
         listed: whether creative's item list shows it. By default a block that drops another block of this mod isn't shown: it's
         that block in another state (a lamp that's on, a dial's needle), not a thing of its own.
@@ -281,9 +283,10 @@ class _Blocks:
                              hardness=hardness, tool=tool, drops=drop_data, transparent=transparent, cross=cross, solid=solid, light=light,
                              mod=a.id, tex_data=faces, facing=bool(facing),
                              **({'form': 'parts' if shape == 'model' else shape, 'height': max(1, min(16, int(height))), 'group': group} if shape and not builtin else {'shape': shape} if builtin else {}),
-                             **({'parts': parts} if shape == 'model' else {}), **({'hung': hung} if shape == 'model' and hung else {}), **({'sign': 'label'} if label else {}),
+                             **({'parts': parts} if shape == 'model' else {}), **({'hung': hung} if shape == 'model' and hung else {}), **({'sign': label if isinstance(label, str) else 'label'} if label else {}),
                              **({'connects': list(connects) if isinstance(connects, (list, tuple)) else True} if connects else {}),
-                             **({'only': 'pliers'} if (pliers if pliers is not None else bool(connects or shape == 'wire')) else {}),
+                             **({'feeds': list(feeds)} if feeds else {}),
+                             **({'only': 'pliers'} if (pliers if pliers is not None else bool(connects or feeds or shape == 'wire')) else {}),
                              **({'container': int(container)} if container else {}), **({'layout': layout} if layout else {}), **({'shows': shows} if shows else {}),
                              **({'wet': True} if wet else {}), **({'mount': True} if mount else {}), **({'upright': upright} if upright else {}), **({'ghost': True} if ghost else {}), **({'half': True} if half else {}),
                              **({'fills': a._full(fills) if ':' in fills or fills not in reg.B else fills} if fills else {}),

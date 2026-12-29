@@ -158,7 +158,7 @@ class RoomTest(unittest.TestCase):
         s.send_preview([[0, 0], [1, 0]], out)
         self.assertEqual([m[:1] for m in out.chunks()], [b'P', b'P'])   # 'P': drawn only on the title screen
         lobby = s.lobby()
-        self.assertTrue(lobby['single']); self.assertEqual([m['id'] for m in lobby['mods']], ['circuits', 'hello', 'machines', 'outpost', 'switches'])
+        self.assertTrue(lobby['single']); self.assertEqual([m['id'] for m in lobby['mods']], ['circuits', 'hello', 'machines', 'outpost', 'power', 'switches'])
         self.assertNotIn('switches:lamp', [b['name'] for b in lobby['registry']['blocks']], 'the backdrop has no mods')
         s.lobby_message({'t': 'create', 'name': 'A'}, out)
         p = s.room.join('You', out, welcome=False)

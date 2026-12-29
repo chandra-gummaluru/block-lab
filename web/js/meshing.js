@@ -136,7 +136,7 @@ export function buildMesh(ch) {
   const joins = (def, x, y, z, dx, dy, dz, attr = 'connects') => {
     const nx = x + dx, ny = y + dy, nz = z + dz, n = BLOCKS[get(nx, ny, nz)];
     if (!n || !n.id) return false;
-    if (attr === 'connects' && n.opaque) return opens(nx + X0, ny, nz + Z0, SIDES.findIndex(d => d[0] === -dx && d[1] === -dy && d[2] === -dz));      // the end of a conduit
+    if (attr !== 'plumb' && n.opaque) return opens(nx + X0, ny, nz + Z0, SIDES.findIndex(d => d[0] === -dx && d[1] === -dy && d[2] === -dz));      // the end of a conduit
     if (def.group && n.group === def.group) return true;
     if (attr === 'plumb' && def.plumb && !allows(def.plumb, sideOf(def, x, y, z, dx, dy, dz))) return false;
     if (attr === 'plumb' && n.group === 'pipe') return true;
@@ -258,7 +258,7 @@ export function buildMesh(ch) {
     }
     const t = def.tiles, a = 6 / 16, b = 10 / 16, h = 1 / 16;
     // drawn as if it lay on the floor, then turned to the wall it's on: J asks about the neighbour on one of its own sides
-    const mt = mountOf(def, getM(x, y, z)), J = (...d) => joins(def, x, y, z, ...mountTurn(mt, d));
+    const mt = mountOf(def, getM(x, y, z)), J = (...d) => joins(def, x, y, z, ...mountTurn(mt, d), def.group === 'power' ? 'feeds' : 'connects');
     let n = J(0, 0, -1), e = J(1, 0, 0), s = J(0, 0, 1), w = J(-1, 0, 0), up = J(0, 1, 0); const down = J(0, -1, 0);
     let climb = null;                    // the wire above lies on a wall beside this one: go over to that wall and up it
     if (up) {

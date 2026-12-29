@@ -181,7 +181,7 @@ class Server:
         """What the title screen shows: playing alone, your worlds and the mods for new ones; hosting, the shared world."""
         mods = self.room.mods_on_disk()
         m = {'t': 'lobby', 'single': self.single, 'registry': self.preview_reg.to_client(),
-             'mods': [{'id': k, 'name': m['name'], 'version': m['version'], 'description': m.get('description', ''), 'example': bool(m.get('example'))} for k, (_, m) in mods.items()]}
+             'mods': [{'id': k, 'name': m['name'], 'version': m['version'], 'description': m.get('description', ''), 'example': bool(m.get('example') or m.get('trial'))} for k, (_, m) in mods.items()]}
         if self.single: m['worlds'] = self.room.list_worlds()
         else: m.update({'world': self.room.name, 'motd': self.room.motd, 'players': [p.name for p in self.room.players.values()]})
         return m
@@ -239,7 +239,7 @@ class Server:
         c, s = self.course, conn.get('session')
         mods = self.room.mods_on_disk()
         m = {'t': 'lobby', 'single': False, 'registry': self.preview_reg.to_client(), 'course': {'name': c.name, 'user': None},
-             'mods': [{'id': k, 'name': mm['name'], 'version': mm['version'], 'description': mm.get('description', ''), 'example': bool(mm.get('example'))} for k, (_, mm) in mods.items()]}
+             'mods': [{'id': k, 'name': mm['name'], 'version': mm['version'], 'description': mm.get('description', ''), 'example': bool(mm.get('example') or mm.get('trial'))} for k, (_, mm) in mods.items()]}
         if not s: return m
         m['course']['user'] = {'email': s['email'], 'name': s['name'], 'role': s['role']}
         online = {}

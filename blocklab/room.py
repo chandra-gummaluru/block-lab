@@ -123,7 +123,7 @@ class Room:
         available = self.mods_on_disk()
         if create is not None:
             wanted = create.get('mods')
-            mod_ids = list(available) if wanted is None else [m for m in wanted if m in available]
+            mod_ids = [m for m, (_, man) in available.items() if not man.get('trial')] if wanted is None else [m for m in wanted if m in available]
         else:
             mod_ids = [m['id'] for m in d.get('mods', [])]
             missing = [m for m in mod_ids if m not in available]
@@ -301,7 +301,7 @@ class Room:
             except (TypeError, ValueError): return
             if not 0 <= y < HEIGHT or abs(x) > 1e6 or abs(z) > 1e6: return
             self.world.chunk(x >> 4, z >> 4)
-            if self.registry.blocks[self.world.get_block(x, y, z)].extra.get('sign'): self.write_sign(x, y, z, msg.get('text'))
+            if self.registry.blocks[self.world.get_block(x, y, z)].extra.get('sign') not in (None, 'meter'): self.write_sign(x, y, z, msg.get('text'))
         elif t == 'fit':       # a conduit through a block, or a cover plate on one of its sides
             if p.rules and not p.rules.get('build', True): return
             try: at = tuple(int(v) for v in msg.get('at')); side, turn = int(msg.get('side')), int(msg.get('turn') or 0)

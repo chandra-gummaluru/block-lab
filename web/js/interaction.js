@@ -126,7 +126,7 @@ export function useItem() {
       setCause('script'); player.noise = 2; hooks.did?.('use'); return;
     }
     const inHand = G.inv[G.selected];      // (a part you hold goes against a terminal)
-    if (def.sign && !G.control && !(def.sign === 'label' && inHand && ITEMS[inHand.item].block !== undefined)) { if (!buildingOff()) hooks.editSign?.(tx, ty, tz); mouse.right = false; return; }
+    if (def.sign && def.sign !== 'meter' && !G.control && !(def.sign === 'label' && inHand && ITEMS[inHand.item].block !== undefined)) { if (!buildingOff()) hooks.editSign?.(tx, ty, tz); mouse.right = false; return; }
     if (def.container && !G.control) { hooks.openBox?.([tx, ty, tz], def); return; }   // a chest, barrel or shelves (ui.js)
     if (def.sleep) { trySleep(tx, ty, tz); return; }
   }
@@ -224,7 +224,7 @@ function lineUp(def, x, y, z, meta) {
   const OUT = { front: [0, 0, -1], right: [1, 0, 0], back: [0, 0, 1], left: [-1, 0, 0] }, m = mountOf(def, meta);
   const at = (side, f) => { let [a, b, c] = OUT[side]; for (let i = 0; i < f; i++) [a, c] = [-c, a]; const d = mountTurn(m, [a, b, c]); return BLOCKS[getBlock(x + d[0], y + d[1], z + d[2])]; };
   const plug = f => { let [a, b, c] = OUT[pins[0]]; for (let i = 0; i < f; i++) [a, c] = [-c, a]; const d = mountTurn(m, [a, b, c]); return opens(x + d[0], y + d[1], z + d[2], DIRS6.findIndex(e => e.every((v, i) => v === -d[i]))); };
-  const fits = f => (pins.length === 1 && (at(pins[0], f).form === 'wire' || plug(f)) ? 1 : 0) + taps.reduce((n, s) => n + (at(s, f).form === 'pipe' || at(s, f).plumb ? 1 : 0), 0);
+  const fits = f => (pins.length === 1 && (at(pins[0], f).form === 'wire' && at(pins[0], f).group !== 'power' || plug(f)) ? 1 : 0) + taps.reduce((n, s) => n + (at(s, f).form === 'pipe' || at(s, f).plumb ? 1 : 0), 0);
   let best = meta & 3, most = fits(best);
   for (const f of [0, 1, 2, 3]) if (fits(f) > most) { best = f; most = fits(f); }
   return meta & ~3 | best;

@@ -67,6 +67,11 @@ floor. `kit.JOINS['in']` and `kit.JOINS['out']` are what `connects` should be, `
 `kit.pin('in', parts)` draws the terminal. `mount=True` lets a part go on walls and ceilings too. `hung=[...]` gives other boxes to
 show when it's on a wall, written as if it lay on the floor, for something that should hang flat. `label=True` lets players write a name on a block.
 
+**Parts that need electricity** are a trial, in `mods/power`, and only worlds with that mod have them. A part says how many watts it uses in the
+catalogue (`'watts'`), and `feeds=['left', 'right']` in `blocks.define` says where power cable joins it, as `connects` does for signals. A part can be
+several blocks wide: name its other blocks in the catalogue's `'rest'`, and give a port a fourth value, which of its blocks it's on.
+`"trial": true` in `mod.json` keeps a mod out of new worlds unless it's turned on. `sites/power-test.json` (from `tools/build_power.py`) is a world to try it in.
+
 Make one general thing, not one for each place. There's a single tank, valve, temperature sensor and dial: two tanks together are a bigger tank, a
 temperature sensor reads the place it's in, and pressing R names a part or changes its settings.
 

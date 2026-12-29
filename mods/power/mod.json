@@ -1,0 +1,7 @@
+{
+  "id": "power",
+  "name": "Power (trial)",
+  "version": "0.1.0",
+  "trial": true,
+  "description": "Circuits that need electricity: gates two blocks wide with power running through them, a coal generator, a battery, power cable and a meter. Needs the circuits mod. Not part of any lab yet."
+}

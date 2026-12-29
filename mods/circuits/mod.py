@@ -59,7 +59,7 @@ def setup(api):
             n = {(False, False): 'cross', (True, False): 'cross_ns', (False, True): 'cross_ew', (True, True): 'cross_on'}[ns, ew]
             looks[ns, ew] = f'circuits:{n}'
             api.blocks.define(n, display='Crossover (two wires that don\'t touch)', hardness=0.1, mount=True, drops='cross', light=4 if ns or ew else 0, shape='model',
-                              connects=['front', 'back', 'left', 'right'], texture=tx.crossing(ns, ew), parts=[
+                              connects=['front', 'back', 'left', 'right'], feeds=['front', 'back', 'left', 'right'], texture=tx.crossing(ns, ew), parts=[
                                   {'box': [0, 0, 6, 16, 1, 10], 'tex': 'ew'},
                                   {'box': [6, 0, 0, 10, 1, 3], 'tex': 'ns'}, {'box': [6, 0, 13, 10, 1, 16], 'tex': 'ns'},
                                   {'box': [6, 0, 3, 10, 5, 4], 'tex': 'ns'}, {'box': [6, 0, 12, 10, 5, 13], 'tex': 'ns'},
@@ -159,7 +159,7 @@ def setup(api):
         """The channels in use by every transmitter (or receiver): where it is -> its channel."""
         return {k: board.params(unkey(k)).get('ch') for k in board.parts() if cat.of(board.block(unkey(k))[0]) == fam and board.params(unkey(k)).get('ch')}
 
-    api.blocks.define('chip', display='Chip', facing=True, hardness=0.5, drops=[], shape='model', connects=['front', 'back'], **kit.chip())
+    api.blocks.define('chip', display='Chip', facing=True, hardness=0.5, drops=[], shape='model', connects=['front', 'back'], feeds=['left', 'right'], **kit.chip())
     cat.add('chip', {'kind': 'chipbody', 'display': 'Chip', 'ports': []}, ['circuits:chip'])
 
     for state in ('idle', 'pass', 'fail'):
@@ -327,6 +327,7 @@ def setup(api):
 
     def tell(player, title, lines):
         ask(player, {'title': title, 'lines': lines, 'buttons': ['OK']}, lambda v, b: None)
+    board.tell, board.give_back = tell, lambda player, item: api.net.send('back', {'item': item}, to=player)      # for other mods' parts
 
     @api.net.on('answer')
     def answer(data, player):

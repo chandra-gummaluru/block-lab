@@ -148,16 +148,22 @@ def build(blocks, cat, params, chips, chip_at, mode='world', conduits=None):
             continue
         if mode == 'chip' and not spec.get('in_chips', True):
             problems.append(f'{spec.get("display", fam)} can\'t go inside a chip (at {key(*pos)})'); continue
+        rest = spec.get('rest', ())        # a part several blocks wide, found from its first: the names its other blocks go by, for each one after it
+        if any(name in r for r in rest): continue
+        segs = row(pos, meta, 1 + len(rest))
+        if any(blocks.get(s, ('', 0))[0] not in r or blocks[s][1] != meta for s, r in zip(segs[1:], rest)):
+            problems.append(f'{spec["display"]} at {key(*pos)} is missing some of its blocks'); continue
         p = dict(params(pos) or {})
-        c = {'pos': pos, 'family': fam, 'kind': spec['kind'], 'p': p, 'ins': [], 'outs': [], 'key': key(*pos), 'names': []}
-        for side, d, pname in spec['ports']:
+        c = {'pos': pos, 'family': fam, 'kind': spec['kind'], 'p': p, 'ins': [], 'outs': [], 'key': key(*pos), 'names': [], 'segs': segs}
+        for side, d, pname, *nth in spec['ports']:         # nth: which of its blocks the port is on, if not the first
+            at = segs[nth[0]] if nth else pos
             dirs = SIX if side == 'all' else [side_vec(s, meta) for s in ([side] if isinstance(side, str) else side)]
             if d == 'out' or side != 'all':          # one pin, wherever it can be reached from
                 node = uf.new(); c['outs' if d == 'out' else 'ins'].append(node); is_out[node] = d == 'out'
-                for dv in dirs: port_at[(pos, dv)] = node
+                for dv in dirs: port_at[(at, dv)] = node
             else:
                 for dv in dirs:
-                    node = uf.new(); c['ins'].append(node); port_at[(pos, dv)] = node; is_out[node] = False
+                    node = uf.new(); c['ins'].append(node); port_at[(at, dv)] = node; is_out[node] = False
             c['names'].append(pname)
         comps.append(c)
 
@@ -243,6 +249,8 @@ class Board:
         self.on_net = {}; self.lit_was = {}; self.seen = []
         self.devices = []       # fn(board) run every tick: the story's sensors and machines
         self.chip_price = []    # fn(netlist) -> what a chip of it is made from, in words
+        self.rebuilt = []       # fn(board) run when the circuit has been worked out again, before it runs
+        self.about = None       # fn(pos, lines or None) -> the lines the info panel says about a block, with what a mod adds (power mod)
         self.wired = None       # fn(pos) -> is this machine plugged into a computer? (outpost mod)
         self.chip_making = None # fn(player, chip name): makes one, where chips cost something. Without it they're free
 
@@ -314,6 +322,7 @@ class Board:
         w = self.world; clear = lambda p, i: not w.reg.blocks[w.get_block(*(a + b for a, b in zip(p, SIX[i])))].opaque
         self.seen = [(p, n) for p, n in built['conduit_net'].items() for v in [w.conduits[p]] if v['p'] or any(v['o'] >> i & 1 and clear(p, i) for i in range(6))]
         self.refresh_sources()
+        for fn in self.rebuilt: fn(self)
 
     def refresh_sources(self):
         """Put switches', pins' and clocks' current values into the simulator."""
@@ -397,6 +406,10 @@ class Board:
 
     def describe(self, pos):
         """Lines for the info panel about the block at pos."""
+        lines = self._describe(pos)
+        return self.about(pos, lines) if self.about else lines
+
+    def _describe(self, pos):
         name, meta = self.block(pos)
         fam = self.cat.of(name)
         if fam is None:
@@ -483,6 +496,6 @@ class Board:
 
 def cat_port_names(spec):
     out = []
-    for side, d, name in spec['ports']:
+    for side, d, name, *_ in spec['ports']:
         out.append(('*' if (side == 'all' or not isinstance(side, str)) and d == 'in' else '' if not isinstance(side, str) else name, d))
     return out

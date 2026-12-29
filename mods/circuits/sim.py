@@ -86,6 +86,15 @@ class Sim:
             self.state[c] = new; self._queue(c)
 
     off = False       # no electricity: every wire reads 0, and memory is kept until it's back
+    dead = frozenset()      # parts with no electricity of their own (power mod): they put out 0, and forget what they held
+
+    def set_dead(self, c, dead):
+        """Cut a part's electricity, or give it back."""
+        if dead == (c in self.dead): return
+        self.dead = self.dead | {c} if dead else self.dead - {c}
+        if dead and self.kind[c] == 'dff': self.state[c] = {'q': EMPTY, 'clk': 0}
+        elif dead and self.kind[c] == 'chip': old = self.state[c]; self.state[c] = ChipInstance(old.netlist, *old.made_with)
+        self._queue(c)
 
     def read(self, n):
         if self.off: return 0, max(1, self._read(n)[1])
@@ -135,6 +144,7 @@ class Sim:
 
     def _eval(self, c):
         k = self.kind[c]
+        if c in self.dead: return [(0, w) for _, w in self.last[c]]
         if k in GATES:
             (a, wa), (b, wb) = self._in(c, 0), self._in(c, 1)
             w = max(wa, wb)
@@ -189,7 +199,7 @@ class ChipInstance:
     each input is a 'src' part inside, each output is a net inside."""
 
     def __init__(self, netlist, library=None, depth=0):
-        self.netlist = netlist
+        self.netlist, self.made_with = netlist, (library, depth)
         self.inputs = netlist['inputs']
         self.outputs = netlist['outputs']
         self.sim = Sim(netlist['nets'], netlist['parts'], library, depth)
