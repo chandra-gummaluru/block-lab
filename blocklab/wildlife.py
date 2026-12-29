@@ -26,6 +26,8 @@ LOVE, REST, GROW = 30, 300, 600      # seconds: in love, until the next time, an
 GROUND = {'grass', 'dirt', 'coarse_dirt', 'podzol', 'mud', 'sand', 'red_sand', 'gravel', 'snow_block', 'stone', 'moss_block', 'ice', 'packed_ice'}
 
 
+BLOOMS = {'berry_bush', 'raspberry_bush', 'blueberry_bush', 'sunflower', 'bluebell', 'foxglove', 'daisy', 'lupine', 'heather', 'clover'}      # what bees and butterflies go to, besides the flowers
+
 class Creature:
     def __init__(self, id, kind, x, y, z, yaw):
         self.id, self.kind, self.seed, self.yaw = id, kind, random.randrange(1 << 16), yaw
@@ -83,7 +85,7 @@ class Wildlife:
     def step(self, x, y, z, tall):
         """The height it would stand at in that column, coming from height y, or None."""
         if not self.loaded(x, z): return None
-        return next((q for q in (y, y + 1, y - 1, y - 2) if self.stands(x, q, z, tall)), None)
+        return next((q for q in (y, y + 1, y - 1, y - 2) if self.stands(x, q, z, tall) and all(self.open(x, k, z) for k in range(q + tall, y + tall))), None)      # and to go down it has to have come in over the top
 
     def floats(self, x, z):
         """The height of the water's surface there, if there's open water, else None."""
@@ -101,7 +103,7 @@ class Wildlife:
     def flower(self, x, z, r):
         for _ in range(24):
             a, b = int(math.floor(x + self.rng.uniform(-r, r))), int(math.floor(z + self.rng.uniform(-r, r))); y = self.top(a, b)
-            if y > 0 and ((n := self.block(a, y, b)).name.startswith('flower') or n.name == 'berry_bush' or n.name == 'sunflower'): return (a + .5, y + (1.15 if n.solid else .85), b + .5)
+            if y > 0 and ((n := self.block(a, y, b)).name.startswith('flower') or n.name in BLOOMS): return (a + .5, y + (1.15 if n.solid else .85), b + .5)
 
     def perch(self, x, z, r):
         """Somewhere a bird would sit: a treetop, a roof or, more often than not, the open ground, where people can see it."""
@@ -257,7 +259,7 @@ class Wildlife:
     def wanted(self, group, p):
         if group in ('bee', 'butterfly'):
             x, z = int(p.pos[0]), int(p.pos[2]); ch = self.room.world.chunks.get((x >> 4, z >> 4))
-            if self.room.weather != 'clear' or ch and self.room.registry.biomes[ch.biome[(x & 15) + (z & 15) * 16]]['precip'] == 'snow': return False
+            if self.room.weather in ('drizzle', 'rain', 'storm') or ch and self.room.registry.biomes[ch.biome[(x & 15) + (z & 15) * 16]]['precip'] == 'snow': return False
         if group == 'hunter': return self.dark() and self.room.world.settings.get('predators', True)
         return group in ('land', 'fish') or not self.dark()      # the rest sleep at night
 

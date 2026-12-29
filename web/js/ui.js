@@ -5,7 +5,7 @@ import { BLOCKS, DAY_LENGTH, ITEMS, RECIPES, SEED, STATIONS, TOOL_DUR, toolDur, 
 import { ICONS, icon } from './icons.js';
 import { buildSpiral } from './meshing.js';
 import { canvas, shaderTime } from './render.js';
-import { initAudio, setWeather, weather, uiClick } from './weather.js';
+import { settle, initAudio, setWeather, weather, uiClick } from './weather.js';
 import { FRESH_STATS, keys, player } from './player.js';
 import { addItem, canAdd, packSlots, pour, roomOn, selectSlot, stackMax, usableSlots } from './inventory.js';
 import { dropAtFeet, mouse, nameTarget, pickBlock, spawnDrop, throwHeld } from './interaction.js';
@@ -537,7 +537,7 @@ $('rdPlus').onclick = () => { G.RENDER_DIST = Math.min(12, G.RENDER_DIST + 1); b
 $('soundBtn').onclick = () => { G.soundOn = !G.soundOn; $('soundBtn').textContent = (G.soundOn ? 'On' : 'Off'); };
 document.querySelectorAll('[data-time]').forEach(b => b.onclick = () => { G.dayTime = +b.dataset.time; send({ t: 'admin', op: 'time', value: G.dayTime }); });
 document.querySelectorAll('[data-weather]').forEach(b => b.onclick = () => { forceWeather(b.dataset.weather); send({ t: 'admin', op: 'weather', value: b.dataset.weather }); });
-export function forceWeather(type        , seconds         ) { setWeather(type, seconds); weather.intensity = type === 'clear' ? 0 : 1; weather.storminess = type === 'storm' ? 1 : 0; }
+export function forceWeather(type        , seconds         ) { setWeather(type, seconds); settle(); }
 export function setMode(m, tell = true) { G.mode = m; if (tell) send({ t: 'admin', op: 'mode', value: m }); if (m === 'survival') player.flying = false; G.lastBars = ''; $('palette').innerHTML = ''; toast(m === 'creative' ? 'Creative mode' : 'Survival mode'); }
 
 addEventListener('keydown', e => {

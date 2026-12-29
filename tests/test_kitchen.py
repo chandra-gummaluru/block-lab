@@ -73,6 +73,12 @@ class FireTest(KitchenTest):
 
     def do(self, op, **o): self.got.clear(); self.r.handle(self.p, {'t': 'fire', 'op': op, 'at': list(AT), **o}); return next(m['ok'] for m in self.got if isinstance(m, dict) and m['t'] == 'fire')
 
+    def test_the_pile_shows_how_much_wood_is_on_it(self):
+        w = self.r.world; w.set_block(3, 44, 3, self.r.registry.B['stone']); w.set_block(*AT, self.r.registry.B['campfire']); stage = lambda: w.get_meta(*AT) >> 2
+        self.seconds(2); self.assertEqual(stage(), 0); self.assertTrue(self.do('add', item='log')); self.assertEqual(stage(), 2)
+        self.assertTrue(self.do('add', item='spruce_log')); self.assertTrue(self.do('add', item='planks')); self.assertEqual(stage(), 3); self.do('out'); self.assertEqual((self.name(), stage()), ('campfire_out', 3))
+        self.do('light'); self.seconds(420); self.assertEqual((self.name(), stage()), ('campfire', 1)); self.seconds(70); self.assertEqual((self.name(), stage()), ('campfire_out', 1))
+
     def test_it_burns_wood(self):
         self.r.world.set_block(3, 44, 3, self.r.registry.B['stone']); self.r.world.set_block(*AT, self.r.registry.B['campfire']); self.seconds(170); self.assertEqual(self.name(), 'campfire'); self.seconds(12); self.assertEqual(self.name(), 'campfire_out')
         self.assertFalse(self.do('light'), 'no wood in it'); self.assertTrue(self.do('add', item='stick')); self.assertTrue(self.do('light')); self.assertEqual(self.name(), 'campfire'); self.seconds(17); self.assertEqual(self.name(), 'campfire_out')

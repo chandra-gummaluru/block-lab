@@ -66,15 +66,16 @@ def setup(api):
         sol = sol_now() if sol is None else sol
         season = 9 - 15 * min(1.0, sol / 5000)                     # +9 in early January to -6 by mid March
         day = 5 * math.cos(2 * math.pi * (phase - 0.25))       # warmest at noon (a quarter of the way through)
-        wet = -2 if room.weather in ('rain', 'storm') else 0
+        wet = -2 if room.weather in ('drizzle', 'rain', 'storm') else 0
         return max(-15, min(15, round(season + day + wet)))
 
     def forced(name, value):
         f = S()['forced']
         return f[name] if name in f else value
 
-    def raining(): return int(forced('raining', room.weather in ('rain', 'storm')))
+    def raining(): return int(forced('raining', room.weather in ('drizzle', 'rain', 'storm')))
     def frozen(): return int(forced('frozen', outdoor_temp() < 0))
+    room.cold = lambda: outdoor_temp() < 0      # then it snows, and doesn't rain
     def muddy(): return int(forced('muddy', room.weather == 'storm' or sol_now() < S()['mudUntil']))
     def clogged(): return int(forced('clogged', S()['grit'] >= CLOG_AT))
 

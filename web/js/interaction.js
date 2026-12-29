@@ -292,13 +292,13 @@ export function consume(s, it) {   // eat or drink the held item
 }
 /** A campfire: more wood on it, flint and steel to light it, and a click with anything that isn't to be put down puts it out. */
 function tend(name, at) {
-  const it = G.inv[G.selected]?.item, tags = ITEMS[it]?.tags || [], wood = it && (tags.includes('log') || tags.includes('planks') || /_(log|planks)$/.test(it) || ['stick', 'coal', 'charcoal'].includes(it));
+  const it = G.inv[G.selected]?.item, tags = ITEMS[it]?.tags || [], wood = it && (tags.includes('log') || tags.includes('planks') || /(^|_)(log|planks)$/.test(it) || ['stick', 'coal', 'charcoal'].includes(it));
   if (buildingOff()) return true;
   if (it === 'flint_and_steel' && name === 'campfire_out') send({ t: 'fire', op: 'light', at });
   else if (wood) send({ t: 'fire', op: 'add', at, item: it });
   else if (it && ITEMS[it].block !== undefined) return false;
   else if (name === 'campfire') { if (mouse.rightEdge) send({ t: 'fire', op: 'out', at }); }
-  else toast('Light it with flint and steel');
+  else toast('Right-click with wood to add some, or with flint and steel to light it');
   mouse.placeCd = .5; return true;
 }
 hooks.fire = m => { if (!m.ok || G.mode !== 'survival') return; const s = G.inv[G.selected]; if (m.op === 'light') wearTool(); else if (m.op === 'add' && s?.item === m.item) consumeSelected(); };
@@ -461,6 +461,7 @@ export function updateInteraction(dt) {
 // Right-click actions of built-in blocks, by block name. Return true if something happened (so no block is placed).
 export const USE = {
   berry_bush: (x, y, z) => { if (G.mode === 'creative') return false; setBlock(x, y, z, B.berry_bush_empty); addItem('berries', 1 + (rand() * 3 | 0)); toast('Picked berries'); return true; },
+  ...Object.fromEntries(['raspberry_bush', 'blueberry_bush'].map(n => [n, (x, y, z) => { if (G.mode === 'creative') return false; const [item, left] = BLOCKS[B[n]].picks; setBlock(x, y, z, B[left]); addItem(item, 1 + (rand() * 3 | 0)); toast(`Picked ${ITEMS[item].display.toLowerCase()}`); return true; }])),
   campfire: (x, y, z) => cookHeld() || tend('campfire', [x, y, z]),
   campfire_out: (x, y, z) => tend('campfire_out', [x, y, z]),
 };

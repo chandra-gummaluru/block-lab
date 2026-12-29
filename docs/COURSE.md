@@ -286,6 +286,9 @@ An **irrigation channel** joined to a tank with water in it fills up, along with
 wet. The channels use up a cup of water every ten minutes. When the tank is empty they run dry. In *Wired to Survive* the garden tank feeds
 the ones in the greenhouse.
 
+When it's below zero outside at the outpost, it snows instead of raining. The rain sensor and the rain barrel take drizzle and snow as rain.
+A mod with temperatures of its own can do the same: set `room.cold` to a function that says whether it's cold enough.
+
 The **Fabricator** has a slot for a schematic, nine for materials and one for what it made. The schematics for the basic parts are on the shelves
 over the bench (in a world that has none yet, the chest appears beside it the first time it's opened). It has no buttons: a computer it's plugged into
 starts it. A **Circuit Chipper** put beside a circuit turns it into a chip, if the player carries the materials, or into a schematic to print the

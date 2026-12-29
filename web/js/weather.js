@@ -7,17 +7,25 @@ import { px } from './textures.js';
 import { CLOUD_Y, camera, scene, shaderTime, waveAmp, windAmp } from './render.js';
 
 import { toast } from './ui.js';
-export const weather = { type: 'clear', timer: 90, intensity: 0, storminess: 0, wind: 1, boltT: 8, precip: 'none' };
-export const WEATHER_NAMES = { clear: 'Clear', rain: 'Rain', storm: 'Thunderstorm' };
+// How each kind of weather looks: wet (how hard it rains), grey (how overcast it is), mist, gust (how much the wind blows)
+const KINDS = { clear: {}, cloudy: { grey: .75 }, windy: { grey: .15, gust: 1 }, fog: { grey: .5, mist: 1 }, drizzle: { wet: .35, grey: .8, mist: .2 }, rain: { wet: 1, grey: 1, gust: .1 }, storm: { wet: 1, grey: 1, storm: 1, gust: .5 } };
+const PARTS = { wet: 'intensity', grey: 'grey', mist: 'mist', gust: 'gust', storm: 'storminess' };
+export const weather = { type: 'clear', timer: 90, intensity: 0, grey: 0, mist: 0, gust: 0, storminess: 0, wind: 1, boltT: 8, precip: 'none', cold: false, rained: 0 };
+export const WEATHER_NAMES = { clear: 'Clear', cloudy: 'Overcast', windy: 'Windy', fog: 'Fog', drizzle: 'Drizzle', rain: 'Rain', storm: 'Thunderstorm' };
+const SAYS = { clear: 'The skies are clearing', cloudy: 'It\'s clouding over', windy: 'The wind is picking up', fog: 'Fog is rolling in', drizzle: 'It\'s starting to drizzle', rain: 'Clouds are gathering', storm: 'A thunderstorm is rolling in' };
 export function weatherLabel() {
   if (weather.type === 'clear') return weather.intensity > 0.3 ? 'Clearing up' : 'Clear';
-  const storm = weather.type === 'storm';
-  return { rain: storm ? 'Thunderstorm' : 'Rain', snow: storm ? 'Blizzard' : 'Snow', dust: storm ? 'Severe sandstorm' : 'Sandstorm', none: 'Overcast, dry' }[weather.precip];
+  if (!KINDS[weather.type]?.wet) return WEATHER_NAMES[weather.type];
+  const storm = weather.type === 'storm', light = weather.type === 'drizzle';
+  return { rain: WEATHER_NAMES[weather.type], snow: storm ? 'Blizzard' : light ? 'Light snow' : 'Snow', dust: storm ? 'Severe sandstorm' : 'Sandstorm', none: 'Overcast, dry' }[weather.precip];
 }
+/** Everything as it is once the weather has settled in, with nothing left of the weather before. */
+export function settle() { for (const [k, p] of Object.entries(PARTS)) weather[p] = KINDS[weather.type]?.[k] || 0; }
 export function setWeather(type        , duration         ) {
+  if (!KINDS[type]) type = 'clear';
   weather.type = type; weather.timer = duration ?? (type === 'clear' ? 120 + rand() * 240 : 60 + rand() * 150);
-  weather.wind = (rand() < 0.5 ? -1 : 1) * (type === 'storm' ? 3 + rand() * 3 : 0.5 + rand() * 2.5); weather.boltT = 3 + rand() * 6;
-  if (G.state === 'playing') toast(type === 'clear' ? 'The skies are clearing' : type === 'storm' ? 'A thunderstorm is rolling in' : 'Clouds are gathering');
+  weather.wind = (rand() < 0.5 ? -1 : 1) * (type === 'storm' ? 3 + rand() * 3 : type === 'windy' ? 4 + rand() * 2 : type === 'fog' ? 0.2 : 0.5 + rand() * 2.5); weather.boltT = 3 + rand() * 6;
+  if (G.state === 'playing') toast(KINDS[type].wet && (weather.cold || weather.precip === 'snow') ? type === 'storm' ? 'A blizzard is rolling in' : 'It\'s starting to snow' : SAYS[type]);
 }
 export const RAIN_N = 1400, SNOW_N = 900, DUST_N = 900, SPLASH_N = 300, BOX = 26;
 export const dustPos = new Float32Array(DUST_N * 3), dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
@@ -51,14 +59,12 @@ export function respawnDrop(arr, i, stride, c, top) {
 export const sheltered = (x, y, z) => topAt(Math.floor(x), Math.floor(z)) >= y;
 export function weatherTick(dt) {   // runs every tick; decides when the weather changes
   if (!settings.weather) { if (weather.type !== 'clear') weather.type = 'clear'; return; }
-  weather.timer -= dt; if (weather.timer <= 0) { const r = rand(); setWeather(weather.type !== 'clear' ? 'clear' : r < 0.25 ? 'storm' : 'rain'); }
+  weather.timer -= dt; if (weather.timer <= 0) setWeather(weather.type !== 'clear' ? 'clear' : ['cloudy', 'windy', 'fog', 'drizzle', 'rain', 'rain', 'storm'][rand() * 7 | 0]);
 }
 export function updateWeather(dt) {   // runs every frame; only visuals and sound
-  const wet = weather.type !== 'clear';
-  weather.intensity = lerp(weather.intensity, wet ? 1 : 0, Math.min(1, dt * 0.25));
-  weather.storminess = lerp(weather.storminess, weather.type === 'storm' ? 1 : 0, Math.min(1, dt * 0.25));
+  for (const [k, p] of Object.entries(PARTS)) weather[p] = lerp(weather[p], KINDS[weather.type]?.[k] || 0, Math.min(1, dt * (k === 'mist' ? 0.12 : 0.25)));
   const c = camera.position, bio = biomeAtPos(c.x, c.z);
-  weather.precip = bio.precip === 'none' ? (bio.key === 'desert' || bio.key === 'badlands' ? 'dust' : 'none') : (bio.precip === 'snow' || c.y > SEA + 50) ? 'snow' : 'rain';
+  weather.precip = bio.precip === 'none' ? (bio.key === 'desert' || bio.key === 'badlands' ? 'dust' : 'none') : (weather.cold || bio.precip === 'snow' || c.y > SEA + 50) ? 'snow' : 'rain';
   const wI = weather.intensity, storm = weather.storminess;
   const rainOn = weather.precip === 'rain' ? wI : 0, snowOn = weather.precip === 'snow' ? wI : 0, dustOn = weather.precip === 'dust' ? wI : 0;
   rain.material.opacity = 0.55 * rainOn; snow.material.opacity = 0.95 * snowOn; dust.material.opacity = 0.75 * dustOn;
@@ -116,18 +122,41 @@ export function updateWeather(dt) {   // runs every frame; only visuals and soun
     dustGeo.attributes.position.needsUpdate = true;
   }
   // wind strength drives plant sway and water waves
-  windAmp.value = lerp(windAmp.value, 0.035 + 0.07 * wI + 0.12 * storm, Math.min(1, dt));
-  waveAmp.value = lerp(waveAmp.value, 0.025 + 0.05 * wI + 0.06 * storm, Math.min(1, dt));
+  windAmp.value = lerp(windAmp.value, 0.035 + 0.07 * wI + 0.08 * storm + 0.13 * weather.gust * (0.75 + 0.25 * Math.sin(shaderTime.value * 0.9)), Math.min(1, dt));
+  waveAmp.value = lerp(waveAmp.value, 0.025 + 0.05 * wI + 0.04 * storm + 0.05 * weather.gust, Math.min(1, dt));
+  skyLights(dt, rainOn);
   // lightning
   boltLife -= dt; bolt.visible = boltLife > 0;
   if (weather.storminess > 0.6 && (G.state === 'playing' || G.state === 'inventory' || G.state === 'console')) {
     weather.boltT -= dt;
     if (weather.boltT <= 0) { weather.boltT = 4 + Math.random() * 12; strike(); }
   }
-  updateSound(rainOn, Math.max(dustOn, snowOn * storm, storm * 0.6, wI * 0.25));
+  updateSound(rainOn, Math.max(dustOn, snowOn * storm, storm * 0.6, wI * 0.25, weather.gust * 0.75));
   const label = weatherLabel(), arrows = Math.max(1, Math.round(Math.abs(weather.wind) / 2));
   const hudText = `${label}  ·  wind ${(weather.wind < 0 ? '◂' : '▸').repeat(arrows)}`;
   if (hudText !== weatherHudText) { weatherHudText = hudText; document.getElementById('weatherHud').textContent = hudText; }
+}
+// A rainbow across from the sun when it comes out after rain, and now and then a shooting star on a clear night
+const BANDS = ['#d8505a', '#e8924a', '#f0d25a', '#6cc070', '#5aa0e0', '#6a6cd0', '#9a64c8'];
+const bow = (() => {
+  const c = document.createElement('canvas'); c.width = 128; c.height = 64; const g = c.getContext('2d');
+  for (let y = 0; y < 64; y++) for (let x = 0; x < 128; x++) { const k = Math.floor((62.5 - Math.hypot(x - 63.5, 63.5 - y)) / 1.4); if (k >= 0 && k < 7) { g.fillStyle = BANDS[k]; g.fillRect(x, y, 1, 1); } }
+  const t = new THREE.CanvasTexture(c); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false; t.colorSpace = THREE.SRGBColorSpace;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(520, 260), new THREE.MeshBasicMaterial({ map: t, transparent: true, opacity: 0, fog: false, depthWrite: false, side: THREE.DoubleSide })); m.renderOrder = -8; m.frustumCulled = false; m.visible = false; scene.add(m); return m;
+})();
+const star = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), new THREE.LineBasicMaterial({ color: 0xf4f6ff, transparent: true, opacity: 0, fog: false, depthWrite: false }));
+star.frustumCulled = false; star.visible = false; star.renderOrder = -8; scene.add(star); let starT = 12, starAt = null;
+function skyLights(dt, rainOn) {
+  const a = G.dayTime * Math.PI * 2, up = Math.sin(a), c = camera.position;
+  weather.rained = rainOn > 0.6 ? 70 : Math.max(0, weather.rained - dt);
+  const want = weather.rained > 0 && rainOn < 0.5 && up > 0.08 && up < 0.8 && weather.grey < 0.75 ? 0.42 * Math.min(1, weather.rained / 15) * (1 - weather.grey) : 0;
+  bow.material.opacity = lerp(bow.material.opacity, want, Math.min(1, dt * 0.5)); bow.visible = bow.material.opacity > 0.01;
+  if (bow.visible) { bow.position.set(c.x - Math.sign(Math.cos(a)) * 400, c.y + 105 - up * 110, c.z - 60); bow.lookAt(c.x, bow.position.y, c.z); }
+  starT -= dt; const dark = up < -0.25 && weather.grey < 0.3;
+  if (starT <= 0) { starT = 12 + Math.random() * 30; if (dark) { const h = Math.random() * 6.28, e = 0.5 + Math.random() * 0.6, d = Math.random() * 6.28; starAt = { t: 0, x: Math.cos(h) * Math.cos(e) * 400, y: Math.sin(e) * 400, z: Math.sin(h) * Math.cos(e) * 400, vx: Math.cos(d) * 260, vy: -110, vz: Math.sin(d) * 260 }; } }
+  star.visible = !!starAt; if (!starAt) return;
+  const s = starAt, p = star.geometry.attributes.position; s.t += dt; if (s.t > 0.7) { starAt = null; star.visible = false; return; }
+  const h = s.t, b = Math.max(0, s.t - 0.16); p.setXYZ(0, c.x + s.x + s.vx * h, c.y + s.y + s.vy * h, c.z + s.z + s.vz * h); p.setXYZ(1, c.x + s.x + s.vx * b, c.y + s.y + s.vy * b, c.z + s.z + s.vz * b); p.needsUpdate = true; star.material.opacity = Math.sin(Math.min(1, s.t / 0.7) * Math.PI);
 }
 export let weatherHudText = '';
 export function strike() {

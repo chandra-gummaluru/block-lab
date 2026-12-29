@@ -28,9 +28,9 @@ In the days after the crash, you threw together a small house by the lake from l
 | The porch | outside, along the front of the house | The chest from the plane, and a rain barrel. |
 | The cellar | the hatch in the floor, along the right wall of the house | Two furnaces for smelting, an anvil, a crafting table, and chests for ore, coal and what you make. At the other end, the house tank, the pump and the pipes. |
 | The greenhouse | next to the house, on the way to the cave | Where your food grows, in long beds with channels of water between them. The heating terrace is on its far side. |
-| The weather station | the path round the back of the house, to the mast with a white flag | A wide clearing among the weather instruments. |
+| The weather station | the path round the back of the house, to the mast with a white flag | A wide clearing in the woods, among the weather instruments. |
 | The lookout | the same path, on up the hill | High ground, with a view of the lake. |
-| The yard | the path along the shore | A stone-walled yard by the water, with the fishing machine on the point in front of it. |
+| The yard | the path along the shore | A gravelly clearing by the water, with the fishing machine on the point in front of it. |
 | The cave | the path from the front door, past the greenhouse | A dark opening at the foot of a rocky hill. It goes a long way down, so bring a torch. |
 
 There's nothing else here but the lake for water, and the forest all around for wood and food.

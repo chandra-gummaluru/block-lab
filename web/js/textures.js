@@ -319,6 +319,53 @@ tile('bedroll_side', (g, r) => {
 for (const n of ['spruce_log_side', 'jungle_log_side', 'acacia_log_side', 'spruce_leaves', 'jungle_leaves', 'vine', 'fern', 'shrub', 'cattail', 'lily_pad']) tile(n, () => {}, { raw: true });
 
 
+// More of what grows wild (Content.wild_plants)
+const BUSH = ['................', '......gh........', '...gh.nn.hg.....', '..hnng.nnng.gh..', '..gnmnhnmnhnng..', '.hnnmnnnnmnnmnh.', '.nmnnhnmnnhnnnn.', 'hnnmnnnnnmnnmnng', 'nnhnnmnhnnnmnnhm', 'nmnnnnnmnnhnnmnm', '.mnmnhnnmnnnnmm.', '.mmnnmnnnnmnmmk.', '..kmmnnmmnmmkk..', '...kkmmkmmkk....', '.....kk.kk......', '......k.k.......'];
+const LOW = [...Array(6).fill('................'), '.....hg...gh....', '..hgnnn.hnnng...', '.gnnmnhnnmnhng..', '.nmnnnmnnnnmnnh.', 'hnnhnnnnmnhnnmn.', 'nmnnmnhnnnnmnnmk', '.mnnnnmnnmnnnmk.', '.kmmnmmnmmnmmk..', '..kkmkkmkkmkk...', '....k...k..k....'];
+const bush = (rows, pal, berry, spots) => (g, r) => { sprite(g, rows, pal); for (const [x, y] of spots) sprite(g, ['ha', 'ab'], berry, x, y); };
+const LEAFY1 = { h: '#86b860', n: '#5b9448', g: '#74a856', m: '#44783c', k: '#5a4630' }, LEAFY2 = { h: '#7fae78', n: '#4f8a5e', g: '#689e6c', m: '#3a6e4e', k: '#54432f' };
+const RASP = { a: '#d8345e', b: '#96203e', h: '#ff9ab0' }, BLUE = { a: '#5060b8', b: '#323c80', h: '#a4b2f0' };
+const ON_BUSH = [[3, 5], [8, 4], [12, 6], [5, 8], [10, 8], [2, 10], [8, 11], [12, 11]], ON_LOW = [[3, 9], [7, 8], [11, 9], [5, 11], [9, 11], [12, 12], [2, 12]];
+tile('raspberry_bush', bush(BUSH, LEAFY1, RASP, ON_BUSH)); tile('raspberry_bush_empty', bush(BUSH, LEAFY1, RASP, []));
+tile('blueberry_bush', bush(LOW, LEAFY2, BLUE, ON_LOW)); tile('blueberry_bush_empty', bush(LOW, LEAFY2, BLUE, []));
+const GREEN = { l: '#68b55a', L: '#46994f', D: '#2f7a4c' };
+tile('foxglove', g => {
+  plantStem(g, 7, 2, 16, '#46994f'); sprite(g, ['..ll..ll..', '.lLLllLLl.', 'lLL.LL.LLl', '....DD....'], GREEN, 2, 12);
+  sprite(g, ['...hp...', '..hpp...', '..pp.p..', '.hp.hpp.', 'hppd.ppd', '.pwd.pwd', 'hpp.hppp', 'ppwd.pwd', '.pd...d.'], { p: '#c65aa6', h: '#eba0d2', d: '#8a3474', w: '#f8dcee' }, 3, 1);
+  sprite(g, ['h..', 'pp.', 'pw.', '.d.'], { p: '#c65aa6', h: '#eba0d2', d: '#8a3474', w: '#f8dcee' }, 9, 9);
+});
+tile('bluebell', g => {
+  const pal = { ...GREEN, b: '#6a78e0', B: '#4450a8', h: '#aab4ff' };
+  sprite(g, ['................', '....LLL.........', '...L...b..LLL...', '..L...hbb.b..L..', '..L...bBb.hb..L.', '..L.......bB..L.', '..L.b.........L.', '..L.hb....b...L.', '..L.bB...hbb..L.', '.lL......bBb..L.', '.lL...l.......Ll', '..Ll..l...l..lL.', '..lLl.L..l..lLL.', '...LLlL.lL.lLL..', '....LLLlLLlLL...', '.....DLLLLDD....'], pal);
+});
+tile('daisy', g => {
+  for (const [x, y] of [[3, 10], [8, 8], [12, 11]]) plantStem(g, x, y, 16, '#46994f');
+  const p = { w: '#ffffff', s: '#d8dcec', y: '#f2c83c' };
+  for (const [x, y] of [[2, 8], [7, 6], [11, 9]]) sprite(g, ['.w.', 'wyw', '.s.'], p, x, y); sprite(g, ['l..l..l..l', '.LlLL.LlL.'], GREEN, 3, 14);
+});
+tile('lupine', g => {
+  plantStem(g, 5, 4, 16, '#46994f'); plantStem(g, 10, 6, 16, '#46994f'); const p = { p: '#7a58c8', h: '#b49af0', d: '#4e3690', w: '#efe4ff' };
+  sprite(g, ['.h.', '.p.', 'hpp', 'pdp', 'hpw', 'pdp', 'wpp', '.d.'], p, 4, 0); sprite(g, ['.h.', 'hpp', 'pdp', 'wph', 'pdp', '.d.'], p, 9, 3);
+  sprite(g, ['l..l...l..l', '.ll.l.l.ll.', 'LLlLlLlLlLL', '..L.LLL.L..', '....D.D....'], GREEN, 2, 11);
+});
+tile('heather', g => {
+  const p = { p: '#b468a8', h: '#dca0d0', d: '#7e4478', g: '#5a7e50', G: '#40603c' };
+  sprite(g, ['...h....h...h...', '.h.p.h..p.h.p..h', '.p.d.p.hp.p.d.hp', 'hp.p.dhpd.dhp.pd', 'pdhp.ppdphppdhpp', 'dppdhpdpppdpppdp', '.dppdgppdgppdgp.', '.gdpgpgdpgpdgpg.', '.GgGpgGgGgdGgGg.', '..GgGgGGgGgGgG..', '...G.GG.G.GG....'], p, 0, 5);
+});
+tile('clover', g => {
+  const p = { l: '#74b860', L: '#4e9448', D: '#38743c', w: '#f4e6f0', p: '#d8a0c0' };
+  sprite(g, ['...wp......wp...', '...pw..ll..pw...', '.ll.L.lLLl.L.ll.', 'lLLlLlllLLLlLLLl', 'lLllLLLDLlllDLll', '.DLLDlLLDLLDLLD.', '..D.D.D.D.D..D..'], p, 0, 9);
+});
+tile('bracken', g => {
+  const p = { h: '#a8bc62', n: '#7e9e4c', m: '#5e8240', k: '#7a5c34' };
+  sprite(g, ['h......hh......h', 'nh....hnnh....hn', '.nn.h..nn..h.nn.', '.hnnn.hnnh.nnnh.', '...nnn.nn.nnn...', 'h.hnmnhnnhnmnh.h', 'nn..nmn.kn.mn.nn', '.nnn.mmnk.nm.nn.', '..hnnnmmknmnnnh.', '.h...nmmkmmn...h', '.nnn..nmkmn..nn.', '...nnn.mkm.nnn..', '.....nmmkmmn....', '.......mk.......', '.......kk.......', '........k.......'], p);
+});
+tile('young_fir', g => {
+  const p = { h: '#7fae86', n: '#4f8a66', m: '#376c50', k: '#5e4630' };
+  sprite(g, ['.......h........', '.......n........', '......hnh.......', '......nmn.......', '.....hnmnh......', '....hn.m.nh.....', '.....hnmnnh.....', '....hnnmnnnh....', '...hn.nmmn.nh...', '....hnnmnnnh....', '...hnnnmmnnnh...', '..hnn.nmmn.nnh..', '...hnnnmmnnnnh..', '.hnnmnnmmnnmnnh.', '.......kk.......', '.......kk.......'], p);
+});
+tile('moss', (g, r) => { fill(g, '#5f8a45'); for (let i = 0; i < 46; i++) { const x = ri(r, 16), y = ri(r, 16); px(g, x, y, ['#79a552', '#4c7439', '#8cb660', '#567f40'][i % 4]); if (i % 3 === 0) px(g, (x + 1) % 16, y, '#79a552'); } });
+
 export const atlas = new THREE.CanvasTexture(atlasCanvas);
 atlas.magFilter = THREE.NearestFilter; atlas.minFilter = THREE.NearestMipmapLinearFilter;
 atlas.colorSpace = THREE.SRGBColorSpace;

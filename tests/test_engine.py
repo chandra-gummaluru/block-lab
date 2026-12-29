@@ -14,10 +14,10 @@ B = REG.B
 
 
 class TestWorldgen(unittest.TestCase):
-    def test_same_chunks_as_the_javascript_version(self):
-        # fingerprints of chunks made by the original JavaScript engine
-        for seed, cx, cz, md5 in [(99, 0, 0, 'b7c0a5457333ba9c79cc219149c1fd4f'), (1234, 0, 0, 'c735c24c80f9865fd60b44c2afb0a1e4'),
-                                  (-5, 0, 0, '476b0b83efbc5d12da7185dd054758ea'), (1234, 5, 10, '48f01fad444346f3d85b3c80061163e2')]:
+    def test_chunks_stay_the_same(self):
+        # fingerprints of a few chunks: a change to these changes the land in everybody's worlds. (Last changed when more wild plants came.)
+        for seed, cx, cz, md5 in [(99, 0, 0, 'e5d269d8d003f3cfca7446c94eb0e77e'), (1234, 0, 0, 'c735c24c80f9865fd60b44c2afb0a1e4'),
+                                  (-5, 0, 0, '476b0b83efbc5d12da7185dd054758ea'), (1234, 5, 10, '774f77fa376a5e4a777350a4ca2353b5')]:
             data, *_ = Generator(REG, seed).generate(cx, cz)
             self.assertEqual(hashlib.md5(data.astype('uint8').tobytes()).hexdigest(), md5, f'seed {seed} chunk {cx},{cz}')
 

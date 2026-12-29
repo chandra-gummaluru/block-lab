@@ -8,7 +8,7 @@ There are three temperature sensors: one outside, one inside the house and one i
 - a display on `lbl1`, to say which one you're looking at
 - displays on `sgn1`, `ten1` and `one1`, for the reading itself: the minus sign, the tens and the ones
 
-Everything is already cabled to the weather station, a wide clearing behind the house, where you'll build your circuit. To get there, take the path round the back of the house to the mast with a white flag. The cover plates are on the low walls on either side of the clearing:
+Everything is already cabled to the weather station, a wide clearing behind the house, where you'll build your circuit. To get there, take the path round the back of the house to the mast with a white flag. The cover plates are in the rocks on either side of the clearing:
 
 ![The sensors, dial and displays cabled to the weather station.](weather-cabling.png)
 
@@ -66,7 +66,7 @@ Don't build the station as one big tangle of gates. Make these smaller parts one
 
 1. Build the part, with an input pin for each input and an output pin for each output.
 2. Make it a chip, and check that it passes its test bench in the chip tester.
-3. Take up the gates and wires with your pliers, and use them again in the next part.
+3. Take it down with your pliers, to make room for the next part. You get back half of its materials, as always, so work the design out on paper first.
 
 Only the last one, `station`, gets wired to the cover plates.
 

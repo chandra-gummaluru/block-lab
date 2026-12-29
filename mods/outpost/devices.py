@@ -210,7 +210,7 @@ def setup_devices(api, board, cat, tx, ctx):
         s = st(); t = temps()
         out = t['out']
         day = room.day_time
-        sun = max(0.0, math.sin(2 * math.pi * day)) if room.weather not in ('rain', 'storm', 'snow') else 0.0   # morning to evening
+        sun = max(0.0, math.sin(2 * math.pi * day)) if room.weather not in ('drizzle', 'rain', 'storm', 'snow') else 0.0   # morning to evening
         h, g = s['houseTemp'], s['greenTemp']
         h += (out - h) * (1 - math.exp(-dt * (VENT_FACTOR if device_on('vents', 'house', 'green') else 1.0) / HOUSE_TAU))
         if device_on('furnace', 'house', 'house') or device_on('heater', 'house', 'green'): h += FURNACE_RATE * dt

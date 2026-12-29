@@ -336,8 +336,8 @@ class Generator:
             un, r3 = UNDER.get(bk), hash3(wx, 47, wz, S + 23)
             if un and self.land and self.land.woods: un = [un[0] * 1.6 + .04, un[1] * 2]
             if un and ground in (grass, snow):
-                if r3 < un[0]: data[above] = B['fern']; continue
-                if r3 < un[0] + un[1]: data[above] = B['shrub']; continue
+                if r3 < un[0]: data[above] = B[self.flora(bk, 'fern', wx, wz)]; continue
+                if r3 < un[0] + un[1]: data[above] = B[self.flora(bk, 'shrub', wx, wz)]; continue
             r, fo, r2 = hash3(wx, 31, wz, S + 13), FORAGE.get(bk), hash3(wx, 37, wz, S + 17)
             if fo and ground in (grass, snow):
                 if r2 < fo[0]: data[above] = B['mushroom_brown']; continue
@@ -346,13 +346,34 @@ class Generator:
                 if r2 < fo[0] + fo[1] + fo[2] + fo[3] and ground == grass:
                     data[above] = B['wild_carrot'] if r2 * 1000 % 1 < 0.5 else B['wild_potato']; continue
             if ground in (grass, snow):
-                if r < d[1]: data[above] = B['berry_bush']
+                if r < d[1]: data[above] = B[self.flora(bk, 'berry_bush', wx, wz)]
                 elif r < d[1] + d[2]:
                     f = FLOWERS.get(bk, ['flower_red', 'flower_yellow'])
-                    data[above] = B[f[int(hash3(wx, 3, wz, S) * len(f))]]
-                elif r < d[1] + d[2] + d[3] and ground == grass: data[above] = B['tall_grass']
+                    data[above] = B[self.flora(bk, f[int(hash3(wx, 3, wz, S) * len(f))], wx, wz)]
+                elif r < d[1] + d[2] + d[3] and ground == grass: data[above] = B[self.flora(bk, 'tall_grass', wx, wz)]
             elif ground in (sand, red_sand) and r < d[4]:
                 data[above] = B['dead_bush']
+
+    def flora(self, bk, plant, x, z):
+        """Which plant it is, where one of the first few would grow. Flowers of a kind keep together: each patch of 8 by 8 blocks has its own."""
+        r, patch = hash3(x, 59, z, self.seed + 31), hash3(x >> 3, 61, z >> 3, self.seed + 37)
+        if plant.startswith('flower'):
+            kinds = BLOOM.get(bk)
+            return kinds[int(patch * len(kinds))] if kinds and r < .8 else plant
+        for share, other in MIX.get(bk, MIX['forest']).get(plant, ()):
+            if r < share: return other
+            r -= share
+        return plant
+
+
+# Flowers by the kind of land, and what grows now and then in place of a commoner plant: (share, which)
+BLOOM = {'plains': ['daisy', 'lupine', 'flower_red', 'flower_yellow', 'daisy', 'flower_blue'], 'forest': ['bluebell', 'foxglove', 'flower_yellow', 'daisy', 'bluebell'],
+         'birch_forest': ['bluebell', 'daisy', 'foxglove', 'flower_yellow', 'lupine'], 'mountains': ['heather', 'lupine', 'daisy'], 'swamp': ['flower_blue']}
+MIX = {'forest': {'fern': ((.35, 'bracken'),), 'shrub': ((.16, 'raspberry_bush'), (.1, 'blueberry_bush'), (.1, 'young_fir')), 'berry_bush': ((.35, 'raspberry_bush'), (.2, 'blueberry_bush')), 'tall_grass': ((.06, 'clover'),)},
+       'plains': {'berry_bush': ((.4, 'raspberry_bush'),), 'tall_grass': ((.05, 'clover'), (.03, 'daisy'))},
+       'taiga': {'fern': ((.2, 'bracken'),), 'shrub': ((.3, 'young_fir'), (.25, 'blueberry_bush')), 'berry_bush': ((.6, 'blueberry_bush'),), 'tall_grass': ((.16, 'heather'),)},
+       'mountains': {'shrub': ((.3, 'young_fir'), (.25, 'blueberry_bush')), 'tall_grass': ((.25, 'heather'), (.05, 'clover'))},
+       'snowy_taiga': {'fern': ((.3, 'young_fir'),)}, 'jungle': {}, 'savanna': {}, 'swamp': {}, 'tundra': {}}
 
 
 class Trees:

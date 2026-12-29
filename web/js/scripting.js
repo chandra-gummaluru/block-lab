@@ -120,7 +120,7 @@ export const REFERENCE        = [
     ['newWorld({ seed, mode, name, mods, worldType, weather, animals, ... }) / openWorld(name) / worlds()', "Playing alone: make a world (worldType 'normal', 'flat' or 'empty') or open one of yours.", "game.worlds()"],
     ['settings / setSetting(name, value)', 'Read or change weather, animals, hunger, daylight, fallDamage.', "game.setSetting('weather', false)"],
     ['setTime(t)', '0 = sunrise, 0.25 = noon, 0.5 = sunset, 0.75 = midnight. Or a name: sunrise, day, noon, sunset, dusk, night.', "game.setTime('noon')"],
-    ['setWeather(type, seconds?)', "'clear', 'rain' or 'storm'.", "game.setWeather('storm', 60)"],
+    ['setWeather(type, seconds?)', "'clear', 'cloudy', 'windy', 'fog', 'drizzle', 'rain' or 'storm'.", "game.setWeather('storm', 60)"],
     ['spawn(type, count?)', 'Spawn animals in front of the player. Predators: wolf, bear, crocodile, snake.', "game.spawn('sheep', 3)"],
     ['animals()', 'Current animals: id, type, predator, baby, in love, position, health.', "game.animals()"],
     ['feed(id, item)', 'Feed an animal (as if the player did). Two fed adults of a kind find each other and have a baby.', "const s = game.animals().filter(a => a.type === 'sheep').slice(0, 2); s.forEach(a => game.feed(a.id, 'plant_fiber'))"],

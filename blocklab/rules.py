@@ -40,7 +40,7 @@ def install(reg):
     def needs_ground(w, x, y, z):
         if not solid[w.get_block(x, y - 1, z)]: w.set_block(x, y, z, 0)
     for n in ('tall_grass', 'flower_red', 'flower_yellow', 'flower_blue', 'dead_bush', 'berry_bush', 'berry_bush_empty', 'campfire', 'campfire_out', 'torch',
-              'mushroom_brown', 'mushroom_red', 'wild_carrot', 'wild_potato', 'fallen_apple', 'nut_pile'):
+              'bluebell', 'foxglove', 'daisy', 'lupine', 'heather', 'clover', 'bracken', 'young_fir', 'raspberry_bush', 'raspberry_bush_empty', 'blueberry_bush', 'blueberry_bush_empty', 'mushroom_brown', 'mushroom_red', 'wild_carrot', 'wild_potato', 'fallen_apple', 'nut_pile'):
         blocks[B[n]].on_update = needs_ground
 
     def needs_ground_or_cattail(w, x, y, z):
@@ -63,6 +63,12 @@ def install(reg):
     def berries_regrow(w, x, y, z):
         if w.random() < 0.2: w.set_block(x, y, z, B['berry_bush'])
     blocks[B['berry_bush_empty']].on_random_tick = berries_regrow
+    def regrow(full):
+        def f(w, x, y, z):
+            if w.random() < 0.2: w.set_block(x, y, z, full)
+        return f
+    for b in blocks:
+        if b.extra.get('regrows'): b.on_random_tick = regrow(B[b.extra['regrows']])
 
     def dirt(w, x, y, z):   # grass spreads onto lit dirt next to it
         if opaque[w.get_block(x, y + 1, z)]: return

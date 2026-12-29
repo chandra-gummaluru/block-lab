@@ -95,7 +95,12 @@ TREE_SPECIES = {   # which real trees grow where the world's tree shapes are (wo
 # a ring of stones, a bed of embers, and four logs across it (the flames are the browser's: effects.js). paint: which texture each box wears
 _RING = [[1, 0, 1, 4, 2.5, 4], [6, 0, 0, 9, 2, 2.5], [11, 0, 1, 15, 3, 4], [13.5, 0, 6, 16, 2, 9.5], [12, 0, 12, 15, 2.5, 15], [6.5, 0, 13.5, 10, 3, 16], [1, 0, 12, 4, 2, 15], [0, 0, 6, 2.5, 3, 10]]
 _LOGS = [[3, .8, 4.5, 13, 3.3, 7], [3, .8, 9, 13, 3.3, 11.5], [4.5, 3.3, 3, 7, 5.6, 13], [9, 3.3, 3, 11.5, 5.6, 13]]
-FIRE = {'boxes': [*_RING, [2.5, 0, 2.5, 13.5, .8, 13.5], *_LOGS], 'paint': ['side'] * 8 + ['embers'] + ['log'] * 4}
+_BED = [*_RING, [2.5, 0, 2.5, 13.5, .8, 13.5]]
+_ENDS = [[4, .8, 6.5, 9, 2.4, 8.3], [7.5, .8, 8.2, 12, 2.2, 9.8]]                                                       # burnt down to a couple of ends
+_MORE = [[3.4, 5.6, 4.6, 12.6, 7.7, 6.8], [3.4, 5.6, 9.2, 12.6, 7.7, 11.4]]                                                # two more laid across the top, and so on up
+_FULL = [*_MORE, [4.9, 7.7, 3.8, 7, 9.6, 12.2], [9, 7.7, 3.8, 11.1, 9.6, 12.2], [4.2, 9.6, 7, 11.8, 11.4, 9]]
+# stages: how it looks for each value of meta >> 2. For a fire that's how much wood is on it: some, hardly any, more, all it can take (fires.py)
+FIRE = {'boxes': [*_BED, *_LOGS], 'stages': [[*_BED, *_LOGS], [*_BED, *_ENDS], [*_BED, *_LOGS, *_MORE], [*_BED, *_LOGS, *_FULL]], 'paint': ['side'] * 8 + ['embers'] + ['log'] * 10}
 PRESS = {'boxes': [[1, 0, 1, 15, 1, 15]], 'open': [[1, 0, 1, 15, .4, 15]]}
 DOOR = {'boxes': [[0, 0, 0, 16, 16, 3]], 'open': [[0, 0, 0, 3, 16, 16]], 'door': True}
 TRAPDOOR = {'boxes': [[0, 0, 0, 16, 3, 16]], 'open': [[0, 0, 0, 16, 16, 3]], 'flip': True}
@@ -191,6 +196,19 @@ class _Gen:
     def tag(self, item, tag):
         """Recipes that ask for <tag> also take this item (any planks where planks are needed)."""
         if item != tag: self.reg.items[item].setdefault('tags', []).append(tag)
+
+    def wild_plants(self):
+        """What grows wild besides the first few plants of blocks.json. The browser draws them (WILD in textures.js)."""
+        plant = lambda name, disp, drops=None, **o: self.reg.define_block(name, display=disp, tex=name, hardness=0, cross=True, **({'drops': drops} if drops else {}), **o)
+        for name, disp in (('bluebell', 'Bluebells'), ('foxglove', 'Foxglove'), ('daisy', 'Daisies'), ('lupine', 'Lupines'), ('heather', 'Heather'), ('clover', 'Clover')): plant(name, disp)
+        plant('bracken', 'Bracken', [['plant_fiber', 1, 2, .4]]); plant('young_fir', 'Young Fir', [['stick', 1, 2, .7]])
+        for name, item, disp, col, hi in (('raspberry', 'raspberries', 'Raspberries', (206, 44, 84), (255, 150, 170)), ('blueberry', 'blueberries', 'Blueberries', (70, 84, 170), (150, 170, 240))):
+            self.reg.define_item(item, display=disp, icon={'rows': ['', '', '', '.....rr...rr....', '....rRrr.rRrr...', '....rrrr.rrrr...', '.....rrrrrrr....', '..rr..rRrr..rr..', '.rRrr.rrrr.rRrr.', '.rrrr..rr..rrrr.', '..rr.rr..rr.rr..', '....rRrrrRrr....', '....rrrrrrrr....', '.....rr..rr.....'],
+                                                                 'pal': {'r': list(col), 'R': list(hi)}}, food={'food': 2, 'drink': 1, 'spoil': 3})
+            self.tag(item, 'berries')      # wherever berries will do
+            plant(f'{name}_bush', f'{disp[:-3]}y Bush', [[item, 1, 3, 1], [f'{name}_bush', 1, 1, 1]], picks=[item, f'{name}_bush_empty'])
+            plant(f'{name}_bush_empty', f'Picked {disp[:-3]}y Bush', [[f'{name}_bush', 1, 1, 1]], regrows=f'{name}_bush'); self.reg.items[f'{name}_bush_empty']['state'] = f'{name}_bush'
+        self.block('moss', 'Moss', {'top': 'tile:moss', 'side': 'tile:moss'}, shape='carpet', hardness=0.1)
 
     def recipe(self, station, ins, out, n=1, time=0):
         """time: seconds per batch for stations that work on their own (furnace, kiln); the rest are instant."""
@@ -551,6 +569,7 @@ class _Gen:
             for st in range(STAGES): self.reg.items[f'{name}_crop_{st}']['state'] = seed   # a plant in the ground, not an item: what you sow is on the list
             self.reg.items[seed]['plant'] = f'{name}_crop_0'
             for b in wild: self.reg.wild_crops.setdefault(b, []).append(f'{name}_crop_{STAGES - 1}')
+        self.wild_plants()
         # wild grasses are where grain comes from: tall grass now and then has seeds
         tg = self.reg.blocks[self.reg.B['tall_grass']]
         tg.drops = list(tg.drops or []) + [[f'{g}_seeds', 1, 1, 0.06] for g in ('wheat', 'barley', 'oats', 'rye')]

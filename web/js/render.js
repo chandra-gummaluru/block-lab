@@ -174,7 +174,8 @@ export const WARM_HAZE = new THREE.Color(1.0, 0.93, 0.8), skyTop = new THREE.Col
 export const sky = new THREE.Color(), tmp = new THREE.Vector3();
 export let worldLight = 1;
 export function updateSky(dt) {
-  const a = G.dayTime * Math.PI * 2, elev = Math.sin(a), wI = weather.intensity, storm = weather.storminess;
+  const a = G.dayTime * Math.PI * 2, elev = Math.sin(a), wet = weather.intensity, wI = Math.max(weather.grey, wet), storm = weather.storminess;
+  const dawn = Math.max(0, 1 - Math.abs((G.dayTime + 0.5) % 1 - 0.53) / 0.07) * 0.32 * (1 - weather.gust) * (1 - wI), mist = Math.min(1, weather.mist + dawn);      // a little mist most mornings
   let light = (0.1 + 0.9 * smooth(-0.12, 0.3, elev)) * (1 - 0.3 * wI - 0.2 * storm);   // nights are dark: bring a torch
   sky.copy(NIGHT).lerp(DAY, smooth(-0.2, 0.3, elev));
   sky.lerp(DUSK, Math.max(0, 1 - Math.abs(elev) / 0.25) * 0.5 * (1 - wI));
@@ -188,30 +189,31 @@ export function updateSky(dt) {
   sunLight.position.copy(camera.position).addScaledVector(tmp, elev > 0 ? 50 : -50); sunLight.target.position.copy(camera.position);
   sun.position.copy(camera.position).addScaledVector(tmp, 400);
   moon.position.copy(camera.position).addScaledVector(tmp, -400);
-  sun.material.opacity = moon.material.opacity = 1 - wI * 0.9;
+  sun.material.opacity = moon.material.opacity = (1 - wI * 0.9) * (1 - 0.7 * weather.mist);
   skyU.sunDir.value.copy(tmp); skyDome.position.copy(camera.position);
   stars.position.copy(camera.position); stars.material.opacity = (1 - smooth(-0.3, 0.1, elev)) * (1 - wI);
   cloudDrift += dt * (1.5 + Math.abs(weather.wind) * 1.5);
   clouds.position.set(camera.position.x, CLOUD_Y, camera.position.z);
   cloudTex.offset.set((camera.position.x + cloudDrift) / CLOUD_TILE, -camera.position.z / CLOUD_TILE);
-  cloudMat.color.setScalar(Math.min(1, light * (1 - wI * 0.45) + 0.05)).lerp(new THREE.Color(1, 0.72, 0.55), Math.max(0, 1 - Math.abs(elev) / 0.3) * 0.5 * (1 - wI)); cloudMat.opacity = 0.85 + wI * 0.12;
+  cloudMat.color.setScalar(Math.min(1, light * (1 - wI * 0.45) + 0.05)).lerp(new THREE.Color(1, 0.72, 0.55), Math.max(0, 1 - Math.abs(elev) / 0.3) * 0.5 * (1 - wI)); cloudMat.opacity = (0.85 + wI * 0.12) * (1 - 0.8 * mist);
   if (player.headInWater) {
     scene.background = new THREE.Color(0.08, 0.2, 0.45).multiplyScalar(light);
     (scene.fog             ).color.copy(scene.background); (scene.fog             ).near = 0.1; (scene.fog             ).far = 16;
     skyU.top.value.copy(scene.background); skyU.horizon.value.copy(scene.background); skyU.ground.value.copy(scene.background); skyU.glow.value.setRGB(0, 0, 0);
   } else {
-    const dustI = weather.precip === 'dust' ? wI : 0, blizz = weather.precip === 'snow' ? wI * (0.4 + 0.6 * storm) : 0;
+    const dustI = weather.precip === 'dust' ? wet : 0, blizz = weather.precip === 'snow' ? wet * (0.4 + 0.6 * storm) : 0;
     sky.lerp(new THREE.Color(0.8, 0.66, 0.46).multiplyScalar(0.3 + 0.7 * light), dustI * 0.85);
     sky.lerp(new THREE.Color(0.86, 0.89, 0.93).multiplyScalar(0.3 + 0.7 * light), blizz * 0.6);
+    sky.lerp(new THREE.Color(0.8, 0.84, 0.87).multiplyScalar(0.12 + 0.88 * smooth(-0.2, 0.3, elev)), mist * 0.8);
     // the zenith is deeper; the horizon is a warm haze (orange at sunrise/sunset), and the fog matches it
     const dusk = Math.max(0, 1 - Math.abs(elev) / 0.3) * (1 - wI);
     skyTop.copy(sky).multiplyScalar(0.78).lerp(new THREE.Color(0.12, 0.2, 0.5), 0.15 * smooth(-0.1, 0.4, elev));
-    skyHorizon.copy(sky).lerp(WARM_HAZE.clone().multiplyScalar(0.25 + 0.75 * smooth(-0.15, 0.3, elev)), 0.45 * (1 - wI)).lerp(DUSK, dusk * 0.75);
+    skyHorizon.copy(sky).lerp(WARM_HAZE.clone().multiplyScalar(0.25 + 0.75 * smooth(-0.15, 0.3, elev)), 0.45 * (1 - wI) * (1 - mist)).lerp(DUSK, dusk * 0.75);
     skyU.top.value.copy(skyTop); skyU.horizon.value.copy(skyHorizon); skyU.ground.value.copy(skyHorizon).multiplyScalar(0.8);
     skyU.glow.value.setRGB(1, 0.78, 0.5).multiplyScalar(smooth(-0.15, 0.1, elev) * (1 - wI) * (0.6 + dusk));
     scene.background = skyHorizon; (scene.fog             ).color.copy(skyHorizon);
-    (scene.fog             ).far = G.RENDER_DIST * CHUNK * (1 - 0.4 * wI) * (1 - 0.65 * dustI) * (1 - 0.55 * blizz);
-    (scene.fog             ).near = (scene.fog             ).far * Math.max(0.02, 0.55 - 0.4 * wI - 0.3 * dustI - 0.3 * blizz);
+    (scene.fog             ).far = G.RENDER_DIST * CHUNK * (1 - 0.15 * wI - 0.25 * wet) * (1 - 0.68 * mist) * (1 - 0.65 * dustI) * (1 - 0.55 * blizz);
+    (scene.fog             ).near = (scene.fog             ).far * Math.max(0.02, 0.55 - 0.1 * wI - 0.3 * wet - 0.5 * mist - 0.3 * dustI - 0.3 * blizz);
   }
 }
 

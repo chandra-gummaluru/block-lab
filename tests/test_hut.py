@@ -79,18 +79,28 @@ class HutTest(unittest.TestCase):
             self.assertNotIn(ids.copy().pop(), seen, f'{cable} touches {seen.get(min(ids))}'); seen[ids.pop()] = cable
         self.assertFalse(any(self.board.sim.conflict))
 
+    def test_the_weather_goes_on_its_own_way(self):
+        """Every kind of weather leads to another; whatever falls counts as rain; and it falls as snow while it's below zero outside."""
+        from blocklab.room import WEATHER_NEXT, WEATHER_TIMES, RAINY
+        self.assertEqual((set(WEATHER_NEXT), {k for n in WEATHER_NEXT.values() for k in n}), (set(WEATHER_TIMES), set(WEATHER_TIMES)))
+        o = self.r.mods.mods['outpost'].outpost; forced = o['state']()['forced']
+        for t, cold in ((-3, True), (4, False)): forced['otemp'] = t; self.assertEqual(self.r.is_cold(), cold)
+        forced.pop('otemp'); before = self.r.weather
+        for w in WEATHER_TIMES: self.r.set_weather(w); self.assertEqual(self.r.weather, w)
+        self.r.weather_left = 0; self.r.world.settings['weather'] = True; self.tick(1); self.assertIn(self.r.weather, WEATHER_NEXT['storm']); self.r.set_weather(before)
+
     def test_there_is_room_to_build(self):
         """The floor between the plates is clear and level, wall to wall: big enough for the gates themselves, and not only for the finished chip."""
         for lab, xs in (('waterctl', range(-6, 3)), ('station', range(-7, 10)), ('heatctl', range(23, 35)), ('sos', range(-26, -14)), ('fisher', range(-29, -14))):
             y, zi, zo = ROWS[lab][:3]
             for x in xs:
-                for z in range(zi + 1, zo): self.assertTrue(self.name(x, y, z) in ('air', 'tall_grass') and self.name(x, y - 1, z) != 'air', (lab, x, y, z, self.name(x, y, z)))
+                for z in range(zi + 1, zo): self.assertTrue(self.name(x, y, z) in ('air', 'tall_grass', 'clover', 'daisy') and self.name(x, y - 1, z) != 'air', (lab, x, y, z, self.name(x, y, z)))
 
     def test_every_controller_can_be_wired(self):
         """Each lab's chip in the middle of its place, and a straight line of crossovers from every plate to its pin: there's room, and every pin gets its own cable."""
         w, B = self.r.world, self.r.registry.B; data = self.r.mods.mods['circuits'].data; placed = []
         def lay(p, name, meta=0):
-            self.assertIn(self.name(*p), ('air', 'tall_grass'), p); w.set_block(*p, B[name], meta); placed.append(p)
+            self.assertIn(self.name(*p), ('air', 'tall_grass', 'clover', 'daisy'), p); w.set_block(*p, B[name], meta); placed.append(p)
         for chip, (y, zi, zo, x0, ins, outs) in ROWS.items():
             ins, outs = ins.split(), outs.split(); n = max(len(ins), len(outs)); mid = (zi + zo) // 2
             data.setdefault('chips', {})[chip] = {'netlist': {'nets': 1, 'parts': [{'k': 'src', 'o': [0], 'p': {'w': 1}}] * len(ins), 'inputs': [{'name': p, 'w': 1, 'part': i} for i, p in enumerate(ins)], 'outputs': [{'name': p, 'w': 1, 'net': 0} for p in outs]}}

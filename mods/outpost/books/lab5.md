@@ -14,7 +14,7 @@ Written as bits, 1 for light and 0 for dark, from unit 0 to unit 39:
 
 The beacon light is already on the deck, and the switch from Lab 1 is inside the house. A daylight sensor behind the house tells you when it's dark. You'll add a clock to time the flashes, which you can print at the Fabricator.
 
-Everything is already cabled to the lookout on the hill, where you'll build the SOS circuit. To get there, take the path round the back of the house and carry on up the hill. The cover plates are on the low walls on either side:
+Everything is already cabled to the lookout on the hill, where you'll build the SOS circuit. To get there, take the path round the back of the house and carry on up the hill. The cover plates are in the rocks on either side:
 
 ![The daylight sensor, switch and clock cabled to the SOS circuit.](sos-cabling.png)
 
@@ -46,7 +46,7 @@ Don't build the circuit as one big tangle of gates. Make these smaller parts one
 
 1. Build the part, with an input pin for each input and an output pin for each output.
 2. Make it a chip, and check that it passes its test bench in the chip tester.
-3. Take up the gates and wires with your pliers, and use them again in the next part.
+3. Take it down with your pliers, to make room for the next part. You get back half of its materials, as always, so work the design out on paper first.
 
 Only the last one, `sos`, gets wired to the cover plates.
 

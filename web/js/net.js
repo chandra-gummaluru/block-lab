@@ -132,7 +132,7 @@ async function handle(data) {
     case 'clock':
       G.dayTime = msg.dayTime; setTickCount(msg.tick);
       if (msg.settings) applyServerSettings(msg.settings);
-      if (msg.weather && msg.weather !== weather.type) setWeather(msg.weather);   // a gentle change, not a jump
+      weather.cold = !!msg.cold; if (msg.weather && msg.weather !== weather.type) setWeather(msg.weather);   // a gentle change, not a jump
       break;
     case 'found': { const fn = net.pending.get(msg.id); net.pending.delete(msg.id); fn?.(msg.at); break; }
     case 'worldFile': { const fn = net.pending.get('worldFile'); net.pending.delete('worldFile'); fn?.(msg); break; }
@@ -164,7 +164,7 @@ async function onWelcome(msg) {
   net.id = msg.id; net.name = msg.name; net.single = msg.single; G.online = true;
   const w = msg.world;
   setSeed(w.seed); setTickCount(w.tick); applyServerSettings(w.settings);
-  G.mode = w.mode || 'survival'; G.dayTime = w.dayTime; forceWeather(w.weather);
+  G.mode = w.mode || 'survival'; G.dayTime = w.dayTime; weather.cold = !!w.cold; forceWeather(w.weather);
   G.rules = msg.rules || null;   // a course world's limits for students; null for staff and playing alone
   for (const p of msg.players) addOther(p);
   await netModHooks.start(msg.mods || []);

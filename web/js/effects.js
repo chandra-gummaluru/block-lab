@@ -3,7 +3,7 @@
 import { G } from './state.js';
 import './weather.js';   // load order: the module before this one runs first
 import * as THREE from 'three';
-import { BLOCKS, LEAFY, SOLID, biomeAtPos, getBlock, topAt } from './engine.js';
+import { BLOCKS, LEAFY, SOLID, biomeAtPos, getBlock, getMeta, topAt } from './engine.js';
 import { camera, dayU, lights, renderer, scene } from './render.js';
 import { weather } from './weather.js';
 
@@ -38,7 +38,7 @@ function add(o) {
   if (P[next].life > 0) return;
   P[next] = { turn: 0, kind: SQUARE, a: 1, c: POLLEN, vx: 0, vy: 0, vz: 0, age: 0, ...o, full: o.life };
 }
-const wind = () => weather.wind * (0.25 + 0.5 * weather.intensity);
+const wind = () => weather.wind * (0.25 + 0.5 * Math.max(weather.intensity, weather.gust));
 
 function flame(x, y, z, wide, high) {
   add({ x: x + rnd(-wide, wide), y, z: z + rnd(-wide, wide), vy: rnd(0.7, 1.25) * high, life: rnd(0.35, 0.75), size: 0.1 + wide * 0.45, step: (p, dt, t) => {
@@ -56,7 +56,7 @@ function findFires() {
   for (const l of lights.values()) {
     const d = Math.hypot(l[0] - c.x, l[1] - c.y, l[2] - c.z); if (d > 70) continue;
     const x = Math.floor(l[0]), y = Math.floor(l[1]), z = Math.floor(l[2]), n = BLOCKS[getBlock(x, y, z)]?.name || '';
-    if (n === 'campfire') { if (d < 40) fires.push({ kind: 'camp', x: l[0], y, z: l[2], due: {} }); }
+    if (n === 'campfire') { if (d < 40) fires.push({ kind: 'camp', x: l[0], y, z: l[2], due: {}, big: [1, 0.5, 1.3, 1.6][getMeta(x, y, z) >> 2 & 3] }); }
     else if (n === 'torch') { if (d < 18) fires.push({ kind: 'torch', x: l[0], y: y + 0.72, z: l[2], due: {} }); }
     else if (n === 'stove_on' && d < 14) fires.push({ kind: 'pan', x: l[0], y: y + 1.05, z: l[2], due: {} });
     else if (/(^|:)(furnace|oven)_on$/.test(n)) { let t = y + 1; while (t < y + 14 && getBlock(x, t, z)) t++; if (t > y + 2 && topAt(x, z) === t - 1) fires.push({ kind: 'chimney', x: l[0], y: t + 0.1, z: l[2], due: {} }); }
@@ -66,7 +66,7 @@ const every = (f, k, rate, dt, make) => { f.due[k] = (f.due[k] ?? Math.random())
 function burn(dt) {
   if ((fireT -= dt) <= 0) { fireT = 0.5; const old = fires; findFires(); for (const f of fires) { const o = old.find(q => q.x === f.x && q.y === f.y && q.z === f.z); if (o) f.due = o.due; } }
   for (const f of fires) {
-    if (f.kind === 'camp') { every(f, 'f', 70, dt, () => flame(f.x, f.y + 0.24, f.z, 0.24, 1)); every(f, 'e', 3, dt, () => ember(f.x, f.y + 0.5, f.z)); every(f, 's', 5, dt, () => smoke(f.x, f.y + 1, f.z, 0.13, 3.4, 0.34)); }
+    if (f.kind === 'camp') { const b = f.big; every(f, 'f', 70 * b, dt, () => flame(f.x, f.y + 0.24 + 0.4 * (b - 1) * (b > 1), f.z, 0.17 + 0.08 * b, 0.55 + 0.45 * b)); every(f, 'e', 3 * b * b, dt, () => ember(f.x, f.y + 0.3 + 0.2 * b, f.z)); every(f, 's', 5, dt, () => smoke(f.x, f.y + 0.6 + 0.4 * b, f.z, 0.1 + 0.03 * b, 3.4, 0.34)); }
     else if (f.kind === 'torch') { every(f, 'f', 16, dt, () => flame(f.x, f.y, f.z, 0.03, 0.45)); every(f, 's', 0.8, dt, () => smoke(f.x, f.y + 0.3, f.z, 0.05, 1.4, 0.25)); }
     else if (f.kind === 'pan') every(f, 's', 4, dt, () => smoke(f.x + rnd(-0.25, 0.25), f.y, f.z + rnd(-0.25, 0.25), 0.07, 1.3, 0.4, STEAM));
     else every(f, 's', 6, dt, () => smoke(f.x, f.y, f.z, 0.24, 5, 0.42));
@@ -107,7 +107,7 @@ export function updateEffects(dt) {
     burn(dt);
     if (G.state !== 'title' && outside(c)) {
       const wet = weather.intensity, bio = biomeAtPos(c.x, c.z), cold = bio.precip === 'snow', gust = 1 + 2 * Math.abs(weather.wind) / 6;
-      for (let k = Math.min(60, 260 * dt * gust); k > 0; k--) if (count.leaf < 70 && Math.random() < k) leaf(c);
+      for (let k = Math.min(90, 260 * dt * gust * (1 + 2 * weather.gust)); k > 0; k--) if (count.leaf < 70 + 110 * weather.gust && Math.random() < k) leaf(c);
       if (!cold && dayU.value > 0.6 && wet < 0.3 && count.mote < 26 && Math.random() < dt * 9) mote(c);
       if (!cold && Math.sin(G.dayTime * Math.PI * 2) < 0.02 && wet < 0.3 && count.fly < 24 && Math.random() < dt * 10) firefly(c);
     }

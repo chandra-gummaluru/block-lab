@@ -28,7 +28,11 @@ PROTOCOL_VERSION = 2
 TICK = 0.05                    # seconds per tick: 20 ticks per second
 DAY_LENGTH = 600               # seconds for a whole day and night
 COLORS = ['#e0546a', '#3d8ee8', '#f2b33d', '#46a35a', '#9b6ad6', '#e07a3c', '#2fb3a6', '#d65aa6']
-WEATHER_TIMES = {'clear': (180, 480), 'rain': (60, 180), 'storm': (40, 100)}
+WEATHER_TIMES = {'clear': (180, 480), 'cloudy': (80, 200), 'windy': (80, 200), 'fog': (90, 200), 'drizzle': (60, 180), 'rain': (60, 180), 'storm': (40, 100)}      # how long each lasts, in seconds
+# what comes after it, and how likely
+WEATHER_NEXT = {'clear': {'cloudy': 5, 'windy': 3, 'fog': 2, 'drizzle': 1, 'rain': 3, 'storm': 1}, 'cloudy': {'rain': 6, 'drizzle': 4, 'storm': 3, 'windy': 1, 'clear': 2}, 'storm': {'rain': 2, 'clear': 3, 'windy': 1},
+                'rain': {'clear': 5, 'drizzle': 2, 'cloudy': 1, 'fog': 1, 'storm': 1}, 'drizzle': {'clear': 4, 'rain': 2, 'fog': 1, 'cloudy': 1}, 'windy': {'clear': 3, 'cloudy': 2}, 'fog': {'clear': 3, 'cloudy': 1}}
+RAINY = ('drizzle', 'rain', 'storm')
 TIMES = {'sunrise': 0, 'day': 0.05, 'morning': 0.1, 'noon': 0.25, 'afternoon': 0.38, 'sunset': 0.48, 'dusk': 0.52, 'night': 0.75, 'midnight': 0.75}
 CHUNK_BUDGET = 0.030           # seconds per tick spent making chunks for players
 KEEP_RADIUS = 3                # chunks around each player kept loaded so block rules run there
@@ -128,7 +132,7 @@ class Room:
         self.registry = Registry.load()
         rules.install(self.registry)
         self.books.define(self.registry)
-        self.mods = ModHost(self)
+        self.mods = ModHost(self); self.cold = None
         self.world = None; self.wildlife.clear()
         for mid in mod_ids:   # mods first: saved blocks are translated by name, so mod blocks must exist
             folder, manifest = available[mid]
@@ -223,7 +227,7 @@ class Room:
     def world_info(self):
         w = self.world
         return {'name': self.name, 'seed': w.seed, 'settings': w.settings, 'tick': w.tick_count, 'dayTime': self.day_time,
-                'weather': self.weather, 'mode': self.mode}
+                'weather': self.weather, 'cold': self.is_cold(), 'mode': self.mode}
 
     def leave(self, p):
         if self.players.pop(p.id, None) is None: return
@@ -352,7 +356,7 @@ class Room:
         elif cmd == 'book' and allowed is None: self.books.command(args, reply)
         elif self.mods.run_command(text, p.ref(), reply): self.dirty = True
         else:
-            builtin = {'who': '/who', 'time': '/time day|noon|sunset|night', 'weather': '/weather clear|rain|storm', 'mode': '/mode survival|creative'}
+            builtin = {'who': '/who', 'time': '/time day|noon|sunset|night', 'weather': '/weather ' + '|'.join(WEATHER_TIMES), 'mode': '/mode survival|creative'}
             if allowed is None: builtin['say'] = '/say MESSAGE'; builtin['book'] = '/book open|close|auto CHAPTER'
             ok = lambda n: allowed is None or (n in allowed and not (n in self.mods.commands and self.mods.commands[n][4] is True))
             shown = [v for k, v in builtin.items() if ok(k)]
@@ -408,7 +412,7 @@ class Room:
         if w.settings.get('daylight', True): self.day_time = (self.day_time + TICK / (w.settings.get('dayLength') or DAY_LENGTH)) % 1
         if w.settings.get('weather', True):
             self.weather_left -= TICK
-            if self.weather_left <= 0: self.set_weather('clear' if self.weather != 'clear' else 'storm' if random.random() < 0.25 else 'rain')
+            if self.weather_left <= 0: n = WEATHER_NEXT.get(self.weather, {'clear': 1}); self.set_weather(random.choices(list(n), list(n.values()))[0])
         if self.pending:
             self.broadcast({'t': 'blocks', 'list': self.pending}); self.pending = []
         if w.tick_count % 2 == 0:
@@ -445,6 +449,10 @@ class Room:
         for k in list(self.world.chunks):
             if not any(abs(k[0] - cx) <= 12 and abs(k[1] - cz) <= 12 for cx, cz in near): del self.world.chunks[k]
 
+    def is_cold(self):
+        """Whether it's snow that falls, wherever you are: a mod with temperatures of its own says so (room.cold)."""
+        return bool(self.cold and self.cold())
+
     def set_weather(self, w):
         self.weather = w
         a, b = WEATHER_TIMES[w]
@@ -452,7 +460,7 @@ class Room:
         self.clock()
 
     def clock(self):
-        self.broadcast({'t': 'clock', 'tick': self.world.tick_count, 'dayTime': self.day_time, 'weather': self.weather, 'settings': self.world.settings})
+        self.broadcast({'t': 'clock', 'tick': self.world.tick_count, 'dayTime': self.day_time, 'weather': self.weather, 'cold': self.is_cold(), 'settings': self.world.settings})
 
     def write_sign(self, x, y, z, text):
         lines = [' '.join(l.split()) for l in str(text or '').replace('\r', '').split('\n')][:6]; text = '\n'.join(lines).strip()[:120]

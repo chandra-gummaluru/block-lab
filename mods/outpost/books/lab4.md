@@ -4,7 +4,7 @@ Now that you can see how cold it is, you need a way to keep the house warm and t
 
 There is a furnace to warm the house (the heating stove under the chimney, not one of the furnaces in the cellar), a heater to warm the greenhouse, and vents in the greenhouse roof to let outside air in. To set how warm each place should be, you'll put up three dials: one for the house, one for the greenhouse, and a drift dial for how far the greenhouse may stray from its setting before anything happens. You'll also put up a lamp as a frost light, to warn you whenever it's freezing in the greenhouse. Print the dials and the lamp at the Fabricator. The house dial goes on `set1`, at the left end of the back wall of the house, beside the indoor temperature sensor. The other two go in the greenhouse, on the far wall, either side of the water: the greenhouse dial on `set2` and the drift dial on `dft2`. The lamp goes on `frs2`, outside the greenhouse, beside its door.
 
-Everything is already cabled to the paved terrace on the far side of the greenhouse, where you'll build the heating controller. To get there, take the path from the front door past the greenhouse, turn left along its far side, and go up the steps on your right. The cover plates are on the low walls on either side:
+Everything is already cabled to the terrace, a shelf of rock on the far side of the greenhouse where you'll build the heating controller. To get there, take the path from the front door past the greenhouse, turn left along its far side, and go up the steps on your right. The cover plates are in the rocks on either side:
 
 ![The sensors, dials and outputs cabled to the heating controller.](heating-cabling.png)
 
@@ -47,7 +47,7 @@ Don't build the heating as one big tangle of gates. Make these smaller parts one
 
 1. Build the part, with an input pin for each input and an output pin for each output.
 2. Make it a chip, and check that it passes its test bench in the chip tester.
-3. Take up the gates and wires with your pliers, and use them again in the next part.
+3. Take it down with your pliers, to make room for the next part. You get back half of its materials, as always, so work the design out on paper first.
 
 Only the last one, `heatctl`, gets wired to the cover plates.
 

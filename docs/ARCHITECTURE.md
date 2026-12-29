@@ -46,7 +46,7 @@ js/mods.js        mods' browser halves (client.js): panels, keys, messages
 js/textures.js    the hand-drawn 16x16 tiles, the texture atlas, texture packs, mod block textures
 js/icons.js       inventory icons
 js/meshing.js     chunk meshes, sky light, which chunks to ask the server for
-js/render.js      scene, sky, lights          js/weather.js   rain, snow, storms (as the server says)
+js/render.js      scene, sky, lights          js/weather.js   clear, cloudy, windy, fog, drizzle, rain, storm (as the server says)
 js/physics.js     collisions                  js/player.js    movement, swimming, flying
 js/animals.js     animals (playing alone they live here)
 js/effects.js     flames, smoke, leaves, fireflies        js/critters.js  the server's animals

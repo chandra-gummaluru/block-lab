@@ -312,7 +312,7 @@ export function buildMesh(ch) {
     }
     if (SHAPE[id]) {   // slabs, stairs, walls, panes, carpets: each box's faces, with the texture cut to fit
       const up = lidsUp.size && MODEL[id]?.lid && lidsUp.has(`${ch.cx * CHUNK + x},${y},${ch.cz * CHUNK + z}`) ? 4 : 0;      // a chest that's open
-      const boxes = shapeBoxes(id, getM(x, y, z) | up, x, y, z, get), lo = [0, 0, 0], hi = [0, 0, 0], paint = def.paint?.[getM(x, y, z) & 8 ? 1 : 0];
+      const boxes = shapeBoxes(id, getM(x, y, z) | up, x, y, z, get), lo = [0, 0, 0], hi = [0, 0, 0], paint = def.paint?.[getM(x, y, z) & 8 && !MODEL[id]?.stages ? 1 : 0];
       const joins = def.joined ? doorJoins(id, getM(x, y, z), x, y, z, get, getM) : 0, along = getM(x, y, z) & 1 ? 2 : 0;      // a trapdoor that's part of a wider door
       let nth = -1;
       for (const bx of boxes) {
