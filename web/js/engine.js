@@ -371,7 +371,7 @@ export function addChunk(ch) {
 }
 
 // ----- conduits (a wire through a solid block) and cover plates (a plug point with a name, on a side of one). The block itself stays what it is -----
-export const conduits = new Map();            // 'x,y,z' -> { x, y, z, o: the sides a wire comes out of, a bit for each of DIRS6, p: { side: [name, turn] } }
+export const conduits = new Map();            // 'x,y,z' -> { x, y, z, o: the sides a wire comes out of, a bit for each of DIRS6, p: { side: [name, turn] }, w: power cable }
 export const conduitsIn = new Map();          // chunk key -> the ones in it
 export const cell = (x, y, z) => `${x},${y},${z}`;
 /** Whether a wire can go through this kind of block (as World.takes_conduit). */
@@ -382,7 +382,7 @@ function redraw(x, y, z) { const lx = x & 15, lz = z & 15; for (const [dx, dz] o
 export function setConduit([x, y, z], v) {
   const k = cell(x, y, z), ck = key(x >> 4, z >> 4), old = conduits.get(k), there = conduitsIn.get(ck) || conduitsIn.set(ck, new Set()).get(ck);
   if (old) { conduits.delete(k); there.delete(old); }
-  if (v && (v[0] || v[1])) { const c = { x, y, z, o: v[0], p: v[1] || {}, lit: old?.lit || false }; conduits.set(k, c); there.add(c); }
+  if (v && (v[0] || v[1])) { const c = { x, y, z, o: v[0], p: v[1] || {}, w: !!v[2], lit: old?.lit || false }; conduits.set(k, c); there.add(c); }
   redraw(x, y, z); hooks.conduit(x, y, z);
 }
 export function setConduits(all, lit) { conduits.clear(); conduitsIn.clear(); for (const [k, v] of Object.entries(all || {})) setConduit(k.split(',').map(Number), v); lightConduits(lit || [], []); }
@@ -393,7 +393,7 @@ export function fitted(c, side, op, turn = 0) {
   if (op === 'open') o = o ? o ^ 1 << side : 1 << side | 1 << (side ^ 1);
   else if (op === 'plate') p[side] ??= ['', turn];
   else if (p[side]) delete p[side]; else if (o >> side & 1) o ^= 1 << side; else o = 0;
-  return [o, ...(Object.keys(p).length ? [p] : [])];
+  return [o, ...(Object.keys(p).length || c?.w ? [p] : []), ...(c?.w ? [1] : [])];
 }
 /** Which way a plate's own right and top point, and out from the block. turn: for the ones on a floor or a ceiling, the way the player looked (0 north, 1 east...). */
 export function plateAxes(side, turn = 0) {

@@ -50,7 +50,7 @@ class World:
         self.seed = int(seed)
         self.settings = {**DEFAULT_SETTINGS, **(settings or {})}
         self.signs = {}  # 'x,y,z' -> what's written on the sign there
-        self.conduits = {}  # (x, y, z) -> {'o': the sides of that block a wire comes out of, a bit for each of DIRS6, 'p': {side: [name, turn]}, its cover plates}
+        self.conduits = {}  # (x, y, z) -> {'o': the sides of that block a wire comes out of, a bit for each of DIRS6, 'p': {side: [name, turn]}, its cover plates, 'w': True if it's power cable}
         self.lit = set()    # the ones of those that carry a 1 now (see circuits)
         self.on_conduit = lambda at, v: None
         self.boxes = {}  # 'x,y,z' -> what a chest, barrel or shelves there holds: a list of slots, None or {item, count}
@@ -139,7 +139,7 @@ class World:
 
     def set_conduit(self, at, v):
         """v: {'o': open sides, 'p': plates}, or None. With nothing open and no plate there's nothing left of it."""
-        at = tuple(at); v = {'o': int(v.get('o', 0)) & 63, 'p': dict(v.get('p') or {})} if v and (v.get('o') or v.get('p')) else None
+        at = tuple(at); v = {'o': int(v.get('o', 0)) & 63, 'p': dict(v.get('p') or {}), **({'w': True} if v.get('w') else {})} if v and (v.get('o') or v.get('p')) else None
         if v: self.conduits[at] = v
         elif self.conduits.pop(at, None) is None: return
         if not v: self.lit.discard(at)
@@ -148,7 +148,7 @@ class World:
     def fit(self, at, side, op, name='', turn=0):
         """What a player does to one side of a block: 'open' (with a conduit in hand: the side opens and so does the one across from it, or on one that
         has a wire already the side opens or closes), 'plate', 'name' or 'out' (with pliers). As fitted() in web/js/engine.js."""
-        old = self.conduits.get(at); v = {'o': old['o'], 'p': dict(old['p'])} if old else {'o': 0, 'p': {}}
+        old = self.conduits.get(at); v = {**old, 'p': dict(old['p'])} if old else {'o': 0, 'p': {}}
         if op == 'open': v['o'] = v['o'] ^ 1 << side if v['o'] else 1 << side | 1 << (side ^ 1)
         elif op == 'plate': v['p'].setdefault(side, ['', turn & 3])
         elif op == 'name' and side in v['p']: v['p'][side] = [' '.join(str(name).split())[:24], v['p'][side][1]]
@@ -159,7 +159,7 @@ class World:
         self.set_conduit(at, v)
 
     @staticmethod
-    def conduit_json(v): return [v['o'], *([{str(k): p for k, p in v['p'].items()}] if v['p'] else [])]
+    def conduit_json(v): return [v['o'], *([{str(k): p for k, p in v['p'].items()}] if v['p'] or v.get('w') else []), *([1] if v.get('w') else [])]
 
     def schedule_tick(self, x, y, z, delay=1):
         t = self.tick_count + max(1, int(delay))
@@ -252,7 +252,7 @@ class World:
         w.boxes = {k: v for k, v in (d.get('boxes') or {}).items() if isinstance(v, list)}
         w.signs = {k: v for k, v in (d.get('signs') or {}).items() if isinstance(v, str)}
         for k, v in (d.get('conduits') or {}).items():
-            w.conduits[tuple(map(int, k.split(',')))] = {'o': int(v[0]), 'p': {int(s): [str(p[0]), int(p[1])] for s, p in (v[1] if len(v) > 1 else {}).items()}}
+            w.conduits[tuple(map(int, k.split(',')))] = {'o': int(v[0]), 'p': {int(s): [str(p[0]), int(p[1])] for s, p in (v[1] if len(v) > 1 else {}).items()}, **({'w': True} if len(v) > 2 else {})}
         w.jobs = {k: j for k, j in (d.get('jobs') or {}).items() if isinstance(j, dict) and ('out' in j or 'done' in j or 'wood' in j)}
         w.mined = [[int(m[0]), int(m[1]), int(m[2]), str(m[3]), int(m[4])] for m in d.get('mined') or [] if isinstance(m, list) and len(m) == 5]
         return w

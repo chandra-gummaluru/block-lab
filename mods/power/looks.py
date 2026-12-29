@@ -116,15 +116,39 @@ def generator(on):
     tex['top'] = view(parts, tex); return dict(texture=tex, parts=parts)
 
 
-def battery(level):
-    """A battery with two posts, and a window with five cells that fill up."""
-    d = Grid('m')
-    for i in range(5): d.rect(4, 14 - 2 * i, 11, 14 - 2 * i, 'g' if i < level else 'k')
-    cells = d.tex({'m': '#2a2f37', 'g': GREEN if level > 1 else AMBER, 'k': '#0c0f13'})
-    parts = [{'box': [1, 1, 2, 15, 9, 15], 'tex': 'case'}, {'box': [0, 0, 1, 16, 1, 16], 'tex': 'steel'}, {'box': [1, 9, 2, 15, 12, 15], 'tex': 'lid'}, {'box': [3, 1, 15, 13, 11, 16], 'tex': {'side': 'lid', 'z': 'cells'}},
-             {'box': [3, 12, 6, 6, 14, 9], 'tex': 'copper'}, {'box': [10, 12, 6, 13, 14, 9], 'tex': 'silver'}, *sockets('left', 'right', reach=1)]
-    tex = {**MATERIALS, **POWER, 'case': metal('#3b5a7a', '#4a6d92', '#2c455e'), 'lid': metal('#2a2f37', '#363c46', '#1f242b'), 'cells': cells, 'side': MATERIALS['slate'], 'bottom': MATERIALS['slate']}
+CHARGE = [kit.RED, AMBER, '#b9e05a', GREEN, GREEN, GREEN]        # its cells, from the lowest up
+
+
+def battery(level, cells=6):
+    """A battery in a dark case with brass corners. On its front is a gauge of cells that light up from the bottom, one after
+    another, as it fills, under a lightning bolt. On top are its two posts, with a red cap and a black one."""
+    g = Grid('m'); g.rect(3, 1, 12, 15, 'k')
+    for n in range(cells):
+        y = 13 - 2 * n; g.rect(4, y, 11, y, str(n) if n < level else 'x')
+    gauge = g.tex({'m': '#2a2f37', 'k': '#0c0f13', 'x': '#1c232b', **{str(n): CHARGE[n] for n in range(cells)}})
+    bolt = kit.metal('#ffd65a' if level else '#5c5128', '#fff0b8' if level else '#6a5e30', '#d9a82e' if level else '#4a411f')
+    fin = Grid('a')
+    for y in range(2, 14, 2): fin.rect(0, y, 15, y, 'b')
+    side = fin.tex({'a': '#333c48', 'b': '#262d36'})
+    posts = [{'box': [x, 0, z, x + 2, 13, z + 2], 'tex': 'brass'} for x in (0, 14) for z in (1, 13)]
+    parts = [{'box': [1, 0, 2, 15, 13, 14], 'tex': {'side': 'side', 'top': 'lid', 'bottom': 'lid'}}, *posts, {'box': [0, 13, 1, 16, 14, 15], 'tex': {'side': 'brass', 'top': 'lid'}}, {'box': [0, 0, 1, 16, 1, 15], 'tex': 'brass'},
+             {'box': [2, 1, 14, 14, 13, 15], 'tex': {'side': 'lid', 'z': 'gauge'}},
+             {'box': [3, 14, 5, 6, 15, 8], 'tex': 'copper'}, {'box': [3, 15, 5, 6, 16, 8], 'tex': 'red'}, {'box': [10, 14, 5, 13, 15, 8], 'tex': 'silver'}, {'box': [10, 15, 5, 13, 16, 8], 'tex': 'black'},
+             {'box': [8, 14, 9, 10, 15, 11], 'tex': 'bolt'}, {'box': [6, 14, 11, 9, 15, 12], 'tex': 'bolt'}, {'box': [6, 14, 12, 8, 15, 14], 'tex': 'bolt'}, *sockets('left', 'right', reach=1)]
+    tex = {**MATERIALS, **POWER, 'side': side, 'lid': metal('#2a2f37', '#363c46', '#1f242b'), 'gauge': gauge, 'bolt': bolt, 'red': metal('#c23a32', '#e05a4e', '#8a251e'), 'black': metal('#1d2126', '#2e343c', '#121519'), 'bottom': MATERIALS['slate']}
     tex['top'] = view(parts, tex); return dict(texture=tex, parts=parts)
+
+
+def fittings():
+    """An outlet in a wall: a brass plate round a dark socket with two slots, and a light over it, which is on when there's power. And the hole bare cable leaves."""
+    pal = {'b': kit.BRASS, 'h': '#d9bd82', 'd': '#7d6231', 'k': '#1b2028', 'K': '#2c343f', 's': '#0a0c0f', 'x': '#17120f', 'y': '#f2c94a', 'e': '#8a7430', 'w': kit.STEEL, 'W': kit.STEEL_HI, 'n': kit.STEEL_LO}
+    def plate(on):
+        t = Grid('w'); t.frame('n'); t.rect(1, 1, 14, 1, 'W'); t.rect(3, 4, 12, 13, 'd'); t.rect(3, 4, 12, 12, 'b'); t.rect(3, 4, 12, 4, 'h'); t.rect(4, 5, 11, 11, 'k'); t.rect(4, 11, 11, 11, 'K')
+        for x in (5, 9): t.rect(x, 6, x + 1, 9, 's'); t.rect(x, 9, x + 1, 9, 'y' if on else 'e')
+        t.rect(6, 2, 9, 2, 'g'); return t.tex({**pal, 'g': GREEN if on else '#2a4a36'})
+    def hole(on):
+        t = Grid('x'); t.rect(6, 6, 9, 9, 'y' if on else 'e'); return t.tex(pal)
+    return {'top': plate(False), 'bottom': plate(True), 'back': plate(False), 'front': MATERIALS['steel'], 'left': hole(False), 'right': hole(True)}
 
 
 def meter():

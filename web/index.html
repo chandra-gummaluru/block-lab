@@ -712,20 +712,21 @@ input::placeholder,textarea::placeholder{color:#6e6858}
 /* status panel, chat, small things */
 #vitals{color:var(--text)}
 
-/* the tutorial: a list to tick off on the left, one line over an open window, and an arrow to what it's about */
+/* the tutorial: a card at the top, one line over an open window, and an arrow to what it's about */
 #lesson{position:fixed;left:16px;z-index:6;width:min(330px,42vw);padding:12px 16px 11px;pointer-events:none;background:#36363e var(--ds) 0 0/48px 48px;color:var(--text);box-shadow:var(--trim),var(--blk),var(--bev);text-shadow:var(--shadow);font-size:18px}
 #lesson h3{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 9px;font:inherit;font-size:20px;line-height:1.15;color:var(--gold)}
 .lessonPips{display:flex;gap:5px}.lessonPips i{width:8px;height:8px;background:#1f1e25;box-shadow:0 0 0 2px #0c0b10}.lessonPips .did{background:#8a6d2c}.lessonPips .now{background:var(--gold)}
 .lessonRow{display:flex;align-items:center;gap:10px;min-height:36px;color:var(--muted)}.lessonRow.next{color:var(--text)}.lessonText{flex:1;line-height:1.2}
 .lessonBox{flex:none;width:16px;height:16px;background:#1f1e25;box-shadow:0 0 0 2px #0c0b10,inset 2px 2px 0 rgba(0,0,0,.5);position:relative}.lessonRow.next .lessonBox{box-shadow:0 0 0 2px var(--gold)}
-.lessonRow.ok .lessonBox::after{content:"";position:absolute;left:2px;top:2px;width:2px;height:2px;color:#5fe08a;box-shadow:0 6px,2px 8px,4px 10px,6px 8px,8px 6px,10px 4px,12px 2px,0 4px,2px 6px,4px 8px,6px 6px,8px 4px,10px 2px,12px 0;animation:ticked .25s steps(3)}@keyframes ticked{0%{transform:translateY(-6px);opacity:0}}
-.lessonRow.ok .lessonKeys{opacity:.25}.lessonRow:not(.next):not(.ok) .lessonKeys{opacity:.55}
 .lessonKeys{display:flex;align-items:center;gap:4px;flex:none}#lesson kbd{font-size:14px;padding:6px 8px 5px;white-space:nowrap}#lesson kbd.down{transform:translateY(2px);background:var(--gold);color:var(--gold-dark);text-shadow:none}
 .lessonMouse{width:23px;height:30px}.lessonRow.next .lessonMouse .lit{animation:lit 1s steps(2) infinite}.lessonMouse .lit{fill:#e3b448}@keyframes lit{50%{fill:#d9d3c2}}
-#lesson code{font:20px/1 VT323,ui-monospace,monospace;color:#5fe08a;white-space:nowrap}
 #lesson p{margin:-3px 0 7px 26px;font-size:15px;line-height:1.3;color:var(--muted)}
+#lesson.step{left:50%;top:14px;transform:translateX(-50%);width:min(520px,94vw);padding:14px 20px 12px}#lesson.step h3{font-size:16px;margin-bottom:6px}
+#lesson.step .lessonRow{min-height:44px}#lesson.step .lessonText{font-size:26px;line-height:1.15}#lesson.step p{margin:2px 0 4px;font-size:17px}#lesson.step kbd{font-size:16px}
+#lesson.step.enter{animation:stepin .25s steps(5)}@keyframes stepin{0%{transform:translate(-50%,-30px);opacity:0}}#lesson.good .lessonText{color:#5fe08a}#lesson.good .lessonBox{box-shadow:0 0 0 2px #5fe08a}
+#lesson.good .lessonBox::after{content:"";position:absolute;left:2px;top:2px;width:2px;height:2px;color:#5fe08a;box-shadow:0 6px,2px 8px,4px 10px,6px 8px,8px 6px,10px 4px,12px 2px,0 4px,2px 6px,4px 8px,6px 6px,8px 4px,10px 2px,12px 0}
 .lessonFoot{display:flex;align-items:center;gap:7px;margin-top:8px;font-size:13px;color:var(--muted)}#lesson .lessonFoot kbd{font-size:11px;padding:4px 6px 3px}
-#lesson.enter{animation:enter .25s steps(5)}@keyframes enter{0%{transform:translateX(-40px);opacity:0}}#lesson.finished h3{color:#5fe08a}
+#lesson.enter{animation:enter .25s steps(5)}@keyframes enter{0%{transform:translateX(-40px);opacity:0}}
 #lesson.line{left:50%;top:7px;transform:translateX(-50%);width:auto;max-width:94vw;padding:5px 14px;z-index:40;animation:none}#lesson.line .lessonRow{min-height:32px}
 #lessonArrow{position:fixed;left:0;top:0;z-index:4;pointer-events:none}#lessonArrow i{position:absolute;left:-14px;top:-34px;width:28px;height:28px;background:var(--gold);filter:drop-shadow(0 0 0 #0c0b10) drop-shadow(3px 0 0 #0c0b10) drop-shadow(-3px 0 0 #0c0b10) drop-shadow(0 3px 0 #0c0b10) drop-shadow(0 -3px 0 #0c0b10);clip-path:none;transform:rotate(var(--turn,0deg));animation:nod .8s steps(4) infinite alternate;-webkit-mask:var(--arrow) center/28px 28px no-repeat;mask:var(--arrow) center/28px 28px no-repeat;--arrow:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 7' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h3v3h2v1H6v1H5v1H4v1H3V6H2V5H1V4H0V3h2z'/%3E%3C/svg%3E")}@keyframes nod{100%{translate:0 -8px}}
 #lessonArrow b{position:absolute;top:-62px;left:0;transform:translateX(-50%);white-space:nowrap;font-size:15px;color:var(--text);text-shadow:2px 2px 0 #000,-1px -1px 0 #000}

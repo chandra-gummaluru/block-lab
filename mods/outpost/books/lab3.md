@@ -94,7 +94,7 @@ Once `station` passes its test bench, clear the floor of the weather station and
 1. Stand with your back to the input plates (`sel1` to `tmp3`), facing the outputs (`lbl1` to `ten1`) and the house.
 2. Place the chip in the middle of the clearing, in line with `sel1` and `lbl1`. It's 4 blocks long and runs to your right. Leave 8 blocks behind it and 9 in front.
 3. Lay a straight line of wire from each plate to its pin: 4 lines of 8 and 4 lines of 9, so print 72.
-4. Give it power: run cable from the outlet, at the end of the input plates, to the left end of the chip. That takes 8 pieces.
+4. Give it power: run cable from the outlet, at the end of the input plates, to the left end of the chip. That takes 9 pieces.
 
 ## Demo Checklist
 

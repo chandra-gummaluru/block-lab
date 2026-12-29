@@ -70,7 +70,8 @@ show when it's on a wall, written as if it lay on the floor, for something that 
 **Electricity** is in `mods/power`, and only worlds with that mod have it: Wired to Survive does. A part says how many watts it uses in the catalogue
 (`'watts'`), and `feeds=['left', 'right']` in `blocks.define` says where power cable joins it, as `connects` does for signals. A part can be several
 blocks wide: name its other blocks in the catalogue's `'rest'`, and give a port a fourth value, which of its blocks it's on. In a world with a fuse box, the
-outpost's machines and the power outlets are on the wiring in the walls, with no cable of their own. Something that isn't in a circuit asks `board.mains.on()`
+outpost's machines are on the house's wiring, with no cable of their own. A power outlet is a conduit marked as power (`'w': True`) with a plate, and has power
+only if it's joined to something. Something that isn't in a circuit asks `board.mains.on()`
 whether there's power, and says it's using some with `board.mains.use(name, ticks)`; `board.mains` is None in a world without electricity.
 
 In those worlds copper wire (`power:wire`) joins only what it was laid or soldered to: see `mods/power/wires.py`. `"trial": true` in `mod.json` keeps a mod
@@ -208,23 +209,6 @@ export default function setup(api) {
 `api` here has: `panel(title)` (with `el`, `show()`, `hide()`, `toggle()`, `visible`, `setTitle()`),
 `key(code, fn, help)`, `toast(text)`, `net.on(type, fn)` / `net.send(type, data)` (to and from your mod.py),
 `book()` (an open pixel-art book with pages that turn: `api.book().show({ id, title, html })`, see `web/js/book.js`), `me()` (position, view, inventory), `target()` (the block being looked at), `give(item, count)`.
-
-### A part of the tutorial
-
-New players are shown the basics in short parts, each a list to tick off. A mod can add a part about its own world, just before the last one:
-
-```js
-const lesson = api.lessonTools();
-api.lesson({
-  id: 'press', title: 'The press', when: () => !!lesson.nearest('mymod:press'),      // does it make sense in this world?
-  steps: [
-    { text: 'Find some clay', more: 'There\'s some by the river.', done: () => lesson.has(n => n === 'clay') },
-    { text: 'Put it in the press', keys: ['right'], mark: () => lesson.nearest('mymod:press'), done: () => !!api.box()?.slots[0] },
-  ],
-});
-```
-
-`keys` are drawn beside the step: letters, `'Shift'`, or `'left'`, `'right'` and `'mouse'`. `mark` says where the arrow points.
 
 ## Moving machines (client.js)
 

@@ -71,7 +71,7 @@ Once `heatctl` passes its test bench, clear the terrace and wire the chip up the
 1. Stand with your back to the input plates (`dft2` to `tmp3`), facing the outputs (`frs2` to `vnt2`).
 2. Place the chip in the middle of the terrace, in line with `dft2` and `frs2`. It's 6 blocks long and runs to your right.
 3. Lay a straight line of wire from each plate to its pin: 10 lines of 5, so print 56.
-4. Give it power: run cable from the outlet, at the end of the input plates, to the left end of the chip. That takes 5 pieces.
+4. Give it power: run cable from the outlet, at the end of the input plates, to the left end of the chip. That takes 6 pieces.
 
 ## Demo Checklist
 

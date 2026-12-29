@@ -21,7 +21,6 @@ import { clearBodies, machineAPI } from './bodies.js';
 import { nameHooks, swapHeld } from './interaction.js';
 import { makeBook } from './book.js';
 import { icon } from './icons.js';
-import { lessonTools } from './tutorial.js';   // loads later: used only inside functions here
 
 const modules = new Map();        // url -> imported module (a page imports each mod file once)
 const keyBindings = new Map();    // KeyboardEvent.code -> { fn, help, mod }
@@ -149,10 +148,6 @@ function clientAPI(mod) {
     window: (title, cls) => bigWindow(mod, title, cls),
     /** An open book with pages that turn (see makeBook in book.js): book.show({ id, title, over, html, cover, tabs, note }), book.open. */
     book: () => makeBook(bigWindow(mod, 'Book', 'bookWin')),
-    /** Add a part to the tutorial, before its last: { id, title, when(), steps: [{ text, more, keys, done(m, ever), mark(), show, window }] } (see tutorial.js).
-     *  It can use lesson.has(test) (is there such an item in the pack) and lesson.nearest(name, by) (where the nearest such block is, near another one). */
-    lesson: part => hooks.lesson?.(mod, part),
-    lessonTools: () => lessonTools,
     /** The chest or machine whose slots are open: { block, slots }, or null. */
     box: () => (G.state === 'inventory' && G.box ? { block: G.boxName, slots: G.box } : null),
     /** The URL of a file in this mod's assets/ folder, e.g. an image for a book. */
@@ -206,7 +201,6 @@ function clientAPI(mod) {
 /** A world opened: take down the last world's mod panels and keys, then start this world's client mods. */
 async function startClientMods(list) {
   if (dialogOpen) dialogOpen.close(null);
-  hooks.lessonsOff?.();
   clearBodies();
   keyBindings.clear(); handlers.clear(); running.length = 0; nameHooks.length = 0; blockUses.length = 0; G.itemUse = new Map();
   $('modPanels').innerHTML = '';

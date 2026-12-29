@@ -86,13 +86,13 @@ class Power(unittest.TestCase):
     def test_a_battery_fills_and_takes_over(self):
         self.light(); self.put(-1, 1, 'power:cable'); self.put(-1, 2, 'power:cable'); self.put(-2, 2, 'power:battery'); self.coal(-2, 0, 1)
         self.run_(1000); self.assertGreater(self.pw['stored']()['-2,41,2'], 0); self.run_(6000)
-        self.assertAlmostEqual(self.pw['stored']()['-2,41,2'], self.pw['COAL'], delta=1); self.assertEqual(self.at(-2, 2), 'power:battery_3')      # all of the coal is in it now
+        self.assertAlmostEqual(self.pw['stored']()['-2,41,2'], self.pw['COAL'], delta=1); self.assertEqual(self.at(-2, 2), 'power:battery_4')      # all of the coal is in it now
         self.flip(0, 1); self.run_(30); self.assertEqual(self.at(0, 0), 'power:light_on'); self.pw['stored']()['-2,41,2'] = 100; self.run_(); self.assertEqual(self.at(0, 0), 'power:light')
 
     def test_the_meter_and_what_things_say(self):
         self.light(); self.put(-1, -1, 'power:cable'); self.put(-1, -2, 'power:cable'); self.put(0, -2, 'power:meter'); self.run_(30); sign = lambda: self.r.world.signs['0,41,-2']
         self.assertEqual(sign(), 'No power'); self.coal(-2, 0, 2); self.run_(30); self.assertEqual(sign(), '0 W\nnothing on'); self.flip(0, 1); self.run_(30); self.assertEqual(sign(), '500 W\n2 sols')
-        self.assertIn('In use: 500 W (1 device, 0 gates)', self.board.describe((0, 41, -2))); self.assertIn("Uses 500 W when it's on", self.board.describe((0, 41, 0)))
+        self.assertIn('In use: 1 machine, 0 gates', self.board.describe((0, 41, -2))); self.assertIn("Uses 500 W when it's on", self.board.describe((0, 41, 0)))
         self.r.handle(self.p, {'t': 'sign', 'at': [0, 41, -2], 'text': 'hi'}); self.assertEqual(sign(), '500 W\n2 sols')      # nobody writes on it
         self.put(0, -2, 'air'); self.assertNotIn('0,41,-2', self.r.world.signs)
 

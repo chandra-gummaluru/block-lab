@@ -147,9 +147,9 @@ async (D) => {
 
   { // the house light: its circuit on the floor in the corner, an outlet beside it, and the light on the plate above
     const b = []; for (let x = 1; x < 6; x++) { for (let y = 0; y < 3; y++) b.push([x, y, 0, x === 5 ? 'spruce_log' : y ? 'pine_planks' : 'cobblestone']); for (let z = 0; z < 6; z++) b.push([x, -1, z, 'spruce_planks']); }
-    b.push([3, 0, 1, 'power:wire_on', 2], [4, 0, 1, 'power:wire_on', 64], [4, 2, 1, 'power:light_on', N | 4], [3, 0, 2, 'power:and_on', N], [4, 0, 2, 'power:and_b_on', N], [3, 0, 3, 'power:not_on', N], [3, 0, 4, 'power:daylight', N], [4, 0, 3, 'circuits:switch_on', N], [2, 0, 1, 'power:outlet_on'], [2, 0, 2, 'power:cable_on'], [2, 0, 3, 'power:cable_on']);
-    const p = shoot(b, { p: 2.6, conduits: [[4, 0, 0, 16, { 4: ['', 0] }], [4, 2, 0, 16, { 4: ['', 0] }]] }), q = sheet(484, p.height + 62), x = 242 - p.width / 2; q.img(p, x, 8);
-    const spots = [['daylight sensor', [3.5, .45, 4.5]], ['NOT gate', [3.5, .3, 3.5]], ['AND gate', [4, .3, 2.5]], ['switch', [4.6, .1, 4]], ['house light', [4.5, 2.5, 1.7]], ['power outlet', [2.5, .5, 1.5]]];
+    b.push([3, 0, 1, 'power:wire_on', 2], [4, 0, 1, 'power:wire_on', 64], [4, 2, 1, 'power:light_on', N | 4], [3, 0, 2, 'power:and_on', N], [4, 0, 2, 'power:and_b_on', N], [3, 0, 3, 'power:not_on', N], [3, 0, 4, 'power:daylight', N], [4, 0, 3, 'circuits:switch_on', N], [2, 0, 1, 'power:cable_on'], [2, 0, 2, 'power:cable_on'], [2, 0, 3, 'power:cable_on']);
+    const p = shoot(b, { p: 2.6, conduits: [[4, 0, 0, 16, { 4: ['', 0] }], [4, 2, 0, 16, { 4: ['', 0] }], [2, -1, 1, 4, { 2: ['', 0] }, 1]] }), q = sheet(484, p.height + 62), x = 242 - p.width / 2; q.img(p, x, 8);
+    const spots = [['daylight sensor', [3.5, .45, 4.5]], ['NOT gate', [3.5, .3, 3.5]], ['AND gate', [4, .3, 2.5]], ['switch', [4.6, .1, 4]], ['house light', [4.5, 2.5, 1.7]], ['power outlet', [2.5, .1, 1.3]]];
     const dot = (n, u, v) => { q.rect(u - 7, v - 8, 14, 15, '#33261a'); q.rect(u - 6, v - 7, 12, 13, '#fbf3de'); q.text(String(n), u + .5, v - 5, { align: 'center', col: RED }); };
     spots.forEach(([t, pt], i) => { const [u, v] = p.at(...pt); dot(i + 1, x + u, 8 + v); const X = 30 + (i % 3) * 156, Y = p.height + 26 + (i / 3 | 0) * 20; dot(i + 1, X, Y); q.text(t, X + 14, Y - 5); }); done('house-light', q);
   }

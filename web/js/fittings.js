@@ -50,13 +50,13 @@ export function breakFitting(tool, clicked, off) {
 
 // ----- the wires inside -----
 const ray = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ depthTest: false, transparent: true, opacity: 0.75 }), 900); ray.frustumCulled = false; ray.renderOrder = 5; ray.count = 0;
-const M = new THREE.Matrix4(), OFF = new THREE.Color('#e08a4a'), ON = new THREE.Color('#ffc070');
+const M = new THREE.Matrix4(), OFF = new THREE.Color('#e08a4a'), ON = new THREE.Color('#ffc070'), VOLT = new THREE.Color('#f2e23c');
 export function showInside() {
   const held = ITEMS[G.inv[G.selected]?.item], on = G.state === 'playing' && conduits.size && (held?.fitting || held?.tool?.type === 'pliers'); let n = 0;
   if (on) for (const c of conduits.values()) {
     if (Math.abs(c.x + .5 - player.pos.x) > NEAR || Math.abs(c.y - player.pos.y - 1) > NEAR || Math.abs(c.z + .5 - player.pos.z) > NEAR) continue;
     for (let f = 0; f < 6 && n < 900; f++) if (c.o >> f & 1) {
-      const d = DIRS6[f], s = d.map(v => v ? .5 : .1); M.makeScale(...s); M.setPosition(c.x + .5 + d[0] * .25, c.y + .5 + d[1] * .25, c.z + .5 + d[2] * .25); ray.setMatrixAt(n, M); ray.setColorAt(n++, c.lit ? ON : OFF);
+      const d = DIRS6[f], s = d.map(v => v ? .5 : .1); M.makeScale(...s); M.setPosition(c.x + .5 + d[0] * .25, c.y + .5 + d[1] * .25, c.z + .5 + d[2] * .25); ray.setMatrixAt(n, M); ray.setColorAt(n++, c.w ? VOLT : c.lit ? ON : OFF);
     }
   }
   if (n && !ray.parent) scene.add(ray); if (!n && ray.parent) scene.remove(ray);

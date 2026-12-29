@@ -82,7 +82,7 @@ Once `sos` passes its test bench:
 3. Place the chip in the middle, in line with `bcn3`. It's 3 blocks long and runs to your right. Its first pin is `clk`, then `day3`, then `swt1`.
 4. The clock has no cable. Place it right behind the `clk` pin, facing the same way as the chip.
 5. Lay a straight line of wire from each plate to its pin: 3 lines of 7, so print 24.
-6. Give it power: run cable from the outlet, at the end of the input plates, to the left end of the chip. That takes 7 pieces.
+6. Give it power: run cable from the outlet, at the end of the input plates, to the left end of the chip. That takes 8 pieces.
 7. Turn the switch in the house on, and wait for night.
 
 ## Demo Checklist

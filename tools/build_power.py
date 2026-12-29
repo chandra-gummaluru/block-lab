@@ -2,7 +2,7 @@
 
     python tools/build_power.py
 
-One room on flat land: a coal generator, a battery, a meter, a light that's on when its switch is and it's dark outside (switch AND NOT day), and a half adder,
+One room on flat land: a coal generator, a battery, a light that's on when its switch is and it's dark outside (switch AND NOT day), and a half adder,
 with wires that branch (soldered) and cross (not)."""
 import json, sys, tempfile
 from pathlib import Path
@@ -44,10 +44,12 @@ def build(r):
             w.set_block(*(c if len(c) == 3 else (c[0], y, c[1])), w.reg.B['power:wire'], WALL if len(c) == 3 else 0)
             w.cause, w.actor = 'script', None
     wires = r.mods.mods['power'].wires
-    # the generator, the battery and the meter by the wall, with the cable going along to the circuit and up to the light
+    # the generator and the battery by the wall, with the cable going along to the circuit and up to the light
     put(1, y, 0, 'power:generator'); put(2, y, 0, 'power:cable'); put(3, y, 0, 'power:battery'); put(4, y, 0, 'power:cable')
+    # an outlet by the chest, with cable inside the wall from the one behind the battery's
+    for x in range(4, 20): w.set_conduit((x, y, -1), {'o': (1 if x < 19 else 0) | (2 if x > 4 else 0) | (16 if x in (4, 19) else 0), 'p': {4: ['', 0]} if x == 19 else {}, 'w': True})
     for z in range(4): put(5, y, z, 'power:cable')
-    put(5, y + 1, 0, 'power:cable', WALL); put(5, y + 2, 0, 'power:cable', WALL); put(4, y + 2, 0, 'power:meter')
+    put(5, y + 1, 0, 'power:cable', WALL); put(5, y + 2, 0, 'power:cable', WALL)
     # switch AND NOT day
     put(6, y + 2, 0, 'power:light', WALL); lay((6, 1), (6, 0), (6, y + 1, 0))
     put(6, y, 2, 'power:and'); put(7, y, 2, 'power:and_b'); put(6, y, 3, 'power:not')
@@ -63,7 +65,7 @@ def build(r):
     lay((13, 1)); lay((17, 1)); put(13, y, 0, 'circuits:lamp'); put(17, y, 0, 'circuits:lamp_green')
     r.set_box((1, y, 0), [{'item': 'coal', 'count': 8}])
     put(20, y, 0, 'oak_chest'); size = w.reg.blocks[w.reg.B['oak_chest']].extra['container']
-    things = [('coal', 64), ('power:generator', 4), ('power:battery', 4), ('power:meter', 4), ('power:cable', 64), ('power:light', 16), ('power:daylight', 4), ('circuits:switch', 16), ('power:wire', 64), ('power:soldering_iron', 1),
+    things = [('coal', 64), ('power:generator', 4), ('power:battery', 4), ('power:cable', 64), ('power:light', 16), ('power:daylight', 4), ('circuits:switch', 16), ('power:wire', 64), ('power:soldering_iron', 1),
               *((f'power:{g}', 16) for g in ('and', 'or', 'xor', 'nand', 'nor', 'xnor', 'not', 'dff')), ('circuits:clock', 4), ('pliers', 1)]
     things = [(n, c) for n, c in things if n in w.reg.items]
     r.set_box((20, y, 0), [{'item': n, 'count': c} for n, c in things[:size]] + [None] * (size - len(things)))

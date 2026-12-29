@@ -266,6 +266,7 @@ class Board:
         self.on_net = {}; self.lit_was = {}; self.seen = []
         self.devices = []       # fn(board) run every tick: the story's sensors and machines
         self.chip_price = []    # fn(netlist) -> what a chip of it is made from, in words
+        self.lit_too = lambda: ()      # -> conduits that show and aren't carrying a signal, but are on (power mod's outlets)
         self.rebuilt = []       # fn(board) run when the circuit has been worked out again, before it runs
         self.about = None       # fn(pos, lines or None) -> the lines the info panel says about a block, with what a mod adds (power mod)
         self.mains = None       # the electricity machines run on (power mod): .on() and .use(what, watts, ticks). None: they don't need any
@@ -322,7 +323,7 @@ class Board:
         # forget positions whose blocks have gone
         for k in [k for k in self.parts() if unkey(k) not in blocks]: del self.parts()[k]
         old = {c['key']: (c['kind'], self.sim.state[c['part']]) for c in self.built['comps']} if self.built and self.sim else {}
-        built = build(blocks, self.cat, self.params, self.library, self.chip_at, conduits={p: v['o'] for p, v in self.world.conduits.items() if v['o']})
+        built = build(blocks, self.cat, self.params, self.library, self.chip_at, conduits={p: v['o'] for p, v in self.world.conduits.items() if v['o'] and not v.get('w')})
         try:
             sim = Sim(built['nets'], built['parts'], lambda n: (self.library(n) or {}).get('netlist'))
         except ChipError as e:
@@ -387,7 +388,8 @@ class Board:
             for (pos, _), n in b['cross_net'].items():
                 if cat.of(self.block(pos)[0]) == 'cross': self.on_net.setdefault(n, []).append((pos, 'cross'))
             self.shown = {}
-        if self.seen or self.world.lit: self.api._host.room.light_conduits(p for p, n in self.seen if s.read(n)[0])
+        more = self.lit_too()
+        if self.seen or more or self.world.lit: self.api._host.room.light_conduits([*(p for p, n in self.seen if s.read(n)[0]), *more])
         want = {}
         for n, there in self.on_net.items():
             on = s.read(n)[0] != 0

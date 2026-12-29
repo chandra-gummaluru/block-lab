@@ -49,10 +49,10 @@ Each lab gets one part of the outpost ready for winter. Only this lab's book can
 Everything at the outpost runs on electricity: the computer, the Fabricator, the chip tester, the lights, the pump, the heating, the fishing machine, and every circuit you build. Until the generator is running, none of it works.
 
 - **The generator** burns coal. Right-click it to put coal in. It burns only as much as it needs to, and when nothing is using power, it stops.
-- **The battery** stores what the generator makes when there's some to spare, up to 2 coal's worth, and takes over when the coal runs out.
+- **The battery** stores what the generator makes when there's some to spare, up to 2 coal's worth, and takes over when the coal runs out. The bars on its front show how full it is. Right-click it to see what's using power, and how long your coal will last at that rate.
 - **Power cable** is black with a yellow stripe, which is bright when there's power in it. It never joins copper wire, so the two can run right beside each other.
-- **The fuse box**, on the cellar wall, feeds the wiring inside the walls and under the ground. Every machine at the outpost is already connected to it, and so are the **power outlets**: small steel posts with a brass socket on each side. There's one in the house and one in each place where you'll build a circuit.
-- **The meter**, beside the fuse box, shows how much power is being used and how many sols your coal will last at that rate. Right-click it for more.
+- **The fuse box**, on the cellar wall, is where the power for the whole outpost goes out. Every machine is already connected to it.
+- **Power outlets** are where you plug in the circuits you build. Lay power cable from one, just as you lay wire from a cover plate. There are a few around the house, and one in each place where you'll build a circuit, at the end of the row of cover plates. They're all joined to the fuse box by cable that runs through the walls and the ground. The light on an outlet is green when it has power.
 
 One piece of coal runs one machine for one sol. A machine uses 500 watts, but only while it's on: a light while it's lit, the pump while it's pumping, the Fabricator while it's printing, the computer while someone is using it. Gates and flip-flops use 1 watt each, all the time. Wires, switches, sensors, valves, displays and the small lamps from the Fabricator use none.
 
@@ -159,7 +159,7 @@ You have three jobs: get the electricity going, set up the beacon light, and mak
 
 1. Go down the hatch to the cellar, with a torch. The generator is behind the ladder, with the battery on its right, and the fuse box is on the wall past the battery. There's coal and power cable in the chest beside them.
 2. Put coal in the generator.
-3. Put a piece of cable on the floor between the generator and the battery, and another on the floor under the fuse box. The light on the fuse box turns green, and the meter shows what's being used.
+3. Put a piece of cable on the floor between the generator and the battery, and another on the floor under the fuse box. The lights on the fuse box turn green, and the battery starts to fill.
 
 ### Set up the beacon
 
@@ -181,8 +181,8 @@ The house needs a light, but a light left on all day burns a piece of coal every
 1. Write the light as a Boolean expression of `s`, the switch, and `d`, the daylight sensor. You need one NOT gate and one AND gate.
 2. Print those two gates, a house light, and another switch.
 3. In the right-hand corner of the back wall are two cover plates called `lgt1`, one above the other, joined by a cable. Put the light on the upper one. The lower one is where your circuit's output goes.
-4. Build the circuit on the floor in front of the plates. There's a power outlet beside them: run power cable from it to the left side of each gate.
-5. Try the switch by day and by night, and look at the meter in the cellar each time.
+4. Build the circuit on the floor in front of the plates. There's a power outlet in the floor, two blocks to the left of them: run power cable from it to the left side of each gate.
+5. Try the switch by day and by night, and right-click the battery each time to see what's using power.
 
 ![One way to lay it out. The light goes on the plate above.](house-light.png)
 
@@ -195,6 +195,6 @@ Before your demo, make sure you can show your TA:
 - [ ] the beacon light turning on and off as you flip its switch
 - [ ] the generator, the battery and the fuse box joined by power cable
 - [ ] the house light, on only when its switch is on and it's dark outside
-- [ ] on the meter, how much power the outpost uses with the house light on, and with it off
+- [ ] on the battery, how long your coal will last with the house light on, and with it off
 
 Everyone in the group should be ready to explain how the switch controls the beacon, what each gate in the house light's circuit does, and how long your coal will last.

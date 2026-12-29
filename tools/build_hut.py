@@ -99,9 +99,9 @@ class Site:
         if name: self.call(part, name)
         self.plug(net, via or (part[0], part[1] - 1, part[2]), 2, part=part)
 
-    def outlet(self, x, y, z):
-        """A power outlet on the floor: it's on the house's wiring, however far away it is."""
-        self.set(x, y, z, 'power:outlet'); self.solid.add((x, y, z))
+    def outlet(self, x, y, z, back):
+        """A power outlet in this block of a wall. All of them are on one cable, which starts at the fuse box and runs through the walls and the ground like the others."""
+        self.plug('power', (x, y, z), {N: 4, E: 1, S_: 5, W: 0}[back], '')
 
     def lead(self, net, cell, part):
         """For a machine with its pin on its side: a wire on the floor beside it, and the cable from under that."""
@@ -157,8 +157,8 @@ class Site:
             for cells, side, name, turn in self.plugs[net]:
                 assert w.takes_conduit(w.get_block(*cells[0])), (net, cells[0], self.get(*cells[0]))
                 sides[cells[0]] = sides.get(cells[0], 0) | 1 << side
-                if name: plates.setdefault(cells[0], {})[side] = [name, turn]
-            for c, o in sides.items(): w.set_conduit(c, {'o': o, 'p': plates.get(c)}); self.claim('wire', net, c)
+                if name is not None: plates.setdefault(cells[0], {})[side] = [name, turn]
+            for c, o in sides.items(): w.set_conduit(c, {'o': o, 'p': plates.get(c), 'w': net == 'power'}); self.claim('wire', net, c)
         return {net: list({c for p in pairs for c in p}) for net, pairs in joined.items()}
 
     def allowed(self, kind, net, p):
@@ -387,8 +387,9 @@ def build(site):
 
     def place(first, D, xa, xb, reads, zi, drives, zo, floor, name):
         """One of those out in the open: a level glade with the plates in an outcrop of rock on either side."""
-        glade(xa, xb, zi, zo, D, floor); s.outlet(first + 1, D + 1, zi + 1)
+        glade(xa, xb, zi, zo, D, floor)
         for nets, z, d in ((reads, zi, -1), (drives, zo, 1)): outcrop(first, len(nets), z, d, D)
+        s.outlet(first + 1, D + 1, zi, N)
         rows(first, D + 1, reads, zi, drives, zo)
         s.set(first + 2, D + 1, zo, 'spruce_log'); s.set(first + 2, D + 2, zo, 'air'); s.sign(first + 2, D + 2, zo, name, S_ | 8)
         s.keep(xa, D + 1, zi, xb, D + 4, zo); s.solid.update((x, D, z) for x in range(xa, xb + 1) for z in range(zi, zo + 1))
@@ -398,10 +399,10 @@ def build(site):
             for x in range(-7, 4): s.set(x, y, z, 'spruce_log' if x in (-7, 3) else 'spruce_planks')
     rows(1, F + 1, ('clg4', 'ice4', 'lvl1', 'lvl2', 'lvl3', 'mud4', 'wet3'), -29, ('low1', 'pmp1', 'vlv1', 'vlv2', 'vlv3', 'vlv4'), -19)
     for y in (50, 51, 52): s.set(4, y, -22, 'spruce_log')
-    s.outlet(2, F + 1, -28)                              # power for the controller, at the end of the plates where its first pin is
-    # where the electricity comes from, behind the ladder: the generator, the battery beside it, and the fuse box on the wall that feeds the wiring in all the walls. Lab 1 joins them
-    s.set(5, 50, -28, 'power:generator', N); s.set(7, 50, -28, 'power:battery', N); s.set(6, 51, -28, 'power:meter', N); s.set(8, 51, -28, 'power:panel', N)
-    s.solid.update((x, y, -28) for x in range(5, 9) for y in (50, 51, 52))
+    s.outlet(2, F + 1, -29, N)                           # power for the controller, at the end of the plates where its first pin is
+    # where the electricity comes from, behind the ladder: the generator, the battery beside it, and the fuse box on the wall, where the cable to every outlet starts. Lab 1 joins them
+    s.set(5, 50, -28, 'power:generator', N); s.set(7, 50, -28, 'power:battery', N); s.set(8, 51, -28, 'power:panel', N)
+    s.plug('power', (8, 51, -29), 4, part=(8, 51, -28)); s.solid.update((x, y, -28) for x in range(5, 9) for y in (50, 51, 52))
     # at the other end, past the ladder, where things are made: two furnaces under a chimney breast, a chest for ore and coal, wood for charcoal,
     # and along the wall the anvil, the crafting table and another chest
     for z in (-25, -24, -23):
@@ -515,8 +516,11 @@ def build(site):
     s.set(-3, 59, z0 + 1, 'outpost:thermometer', 1 << 2); s.call((-3, 59, z0 + 1), 'Indoor temperature sensor (tmp1, 5 bits)'); s.plug('tmp1', (-3, 59, z0), 4, part=(-3, 59, z0 + 1)); s.solid.add((-3, 59, z0 + 1))
     # The beacon (Labs 1 and 5), on the right past the hatch: the switch's plate, and the light's two over it, so that one piece of wire between them joins the two.
     # The light's cable comes out in the floor of the deck too, where the light itself goes
-    # The house light (Lab 1): its circuit goes on the floor in the corner under that, with an outlet beside it, and its cable goes up the wall to where the light goes
-    s.plate('lgt1', (4, 58, z0), N); s.plate('lgt1', (4, 60, z0), N); s.outlet(2, 58, z0 + 1)
+    # The house light (Lab 1): its circuit goes on the floor in the corner under that, with an outlet in the floor beside it (the wall there is full of the display's cables), and its cable goes up the wall to where the light goes
+    s.plate('lgt1', (4, 58, z0), N); s.plate('lgt1', (4, 60, z0), N); s.plug('power', (2, Y, z0 + 1), 2, '')
+    for x, y, z, b in ((-5, 58, -30, W), (3, 58, z1, S_)): s.outlet(x, y, z, b)      # and more, wherever somebody might need one: by the back wall, by the workshop, and in the loft, between the beds
+    s.plug('power', [(2, y, z1) for y in (62, 61, 60)], 5, '')
+    s.plug('power', (5, 58, -25), 1, part=(4, 58, -25))      # the workshop's own
     s.plate('swt1', (5, 59, -29), E); s.plate('bcn3', (5, 61, -29), E); s.plug('bcn3', (7, 61, -23), 2, 'bcn3', 1)
     # on the left, the kitchen, round the stove that heats the house (Lab 4): a counter, the stove to cook on, and the oven, with the food in the chest at the end and
     # the recipes on a shelf in the wall over the counter
@@ -673,7 +677,7 @@ def build(site):
     for x in range(-23, -16):
         for z in (-4, -3): s.ground(x, z, D, 'cobblestone', 'cobblestone'); s.set(x, D + 1, z, stone_at(x, D + 1, z)); s.open.discard((x, z))
     for x, b in ((-24, 'andesite_rubble'), (-25, 'andesite_rubble_slab'), (-16, 'cobblestone_slab')): s.set(x, D + 1, -4, b)
-    s.outlet(-17, D + 1, wz0 + 1)
+    s.outlet(-17, D + 1, wz0, N)
     rows(-18, D + 1, ('bai5', None, 'flt5', 'fsh5', 'ful5', 'ice4', 'lin5', 'out5'), wz0, ('arm5', 'cht5', 'cut5', 'rel5'), -4)
     for x in range(-22, -18): s.set(x, D + 1, -2, stone_at(x, D + 1, -2))      # behind the boxes, so their backs don't show from the point
     dev = lambda net, b, m=S_: s.cable(net, (gear[net][0], D + 1, gear[net][1]), 'outpost:' + b, m)

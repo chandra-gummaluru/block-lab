@@ -399,8 +399,9 @@ export function buildMesh(ch) {
     }
   }
   // cover plates, and the bare holes of conduits: laid on the sides of the blocks they're in
-  const looks = BLOCKS[B['circuits:fittings']]?.tiles, copper = [B['circuits:wire'], B['circuits:wire_on']].map(i => BLOCKS[i]?.tiles[2]);
-  if (looks) for (const c of conduitsIn.get(key(ch.cx, ch.cz)) || []) {
+  const own = [BLOCKS[B['circuits:fittings']]?.tiles, BLOCKS[B['power:fittings']]?.tiles], lines = [['circuits:wire', 'circuits:wire_on'], ['power:cable', 'power:cable_on']].map(l => l.map(i => BLOCKS[B[i]]?.tiles[2]));
+  if (own[0]) for (const c of conduitsIn.get(key(ch.cx, ch.cz)) || []) {
+    const looks = own[c.w && own[1] ? 1 : 0], copper = lines[c.w ? 1 : 0];
     const x = c.x - X0, y = c.y, z = c.z - Z0;
     for (let f = 0; f < 6; f++) {
       const plate = c.p[f], open = c.o >> f & 1; if (!plate && !open) continue;

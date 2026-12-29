@@ -74,7 +74,7 @@ export default function setup(api) {
   });
   const mine = d => pc && pc.pos === d.pos && pc.win.open;
   api.net.on('pcOff', d => { if (mine(d)) { pc.win.close(); api.toast('The power went out.'); } });
-  api.net.on('pcLog', d => { if (d.lines.some(l => l[0].includes('0001  printing'))) started = true; if (!mine(d)) return; if (d.clear) pc.q('.pcLog').innerHTML = ''; pcLines(d.lines); });
+  api.net.on('pcLog', d => { if (!mine(d)) return; if (d.clear) pc.q('.pcLog').innerHTML = ''; pcLines(d.lines); });
   api.net.on('pcEdit', d => { if (!mine(d)) return; pc.q('textarea').value = d.source; pc.save = d.save; pc.q('.pcEd span').textContent = d.name ? `${d.name}.asm` : 'new program'; pcMode('ed'); pc.q('textarea').setSelectionRange(0, 0); pc.q('textarea').scrollTop = 0; });
   api.net.on('pc', d => {
     if (!mine(d)) return;
@@ -86,19 +86,6 @@ export default function setup(api) {
       for (let i = 0, j = 0; i < 4096; i++, j += 3) { px[4 * i] = raw.charCodeAt(j); px[4 * i + 1] = raw.charCodeAt(j + 1); px[4 * i + 2] = raw.charCodeAt(j + 2); px[4 * i + 3] = 255; }
       pc.ctx.putImageData(pc.img, 0, 0);
     }
-  });
-
-  // ----- the tutorial's part about the workshop: print something, from a schematic, with the computer -----
-  const lesson = api.lessonTools(); let started = false, made = false, fed = false;
-  const fabBox = () => { const b = api.box(); return b?.block === 'outpost:fabricator' ? b.slots : null; };
-  api.lesson({
-    id: 'workshop', title: 'The workshop', when: looking => { if (!looking) started = made = fed = false; return api.mode() === 'survival' && !!lesson.nearest('outpost:computer', 'outpost:fabricator') && !lesson.nearest('power:panel'); }, steps: [
-      { text: 'Take a schematic', keys: ['right'], more: 'They\'re on the shelves over the Fabricator. Hold Shift and click one to take it.', mark: () => lesson.nearest(/_shelves$/, 'outpost:fabricator'), done: () => lesson.has(n => /schematic/.test(n)) || !!fabBox()?.[0] },
-      { text: 'Put it in the Fabricator', keys: ['right'], more: 'It goes in the slot on the left.', mark: () => lesson.nearest('outpost:fabricator'), done: () => !!fabBox()?.[0] },
-      { text: 'Give it some materials', keys: ['right'], more: 'They\'re on the shelf to the left of the schematics. What it needs is written under its slots.', mark: () => (lesson.has(n => /^(copper|iron)_ingot$/.test(n)) ? null : lesson.nearest(/_shelves$/, 'outpost:disk_drive')) || lesson.nearest('outpost:fabricator'), done: () => { const b = fabBox(); if (b?.slice(1, 10).some(Boolean)) fed = true; return fed || started; } },
-      { text: 'Tell it to print', keys: ['right'], window: '.pcWin', more: 'Right-click the computer, type `dev -# 1 run` and press Enter.', mark: () => lesson.nearest('outpost:computer'), done: () => started },
-      { text: 'Take out what it made', keys: ['right'], more: 'It\'s in the slot on the right.', mark: () => lesson.nearest('outpost:fabricator'), done: () => { const b = fabBox(); if (b?.[10]) made = true; return started && made && !!b && !b[10]; } },
-    ],
   });
 
   const panel = api.panel('Outpost');
