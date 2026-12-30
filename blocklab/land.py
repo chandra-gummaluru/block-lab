@@ -292,9 +292,13 @@ class Wilds(Valley):
 
     woods = True
 
+    # round the hut the trees are planted one at a time (tools/build_hut.py)
+    PLANTED = (-46, -62, 52, 34)
+
     def __init__(self, gen):
         super().__init__(gen)
         self.key = ('wilds', *self.key[1:])
+        self.planted = gen.natural
 
     def biomes(self, x, z, bio):
         """Grassland becomes forest: broad-leaved in some places, pine and spruce in others."""
@@ -314,6 +318,9 @@ class Wilds(Valley):
         )
 
     def treeless(self, x, z):
+        x0, z0, x1, z1 = self.PLANTED
+        if self.planted and x0 <= x < x1 and z0 <= z < z1:
+            return True
         return clearing(np.asarray(x, float), np.asarray(z, float), self.S) < 1.12
 
 

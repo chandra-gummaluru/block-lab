@@ -99,14 +99,16 @@ def heading(f):
     return got[1]
 
 
-def shelf(mods, on, own=None):
+def shelf(mods, on, own=None, story=None):
     """A world's books: the ones its mods bring (mods: {id: (folder, manifest)}, on: the ids that are turned on), its
-    own, and the Survival Guide, which every world has.
+    own, and the Survival Guide, which every world has. A book that belongs to a story is only in worlds that tell it.
     """
     out = []
     for mid in on:
         folder, manifest = mods.get(mid, (None, {}))
         for b in manifest.get('books') or []:
+            if b.get('story') not in (None, story):
+                continue
             try:
                 out.append(
                     Book(
@@ -330,7 +332,7 @@ class Books:
                 self.room.set_box(at, slots=boxes[at])
 
     def shelf(self):
-        return shelf(self.room.available_mods, self.room.mod_ids, self.own)
+        return shelf(self.room.available_mods, self.room.mod_ids, self.own, self.room.story)
 
     def state(self):
         """[(book, {chapter: (open?, when)})] for students, as things are now."""

@@ -272,7 +272,8 @@ export function enabledMods() {
   const all = mods.map(m => m.id);
   try {
     const v = JSON.parse(localStorage.getItem(MODS_KEY));
-    if (Array.isArray(v)) return v.filter(id => all.includes(id));
+    // (a choice from when more of the game was mods doesn't count)
+    if (Array.isArray(v) && v.every(id => all.includes(id))) return v;
   } catch (e) {
     /* none saved */
   }

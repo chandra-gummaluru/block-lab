@@ -1,4 +1,4 @@
-"""The circuits mod in a real world: wiring, gates, pins, saving and placing chips, and the chip tester."""
+"""Circuits in a real world: wiring, gates, pins, saving and placing chips, and the chip tester."""
 
 import json
 import shutil
@@ -11,12 +11,16 @@ from blocklab.room import Room
 
 ROOT = Path(__file__).resolve().parent.parent
 MODS = ROOT / 'mods'
-sys.path.insert(0, str(MODS / 'circuits'))
+BUILTIN = ROOT / 'blocklab' / 'builtin'
+sys.path.insert(0, str(BUILTIN / 'circuits'))
 import sim as csim  # noqa: E402
 import board as cboard  # noqa: E402
 
-sys.path.insert(0, str(MODS / "outpost"))
+sys.path.insert(0, str(BUILTIN / 'outpost'))
+sys.path.insert(0, str(MODS / 'assembly'))
 
+# what worlds had from before all of it was part of the game: they tell the labs' story, and need no electricity
+OLD = ['circuits', 'machines', 'outpost']
 N, E, S, W = 0, 1, 2, 3
 Y = 41  # just above a flat world's ground
 
@@ -47,7 +51,7 @@ class BooksTest(unittest.TestCase):
         """tools/book_pictures.py draws them, and none are left over."""
         import re
 
-        out = MODS / 'outpost'
+        out = BUILTIN / 'outpost'
         used = {
             n
             for f in (out / 'books').glob('*.md')
@@ -105,7 +109,10 @@ class CircuitsTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.r = Room(self.dir, MODS, log=quiet)
-        self.r.open('w', create={'seed': 3, 'mode': 'creative', 'settings': {'worldType': 'flat', 'weather': False}})
+        self.r.open(
+            'w',
+            create={'seed': 3, 'mode': 'creative', 'settings': {'worldType': 'flat', 'weather': False}, 'mods': OLD},
+        )
         self.inbox = Inbox()
         self.p = self.r.join('Ada', self.inbox)
         for cx in range(-2, 3):
@@ -885,7 +892,10 @@ class FabricatorTest(unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())
         self.r = Room(self.dir, MODS, log=quiet)
-        self.r.open('w', create={'seed': 3, 'mode': 'survival', 'settings': {'worldType': 'flat', 'weather': False}})
+        self.r.open(
+            'w',
+            create={'seed': 3, 'mode': 'survival', 'settings': {'worldType': 'flat', 'weather': False}, 'mods': OLD},
+        )
         self.inbox = Inbox()
         self.p = self.r.join('Ada', self.inbox)
         for cx in range(-2, 3):
@@ -999,7 +1009,7 @@ class FabricatorTest(unittest.TestCase):
         self.assertEqual(self.lines()[n:], ['from dev 1  0001  printing 2 of 2', 'from dev 1  0010  done'])
         box = self.box(2, -1)
         self.assertEqual(
-            (box[10], box[0]['count']), ({'item': 'circuits:and', 'count': 2}, 4), 'the schematic isn\'t used up'
+            (box[10], box[0]['count']), ({'item': 'power:and', 'count': 2}, 4), 'the schematic isn\'t used up'
         )
         self.assertEqual((self.stock()['copper_ingot'], self.stock()['clay']), (90, 44))
         # something else in the way of what it makes: it waits for room, and carries on
@@ -1014,7 +1024,7 @@ class FabricatorTest(unittest.TestCase):
         n = len(self.lines())
         self.tick(41 * 14)
         self.assertEqual(self.lines()[-1], 'from dev 1  0100  not enough material')
-        self.assertEqual(self.box(2, -1)[10], {'item': 'circuits:xor', 'count': 12})
+        self.assertEqual(self.box(2, -1)[10], {'item': 'power:xor', 'count': 12})
         self.assertNotIn('outpost:quartz', self.stock())
         # stop, and unplugged
         box = self.box(2, -1)
@@ -1025,7 +1035,7 @@ class FabricatorTest(unittest.TestCase):
         self.tick(41)
         self.assertEqual(self.type('dev -# 1 stop')[1:], ['to   dev 1  0010  stop', 'from dev 1  0000  ready'])
         self.tick(100)
-        self.assertEqual(self.box(2, -1)[10], {'item': 'circuits:wire', 'count': 8})
+        self.assertEqual(self.box(2, -1)[10], {'item': 'power:wire', 'count': 8})
         self.place((1, 0, 'air', 0))
         self.assertEqual(self.open(2, -1)['note']['text'], 'Not plugged into a computer')
         self.assertIn('no serial bus', self.type('dev')[1])
@@ -1055,6 +1065,10 @@ class FabricatorTest(unittest.TestCase):
                 'outpost:schematic_disk',
                 'outpost:schematic_transmitter',
                 'outpost:schematic_receiver',
+                'outpost:schematic_battery',
+                'outpost:schematic_daylight',
+                'outpost:schematic_radio',
+                'outpost:schematic_soldering_iron',
             },
         )
         for plan, item in fabricator.PLANS.items():

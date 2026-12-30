@@ -139,6 +139,7 @@ export function bodyGeometry(blocks, only) {
           const n = FACES[f].n;
           const ax = n[0] ? 0 : n[1] ? 1 : 2;
           const edge = n[ax] > 0 ? bx[ax + 3] === 1 : bx[ax] === 0;
+          if (def.model?.flat && bx[ax + 3] - bx[ax] > 0.1) continue;
           if (edge && OPAQUE[get(x + n[0], y + n[1], z + n[2])]) continue;
           face(
             x,
@@ -146,7 +147,7 @@ export function bodyGeometry(blocks, only) {
             z,
             bx,
             f,
-            paint ? paint[nth] : t[f],
+            paint ? (paint[nth].length ? paint[nth][ax] : paint[nth]) : t[f],
             false,
             def.rtiles && f === 2 ? meta & 3 : 0,
             GREENS[def.tint?.[f]],

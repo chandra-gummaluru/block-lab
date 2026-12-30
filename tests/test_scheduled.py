@@ -181,26 +181,26 @@ class ScheduledTest(unittest.TestCase):
         self.srv.mod_ids = self.srv.room.allowed_mods = None
         owner = self.conn()
         self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
-        self.msg(owner, t='worldCreate', title='Lab', settings={'worldType': 'flat'}, mods=['hello'])
+        self.msg(owner, t='worldCreate', title='Lab', settings={'worldType': 'flat'}, mods=[])
         self.msg(owner, t='worldSet', world=wid, hidden=False)
         self.msg(owner, t='groupsUpload', world=wid, data={'g01': ['ann.lee@mail.utoronto.ca']})
         ann = self.student('ann.lee@mail.utoronto.ca')
-        self.assertIsInstance(self.msg(ann, t='worldMods', world=wid, mods=['machines']), str)  # the owner's to do
+        self.assertIsInstance(self.msg(ann, t='worldMods', world=wid, mods=['assembly']), str)  # the owner's to do
         self.msg(ann, t='join', world=wid)
         ann['room'].world.chunk(0, 0)
         ann['room'].world.set_block(1, 41, 1, ann['room'].registry.B['planks'])
-        self.assertIn('Someone is in', self.msg(owner, t='worldMods', world=wid, mods=['outpost', 'machines']))
+        self.assertIn('Someone is in', self.msg(owner, t='worldMods', world=wid, mods=['assembly']))
         self.msg(ann, t='leave')
-        out = self.msg(owner, t='worldMods', world=wid, mods=['outpost', 'machines', 'nonsense'])
+        out = self.msg(owner, t='worldMods', world=wid, mods=['outpost', 'assembly', 'nonsense'])
         self.assertIn('Turned on', out[0]['message'])
-        # the outpost needs circuits
-        self.assertEqual(c.world_mods(wid), ['hello', 'circuits', 'machines', 'outpost'])
-        self.assertIn('already on', self.msg(owner, t='worldMods', world=wid, mods=['machines']))
+        self.assertEqual(c.world_mods(wid), ['assembly'], 'the outpost is in every world')
+        self.assertIn('already on', self.msg(owner, t='worldMods', world=wid, mods=['assembly']))
         self.msg(ann, t='join', world=wid)
         r = ann['room']
         r.world.chunk(0, 0)
         self.assertIn('machines:water_wheel', r.registry.B)
         self.assertIn('outpost:pump', r.registry.B)
+        self.assertEqual(r.mods.language['name'], 'MIPS assembly')
         self.assertEqual(r.world.block_name(1, 41, 1), 'planks', 'their work is kept')
 
     def test_adding_mountains_and_caves(self):

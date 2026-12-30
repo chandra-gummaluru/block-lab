@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draws the pictures of the lab books (mods/outpost/books/*.png) and of the Survival Guide (blocklab/guide/*.png)
+"""Draws the pictures of the lab books (blocklab/builtin/outpost/books/*.png) and of the Survival Guide (blocklab/guide/*.png)
 again, out of the game's own blocks.
 
 Run it from the project's folder after changing how a part looks, what it costs or what it's called:
@@ -15,7 +15,8 @@ import asyncio, base64, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT), str(ROOT / 'mods' / 'outpost')]
+OUTPOST = ROOT / 'blocklab' / 'builtin' / 'outpost'
+sys.path[:0] = [str(ROOT), str(OUTPOST)]
 PORT = 8797
 # What Lab 7's picture from the robot's camera shows: a code for each block, row by row
 CAMERA = [
@@ -49,7 +50,7 @@ KINDS = [
 
 
 def data():
-    from fabricator import ITEM_OF, COSTS, electric_menu
+    from fabricator import COSTS, ITEM_OF, MENU
     from devices import SEGMENTS
 
     names = {
@@ -66,7 +67,7 @@ def data():
         'intake': 'lake intake',
     }
     parts = []
-    for item, count, key, shown in electric_menu()[0].values():
+    for item, count, key, shown in MENU.values():
         # (terminals aren't used any more, the wireless parts aren't in the labs, and a disk isn't a block)
         if key in (None, 'terminal', 'wireless', 'disk'):
             continue
@@ -99,7 +100,7 @@ async def draw():
         await pg.goto(f'http://localhost:{PORT}/')
         await pg.wait_for_timeout(2500)
         await pg.evaluate(
-            "game.newWorld({seed:5,mode:'creative',name:'pictures',worldType:'flat',weather:false,animals:false,daylight:false,season:'none',mods:['circuits','power','outpost']})"
+            "game.newWorld({seed:5,mode:'creative',name:'pictures',worldType:'flat',weather:false,animals:false,daylight:false,season:'none',mods:['outpost']})"
         )
         await pg.evaluate(
             "Promise.all([import('/js/engine.js'), import('/js/state.js')]).then(([e, s]) => { window.near = () => s.G.online && [-1, 0, 1].every(x => [-1, 0, 1].every(z => e.getChunk(x, z))); })"
@@ -132,9 +133,9 @@ def main(only):
     for name, url in pictures.items():
         if only and name not in only:
             continue
-        (
-            ROOT / 'blocklab' / f'{name}.png' if '/' in name else ROOT / 'mods' / 'outpost' / 'books' / f'{name}.png'
-        ).write_bytes(base64.b64decode(url.split(',')[1]))
+        (ROOT / 'blocklab' / f'{name}.png' if '/' in name else OUTPOST / 'books' / f'{name}.png').write_bytes(
+            base64.b64decode(url.split(',')[1])
+        )
         print('drew', name)
 
 

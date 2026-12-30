@@ -1654,7 +1654,10 @@ export function resolveTiles(b) {
       : [id(t.side), id(t.side), id(t.top), id(t.bottom ?? t.top), id(t.side), id(t.side)];
   // a model whose boxes wear different textures (a bed)
   if (b.model?.paint && typeof t !== 'string')
-    b.paint = [b.model.paint, b.model.headPaint || b.model.paint].map(l => l.map(n => id(t[n])));
+    b.paint = [b.model.paint, b.model.headPaint || b.model.paint].map(l =>
+      // (one for each box, or three: seen from the side, from above, from the front)
+      l.map(n => (Array.isArray(n) ? n.map(v => id(t[v])) : id(t[n]))),
+    );
   // a trapdoor with more of the same door on its left (1), its right (2) or both
   if (t.join_l) b.joined = ['side', 'join_l', 'join_r', 'join_lr'].map(n => id(t[n]));
   // what grows over it: the picture close to it, and the one a little further off
@@ -2408,7 +2411,7 @@ export function modTiles(b) {
     }
     if (tileCount >= COLS * ROWS) throw new Error('No texture space left for more mod blocks');
     // pixel grids keep their exact colours
-    tile(tname, paintSpec(spec), { raw: typeof spec !== 'string' && !spec.pattern });
+    tile(tname, paintSpec(spec), { raw: typeof spec !== 'string' && !spec.pattern && !spec.graded });
     if (spec?.dead) {
       const l = { i: T[tname], on: drawGrid(spec), off: drawGrid({ ...spec, pal: { ...spec.pal, ...spec.dead } }) };
       live.push(l);

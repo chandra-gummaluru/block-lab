@@ -741,6 +741,16 @@ class HutTest(unittest.TestCase):
             any((r[0] + a, r[1], r[2] + b) in seen for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))), 'the robot'
         )
 
+    def test_it_is_a_hut_to_get_through_a_winter_in(self):
+        """Nothing soft but the beds, and shutters made as shutters."""
+        w = self.r.world
+        inside = [self.name(x, y, z) for x in range(-5, 6) for y in range(57, 66) for z in range(-33, -19)]
+        for soft in ('carpet', 'armchair', 'picture', 'potted'):
+            self.assertEqual([n for n in inside if soft in n], [])
+        self.assertEqual(sum(n == 'log_stool' for n in inside), 2)
+        shutters = [(self.name(x, y, -19), w.get_meta(x, y, -19)) for x in (-5, -2, 2, 5) for y in (59, 60)]
+        self.assertEqual(shutters, [('mahogany_shutter', 0)] * 8)
+
     def test_the_roof_is_wood_with_ivy_on_part_of_it(self):
         w = self.r.world
         name = lambda x, y, z: w.reg.blocks[w.get_block(x, y, z)].name

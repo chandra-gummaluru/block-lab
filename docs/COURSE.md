@@ -220,17 +220,17 @@ is kept in the copies folder as a `.bak` file. Changes to the template only affe
 
 ## Adding mods to a world that already exists
 
-A world keeps the mods it was made with. To turn more on later (for example the circuits and outpost mods for
-CSC258), the owner opens the **World** tab, switches them on under **Mods** and presses **Turn on**. It adds them to the
+A world keeps the mods it was made with. To turn more on later (for example Assembly Language, for the
+computer in CSC258's Lab 7), the owner opens the **World** tab, switches them on under **Mods** and presses **Turn on**. It adds them to the
 template and every group's copy straight away, when nobody is playing.
 
 Or, on the server, stop it and run:
 
 ```
-~/.blocklab-venv/bin/python -m blocklab --course ~/blocklab-csc258 --add-mods <world id> circuits,outpost,machines
+~/.blocklab-venv/bin/python -m blocklab --course ~/blocklab-csc258 --add-mods <world id> assembly
 ```
 
-(`machines` adds water wheels, windmills, lifts, carts and boats: see [MACHINES.md](MACHINES.md).)
+Circuits, electricity, the outpost's devices and machines are in every world.
 
 The world id is the name of its folder in `worlds/`. This changes the template and every group's copy; start the
 server again afterwards.
@@ -249,7 +249,7 @@ of ore, including everything the Fabricator uses.
 
 ## Books
 
-A world can have books: the ones its mods bring (the outpost's *Lab Manual*, with a chapter for each lab), your
+A world can have books: the ones its mods bring, the *Lab Manual* in *Wired to Survive* (a chapter for each lab), your
 own, and the *Survival Guide*, which every world has: how to mine, craft, cook and stay alive.
 Everything about them is on the world's **Books** tab, and any staff can change it.
 
@@ -278,7 +278,7 @@ reach their browser. The files of a mod's books are in its folder, though, so an
 
 
 The *Survival Guide* is `blocklab/guide/guide.md`. `tests/test_guide.py` checks its numbers against the game's own, so run it after changing
-a rule. The *Lab Manual* is the `outpost` mod's `books/lab1.md` to `lab7.md`, with the pictures beside them. The pictures are drawn
+a rule. The *Lab Manual* is `lab1.md` to `lab7.md` in `blocklab/builtin/outpost/books/`, with the pictures beside them. The pictures are drawn
 from the game's own blocks: after changing how a part looks or what it costs, run `python3 tools/book_pictures.py` to draw
 them again.
 
@@ -295,6 +295,9 @@ terrace (Lab 4), the lookout (Lab 5) and the fishing yard (Lab 6).
 An **irrigation channel** joined to a tank with water in it fills up, along with every channel joined to it, and keeps the farmland near it
 wet. The channels use up a cup of water every ten minutes. When the tank is empty they run dry. In *Wired to Survive* the garden tank feeds
 the ones in the greenhouse.
+
+The sols, the rations, the `/outpost` command and the *Lab Manual* are only in a world with the setting `story` at `wired-to-survive`. In other worlds
+players can craft the Fabricator, the computer, the generator and the sensors; here they can't.
 
 When it's below zero outside at the outpost, it snows instead of raining. The rain sensor and the rain barrel take drizzle and snow as rain.
 A mod with temperatures of its own can do the same: set `room.cold` to a function that says whether it's cold enough.

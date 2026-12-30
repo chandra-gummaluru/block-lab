@@ -1,0 +1,6 @@
+{
+  "id": "assembly",
+  "name": "Assembly Language",
+  "version": "1.0.0",
+  "description": "Programs for the computer, in MIPS assembly: write one in its editor, keep it on a disk and run it. With test benches for CSC258's Lab 7."
+}

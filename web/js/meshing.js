@@ -26,6 +26,7 @@ import {
   SITS,
   SKY_PASS,
   sunk,
+  topAt,
   chunks,
   getChunk,
   hash,
@@ -90,7 +91,14 @@ const neighborsReady = ch => {
 const parts = room => ({
   n: 0,
   room,
-  idx: [],
+  // the corners of the triangles, in three lists: what's always drawn; the small stuff that's left out far away (plants,
+  // ivy, the leaves inside a tree); and the walls of caves deep in the rock, which nobody outside can see
+  idx: new Uint32Array(room * 1.5),
+  ni: 0,
+  fine: new Uint32Array(room * 1.5),
+  nf: 0,
+  deep: new Uint32Array(room * 1.5),
+  nd: 0,
   pos: new Float32Array(room * 3),
   uv: new Float32Array(room * 2),
   col: new Float32Array(room * 3),
@@ -104,11 +112,30 @@ const WATER = parts(4000);
 
 function grow(o) {
   const n = parts(o.room * 2);
-  for (const k of ['pos', 'uv', 'col', 'sw', 'sk', 'lk']) {
+  for (const k of ['pos', 'uv', 'col', 'sw', 'sk', 'lk', 'idx', 'fine', 'deep']) {
     n[k].set(o[k]);
     o[k] = n[k];
   }
   o.room *= 2;
+}
+
+const SMALL = 1;
+const DEEP = 2;
+
+/** Two triangles over the four corners put down last, starting at base. of: which list they're in. turned: split along the other diagonal. */
+function face(o, base, of = 0, turned = false) {
+  const to = of === SMALL ? o.fine : of === DEEP ? o.deep : o.idx;
+  let n = of === SMALL ? o.nf : of === DEEP ? o.nd : o.ni;
+  const a = turned ? 1 : 0;
+  to[n++] = base + a;
+  to[n++] = base + a + 1;
+  to[n++] = base + a + 2;
+  to[n++] = base + a;
+  to[n++] = base + a + 2;
+  to[n++] = base + ((a + 3) & 3);
+  if (of === SMALL) o.nf = n;
+  else if (of === DEEP) o.nd = n;
+  else o.ni = n;
 }
 
 // what grows wild: it's mostly under the snow in winter
@@ -117,6 +144,54 @@ const WILD =
 const GREEN = /^(grass|turf|moss)/;
 const SPRING_FLOWERS = ['daisy', 'flower_yellow', 'bluebell', 'clover', 'flower_red', 'flower_blue', 'lupine'];
 
+// How that array is laid out, and in it: how far it is to the next cell in the direction of each face, and to the three
+// round each of the face's corners
+const M = 3;
+const SW = CHUNK + 2 * M;
+const SS = SW * SW;
+const off = (...v) => v.reduce((t, [a, b, c]) => t + a + b * SS + c * SW, 0);
+const times = (v, k) => v.map(n => n * k);
+const STEP = FACES.map(F => off(F.n));
+const CORNERS = FACES.map(F =>
+  CU.map((_, i) => {
+    const u = times(F.u, CU[i] ? 1 : -1);
+    const v = times(F.v, CV[i] ? 1 : -1);
+    return [off(F.n, u), off(F.n, v), off(F.n, u, v)];
+  }),
+);
+
+// What the mesher asks about every block, over and over. BLOCKS has it all, but no two of those records are built alike,
+// and that makes looking anything up in them slow; these all are.
+const quick = [];
+let made = null; // the list they were made from (another world has other blocks)
+
+function looksOf(id) {
+  if (made !== BLOCKS[1]) {
+    quick.length = 0;
+    made = BLOCKS[1];
+  }
+  const d = BLOCKS[id];
+  return (quick[id] ??= {
+    name: d.name,
+    liquid: !!d.liquid,
+    flat: !!d.flat,
+    form: d.form || null,
+    cross: !!d.cross,
+    log: !!d.log,
+    transparent: !!d.transparent,
+    tiles: d.tiles,
+    rtiles: d.rtiles || null,
+    tint: d.tint,
+    joined: d.joined || null,
+    paint: d.paint || null,
+    light: d.light,
+    ivy: d.ivy || null,
+    mount: d.mount || null,
+    wild: WILD.test(d.name),
+    green: GREEN.test(d.name),
+  });
+}
+
 const PAD = { id: new Uint16Array(0) }; // working space, kept from one chunk to the next
 
 function buildMesh(ch) {
@@ -124,9 +199,6 @@ function buildMesh(ch) {
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) nb.push(getChunk(ch.cx + dx, ch.cz + dz));
   // This chunk's blocks with a margin of 3 around them, up to a little above the highest one: everything below looks
   // blocks up many times over, and one flat array is much quicker than asking which chunk each one is in.
-  const M = 3;
-  const SW = CHUNK + 2 * M;
-  const SS = SW * SW;
   const SH = Math.min(HEIGHT, nb.reduce((t, c) => Math.max(t, c ? c.maxY : 0), 0) + 3);
   if (PAD.id.length < SS * HEIGHT) {
     PAD.id = new Uint16Array(SS * HEIGHT);
@@ -193,8 +265,7 @@ function buildMesh(ch) {
   const S = SOLID;
   const W = WATER;
   S.n = W.n = 0;
-  S.idx = [];
-  W.idx = [];
+  S.ni = S.nf = S.nd = W.ni = W.nf = W.nd = 0;
   const maxY = Math.min(SH - 1, ch.maxY + 1);
   const tint = ch.tint;
   const ao = [0, 0, 0, 0];
@@ -254,11 +325,12 @@ function buildMesh(ch) {
   blur(sky0, sky1, 2, SW - 2, 0, SW, 1);
   sky2.set(sky1.subarray(0, SS * SH));
   blur(sky1, sky2, 0, SW, 2, SW - 2, SW);
+  for (let i = 0, n = SS * SH; i < n; i++) if (sky2[i] * 0.9 > sky0[i]) sky0[i] = sky2[i] * 0.9;
   const skyAt = (x, y, z) => {
     if (y >= SH) return 1;
     if (y < 0) return 0;
     const i = y * SS + (z + M) * SW + x + M;
-    return Math.max(sky0[i], sky2[i] * 0.9);
+    return sky0[i];
   };
   const X0 = ch.cx * CHUNK;
   const Z0 = ch.cz * CHUNK;
@@ -372,7 +444,7 @@ function buildMesh(ch) {
               sk,
             );
           }
-          S.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          face(S, base, SMALL);
         }
       }
     plain();
@@ -382,7 +454,7 @@ function buildMesh(ch) {
   const quad = (out, pts, uvs, b, sk) => {
     const base = out.n;
     for (let i = 0; i < 4; i++) push(out, pts[i][0], pts[i][1], pts[i][2], uvs[i][0], uvs[i][1], b, 1, 1, 1, 0, sk);
-    out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    face(out, base);
   };
   // a box from (x0, y0, z0) to (x1, y1, z1) inside the block at (x, y, z), each face showing the matching part of its
   // tile
@@ -467,7 +539,7 @@ function buildMesh(ch) {
           : 'left';
   };
   // laid wire: which bit of its meta says it's joined on each of SIDES, as it would lie on the floor (LAID in
-  // mods/circuits/board.py)
+  // builtin/circuits/board.py)
   const LAID = SIDES.map(([a, b, c]) => (c < 0 ? 1 : a > 0 ? 2 : c > 0 ? 32 : a < 0 ? 64 : b > 0 ? 128 : 0));
   const allows = (v, side) => v === true || (Array.isArray(v) && v.includes(side));
   const joins = (def, x, y, z, dx, dy, dz, attr = 'connects') => {
@@ -567,7 +639,7 @@ function buildMesh(ch) {
       [a, p1, q1, r1],
     ])
       push(S, ...at(l, p, q), U(l), V(c), br, 1, 1, 1, flow ? -1 : 0, sk);
-    S.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    face(S, base);
   };
   // A pipe is glass between steel collars, so you can see the water in it. When water runs through it, its meta says
   // from which side to which.
@@ -875,8 +947,9 @@ function buildMesh(ch) {
           OPAQUE[id]
         )
           continue;
-        const def = BLOCKS[id];
-        const out = def.liquid ? W : S;
+        const def = looksOf(id);
+        const { liquid } = def;
+        const out = liquid ? W : S;
         const col9 = (x + z * CHUNK) * 9;
         if (def.flat) {
           // a flat pad lying just above the block below (lily pads)
@@ -902,27 +975,16 @@ function buildMesh(ch) {
             const [u, v] = uvs[(i + r) & 3];
             push(out, x + a, y + h, z + b, u, v, 1, 1, 1, 1, 0.3, sk);
           }
-          out.idx.push(
-            base,
-            base + 2,
-            base + 1,
-            base,
-            base + 3,
-            base + 2,
-            base,
-            base + 1,
-            base + 2,
-            base,
-            base + 2,
-            base + 3,
-          );
+          face(out, base, SMALL);
+          // and from below
+          for (const k of [0, 2, 1, 0, 3, 2]) out.fine[out.nf++] = base + k;
           continue;
         }
         const down = SITS[id] ? sunk(x, y, z, get, getM) : 0;
         const was = S.n; // on a half slab
         if (def.form) {
           const from = S.n * 3;
-          meshShape(def, x, y, z);
+          meshShape(BLOCKS[id], x, y, z);
           if (def.mount) mountPoints(mountOf(def, getM(x, y, z)), S.pos, from, x, y, z, S.n * 3);
           settle(was, down);
           continue;
@@ -935,14 +997,14 @@ function buildMesh(ch) {
           const tb = to < 0 ? 1 : tint[to + 2];
           const sk = skyAt(x, y, z);
           const skTop = skyAt(x, y + 1, z) * 0.5 + sk * 0.5;
-          if (WILD.test(def.name)) dress(LOOK.plant, x, y, z, 3);
+          if (def.wild) dress(LOOK.plant, x, y, z, 3);
           for (const [a, b] of CROSS_QUADS) {
             const base = out.n;
             push(out, x + a[0], y, z + a[1], u0, v0, 0.8, tr, tg, tb, 0, sk);
             push(out, x + b[0], y, z + b[1], u1, v0, 0.8, tr, tg, tb, 0, sk);
             push(out, x + b[0], y + 1, z + b[1], u1, v1, 1.0, tr, tg, tb, 1, skTop);
             push(out, x + a[0], y + 1, z + a[1], u0, v1, 1.0, tr, tg, tb, 1, skTop);
-            out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+            face(out, base, SMALL);
           }
           plain();
           settle(was, down);
@@ -959,7 +1021,8 @@ function buildMesh(ch) {
           const paint = def.paint?.[getM(x, y, z) & 8 && !MODEL[id]?.stages ? 1 : 0];
           // a trapdoor that's part of a wider door
           const joins = def.joined ? doorJoins(id, getM(x, y, z), x, y, z, get, getM) : 0;
-          const along = getM(x, y, z) & 1 ? 2 : 0;
+          const along = getM(x, y, z) & 1 ? 2 : 0; // (turned a quarter)
+          const flat = MODEL[id]?.flat; // a picture on a wall or the floor: only its face
           let nth = -1;
           for (const bx of boxes) {
             nth++;
@@ -973,6 +1036,7 @@ function buildMesh(ch) {
               const F = FACES[f];
               const n = F.n;
               const ax = n[0] ? 0 : n[1] ? 1 : 2;
+              if (flat && hi[ax] - lo[ax] > 0.1) continue;
               const pos = n[ax] > 0;
               const onEdge = pos ? hi[ax] === 1 : lo[ax] === 0;
               let fs;
@@ -988,6 +1052,8 @@ function buildMesh(ch) {
               let va = F.v[0] ? 0 : F.v[1] ? 1 : 2;
               let vs = F.v[va];
               let tile = paint ? paint[nth] : def.tiles[f];
+              // (one that wears different pictures: seen from the side, the top and the front)
+              if (tile.length) tile = tile[ax !== 1 && along ? 2 - ax : ax];
               if (joins && ax !== along) {
                 // its boards run across the hinge, and the frame goes round the whole door
                 if (ua !== along) [ua, us, va, vs] = [va, vs, ua, us];
@@ -1021,7 +1087,7 @@ function buildMesh(ch) {
                   fs,
                 );
               }
-              out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+              face(out, base);
               plain();
             }
           }
@@ -1032,10 +1098,10 @@ function buildMesh(ch) {
         for (let f = 0; f < 6; f++) {
           const F = FACES[f];
           const n = F.n;
-          const nid = get(x + n[0], y + n[1], z + n[2]);
+          const nid = y + n[1] < 0 ? B.bedrock : P[at + STEP[f]];
           if (nid) {
             if (OPAQUE[nid]) continue;
-            if (nid === id && def.liquid) {
+            if (nid === id && liquid) {
               if (n[1] !== 0 || waterH(x + n[0], y, z + n[2]) >= waterH(x, y, z)) continue;
             } else if (nid === id && def.transparent && !LEAFY[id])
               continue; // glass hides its inner faces
@@ -1043,55 +1109,50 @@ function buildMesh(ch) {
             // the canopy's surface you can see this face through its gaps; deeper inside a tree nothing can, so it is
             // skipped
             else if (LEAFY[id] && LEAFY[nid] && !canopyEdge(x + n[0], y + n[1], z + n[2])) continue;
-            else if (def.liquid && !BLOCKS[nid].transparent) continue;
+            else if (liquid && !BLOCKS[nid].transparent) continue;
           }
           const fm = def.rtiles ? getM(x, y, z) & 3 : 0;
           // a log on its side: 1 east and west, 2 north and south; 3: bark all round
           const lies = def.log ? (getM(x, y, z) >> 2) & 3 : 0;
           const along = lies === 1 ? 0 : 2;
           const tid = def.rtiles ? def.rtiles[fm][f] : lies ? def.tiles[lies < 3 && n[along] ? 2 : 0] : def.tiles[f];
-          const [u0, v0, u1, v1] = tileUV(tid);
+          const uv = tileUV(tid); // (taken apart by hand: this runs for every face there is)
+          const u0 = uv[0];
+          const v0 = uv[1];
+          const u1 = uv[2];
+          const v1 = uv[3];
           const fc = F.c;
           // the grain of a log runs along it; a facing block's top turns so its upper edge points to the front
           const rot =
             def.rtiles && f === 2 ? fm : def.rtiles && f === 3 ? (4 - fm) & 3 : lies && lies < 3 && F.u[along] ? 1 : 0;
-          const px = x + n[0];
-          const py = y + n[1];
-          const pz = z + n[2];
-          const fs = skyAt(px, py, pz);
+          const fs = y + n[1] < 0 ? 0 : sky0[at + STEP[f]];
           for (let i = 0; i < 4; i++) {
-            if (def.liquid) {
+            if (liquid) {
               ao[i] = 3;
               vsk[i] = fs;
               continue;
             }
-            const du = CU[i] ? 1 : -1;
-            const dv = CV[i] ? 1 : -1;
-            const ax = px + F.u[0] * du;
-            const ay = py + F.u[1] * du;
-            const az = pz + F.u[2] * du;
-            const bx = px + F.v[0] * dv;
-            const by = py + F.v[1] * dv;
-            const bz = pz + F.v[2] * dv;
-            const cx2 = ax + F.v[0] * dv;
-            const cy2 = ay + F.v[1] * dv;
-            const cz2 = az + F.v[2] * dv;
-            const s1 = OPAQUE[get(ax, ay, az)];
-            const s2 = OPAQUE[get(bx, by, bz)];
-            const cc = OPAQUE[get(cx2, cy2, cz2)];
+            // the two cells beside this corner, and the one diagonally over from it
+            const q = CORNERS[f][i];
+            const a = at + q[0];
+            const b = at + q[1];
+            const c = at + q[2];
+            const s1 = a < 0 ? 1 : OPAQUE[P[a]];
+            const s2 = b < 0 ? 1 : OPAQUE[P[b]];
+            const cc = c < 0 ? 1 : OPAQUE[P[c]];
             ao[i] = s1 && s2 ? 0 : 3 - (s1 + s2 + cc);
             let s = fs;
             let n2 = 1; // average the sky of the open cells around this corner
             if (!s1) {
-              s += skyAt(ax, ay, az);
+              s += sky0[a];
               n2++;
             }
             if (!s2) {
-              s += skyAt(bx, by, bz);
+              s += sky0[b];
               n2++;
             }
             if (!cc && !(s1 && s2)) {
-              s += skyAt(cx2, cy2, cz2);
+              s += sky0[c];
               n2++;
             }
             vsk[i] = s / n2;
@@ -1101,13 +1162,13 @@ function buildMesh(ch) {
           const tg = to < 0 ? 1 : tint[to + 1];
           const tb = to < 0 ? 1 : tint[to + 2];
           const base = out.n;
-          const wh = def.liquid ? waterH(x, y, z) : 1;
+          const wh = liquid ? waterH(x, y, z) : 1;
           const leafSway = LEAFY[id] ? 0.35 : 0;
-          const lake = def.liquid && f === 2 && y === roof[(z + M) * SW + x + M];
+          const lake = liquid && f === 2 && y === roof[(z + M) * SW + x + M];
           if (LEAFY[id]) {
             dress(id === B.leaves ? LOOK.leaves : LOOK.needles, x, y, z, f, !get(x, y + 1, z));
             if (f === 2 && nid) look[1] = 0;
-          } else if (!def.liquid) dress(GREEN.test(def.name) ? LOOK.grass : 0, x, y, z, f, true);
+          } else if (!liquid) dress(def.green ? LOOK.grass : 0, x, y, z, f, true);
           for (let i = 0; i < 4; i++) {
             const vx = F.o[0] + F.u[0] * CU[i] + F.v[0] * CV[i];
             let vy = F.o[1] + F.u[1] * CU[i] + F.v[1] * CV[i];
@@ -1137,8 +1198,12 @@ function buildMesh(ch) {
               vsk[i],
             );
           }
-          if (ao[0] + ao[2] < ao[1] + ao[3]) out.idx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
-          else out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          face(
+            out,
+            base,
+            LEAFY[id] && LEAFY[nid] ? SMALL : fs === 0 && y < roof[(z + M) * SW + x + M] - 10 ? DEEP : 0,
+            ao[0] + ao[2] < ao[1] + ao[3],
+          );
           plain();
         }
       }
@@ -1161,7 +1226,7 @@ function buildMesh(ch) {
         push(S, x + q[0], y + 1, z + q[1], u1, v0, 0.8, 1, 1, 1, 0, sk);
         push(S, x + q[0], y + 2, z + q[1], u1, v1, 1, 1, 1, 1, 1, sk);
         push(S, x + p[0], y + 2, z + p[1], u0, v1, 1, 1, 1, 1, 1, sk);
-        S.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        face(S, base, SMALL);
       }
       plain();
     }
@@ -1246,19 +1311,50 @@ function buildMesh(ch) {
       ch[k] = null;
     }
   const make = (o, mat) => {
-    if (!o.idx.length) return null;
+    const count = o.ni + o.nf + o.nd;
+    if (!count) return null;
+    // small numbers for the graphics card: a forest is millions of corners
     const g = new THREE.BufferGeometry();
-    for (const [name, from, size] of [
-      ['position', o.pos, 3],
-      ['uv', o.uv, 2],
-      ['color', o.col, 3],
-      ['sway', o.sw, 1],
-      ['sky', o.sk, 1],
-      ['look', o.lk, 4],
-    ])
-      g.setAttribute(name, new THREE.BufferAttribute(from.slice(0, o.n * size), size, name === 'look'));
-    g.setIndex(o.idx);
-    g.computeBoundingSphere();
+    const col = new Uint8Array(o.n * 4);
+    const uv = new Uint16Array(o.n * 2);
+    const sw = new Int8Array(o.n * 4);
+    for (let i = 0; i < o.n; i++) {
+      const c = i * 4;
+      const p = i * 3;
+      col[c] = Math.min(255, o.col[p] * 255);
+      col[c + 1] = Math.min(255, o.col[p + 1] * 255);
+      col[c + 2] = Math.min(255, o.col[p + 2] * 255);
+      col[c + 3] = 255;
+      sw[c] = o.sw[i] * 127;
+      uv[i * 2] = o.uv[i * 2] * 65535 + 0.5;
+      uv[i * 2 + 1] = o.uv[i * 2 + 1] * 65535 + 0.5;
+    }
+    const drop = function () {
+      this.array = null; // the graphics card has it now
+    };
+    for (const [name, from, size, whole] of [
+      ['position', o.pos.slice(0, o.n * 3), 3],
+      ['uv', uv, 2, true],
+      ['color', col, 4, true],
+      ['sway', sw, 4, true],
+      ['look', o.lk.slice(0, o.n * 4), 4, true],
+      ['sky', o.sk.slice(0, o.n), 1],
+    ]) {
+      const a = new THREE.BufferAttribute(from, size, !!whole);
+      if (whole) a.onUpload(drop);
+      g.setAttribute(name, a);
+    }
+    const idx = o.n < 65536 ? new Uint16Array(count) : new Uint32Array(count);
+    idx.set(o.idx.subarray(0, o.ni));
+    idx.set(o.fine.subarray(0, o.nf), o.ni);
+    idx.set(o.deep.subarray(0, o.nd), o.ni + o.nf);
+    g.setIndex(new THREE.BufferAttribute(idx, 1));
+    g.index.onUpload(drop);
+    // how many of them to draw: all, all but the deep ones, and only the first list
+    g.counts = [count, o.ni + o.nf, o.ni];
+    // round the whole of it, which is quicker than measuring
+    const half = SH / 2;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(CHUNK / 2, half, CHUNK / 2), Math.hypot(half, CHUNK * 0.75));
     const m = new THREE.Mesh(g, mat);
     m.position.set(ch.cx * CHUNK, 0, ch.cz * CHUNK);
     m.matrixAutoUpdate = false;
@@ -1267,6 +1363,7 @@ function buildMesh(ch) {
     return m;
   };
   ch.mesh = make(S, solidMat);
+  ch.mesh?.geometry.setDrawRange(0, ch.mesh.geometry.counts[ch.less ?? 1]);
   ch.water = make(W, waterMat);
   ch.dirty = false;
 }
@@ -1279,6 +1376,20 @@ export function disposeChunk(ch) {
       ch[k].geometry.dispose();
     }
   chunks.delete(key(ch.cx, ch.cz));
+}
+
+const FINE = 5; // chunks: from here on the small stuff is left out
+const NEAR = 3; // and from here on what's deep underground, unless you're down there
+
+function detail(pcx, pcz) {
+  const under = topAt(Math.floor(player.pos.x), Math.floor(player.pos.z)) - player.pos.y > 8;
+  for (const ch of chunks.values()) {
+    const g = ch.mesh?.geometry;
+    if (!g) continue;
+    const d = Math.max(Math.abs(ch.cx - pcx), Math.abs(ch.cz - pcz));
+    ch.less = under || d < NEAR ? 0 : d < FINE ? 1 : 2;
+    g.setDrawRange(0, g.counts[ch.less]);
+  }
 }
 
 export const dirtyQueue = new Set();
@@ -1325,6 +1436,7 @@ export function updateChunks() {
       if (performance.now() - t0 > 6) break;
     }
   }
+  if (unloadTick % 10 === 0) detail(pcx, pcz);
   if (++unloadTick % 60 === 0) {
     const lim = G.RENDER_DIST + 3;
     for (const ch of [...chunks.values()])

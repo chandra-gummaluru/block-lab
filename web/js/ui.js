@@ -2,26 +2,13 @@
 import { G } from './state.js';
 import './survival.js'; // load order: the module before this one runs first
 
-import {
-  BLOCKS,
-  DAY_LENGTH,
-  ITEMS,
-  RECIPES,
-  SEED,
-  STATIONS,
-  toolDur,
-  cap,
-  fits,
-  hooks,
-  matchRecipe,
-  settings,
-  tickCount,
-} from './engine.js';
+import { BLOCKS, DAY_LENGTH, ITEMS, RECIPES, STATIONS, toolDur, fits, hooks, matchRecipe, settings } from './engine.js';
 
 import { ICONS, icon } from './icons.js';
 import { buildSpiral } from './meshing.js';
 import { canvas, shaderTime } from './render.js';
-import { settle, initAudio, setWeather, uiClick } from './weather.js';
+import { seasonName } from './seasons.js';
+import { settle, initAudio, setVolume, setWeather, uiClick, weatherLabel } from './weather.js';
 import { FRESH_STATS, keys, player } from './player.js';
 import { addItem, canAdd, packSlots, pour, roomOn, selectSlot, stackMax, usableSlots } from './inventory.js';
 import { dropAtFeet, mouse, nameTarget, pickBlock, spawnDrop, throwHeld } from './interaction.js';
@@ -797,17 +784,30 @@ export function showScreen(id) {
     $(s).classList.toggle('hidden', s !== id);
 }
 
+const partOfDay = () =>
+  ['morning', 'midday', 'afternoon', 'evening', 'night', 'night', 'night', 'night'][Math.floor(G.dayTime * 8) % 8];
+
 export function pause() {
-  $('quitBtn').textContent = G.away ? 'Leave the tutorial' : net.single ? 'Save and quit to title' : 'Leave world';
+  const others = [...net.others.values()].map(o => o.info.name);
+  $('pauseWorld').textContent = G.away ? 'Tutorial' : G.place?.title || 'Paused';
+  $('pauseNow').textContent = [
+    G.place?.group && !G.away ? `Group ${G.place.group}` : '',
+    others.length ? `with ${others.length > 3 ? `${others.length} others` : others.join(', ')}` : '',
+    seasonName(),
+    partOfDay(),
+    weatherLabel().toLowerCase(),
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  $('quitBtn').textContent = G.away ? 'Leave tutorial' : 'Leave world';
+  $('fullBtn').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen';
   G.state = 'paused';
   keys.clear();
   mouse.left = mouse.right = false;
   if (locked()) document.exitPointerLock();
   showScreen('pause');
-  $('rdVal').textContent = G.RENDER_DIST;
-  $('soundBtn').textContent = G.soundOn ? 'On' : 'Off';
-  $('pauseInfo').textContent =
-    `${net.single && !G.away ? `Seed ${SEED} · ${cap(settings.worldType)} world · tick ${tickCount}. ` : ''}${G.away ? '' : 'The world is saved automatically.'}`;
+  showPrefs();
+  $('pauseInfo').textContent = G.away ? '' : 'The world is saved automatically.';
   save();
 }
 
@@ -1267,21 +1267,55 @@ $('respawnBtn').onclick = () => {
 
 $('quitBtn').onclick = () => quitToTitle();
 
-$('rdMinus').onclick = () => {
-  G.RENDER_DIST = Math.max(2, G.RENDER_DIST - 1);
-  buildSpiral();
-  $('rdVal').textContent = G.RENDER_DIST;
+// ----- the sliders of the pause menu, kept in this browser -----
+const PREFS = {
+  View: { get: () => G.RENDER_DIST, set: v => (G.RENDER_DIST = v), say: v => (v < 5 ? 'near' : v < 8 ? 'mid' : 'far') },
+  Sound: { get: () => G.volume * 100, set: v => (G.volume = v / 100), say: v => (v ? `${v}%` : 'off') },
+  Mouse: { get: () => G.mouseSpeed * 100, set: v => (G.mouseSpeed = v / 100), say: v => `${v}%` },
 };
+const PREFS_KEY = 'blocklab.prefs';
 
-$('rdPlus').onclick = () => {
-  G.RENDER_DIST = Math.min(12, G.RENDER_DIST + 1);
-  buildSpiral();
-  $('rdVal').textContent = G.RENDER_DIST;
-};
+function showPrefs() {
+  for (const [k, p] of Object.entries(PREFS)) {
+    const el = $(`pref${k}`);
+    const v = Math.round(p.get());
+    el.value = v;
+    el.style.setProperty('--at', `${((v - el.min) / (el.max - el.min)) * 100}%`);
+    $(`say${k}`).textContent = p.say(v);
+  }
+}
 
-$('soundBtn').onclick = () => {
-  G.soundOn = !G.soundOn;
-  $('soundBtn').textContent = G.soundOn ? 'On' : 'Off';
+for (const [k, p] of Object.entries(PREFS))
+  $(`pref${k}`).oninput = e => {
+    p.set(+e.target.value);
+    if (k === 'View') buildSpiral();
+    if (k === 'Sound') setVolume();
+    showPrefs();
+    try {
+      localStorage.setItem(
+        PREFS_KEY,
+        JSON.stringify(Object.fromEntries(Object.entries(PREFS).map(([n, q]) => [n, q.get()]))),
+      );
+    } catch {
+      // private windows may not keep anything
+    }
+  };
+
+try {
+  const kept = JSON.parse(localStorage.getItem(PREFS_KEY)) || {};
+  for (const [k, p] of Object.entries(PREFS)) if (Number.isFinite(kept[k])) p.set(kept[k]);
+} catch {
+  // nothing kept
+}
+
+$('fullBtn').onclick = async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch {
+    toast("This browser doesn't allow full screen here");
+  }
+  $('fullBtn').textContent = document.fullscreenElement ? 'Leave full screen' : 'Full screen';
 };
 
 document.querySelectorAll('[data-time]').forEach(
@@ -1371,8 +1405,8 @@ addEventListener('blur', () => {
 addEventListener('mousemove', e => {
   if (G.state === 'playing') {
     if (needsClick()) return;
-    player.yaw -= e.movementX * 0.0025;
-    player.pitch -= e.movementY * 0.0025;
+    player.yaw -= e.movementX * 0.0025 * G.mouseSpeed;
+    player.pitch -= e.movementY * 0.0025 * G.mouseSpeed;
     player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch));
   } else if (G.state === 'inventory') {
     const c = $('cursorStack');

@@ -32,7 +32,7 @@ import time
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 
-from . import emails, books
+from . import books, emails, mods
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -943,43 +943,46 @@ class Course:
         return got['title']
 
     def world_mods(self, wid):
-        """The ids of the mods turned on in a world."""
+        """The ids of the mods turned on in a world (besides what every world has)."""
         return self._template_facts(wid)[1]
+
+    def world_story(self, wid):
+        """Which story a world's labs tell, or None."""
+        return self._template_facts(wid)[3]
 
     def world_land(self, wid):
         """The landscape laid over a world's terrain (see land.py), or None."""
         return self._template_facts(wid)[2]
 
     def _template_facts(self, wid):
-        """(when its template changed, its mods, its land). Read again only when the file changes."""
+        """(when its template changed, its mods, its land, its story). Read again only when the file changes."""
         f = self.world_dir(wid) / 'template.json'
         try:
             when = f.stat().st_mtime
         except OSError:
-            return (0, [], None)
+            return (0, [], None, None)
         got = self._mods.get(wid)
         if not got or got[0] != when:
             data = read_json(f, {})
-            got = self._mods[wid] = (
-                when,
-                [m['id'] for m in data.get('mods', [])],
-                (data.get('settings') or {}).get('land'),
-            )
+            on, settings = mods.settle((m['id'] for m in data.get('mods', [])), data.get('settings') or {})
+            got = self._mods[wid] = (when, on, settings.get('land'), settings.get('story'))
         return got
 
-    def turn_on_mods(self, wid, mods):
+    def turn_on_mods(self, wid, new_mods):
         """Turn on mods ({id: version}) in a world's template and every group's copy. None of them may be open.
         Returns the ones that were new.
         """
         self.world(wid)
         d = self.world_dir(wid)
-        new = [m for m in mods if m not in self.world_mods(wid)]
+        new = [m for m in new_mods if m not in self.world_mods(wid)]
         for f in (d / 'template.json', *sorted((d / 'copies').glob('*.json'))):
             data = read_json(f, None)
             if not isinstance(data, dict):
                 continue
             have = {m['id'] for m in data.get('mods', [])}
-            data['mods'] = data.get('mods', []) + [{'id': m, 'version': v} for m, v in mods.items() if m not in have]
+            data['mods'] = data.get('mods', []) + [
+                {'id': m, 'version': v} for m, v in new_mods.items() if m not in have
+            ]
             tmp = f.with_suffix('.tmp')
             tmp.write_text(json.dumps(data, separators=(',', ':')), encoding='utf-8')
             os.replace(tmp, f)
@@ -1097,9 +1100,9 @@ class Course:
     def own_books(self, wid):
         return self.world_dir(wid) / 'books'
 
-    def shelf(self, wid, mods):
-        """A world's books. mods: the ones on disk, {id: (folder, manifest)}."""
-        return books.shelf(mods, self.world_mods(wid), self.own_books(wid))
+    def shelf(self, wid, found):
+        """A world's books. found: the mods on disk, {id: (folder, manifest)}."""
+        return books.shelf(found, [*mods.ORDER, *self.world_mods(wid)], self.own_books(wid), self.world_story(wid))
 
     def book_settings(self, wid):
         """{book: {'off': True, 'chapters': {chapter: {'how': 'closed' | 'open' | 'date' | 'sections', 'at',

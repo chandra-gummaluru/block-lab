@@ -89,6 +89,9 @@ export function tick() {
 
 export function frame(now) {
   requestAnimationFrame(frame);
+  // a screen that shows 120 pictures a second gets every other one: drawing them all only makes a laptop hot, and a hot
+  // laptop slows down
+  if (now - last < 10.5) return;
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   fpsAcc += dt;

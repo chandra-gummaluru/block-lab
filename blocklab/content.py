@@ -9,7 +9,7 @@ Workstation recipes are {"station": name, "in": [[item, count], ...], "out": [it
 its shaped recipes (recipes.json).
 """
 
-from . import kitchen
+from . import decor, kitchen
 
 # ----- wood: real species. The first five grow in the world already (their logs exist under these names). -----
 WOODS = [
@@ -518,6 +518,7 @@ def build(reg):
     g.kitchen()
     g.homely()
     g.ivy()
+    decor.add(g, WOODS)
     # (what's new goes last: the numbers of the ones before it stay the same)
     return g
 

@@ -142,7 +142,11 @@ class BooksTest(unittest.TestCase):
                     books={MANUAL: {'chapters': {'lab7': {'how': 'open'}}}},
                 ),
             )
-        self.assertEqual(list((ROOT / 'mods' / 'outpost').glob('assets/*')), [], 'anyone can fetch what is in assets/')
+        self.assertEqual(
+            list((ROOT / 'blocklab' / 'builtin' / 'outpost').glob('assets/*')),
+            [],
+            'anyone can fetch what is in assets/',
+        )
 
     def test_by_section_and_opening_while_they_play(self):
         self.opens(lab1={'how': 'sections', 'sections': {'PRA0101': self.at(-1), 'PRA0102': self.at(60)}})

@@ -14,10 +14,11 @@ from heapq import heappop, heappush
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path[:0] = [str(ROOT), str(ROOT / 'mods' / 'outpost')]
+sys.path[:0] = [str(ROOT), str(ROOT / 'blocklab' / 'builtin' / 'outpost')]
 import numpy as np
-from blocklab.land import clearing
+from blocklab.land import Wilds, clearing
 from blocklab.room import Room
+from blocklab.trees import grow
 
 # what's written on the map in the house: a name, where, whether it's a place or water, and on which side of its mark
 # the name goes
@@ -48,6 +49,7 @@ class Site:
                 self.w.chunk(cx, cz)
         self.top = {}  # (x, z) -> the ground's height, where it has been changed
         self.hidden = set()  # built cells above the ground that cables may go through: inside the thick walls
+        self.outlets = []  # where people start laying cable: nothing falls across there
         self.solid = set()  # built cells that cables mustn't go through
         # cell -> net, for cells that belong to a net (its wires, and the parts it joins)
         self.owner = {'wire': {}, 'pipe': {}}
@@ -144,6 +146,7 @@ class Site:
         and runs through the walls and the ground like the others.
         """
         self.plug(net, (x, y, z), {N: 4, E: 1, S_: 5, W: 0}[back], '')
+        self.outlets.append((x, z))
 
     def lead(self, net, cell, part):
         """For a machine with its pin on its side: a wire on the floor beside it, and the cable from under that."""
@@ -404,7 +407,7 @@ def build(site):
     import fabricator
 
     s, rnd, pick = site, site.rnd, site.pick
-    SHELF = fabricator.electric_menu()[2]
+    SHELF = fabricator.CHEST
     near = lambda x, z: float(clearing(np.array([float(x)]), np.array([float(z)]), SEED)[0])
     noise = lambda x, z, k=0: (
         s.w.gen.land and float(__import__('blocklab.noise', fromlist=['noise2']).noise2(x / 6, z / 6, SEED + 77 + k))
@@ -820,7 +823,7 @@ def build(site):
             s.set(x, 60, z, 'white_concrete_slab', 1)
     for x in (-5, -2, 2, 5):
         for y in (59, 60):
-            s.set(x, y, south, 'mahogany_trapdoor', 4 | N)
+            s.set(x, y, south, 'mahogany_shutter', N)
     for x in range(-3, 2):  # firewood along the back
         for y in (58, 59):
             s.set(x, y, north, *ALONG)
@@ -873,8 +876,6 @@ def build(site):
     s.set(4, 63, -23, 'mahogany_door', E | 8)
     for x in (1, -1, -3):
         s.set(x, 63, z1, 'teak_shelves', S_)
-    for z in (-23, -22, -21):
-        s.set(0, 62, z, 'blue_carpet')
     dk = range(-25, -19)
     for x in range(5, 9):
         for z in dk:
@@ -978,24 +979,20 @@ def build(site):
     state = s.room.mods.mods['outpost'].outpost['state']()
     rack(-24, fabricator.scrap(state.pop('materials')))
     state['unpacked'] = True
-    # and the books, set into the wall over the armchairs, across from the schematics: a shelf for each person, which
+    # and the books, set into the wall over the stools, across from the schematics: a shelf for each person, which
     # fills up as the labs open (books.py)
     for z in (-23, -22, -21):
         s.set(-5, 60, z, 'bookshelf', W)
-    # what makes it a home: a corner to read in, under the window beside the book, with a rug and two armchairs by the
-    # stove; plants, pictures, and a chest for people's own things
-    s.set(-4, 58, -22, 'red_armchair', W)
-    s.set(-3, 58, -21, 'green_armchair', S_)
-    s.set(-4, 58, -21, 'potted_fern')
-    for x in range(-3, 2):
-        for z in (-24, -23, -22):
-            s.set(x, 58, z, 'orange_carpet' if z == -23 and -3 < x < 1 else 'red_carpet')
+    # it's a hut to get through a winter in: two sawn logs to sit on by the stove, what they've stored, and what they
+    # use hung on the walls. Nothing soft but the beds
+    s.set(-4, 58, -22, 'log_stool')
+    s.set(-3, 58, -21, 'log_stool')
+    s.set(-4, 58, -21, 'sack')
     s.set(4, 58, -27, 'spruce_chest', E)
-    s.set(4, 58, -26, 'potted_fern')
-    s.set(0, 59, -27, 'potted_flower')
-    s.set(-4, 58, -31, 'potted_flower')
-    s.set(-4, 60, -29, 'picture', W)
-    s.set(-2, 60, -21, 'picture', S_)
+    s.set(4, 58, -26, 'crate')
+    s.set(-4, 58, -31, 'bucket')
+    s.set(-4, 60, -29, 'dried_herbs', W)
+    s.set(-2, 60, -21, 'coiled_rope', S_)
     for z in (-28, -27, -26):  # a map of the whole valley, on the wall by the table
         for y in (59, 60):
             s.set(4, y, z, 'wall_map', E)
@@ -1391,6 +1388,11 @@ def build(site):
     s.set(-5, s.H(-5, -19) + 1, -19, 'barrel')
     for x in (-4, -3):
         s.set(x, 58, -19, 'spruce_bench', N)
+    # what hangs out here: snowshoes by the door, and a net to mend
+    s.set(1, 59, -19, 'snowshoes', N)
+    s.set(-1, 59, -19, 'fishing_net', N)
+    s.set(3, 58, -19, 'wood_pile', N)
+    s.set(4, 58, -19, 'crate')
     # a place to sit by the fire: a round of gravel built out over the water's edge, with a kerb of rubble and a low
     # wall on the lake side, a bench and logs round it, and a pole over the fire to hang a pot from
     fire = (-3, -13)
@@ -1435,9 +1437,10 @@ def build(site):
     for x in (-4, -3, -2):
         s.set(x, fy + 1, -16, 'spruce_log', 4)
     for x, z, b in (
-        (-1, -11, 'spruce_log'),
-        (-5, -10, 'spruce_log'),
-        (0, -12, 'spruce_log'),
+        (-1, -11, 'log_stool'),
+        (-5, -10, 'log_stool'),
+        (0, -12, 'log_stool'),
+        (-1, -15, 'bucket'),
         (-5, -16, 'fern'),
         (-1, -16, 'flower_yellow'),
     ):
@@ -1453,7 +1456,7 @@ def build(site):
             s.set(6, fy + y, z, 'spruce_fence')
     for z, k in ((-14, 2), (-13, 2), (-12, 1)):
         for y in range(k):
-            s.set(6, fy + 1 + y, z, 'spruce_log', 4)
+            s.set(6, fy + 1 + y, z, 'wood_pile', W)
     s.clear(5, -10)
     s.ground(5, -10, fy)
     s.set(5, fy + 1, -10, 'spruce_log')
@@ -1693,36 +1696,6 @@ def build(site):
             if len(up) == 1 or len(up) == 2 and (up[1] - up[0]) % 2:
                 s.set(x, h + 1, z, 'turf_stairs', up[0])
 
-    def limb(p, q, r0, r1):
-        """Wood along a line, thinner toward its end."""
-        out, m = set(), max(2, int(math.dist(p, q) * 2))
-        for i in range(m + 1):
-            c = [a + (b - a) * i / m for a, b in zip(p, q)]
-            w_ = r0 + (r1 - r0) * i / m
-            e = math.ceil(w_)
-            out |= {
-                (x, y, z)
-                for x in range(round(c[0]) - e, round(c[0]) + e + 1)
-                for y in range(round(c[1]) - e, round(c[1]) + e + 1)
-                for z in range(round(c[2]) - e, round(c[2]) + e + 1)
-                if math.dist((x, y, z), c) <= w_
-            }
-        return out
-
-    def leaves(clumps, leaf):
-        for (cx, cy, cz), (rx, ry) in clumps.items():
-            for x in range(int(cx - rx) - 1, int(cx + rx) + 2):
-                for y in range(int(cy - ry) - 1, int(cy + ry) + 2):
-                    for z in range(int(cz - rx) - 1, int(cz + rx) + 2):
-                        q = (
-                            ((x - cx) / rx) ** 2
-                            + ((y - cy) / ry) ** 2
-                            + ((z - cz) / rx) ** 2
-                            + (noise(x * 1.7 + y, z * 1.7 - y * 1.3, 25) - 0.5) * 1.1
-                        )
-                        if q < 1 and s.get(x, y, z) == 'air':
-                            s.set(x, y, z, leaf)
-
     # the house, the greenhouse, the labs' places, the cave, and the paths between them
     taken = [
         (-10, -35, 10, -8),
@@ -1737,75 +1710,67 @@ def build(site):
         (17, -16, 27, -7),
         (-4, -18, 6, 0),
     ]
-    grown = []
+    grown = []  # (x, z, how much room it has, its cells: {place: block})
+    soft = {*plants, 'air', 'turf_stairs', 'leaves', 'spruce_leaves'}
+    in_taken = lambda x, z, m=0: any(a - m <= x <= c + m and b - m <= z <= d + m for a, b, c, d in taken)
 
-    def plant(x, z, old):
-        """One tree, if there's room for it: an old one, thick and tall, or an ordinary one."""
-        w0 = 2 if old else 1
-        spot = [(x + i, z + k) for i in range(-w0, w0 + 1) for k in range(-w0, w0 + 1)]
-        m = 2 if old else 1
-        if any(math.dist((x, z), g[:2]) < (10 if old and g[2] else 5 if old or g[2] else 3.7) for g in grown) or any(
-            a - m <= x <= c + m and b - m <= z <= d + m for a, b, c, d in taken
-        ):
-            return
-        if any((x + i, z + k) in s.open for i in range(-m, m + 1) for k in range(-m, m + 1)):
-            return
+    def plant(x, z, big=False):
+        """One tree, if there's room for the whole of it: what grows in that part of the forest (worldgen.py), or an old
+        one. A tree that would have to lose a part doesn't grow there.
+        """
+        key = s.w.biome_at(x, z)['key']
+        # firs keep together, here as in the rest of the forest
+        firs = (
+            key in ('taiga', 'snowy_taiga', 'mountains')
+            or noise(x / 2.2, z / 2.2, 88) + rnd.uniform(-0.12, 0.12) > 0.52
+        )
+        if big:
+            kind, wood, leaf, room = (
+                ('old fir', 'spruce_log', 'spruce_leaves', 5) if firs else ('old oak', 'log', 'leaves', 6)
+            )
+        else:
+            kind, wood, leaf, room = s.w.gen.tree_kind('taiga' if firs else 'forest', rnd.random(), x, z)
+            if kind.startswith('old'):
+                return
+        r = random.Random(rnd.random())
+        foot = 2 if big else 0
+        spot = [(x + i, z + k) for i in range(-foot, foot + 1) for k in range(-foot, foot + 1)]
         if (
-            any(wet(*c) or s.get(c[0], s.H(*c), c[1]) not in ('grass', 'dirt', 'sand') for c in spot)
+            any(math.dist((x, z), g[:2]) < max(room, g[2]) for g in grown)
+            or any(in_taken(*c, 1) or c in s.open or c in bare or wet(*c) for c in spot)
+            or any(s.get(a, s.H(a, b), b) not in ('grass', 'dirt', 'sand') for a, b in spot)
             or max(s.H(*c) for c in spot) - min(s.H(*c) for c in spot) > 2
             or lake(x, z) < 1.06
         ):
             return
-        # another tree's
-        if any(s.get(x + i, s.H(x + i, z + k) + 2, z + k).endswith('log') for i in range(-2, 3) for k in range(-2, 3)):
+        t, g = grow(kind, r), s.H(x, z) + 1
+        at = lambda c: (x + c[0], g + c[1], z + c[2])
+        cells = {at(c): (leaf,) for c in t.leaves}
+        # (the roots go down to the ground, and no further)
+        cells |= {at(c): (wood, 12 if limb else 0) for c, limb in t.wood.items() if g + c[1] > s.H(x + c[0], z + c[2])}
+        if any(
+            s.get(*c) not in soft or in_taken(c[0], c[2]) or (c[0], c[2]) in s.open and c[1] < s.H(c[0], c[2]) + 6
+            for c in cells
+        ):
             return
-        grown.append((x, z, old))
-        g = s.H(x, z)
-        fir = rnd.random() < 0.5
-        tall, clumps = set(), {}
-        a = rnd.random() * math.tau
-        if old:
-            fell(x - 1, x + 1, z - 1, z + 1)
-        h = rnd.randrange(13, 20) if old else rnd.randrange(7, 14)
-        r0 = 0.75 + h / 30 if old else 0.4
-        for y in range(g - 2, g + h):
-            w_ = (r0 + (0.9 * math.exp(-(y - g) / 1.3) if old else 0)) * (1 - 0.5 * (y - g) / h) if old else 0.5
-            tall |= {
-                (x + i, y, z + k)
-                for i in range(-2, 3)
-                for k in range(-2, 3)
-                if math.hypot(i, k) < w_ and y > s.H(x + i, z + k)
-            }
-        if fir:
-            for k in range(6 if old else 4):
-                clumps[(x, g + h * ((0.34 + 0.13 * k) if old else (0.4 + 0.2 * k)), z)] = (
-                    (4.6 - 0.7 * k, 1.8) if old else (3 - 0.55 * k, 1.5)
-                )
-        elif old:
-            for k in range(3):
-                b = a + k * math.tau / 3 + rnd.random()
-                y = g + h * (0.58 + 0.09 * k)
-                q = (x + 4 * math.cos(b), y + 2, z + 4 * math.sin(b))
-                tall |= limb((x, y, z), q, 0.9, 0.5)
-                clumps[q] = (3.3, 2.4)
-            clumps[(x, g + h, z)] = (3.9, 3)
-        else:
-            clumps[(x, g + h, z)] = (rnd.uniform(2.5, 3.4), rnd.uniform(2, 2.8))
-        bark = 'spruce_log' if fir else 'birch_log' if not old and rnd.random() < 0.22 else 'log'
-        for c in tall:
-            if s.get(*c) in plants or s.get(*c) == 'turf_stairs' or s.get(*c).endswith('leaves'):
-                s.set(*c, bark, 12)
-        leaves(clumps, 'spruce_leaves' if fir else 'leaves')
+        for c, b in cells.items():
+            if len(b) > 1 or s.get(*c) in ('air', *plants):
+                s.set(*c, *b)
+        grown.append((x, z, room, cells))
 
-    for old, tries, reach in ((True, 1500, 34), (False, 14000, 50)):
-        for _ in range(tries):
-            a, d = rnd.random() * math.tau, 12 + rnd.random() * reach
-            plant(round(2 + d * math.cos(a)), round(-14 + d * 1.0 * math.sin(a)), old)
+    x0_, z0_, x1_, z1_ = Wilds.PLANTED
+    spot_in = lambda: (rnd.randrange(x0_, x1_), rnd.randrange(z0_, z1_))
+    for _ in range(1500):
+        plant(*spot_in(), big=True)
+    for _ in range(9000):
+        x, z = spot_in()
+        if near(x, z) > 1 or rnd.random() < 0.3:  # few of them in the clearing
+            plant(x, z)
     # thicker woods round the glades, right up to their edges
     ring = sorted({(x + a, z + b) for x, z in s.open for a in range(-8, 9) for b in range(-8, 9)} - s.open)
     rnd.shuffle(ring)
     for x, z in ring[:900]:
-        plant(x, z, False)
+        plant(x, z)
     for x in range(-44, 48):  # and what grows under them
         for z in range(-60, 34):
             if (
@@ -1870,10 +1835,8 @@ def build(site):
             for y in up:
                 s.set(c[0], y, c[2], 'air')
     print(
-        sum(g[2] for g in grown),
-        'old trees,',
-        sum(not g[2] for g in grown),
-        'others;',
+        len(grown),
+        'trees;',
         len(woody - held),
         'loose leaves',
     )
@@ -1944,6 +1907,7 @@ def build(site):
         and not wet(x, z)
         and on_grass(x, z)
         and (x, z) not in bare
+        and all(math.dist((x, z), o) > 3.5 for o in s.outlets)
         and s.get(x, s.H(x, z) + 1, z)
         in plants
         + (
@@ -2167,6 +2131,20 @@ def build(site):
             b = s.w.reg.blocks[s.w.get_block(side * x, y, z)]
             if y < 61 and (not b.id or b.cross):
                 s.set(side * x, y, z, 'leaves')
+    # Whatever was done since the trees were planted may have taken pieces out of some. They all come down, and those that
+    # there's still room for go up again, whole.
+    for *_, cells in grown:
+        for c, b in cells.items():
+            if s.get(*c) == b[0]:
+                s.set(*c, 'air')
+    stand = 0
+    for *_, cells in grown:
+        if all(s.get(*c) in soft for c in cells):
+            stand += 1
+            for c, b in cells.items():
+                if len(b) > 1 or s.get(*c) in ('air', *plants):
+                    s.set(*c, *b)
+    print(stand, 'of them still have room at the end')
     tidy(s)
     return {'laid': laid, 'robot': (rx, ry, rz), 'filter': (ix, f + 1, fz), 'intake': (ix, LAKE, iz)}
 
@@ -2204,19 +2182,6 @@ def tidy(s):
     edge = lambda c: c[0] in (x0, x1 - 1) or c[2] in (z0 >> 4 << 4, (z1 >> 4 << 4) - 1)
     round_ = [(a, b, c) for a in (-1, 0, 1) for b in (-1, 0, 1) for c in (-1, 0, 1) if (a, b, c) != (0, 0, 0)]
     gone = {}
-    # a trunk that something grew under: down to the ground with it
-    for c in [c for c, k in cells.items() if k == 'log']:
-        low, n = add(c, (0, -1, 0)), s.get(*c)
-        if cells.get(low) in ('log', 'solid', 'leaf') or not any(cells.get(add(c, (0, i, 0))) == 'log' for i in (1, 2)):
-            continue
-        gap = [low]
-        while len(gap) < 4 and cells.get(add(gap[-1], (0, -1, 0))) in (None, 'plant'):
-            gap.append(add(gap[-1], (0, -1, 0)))
-        if cells.get(add(gap[-1], (0, -1, 0))) == 'solid':
-            for q in gap:
-                cells[q] = 'log'
-                s.set(*q, n)
-                gone['trunks mended'] = gone.get('trunks mended', 0) + 1
     todo = [
         c
         for c, k in cells.items()
@@ -2271,8 +2236,9 @@ def main(out=ROOT / 'sites' / 'wired-to-survive-hut.json'):
         create={
             'seed': SEED,
             'mode': 'survival',
-            'mods': ['circuits', 'power', 'outpost', 'machines'],
+            'mods': ['assembly'],
             'settings': {
+                'story': 'wired-to-survive',
                 'geology': False,
                 'land': 'wilds',
                 'animals': True,

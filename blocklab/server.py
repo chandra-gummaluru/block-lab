@@ -21,7 +21,8 @@ from aiohttp import web, WSMsgType
 from .room import Room, PROTOCOL_VERSION, TICK, encode_chunk
 from .registry import Registry
 from .world import Chunk
-from .worldgen import Generator
+from .worldgen import ChunkMaker, Generator
+from . import mods
 from .mods import ModError
 from .land import LANDS
 from .course import CourseError, BUILTIN_COMMANDS
@@ -71,10 +72,11 @@ class Server:
         self.course, self.mods_dir, self.mod_ids = course, mods_dir, mod_ids
         self.rooms = {}  # course: (world id, group) -> Room, loaded while someone is in it
         self.room = Room(worlds_dir, mods_dir, single=single, motd=motd, mod_ids=mod_ids, log=log)
+        self.maker = self.room.maker = ChunkMaker()
         self.log = log
         self.create = {'seed': seed, 'mode': mode}
         self.preview_reg = Registry.load()  # the title screen's backdrop: a fixed world, no mods
-        self.preview_gen = Generator(self.preview_reg, 2024, geology=True)
+        self.preview_gen = Generator(self.preview_reg, 2024, geology=True, trees='natural')
         self.preview_cache = {}
         if course:
             single = self.single = False
@@ -288,7 +290,7 @@ class Server:
         """What the title screen shows: playing alone, your worlds and the mods for new ones; hosting, the shared
         world.
         """
-        mods = self.room.mods_on_disk()
+        found = self.room.mods_on_disk()
         m = {
             't': 'lobby',
             'single': self.single,
@@ -299,9 +301,10 @@ class Server:
                     'name': m['name'],
                     'version': m['version'],
                     'description': m.get('description', ''),
-                    'example': bool(m.get('example') or m.get('trial')),
+                    'example': bool(m.get('example')),
                 }
-                for k, (_, m) in mods.items()
+                for k, (_, m) in found.items()
+                if not m.get('builtin')
             ],
         }
         if self.single:
@@ -317,29 +320,23 @@ class Server:
         return m
 
     async def send_previews(self, behind, send):
-        """Send these, nearest first, letting everything else have its turn after each one that has to be made."""
+        """Send these, nearest first, made on a thread of their own, so that nobody who's playing waits for them."""
         while behind:
-            if self.send_preview(behind.pop(0), send):
-                await asyncio.sleep(0)
+            await self.send_preview(behind.pop(0), send)
 
-    def send_preview(self, c, send):
-        """One chunk of the country behind the title screen, which the tutorial is in too. Returns whether it had to
-        be made.
-        """
+    async def send_preview(self, c, send):
+        """One chunk of the country behind the title screen, which the tutorial is in too."""
         try:
             cx, cz = int(c[0]), int(c[1])
         except (TypeError, ValueError, IndexError, KeyError):
-            return False
-        made = (cx, cz) not in self.preview_cache
-        if made:
+            return
+        if (cx, cz) not in self.preview_cache:
             if len(self.preview_cache) > 1500:
                 self.preview_cache.clear()
-            data, biome, tint, temp = self.preview_gen.generate(cx, cz)
-            ch = Chunk(cx, cz, data, biome, tint, temp)
+            ch = Chunk(cx, cz, *await asyncio.to_thread(self.preview_gen.generate, cx, cz))
             ch.refresh_tops()
             self.preview_cache[(cx, cz)] = b'P' + encode_chunk(None, ch)[1:]
         send(self.preview_cache[(cx, cz)])
-        return made
 
     def lobby_message(self, msg, send):
         t, r = msg['t'], self.room
@@ -403,7 +400,7 @@ class Server:
     # ----- a course: signing in, the lobby, and each group's copy of each world -----
     def course_lobby(self, conn):
         c, s = self.course, conn.get('session')
-        mods = self.room.mods_on_disk()
+        found = self.room.mods_on_disk()
         m = {
             't': 'lobby',
             'single': False,
@@ -415,9 +412,10 @@ class Server:
                     'name': mm['name'],
                     'version': mm['version'],
                     'description': mm.get('description', ''),
-                    'example': bool(mm.get('example') or mm.get('trial')),
+                    'example': bool(mm.get('example')),
                 }
-                for k, (_, mm) in mods.items()
+                for k, (_, mm) in found.items()
+                if not mm.get('builtin')
             ],
         }
         if not s:
@@ -465,7 +463,7 @@ class Server:
                         'sections': sorted({g['section'] for g in gl if g['section']}),
                         'noSection': sum(not g['section'] for g in gl),
                         'events': w.get('events') or [],
-                        'books': c.book_list(w['id'], mods),
+                        'books': c.book_list(w['id'], found),
                     }
                 )
         m['course']['worlds'] = worlds
@@ -497,27 +495,23 @@ class Server:
 
         for r in [self.room, *self.rooms.values()]:
             note(r)
-        missing = [m for m in self.room.mods_on_disk() if m not in self.__dict__.setdefault('asked_mods', set())]
-        if missing:  # no world with these mods has been open since the server started: ask the mods themselves
-            self.asked_mods.update(missing)
-            for m in missing:
-                try:
-                    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
-                        r = Room(Path(d), self.mods_dir, log=lambda *a: None)
-                        r.open(
-                            'ask',
-                            create={
-                                'seed': 1,
-                                'settings': {'worldType': 'empty'},
-                                'mods': ['circuits', m] if m in ('outpost', 'power') else [m],
-                            },
-                        )
-                        note(r)
-                        r.world = None
-                except Exception as e:
-                    self.log(f'[mods] could not list the commands of {m}: {e!r}')
+        found = self.room.mods_on_disk()
+        # no world with these mods has been open since the server started: ask the mods themselves
+        missing = [m for m in found if m not in self.__dict__.setdefault('asked_mods', set())]
+        self.asked_mods.update(missing)
+        extra = [m for m in missing if not found[m][1].get('builtin')]
+        for m in extra or missing[:1]:
+            try:
+                with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+                    r = Room(Path(d), self.mods_dir, log=lambda *a: None)
+                    settings = {'worldType': 'empty', 'story': mods.STORY}
+                    r.open('ask', create={'seed': 1, 'settings': settings, 'mods': [m] if m in extra else []})
+                    note(r)
+                    r.world = None
+            except Exception as e:
+                self.log(f'[mods] could not list the commands of {m}: {e!r}')
         return [
-            {'name': n, 'help': re.sub(r'\s*Staff: .*$', '', h, flags=re.S), 'mod': m}
+            {'name': n, 'help': re.sub(r'\s*Staff: .*$', '', h, flags=re.S), 'mod': None if m in mods.ORDER else m}
             for n, (m, h, staff) in sorted(known.items())
             if n not in BUILTIN_COMMANDS and staff is not True
         ]
@@ -710,7 +704,6 @@ class Server:
             r = Room(
                 wd,
                 self.mods_dir,
-                motd=f'{w.get("title", wid)}: the template every group starts from',
                 mod_ids=self.mod_ids,
                 log=self.log,
             )
@@ -723,11 +716,11 @@ class Server:
             if not f.exists():
                 shutil.copyfile(wd / 'template.json', f)
                 self.log(f'[course] {wid}: made a copy for group {group}')
-            r = Room(
-                copies, self.mods_dir, motd=f'{w.get("title", wid)} · group {group}', mod_ids=self.mod_ids, log=self.log
-            )
+            r = Room(copies, self.mods_dir, mod_ids=self.mod_ids, log=self.log)
             self.with_books(r, wid, str(group)).open(name)
+        r.title = w.get('title', wid)
         r.idle_since = None
+        r.maker = self.maker
         r.tz = c.tz(wid)
         self.rooms[key] = r
         try:
@@ -844,8 +837,6 @@ class Server:
             )
             conn['player'].email = s['email']
             conn['player'].conn = conn
-            if group is not None and not staff:
-                r.system_chat(f'You are in group {group}.', to=conn['player'])
             return
         if not staff:
             raise CourseError('Only course staff can do that.')
@@ -1024,10 +1015,8 @@ class Server:
             wid = str(msg.get('world', ''))
             w = c.world(wid)
             available = self.room.mods_on_disk()
-            want = [m for m in available if m in set(msg.get('mods') or []) and m not in c.world_mods(wid)]
-            # the outpost is built on it
-            if 'outpost' in want and 'circuits' not in want and 'circuits' not in c.world_mods(wid):
-                want.insert(0, 'circuits')
+            asked = set(msg.get('mods') or []) - {*mods.ORDER, *c.world_mods(wid)}
+            want = [m for m in available if m in asked]
             if not want:
                 raise CourseError('Those mods are already on.')
             open_ = [(k, r) for k, r in self.rooms.items() if k[0] == wid]

@@ -23,9 +23,13 @@ class MeadowTest(unittest.TestCase):
             subprocess.run(['node', '--input-type=module', '-e', js], capture_output=True, text=True, check=True).stdout
         )
         text = (ROOT / 'blocklab/server.py').read_text(encoding='utf-8')
-        seed = int(re.search(r'preview_gen = Generator\(self\.preview_reg, (\d+), geology=True\)', text).group(1))
+        seed = int(
+            re.search(
+                r'preview_gen = Generator\(self\.preview_reg, (\d+), geology=True, trees=.natural.\)', text
+            ).group(1)
+        )
         cls.reg = Registry.load()
-        cls.gen = Generator(cls.reg, seed, geology=True)
+        cls.gen = Generator(cls.reg, seed, geology=True, trees='natural')
         cls.put = {tuple(c[:3]): c[3] for c in cls.m['CAMP']}
 
     def at(self, x, y, z):

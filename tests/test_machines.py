@@ -1,4 +1,4 @@
-"""The machines mod: wheels, motors, lifts, carts and boats in a real world, with and without circuits."""
+"""Machines: wheels, motors, lifts, carts and boats in a real world, with and without circuits."""
 
 import math
 import shutil

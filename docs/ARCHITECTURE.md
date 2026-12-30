@@ -20,7 +20,8 @@ room.py        one open world and its players: chunk streaming, block changes, c
 
   the world
 world.py       chunks, saved changes (edits), set_block, update queue, scheduled and random ticks
-worldgen.py    terrain, biomes, caves, ores, trees, plants (numpy for whole chunks at once)
+worldgen.py    terrain, biomes, caves, ores, plants (numpy for whole chunks at once); ChunkMaker makes chunks ahead on a thread
+trees.py       how each kind of tree grows: trunk, limbs, leaves
 noise.py       seeded noise and random numbers
 land.py        landscapes laid over the ordinary terrain (the world setting 'land')
 rules.py       built-in block rules: water, falling sand, plants needing ground, grass spreading, berries
@@ -33,8 +34,12 @@ maps.py        maps on the wall                  books.py     books, bookshelves
   what there is
 registry.py    blocks, items and recipes: loaded from data/, extended by content.py and mods, sent to every browser
 content.py     families of materials (woods, stones, metals, colours), furniture, and how they're made
+decor.py       things to look at: shutters, what hangs on a wall or lies about
 kit.py         how circuit parts, sensors and machines are drawn, for mods
 mods.py        finding and loading mods, and the API they get
+builtin/       parts of the game written the way mods are, in every world: circuits, power (electricity), outpost
+               (water, sensors, heating, fishing, the computer, the Fabricator, the labs' story and books), machines
+hardware.py    what a program on the computer sees: radio, keyboard and screen, each at an address
 data/          blocks.json, items.json, recipes.json, biomes.json (block ids follow the order)
 guide/         the Survival Guide and its pictures
 
@@ -42,6 +47,10 @@ guide/         the Survival Guide and its pictures
 course.py      who may sign in, the worlds, groups and their copies, schedules, permissions
 emails.py      sign-in codes and invites
 ```
+
+The folders in `builtin/` load in a fixed order (`ORDER` in `mods.py`), are never listed as mods, and aren't written in a world's
+list of mods. Worlds from when they were mods still open: `mods.settle` reads their old list. Two world settings go with them:
+`story` (`wired-to-survive` turns on the rations, the sols and the Lab Manual) and `electricity` (whether circuits need power).
 
 A block rule is a function `rule(world, x, y, z)` attached to a block. `World.set_block` records the change,
 queues updates for the block and its six neighbours, and tells listeners (the room sends changes to players).
@@ -111,6 +120,14 @@ find a biome).
 Server → browser: `lobby` (title screen), `welcome` (world, definitions, players, mods, where you are),
 chunks as binary (`C`, cx, cz, then zlib of ids, meta, biomes, colours, temperatures; `P` for the country
 behind the title screen, which the browser asks for with `preview`; the tutorial is in it too), `blocks`, `poses`, `join`, `leave`, `chat`, `mod`, `clock`, `found`, `worldFile`, `error`.
+
+## Keeping it quick
+
+- The land around a flying player is made ahead of time on a thread (`ChunkMaker`), so the game's clock never waits for it.
+- A chunk's triangles are in three groups: always drawn, small things (plants, the inside of trees: left out from 5 chunks away), and what's
+  deep underground (left out from 3 chunks away, unless you're down there). `detail` in `meshing.js` chooses.
+- Colours and the like are single bytes, and the browser's copy of them is dropped once the graphics card has it.
+- `loop.js` draws at most 60 frames a second or so, on faster screens too.
 
 ## Where things live for now
 

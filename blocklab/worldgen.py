@@ -6,10 +6,14 @@ version did, so existing seeds keep their worlds.
 """
 
 import math
+import queue
+import random
+import threading
 from functools import lru_cache
 import numpy as np
 from collections import OrderedDict
 
+SHARING = threading.Lock()
 SHARED_CHUNKS, SHARED_MAX = OrderedDict(), 1500  # about 60 MB of recently made terrain
 from .noise import (
     hash3,
@@ -28,6 +32,7 @@ from .noise import (
 )
 
 from .land import make_land
+from .trees import REACH, grow
 
 CHUNK, HEIGHT, SEA = 16, 128, 40
 LAYER = CHUNK * CHUNK
@@ -92,21 +97,99 @@ FORAGE = {  # [brown mushroom, red mushroom, fallen fruit or nuts, wild carrot/p
     'savanna': [0, 0, 0.002, 0.004],
     'mountains': [0.002, 0.001, 0, 0.002],
 }
+# What grows where, for worlds with natural trees: [share, shape (trees.py), wood, leaves, room it keeps around it]
+_L, _N, _J = 'leaves', 'spruce_leaves', 'jungle_leaves'
+_FIRS = [
+    [0.5, 'fir', 'spruce_log', _N, 3],
+    [0.18, 'pine', 'pine_log', _N, 3],
+    [0.14, 'old fir', 'spruce_log', _N, 5],
+    [0.12, 'young fir', 'spruce_log', _N, 2],
+    [0.07, 'bush', 'spruce_log', _N, 1],
+]
+GROVES = {
+    'plains': [
+        [0.45, 'oak', 'log', _L, 5],
+        [0.2, 'old oak', 'log', _L, 7],
+        [0.15, 'young oak', 'log', _L, 3],
+        [0.21, 'bush', 'log', _L, 1],
+    ],
+    'forest': [
+        [0.42, 'oak', 'log', _L, 4],
+        [0.16, 'birch', 'birch_log', _L, 3],
+        [0.13, 'old oak', 'log', _L, 6],
+        [0.17, 'young oak', 'log', _L, 2],
+        [0.13, 'bush', 'log', _L, 1],
+    ],
+    'birch_forest': [
+        [0.75, 'birch', 'birch_log', _L, 3],
+        [0.12, 'oak', 'log', _L, 4],
+        [0.14, 'bush', 'log', _L, 1],
+    ],
+    'taiga': _FIRS,
+    'snowy_taiga': _FIRS,
+    'tundra': _FIRS,
+    'mountains': _FIRS,
+    'jungle': [
+        [0.46, 'jungle', 'jungle_log', _J, 4],
+        [0.14, 'jungle giant', 'jungle_log', _J, 7],
+        [0.41, 'bush', 'jungle_log', _J, 1],
+    ],
+    'savanna': [[0.62, 'acacia', 'acacia_log', _L, 5], [0.39, 'bush', 'acacia_log', _L, 1]],
+    'swamp': [[0.8, 'swamp', 'log', _L, 5], [0.21, 'bush', 'log', _L, 1]],
+    'desert': [[1.01, 'cactus', 'cactus', _L, 2]],
+    'badlands': [[1.01, 'cactus', 'cactus', _L, 2]],
+}
+# how many try to grow, against the most there can be. (Those without room don't.)
+CROWDED = {
+    k: min(1, DECOR[k][0] / 0.05 * n) for k, n in {**dict.fromkeys(GROVES, 1.6), 'desert': 1, 'badlands': 1}.items()
+}
 FRUIT = {'birch_forest': 'nut_pile', 'taiga': 'nut_pile', 'snowy_taiga': 'nut_pile'}
 SANDY = ('ocean', 'river', 'frozen_river', 'frozen_ocean', 'beach', 'snowy_beach')
+
+
+class ChunkMaker:
+    """Makes terrain ahead of time on a thread of its own, so that the worlds keep ticking while somebody flies over new
+    land. What it has made is in SHARED_CHUNKS, where the worlds find it.
+    """
+
+    AHEAD = 6  # pieces asked for and not there yet: few, because by then somebody may have flown on
+
+    def __init__(self):
+        self.asked, self.todo = set(), queue.SimpleQueue()
+        threading.Thread(target=self._run, name='terrain', daemon=True).start()
+
+    def ask(self, gen, cx, cz):
+        """Asks for one, unless enough of them are on their way."""
+        k = gen._key(cx, cz)
+        if k not in self.asked and len(self.asked) < self.AHEAD:
+            self.asked.add(k)
+            self.todo.put((k, gen, cx, cz))
+
+    def _run(self):
+        while True:
+            k, gen, cx, cz = self.todo.get()
+            try:
+                gen.generate(cx, cz)
+            except Exception as e:
+                print('[error] terrain:', repr(e))
+            finally:
+                self.asked.discard(k)
 
 
 class Generator:
     """Generates chunks for one seed and world type."""
 
-    def __init__(self, registry, seed, world_type='normal', geology=False, land=None):
+    def __init__(self, registry, seed, world_type='normal', geology=False, land=None, trees=None):
         """geology: real rock types underground, clay by water, sandstone under deserts (worlds made before it existed
-        keep plain stone, so their unchanged terrain stays the same). land: a landscape laid over it (see land.py)."""
+        keep plain stone, so their unchanged terrain stays the same). land: a landscape laid over it (see land.py). trees: 'natural' for the ones that
+        grow (trees.py); worlds made before those keep the shapes they had, further down here."""
         self.reg, self.seed, self.world_type, self.geology = registry, int(seed), world_type, bool(geology)
         self.BI = {b['key']: i for i, b in enumerate(registry.biomes)}
         self.keys = [b['key'] for b in registry.biomes]
+        self.natural = trees == 'natural'
         self.land = make_land(land, self)
         self.column_info = lru_cache(maxsize=65536)(self._column_info)
+        self.tree_at = lru_cache(maxsize=4096)(self._tree_at)
 
     # ----- climate, height and biome of a column -----
     def _column_info(self, x, z):
@@ -286,18 +369,28 @@ class Generator:
         return out
 
     # ----- a whole chunk -----
+    def _key(self, cx, cz):
+        return (self.seed, self.world_type, self.geology, self.land and self.land.key, self.natural, cx, cz)
+
+    def made(self, cx, cz):
+        """Whether this piece is there already, so that generate only has to hand it over."""
+        return self._key(cx, cz) in SHARED_CHUNKS
+
     def generate(self, cx, cz):
         """Like _generate, but chunks are shared between worlds with the same seed and type: a course's group copies of
         one world all start the same, so each piece of terrain is made once. (Chunk copies what it keeps.)"""
-        key = (self.seed, self.world_type, self.geology, self.land and self.land.key, cx, cz)
+        key = self._key(cx, cz)
         hit = SHARED_CHUNKS.get(key)
         if hit is not None:
-            SHARED_CHUNKS.move_to_end(key)
+            with SHARING:
+                if key in SHARED_CHUNKS:
+                    SHARED_CHUNKS.move_to_end(key)
             return hit
         out = self._generate(cx, cz)
-        SHARED_CHUNKS[key] = out
-        if len(SHARED_CHUNKS) > SHARED_MAX:
-            SHARED_CHUNKS.popitem(last=False)
+        with SHARING:  # (terrain is made on a thread of its own: see ChunkMaker)
+            SHARED_CHUNKS[key] = out
+            if len(SHARED_CHUNKS) > SHARED_MAX:
+                SHARED_CHUNKS.popitem(last=False)
         return out
 
     # Real rock: big underground bodies of granite, diorite, andesite, limestone, slate, shale and marble in the grey
@@ -453,14 +546,14 @@ class Generator:
         data[:] = out
         flat = data.reshape(-1)
 
-        self._trees(flat, x0, z0)
+        lying = self._grow(flat, x0, z0) if self.natural else self._trees(flat, x0, z0)
         # the ground under a trunk is dirt: grass there would die a block at a time as you walk about, each one a
         # change to send, draw and save (Worlds from before there was geology keep exactly the ground they had.)
         if self.geology or (self.land and self.land.woods):
             grass = np.flatnonzero(flat[:-LAYER] == B['grass'])
             flat[grass[np.asarray(self.reg.opaque, dtype=bool)[flat[grass + LAYER]]]] = B['dirt']
         self._plants(flat, x0, z0, h, bio, keys)
-        return flat, bio.astype(np.uint8), tint, info['t']
+        return flat, bio.astype(np.uint8), tint, info['t'], lying
 
     def _trees(self, data, x0, z0):
         """Trees from a 10-block margin around the chunk, so trees crossing borders come out whole."""
@@ -492,6 +585,93 @@ class Generator:
             if wild and self.land.treeless(wx, wz):
                 continue
             Trees(self, put).place(info[7], wx, info[0] + 1, wz, hash3(wx, 7, wz, self.seed + 9))
+
+    # ----- natural trees -----
+    def tree_kind(self, key, roll, x, z):
+        """What grows in a biome: (its shape, its wood, its leaves, how much room it keeps around it)."""
+        for share, *tree in GROVES.get(key, ()):
+            if roll < share:
+                return tree
+            roll -= share
+        return None
+
+    def _tree_at(self, x, z, h, biome):
+        """The tree that stands at a place, as arrays: where its wood is, its limbs, its leaves and its vines, and the
+        blocks they're made of. The same one whichever chunk asks.
+        """
+        B = self.reg.B
+        r = random.Random(hash3(x, 7, z, self.seed + 9))
+        shape, wood, leaf, _ = self.tree_kind(self.keys[biome], hash3(x, 11, z, self.seed + 9), x, z)
+        t = grow(shape, r)
+        wood = Trees(self, None).species(x, z).get(B[wood], B[wood]) if self.geology else B[wood]
+        at = lambda cells: np.array(sorted(cells), dtype=np.int64).reshape(-1, 3) + (x, h + 1, z)
+        vines = [(a, b - i, c) for a, b, c, n in t.vines for i in range(n) if b - i > 1]
+        return (
+            wood,
+            B[leaf],
+            at(c for c, limb in t.wood.items() if not limb),
+            at(c for c, limb in t.wood.items() if limb),
+            at(t.leaves),
+            at(vines),
+        )
+
+    def trees_near(self, x0, z0, x1, z1):
+        """Every natural tree with its foot in there: [(x, z, height of the ground, biome)]."""
+        m = 7  # none of them has more room around it than this
+        zs, xs = np.mgrid[z0 - m : z1 + m, x0 - m : x1 + m]
+        roll = hash3_v(xs, 999, zs, self.seed + 5)
+        out = []
+        wild = self.land and self.land.woods
+        inside = np.zeros_like(roll, dtype=bool)
+        inside[m:-m, m:-m] = True
+        for j, i in zip(*np.nonzero((roll < 0.05) & inside)):
+            x, z = int(xs[j, i]), int(zs[j, i])
+            h, *_, biome = self.column_info(x, z)
+            key = self.keys[biome]
+            share = CROWDED.get(key, 0)
+            if roll[j, i] >= 0.05 * (max(share, 0.75) if wild and share > 0.5 else share) or h <= SEA:
+                continue
+            tree = self.tree_kind(key, hash3(x, 11, z, self.seed + 9), x, z)
+            # it has room around it: of two that are too close, the one with the lower number stands
+            room = tree[3]
+            near = roll[j - room : j + room + 1, i - room : i + room + 1]
+            if near.min() < roll[j, i] or self.is_cave(x, h, z) or wild and self.land.treeless(x, z):
+                continue
+            out.append((x, z, h, biome))
+        return out
+
+    def _grow(self, data, x0, z0):
+        """The trees of a chunk, and the parts that reach into it of those that stand outside. Returns the blocks' meta,
+        which says which logs have bark all round.
+        """
+        B = self.reg.B
+        lying = np.zeros(len(data), dtype=np.uint8)
+        soft = np.asarray(self.reg.cross, dtype=bool).copy()
+        soft[0] = True
+        leafy = soft.copy()
+        leafy[[B['leaves'], B['spruce_leaves'], B['jungle_leaves']]] = True
+
+        def put(cells, id, over, meta=0):
+            if not len(cells):
+                return
+            x, y, z = cells[:, 0] - x0, cells[:, 1], cells[:, 2] - z0
+            ok = (x >= 0) & (x < CHUNK) & (z >= 0) & (z < CHUNK) & (y > 0) & (y < HEIGHT)
+            i = (x + z * CHUNK + y * LAYER)[ok]
+            i = i[over[data[i]]]
+            data[i] = id
+            lying[i] = meta
+
+        m = REACH
+        here = self.trees_near(x0 - m, z0 - m, x0 + CHUNK + m, z0 + CHUNK + m)
+        grown = [self.tree_at(*t) for t in here]
+        for _, leaf, _, _, leaves, _ in grown:
+            put(leaves, leaf, soft)
+        for wood, _, trunk, limbs, _, _ in grown:
+            put(limbs, wood, leafy, 12)
+            put(trunk, wood, leafy)
+        for *_, vines in grown:
+            put(vines, B['vine'], soft)
+        return lying
 
     def _plants(self, data, x0, z0, heights, bio, keys):
         B, S = self.reg.B, self.seed

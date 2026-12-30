@@ -465,6 +465,7 @@ function strike() {
 
 // Sound: synthesised noise, no audio files. Starts on the first click.
 let audio = null;
+let master = null; // every sound goes through here
 let rainGain = null;
 let windGain = null;
 let noiseBuf = null;
@@ -476,6 +477,9 @@ export function initAudio() {
   }
   try {
     audio = new (window.AudioContext || window.webkitAudioContext)();
+    master = audio.createGain();
+    master.gain.value = G.volume;
+    master.connect(audio.destination);
     noiseBuf = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
     const d = noiseBuf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
@@ -488,7 +492,7 @@ export function initAudio() {
     bp.Q.value = 0.5;
     rainGain = audio.createGain();
     rainGain.gain.value = 0;
-    src.connect(bp).connect(rainGain).connect(audio.destination);
+    src.connect(bp).connect(rainGain).connect(master);
     src.start();
     const src2 = audio.createBufferSource();
     src2.buffer = noiseBuf;
@@ -499,35 +503,40 @@ export function initAudio() {
     lp.frequency.value = 420;
     windGain = audio.createGain();
     windGain.gain.value = 0;
-    src2.connect(lp).connect(windGain).connect(audio.destination);
+    src2.connect(lp).connect(windGain).connect(master);
     src2.start();
   } catch (e) {
     audio = null;
   }
 }
 
+/** As loud as the slider says. */
+export const setVolume = () => {
+  if (master) master.gain.value = G.volume;
+};
+
 /** What the other sounds are made with (sounds.js), or null while there's nothing to be heard. */
 export const sound = () =>
-  audio && audio.state === 'running' && G.soundOn && G.state !== 'title' && G.state !== 'paused'
-    ? { audio, noise: noiseBuf }
+  audio && audio.state === 'running' && G.state !== 'title' && G.state !== 'paused'
+    ? { audio, out: master, noise: noiseBuf }
     : null;
 
 function updateSound(rainOn, windOn) {
   if (!audio || !rainGain) return;
-  const live = G.soundOn && G.state !== 'title' && G.state !== 'paused';
+  const live = G.state !== 'title' && G.state !== 'paused';
   windGain.gain.setTargetAtTime(
     live ? windOn * 0.22 * (0.8 + 0.2 * Math.sin(shaderTime.value * 0.7)) : 0,
     audio.currentTime,
     0.6,
   );
   const sheltering = topAt(Math.floor(camera.position.x), Math.floor(camera.position.z)) > camera.position.y;
-  const target = G.soundOn && G.state !== 'title' && G.state !== 'paused' ? rainOn * (sheltering ? 0.05 : 0.14) : 0;
+  const target = G.state !== 'title' && G.state !== 'paused' ? rainOn * (sheltering ? 0.05 : 0.14) : 0;
   rainGain.gain.setTargetAtTime(target, audio.currentTime, 0.4);
 }
 
 /** A short, soft click for buttons. */
 export function uiClick() {
-  if (!audio || !G.soundOn) return;
+  if (!audio) return;
   const t = audio.currentTime;
   const o = audio.createOscillator();
   const g = audio.createGain();
@@ -536,13 +545,13 @@ export function uiClick() {
   o.frequency.exponentialRampToValueAtTime(260, t + 0.05);
   g.gain.setValueAtTime(0.05, t);
   g.gain.exponentialRampToValueAtTime(0.0005, t + 0.07);
-  o.connect(g).connect(audio.destination);
+  o.connect(g).connect(master);
   o.start(t);
   o.stop(t + 0.08);
 }
 
 function thunder(delay, vol) {
-  if (!audio || !G.soundOn) return;
+  if (!audio) return;
   const t = audio.currentTime + Math.max(0, delay);
   const src = audio.createBufferSource();
   src.buffer = noiseBuf;
@@ -554,7 +563,7 @@ function thunder(delay, vol) {
   g.gain.setValueAtTime(0, t);
   g.gain.linearRampToValueAtTime(0.9 * Math.max(0.2, vol), t + 0.06);
   g.gain.exponentialRampToValueAtTime(0.001, t + 3.5);
-  src.connect(lp).connect(g).connect(audio.destination);
+  src.connect(lp).connect(g).connect(master);
   src.start(t);
   src.stop(t + 3.6);
 }

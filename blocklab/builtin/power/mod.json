@@ -1,0 +1,6 @@
+{
+  "id": "power",
+  "name": "Electricity",
+  "version": "0.2.0",
+  "description": "Electricity: gates and lights that need it, wire that is laid and soldered, a coal generator, a battery and power cable."
+}

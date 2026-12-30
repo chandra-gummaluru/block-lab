@@ -206,7 +206,7 @@ function wire(s) {
   if (out?.c === s.audio) return out;
   const c = s.audio;
   const gain = c.createGain();
-  gain.connect(c.destination);
+  gain.connect(s.out);
   const dull = through(c, gain, 'lowpass', 12000, 0.3);
   out = { c, to: dull, dull, gain };
   // water: noise that comes and goes

@@ -280,10 +280,36 @@ input, .field input {
 #figure { width: 84px; height: 151px; margin-top: 6px; }
 .slot.ro { cursor: default; }
 .stack button { width: calc(100% - 12px); }
-.prefs { gap: 4px; }
-.prefs b { min-width: 20px; text-align: center; }
-.prefs > span { min-width: 140px; }
-#rdMinus, #rdPlus { min-width: 40px; padding: 0; }
+
+/* the pause menu */
+#pause .card { max-width: 430px; padding: 26px 28px 20px; }
+#pause h2 { margin: 0; font-size: 32px; line-height: 1.1; }
+#pause #pauseNow { margin: 6px 0 16px; }
+#pause .primary { width: 100%; min-height: 50px; margin: 0; }
+.prefs {
+  display: grid; grid-template-columns: auto 1fr 52px; align-items: center; gap: 16px 14px; margin: 20px 0; padding: 18px 16px;
+  background: rgba(0, 0, 0, 0.28); box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.35);
+}
+.prefs label { color: var(--text); text-shadow: var(--shadow); }
+.prefs output { color: var(--gold); text-shadow: var(--shadow); text-align: right; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+.pair button { margin: 0; padding: 0 8px; }
+#pause #pauseInfo { margin: 16px 0 0; text-align: center; }
+
+/* sliders: a sunken groove, filled with gold up to a square knob */
+input[type=range] {
+  appearance: none; width: 100%; height: 12px; min-height: 0; margin: 0; padding: 0; cursor: pointer;
+  background: linear-gradient(to right, #e3b448 var(--at, 50%), #17161c var(--at, 50%)); box-shadow: 0 0 0 3px #0c0b10;
+}
+input[type=range]::-webkit-slider-thumb {
+  appearance: none; width: 18px; height: 28px; border: 0; border-radius: 0; background: #8d8b9c;
+  box-shadow: 0 0 0 3px #0c0b10, inset 3px 3px 0 rgba(255, 255, 255, 0.25), inset -3px -3px 0 rgba(0, 0, 0, 0.35);
+}
+input[type=range]::-moz-range-thumb {
+  width: 18px; height: 28px; border: 0; border-radius: 0; background: #8d8b9c;
+  box-shadow: 0 0 0 3px #0c0b10, inset 3px 3px 0 rgba(255, 255, 255, 0.25), inset -3px -3px 0 rgba(0, 0, 0, 0.35);
+}
+input[type=range]:hover::-webkit-slider-thumb { background: #a5a3b5; }
 #invScreen .inv-h { margin-top: 14px; }
 #invScreen .card > .inv-h:first-child, #invScreen .card > div:first-child > .inv-h:first-child { margin-top: 0; }
 
@@ -585,7 +611,7 @@ input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px
 /* on the inside, so the box stays the same size */
 
 /* fields: dark and sunken */
-input, .field input, #worldFile textarea, #conInput, #chatInput {
+input:not([type=range]), .field input, #worldFile textarea, #conInput, #chatInput {
   background: #17161c; color: var(--text); box-shadow: 0 0 0 3px #0c0b10, inset 3px 3px 0 #000; clip-path: none; text-shadow: none;
 }
 input::placeholder, textarea::placeholder { color: #6e6858; }

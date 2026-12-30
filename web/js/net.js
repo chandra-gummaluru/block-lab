@@ -408,6 +408,7 @@ async function onWelcome(msg) {
   setSeed(w.seed);
   setTickCount(w.tick);
   applyServerSettings(w.settings);
+  G.place = { title: w.title, group: w.group };
   G.mode = w.mode || 'survival';
   G.dayTime = w.dayTime;
   weather.cold = !!w.cold;
@@ -418,7 +419,6 @@ async function onWelcome(msg) {
   await netModHooks.start(msg.mods || []);
   enterWorld(msg.you, msg.spawn, w);
   if (msg.motd) chatLine('', msg.motd);
-  if (!msg.single) chatLine('', 'Press Enter to chat. /who lists players.');
 }
 
 // ----- sending: block changes this player makes (batched once per tick), where the player is, chunks we need -----

@@ -29,6 +29,37 @@ class ModError(Exception):
     pass
 
 
+# The parts of BlockLab that are made the way mods are, on what mods can use: circuits, electricity, the outpost's water,
+# sensors, computer and Fabricator, and machines that move. Every world has them, in this order: each builds on the ones
+# before it
+BUILTIN = Path(__file__).parent / 'builtin'
+ORDER = ('circuits', 'power', 'outpost', 'machines')
+STORY = (
+    'wired-to-survive'  # the world setting that turns the labs' story on: rations, and sols that follow the calendar
+)
+
+
+def builtin():
+    """The ones every world has: {id: (folder, manifest)}."""
+    found = find_mods(BUILTIN)
+    return {k: (found[k][0], {**found[k][1], 'builtin': True}) for k in ORDER}
+
+
+def settle(ids, settings):
+    """The mods a world asks for, and its settings, from what's saved with it. Worlds from before had to ask for what's
+    built in now: the outpost was the labs' story, and the computer's language came with it; and circuits needed no electricity until a world
+    asked for it.
+    """
+    ids = list(ids)
+    if 'circuits' in ids and 'power' not in ids:
+        settings = {'electricity': False, **settings}
+    if 'outpost' in ids:
+        settings = {**settings, 'story': settings.get('story') or STORY}
+        if 'assembly' not in ids:
+            ids.append('assembly')
+    return [m for m in ids if m not in ORDER], settings
+
+
 def find_mods(mods_dir):
     """The mods in a folder: {id: (folder, manifest)}. Folders starting with _ or . are skipped."""
     out = {}
@@ -97,6 +128,7 @@ class ModHost:
         self.commands = {}  # name -> (mod id, help, fn, shared, staff)
         self.handlers = {}  # (mod id, type) -> fn
         self.data = {}  # mod id -> dict, saved with the world
+        self.language = None  # what programs on the computer are written in (ModAPI.language)
 
     def load(self, mod_id, folder, manifest):
         if mod_id in self.mods:
@@ -288,8 +320,8 @@ class _Blocks:
         with its top texture on top and the bottom rows of its side textures on its sides. shape='wire': a thin
         strip lying on the block below, reaching toward neighbours of the same `group` (wires of one colour) and
         toward blocks with connects=True. laid: a wire that joins only the wires it was laid or soldered to, each a
-        bit of its meta (power mod); its 'water' texture is the solder. over: a crossing of two. feeds: like
-        connects, for wires of the group 'power', which join nothing else (power mod). shape='slab': a half block
+        bit of its meta (power); its 'water' texture is the solder. over: a crossing of two. feeds: like
+        connects, for wires of the group 'power', which join nothing else (power). shape='slab': a half block
         (bottom or top, two make a full one), solid like the built-in slabs. shape='model': built from boxes, like
         a Minecraft block model. parts: a list of {'box': [x0, y0, z0, x1, y1, z1] in sixteenths, 'tex': name,
         'fit': bool}, where name is a key of `texture` (any extra keys there are materials), or {'top': name,
@@ -591,6 +623,15 @@ class ModAPI:
         anything after 'Staff:' is left out where students' commands are chosen.
         """
         return lambda f: (self.commands.add(name, help, f, shared, staff), f)[1]
+
+    def language(self, name, start, tests=None, test=None):
+        """What programs on the computer are written in. start(source, devices) -> a CPU about to run the program, or
+        raises hardware.Fault to say why it can't: run(n) runs up to n instructions and says how many it ran, count is
+        how many it has run in all, halted is whether it has ended, out is a list of the words it printed, and where()
+        is the line it's at. devices is what it sees of the world (hardware.Devices). tests: the test benches for
+        programs, {name: what it tests}; test(name, source) -> (passed?, [lines to show]).
+        """
+        self._host.language = {'name': name, 'start': start, 'tests': dict(tests or {}), 'test': test}
 
     def players(self):
         return self._host.room.player_refs()

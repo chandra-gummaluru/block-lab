@@ -1,4 +1,4 @@
-"""The power mod (a trial): two-block gates, and generators, batteries and cable that keep them going."""
+"""Electricity: two-block gates, and generators, batteries and cable that keep them going."""
 
 import tempfile, unittest
 from pathlib import Path
@@ -277,7 +277,7 @@ class Power(unittest.TestCase):
         self.assertEqual(self.out(0, 0), 1)
         self.assertEqual(self.pw['grid']['net_of'][(0, 41, 0)]['using'], 3)
 
-    def test_it_is_there_after_saving_and_only_in_worlds_that_ask(self):
+    def test_it_is_there_after_saving(self):
         self.light()
         self.flip(0, 1)
         self.coal(-2, 0, 2)
@@ -288,8 +288,11 @@ class Power(unittest.TestCase):
         self.assertEqual(self.r.mods.mods['power'].power['left'](), had)
         self.run_()
         self.assertEqual(self.at(0, 0), 'power:light_on')
-        self.r.open('q', create={'seed': 1, 'settings': {'worldType': 'flat'}})
-        self.assertNotIn('power', self.r.mod_ids)
+        # every world has it, but a chip in one from before there was electricity needs none
+        for had, needs in ((None, True), (['circuits'], False), (['circuits', 'power'], True)):
+            self.r.open('q', create={'seed': 1, 'settings': {'worldType': 'flat'}, 'mods': had})
+            self.assertIn('power', self.r.mod_ids)
+            self.assertEqual(self.r.electric, needs)
 
     def test_the_fuse_box_feeds_outlets_and_machines(self):
         self.r.open(

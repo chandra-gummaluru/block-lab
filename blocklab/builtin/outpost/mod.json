@@ -1,0 +1,16 @@
+{
+  "id": "outpost",
+  "name": "The Outpost",
+  "version": "0.3.0",
+  "description": "Water, sensors, heating and fishing, the computer and the Fabricator; and the story and books of the CSC258 labs.",
+  "books": [
+    {
+      "id": "manual",
+      "title": "Lab Manual",
+      "folder": "books",
+      "color": "#33435e",
+      "volumes": true,
+      "story": "wired-to-survive"
+    }
+  ]
+}

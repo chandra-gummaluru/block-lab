@@ -63,14 +63,16 @@
   </div>
 </div>
 <div id="pause" class="screen hidden">
-  <div class="card narrow">
-    <h2>Paused</h2>
-    <div class="stack">
-      <button class="primary" id="resumeBtn">Resume</button>
-      <button id="quitBtn">Save and quit to title</button>
+  <div class="card">
+    <h2 id="pauseWorld"></h2>
+    <p id="pauseNow"></p>
+    <button class="primary" id="resumeBtn">Resume</button>
+    <div class="prefs">
+      <label for="prefView">View distance</label><input type="range" id="prefView" min="3" max="12" step="1"><output id="sayView"></output>
+      <label for="prefSound">Sound</label><input type="range" id="prefSound" min="0" max="100" step="5"><output id="saySound"></output>
+      <label for="prefMouse">Mouse speed</label><input type="range" id="prefMouse" min="25" max="200" step="5"><output id="sayMouse"></output>
     </div>
-    <div class="row prefs"><span>Render distance</span><button id="rdMinus" aria-label="Decrease">−</button><b id="rdVal">5</b><button id="rdPlus" aria-label="Increase">+</button></div>
-    <div class="row prefs"><span>Sound</span><button id="soundBtn">On</button></div>
+    <div class="pair"><button id="fullBtn">Full screen</button><button id="quitBtn">Leave world</button></div>
     <p class="small" id="pauseInfo"></p>
   </div>
 </div>

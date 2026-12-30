@@ -282,9 +282,7 @@ class CourseTest(unittest.TestCase):
             log=lambda *a: None,
         )
         cmds = {c['name']: c for c in srv.mod_commands()}  # no world has been open yet
-        self.assertEqual(
-            (cmds['chips']['mod'], cmds['benches']['mod'], cmds['outpost']['mod']), ('circuits', 'circuits', 'outpost')
-        )
+        self.assertEqual({cmds[c]['mod'] for c in ('chips', 'benches', 'outpost')}, {None}, 'no mod: part of the game')
         self.assertNotIn('Staff', cmds['outpost']['help'])
         self.assertFalse({'givebook', 'ores'} & set(cmds))
 

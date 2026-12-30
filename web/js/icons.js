@@ -248,9 +248,17 @@ function cubeArt(def, G) {
   const g = c.getContext('2d');
   const im = g.createImageData(G, G);
   const d = im.data;
-  const faceTile = [2, 4, 0].map(
-    f => iconTile(def.tiles[f], ICON_TINT[def.tint[f]], 4).getContext('2d').getImageData(0, 0, S, S).data,
-  );
+  const faces = [2, 4, 0];
+  const cut = (t, f) => iconTile(t, ICON_TINT[def.tint[f]], 4).getContext('2d').getImageData(0, 0, S, S).data;
+  const plain = faces.map(f => cut(def.tiles[f], f));
+  // (each box of a model may wear its own)
+  const worn = {};
+  const paint = def.paint?.[0];
+  const faceTile = (nth, k) => {
+    if (!paint) return plain[k];
+    const t = paint[nth].length ? paint[nth][faces[k] >> 1] : paint[nth];
+    return (worn[`${t} ${k}`] ||= cut(t, faces[k]));
+  };
   const lits = [1.06, 0.84, 0.66];
   for (let y = 0; y < G; y++)
     for (let x = 0; x < G; x++) {
@@ -258,9 +266,10 @@ function cubeArt(def, G) {
       const py = y + 0.5;
       let best = -1;
       let bk = -1;
+      let bn = 0;
       let bu = 0;
       let bv = 0;
-      for (const b of boxes) {
+      for (const [nth, b] of boxes.entries()) {
         const [x0, y0, z0, x1, y1, z1] = b;
         // top face (Y = y1): solve for X, Z from the screen position
         {
@@ -272,6 +281,7 @@ function cubeArt(def, G) {
           if (X >= x0 && X < x1 && Z >= z0 && Z < z1 && X + Y + Z > best) {
             best = X + Y + Z;
             bk = 0;
+            bn = nth;
             bu = X;
             bv = Z;
           }
@@ -284,6 +294,7 @@ function cubeArt(def, G) {
           if (X >= x0 && X < x1 && Y >= y0 && Y < y1 && X + Y + Z > best) {
             best = X + Y + Z;
             bk = 1;
+            bn = nth;
             bu = X;
             bv = 1 - Y;
           }
@@ -296,13 +307,14 @@ function cubeArt(def, G) {
           if (Z >= z0 && Z < z1 && Y >= y0 && Y < y1 && X + Y + Z > best) {
             best = X + Y + Z;
             bk = 2;
+            bn = nth;
             bu = 1 - Z;
             bv = 1 - Y;
           }
         }
       }
       if (bk < 0) continue;
-      const td = faceTile[bk];
+      const td = faceTile(bn, bk);
       const tx = Math.max(0, Math.min(S - 1, Math.floor(bu * S)));
       const ty = Math.max(0, Math.min(S - 1, Math.floor(bv * S)));
       const ti = (ty * S + tx) * 4;

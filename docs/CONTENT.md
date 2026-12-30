@@ -12,7 +12,9 @@ forms, their textures and their recipes.
 | `blocklab/data/blocks.json`, `items.json` | The hand-made basics: terrain, plants, food, tools, clothing. |
 | `blocklab/data/recipes.json` | Crafting-table recipes (a pattern on the 3x3 grid, or any arrangement). |
 | `blocklab/content.py` | The material families, the workstations and their recipes. |
-| `mods/*/mod.py` | Course-specific blocks and items (circuits, sensors...). See the mod guide. |
+| `blocklab/decor.py` | Shutters and other things to look at. |
+| `blocklab/builtin/*/mod.py` | Circuits, electricity, water, sensors, the computer, machines. |
+| `mods/*/mod.py` | What mods add. See the mod guide. |
 
 ## Workstations
 
@@ -24,7 +26,7 @@ Each workstation makes its own kind of thing. Right-click one to see what it can
 | Mason's bench | cobblestone, planks | polished stone, bricks, slabs, stairs and walls of every rock; glass panes; concrete |
 | Kiln | clay | bricks and terracotta from clay; quicklime and cement from limestone; stone from rubble; charcoal from logs |
 | Furnace | cobblestone | glass from sand; metal from ore; bronze, brass, steel and solder; stained glass |
-| Carpenter's bench | planks, sticks | doors, trapdoors, fences, gates, tables, chairs, benches, shelves and chests in every wood; bookshelves, ladders, signs, name plates, barrels, beds, armchairs, potted plants, pictures, maps |
+| Carpenter's bench | planks, sticks | doors, trapdoors, fences, gates, tables, chairs, benches, shelves and chests in every wood; bookshelves, ladders, signs, name plates, barrels, beds, armchairs, potted plants, pictures, maps, and the decorations below |
 | Quern | cobblestone, a stick | flour, rye flour, cornmeal, rolled oats, pearl barley; sunflower and linseed oil |
 | Kitchen counter | cobblestone, planks | dough, pastry, butter, cake batter, salad, sandwiches |
 | Brick oven | 8 bricks | bread, rye bread, cornbread, pies, cake; roasts meat, fish and potatoes (fuel and time) |
@@ -80,12 +82,16 @@ nearby, once nobody is close enough to see it. Silver and gold take an hour or m
 | Chests (27 slots), barrels (27), shelves and bookshelves (9) | Right-click to open: what's in them is kept with the world and shared with everyone. Shift-click moves things in and out. Breaking one spills what's in it. |
 | Beds | Sleep in one like a bedroll. One per wool colour. |
 | Armchairs (red, green), potted flower, potted fern, picture | For looks. A picture hangs on the wall you click. |
+| Shutters (every wood) | Hang one on the wall on each side of a window. |
+| Window box, tool rack, birdhouse, snowshoes, antlers, dried herbs, dried fish, horseshoe, fishing net, fir wreath, coiled rope, two-man saw, crossed oars | For looks: they hang on the wall you click. |
+| Log stool, wood pile, crate, sack, bucket, weathervane, cairn, stone lantern (gives light) | For looks: they stand on the ground. |
+| Deer hide, sheepskin, straw mat, stepping stones | For looks: they lie on the ground. |
 | Tables, chairs, benches | Furniture. A chair faces you when you place it. |
 | Lanterns (iron, copper, brass) | Give light. |
 | Torch | Gives light where you put it down or carry it. In a world whose settings have `torchMinutes` (Wired to Survive: 5), torches are only carried: one burns while it's in your hand, that long in all, and lights the way for everyone near you, and lanterns cannot be made. |
 
 Each is a few boxes (`model` in `content.py`, in sixteenths of a block); adding a new piece of furniture is a list of
-boxes and a recipe.
+boxes and a recipe. The ones for looks are in `decor.py`: a picture of 16 by 16 squares, or a few boxes.
 
 ## Farming and food
 
@@ -156,7 +162,7 @@ Smaller things that come with it:
   were there before, or that somebody planted, stay.
 - **Young animals** come along with many of the grown ones in spring, ducklings too.
 - **Sounds:** birdsong (most of it early in the morning), ducks, geese, crickets and frogs on warm nights, an owl, a wolf far off, water at
-  the shore, a crackling fire. **Sound** in the pause menu turns them off along with the rest.
+  the shore, a crackling fire. The **Sound** slider in the pause menu sets how loud they are, along with the rest.
 
 ## Adding a material
 
@@ -195,3 +201,6 @@ basalt deep down, sandstone under deserts and beaches, clay under shallow water,
 silver and gold ore. Their trees are real species in groves: oak, maple, ash, beech, walnut and cherry in broadleaf
 woods; spruce, pine, cedar and larch in the north; mahogany and teak in the jungle. Worlds made before this keep their
 plain stone, so their untouched terrain doesn't change.
+
+Each tree grows from its own rules (`blocklab/trees.py`: oaks young and old, birches, firs, pines, jungle trees, acacias, bushes) with room
+around it, and is whole wherever it stands. Worlds made before this keep the old, simpler trees.

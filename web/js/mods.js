@@ -9,7 +9,7 @@
 //   }
 import './net.js'; // load order: the module before this one runs first
 import { G } from './state.js';
-import { BLOCKS, ITEMS, hooks } from './engine.js';
+import { BLOCKS, ITEMS, hooks, settings } from './engine.js';
 import { player } from './player.js';
 import { addItem, usableSlots } from './inventory.js';
 import { $, lockPointer, toast } from './ui.js';
@@ -358,6 +358,8 @@ function clientAPI(mod) {
       held: G.inv[G.selected]?.item ?? null,
       inventory: G.inv.map(s => (s ? { item: s.item, count: s.count } : null)),
     }),
+    /** The world's settings: worldType, season, story... */
+    settings: () => ({ ...settings }),
     /** 'survival' or 'creative'. */
     mode: () => G.mode,
     /** Where the player is looking: the block and the face hit, or null. */

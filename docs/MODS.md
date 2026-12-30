@@ -1,15 +1,18 @@
 # Writing mods
 
 A mod adds things to BlockLab without changing BlockLab's own code: blocks, items, recipes, block rules, chat
-commands, and panels on screen. Anything specific to one course (logic gates for a hardware course, a robot for
-an AI course, a grading check) belongs in a mod, so the core stays the same for everyone.
+commands, and panels on screen. Anything specific to one course (a robot for an AI course, a grading check) belongs in a mod,
+so the core stays the same for everyone.
+
+`mods/` has one: `assembly`, the language programs on the computer are written in (MIPS). Circuits, electricity, the outpost's water, sensors,
+computer and Fabricator, and machines are part of BlockLab. They're in `blocklab/builtin/`, written the way a mod is, and every world has them.
 
 Mods are written in **Python** and run on the server, where the world lives. A mod can also have a small
 **JavaScript** file for things on screen (a panel, a key), which runs in each player's browser.
 
 ## A first mod
 
-Copy `mods/hello` to `mods/<your-id>` and edit it. A mod is a folder:
+Copy `docs/example-mods/hello` to `mods/<your-id>` and edit it. A mod is a folder:
 
 `mods/beacon/mod.json`
 
@@ -39,9 +42,9 @@ def setup(api):
 
 Then start BlockLab. Playing alone, new worlds get every mod in `mods/` (choose under **Mods** on the title
 screen); a saved world keeps the mods it was made with. Hosting, the server runs every mod in `mods/`, or only
-some: `python -m blocklab --host --mods beacon,switches`. Restart BlockLab after changing a mod.
+some: `python -m blocklab --host --mods beacon,assembly`. Restart BlockLab after changing a mod.
 
-`mods/switches` is a bigger worked example: levers, wire that carries a weakening signal, lamps, recipes, saved
+`docs/example-mods/switches` is a bigger worked example: levers, wire that carries a weakening signal, lamps, recipes, saved
 counts, a chat command, and a panel (in `client.js`) that asks the server for numbers.
 
 ## Names
@@ -67,23 +70,23 @@ floor. `kit.JOINS['in']` and `kit.JOINS['out']` are what `connects` should be, `
 `kit.pin('in', parts)` draws the terminal. `mount=True` lets a part go on walls and ceilings too. `hung=[...]` gives other boxes to
 show when it's on a wall, written as if it lay on the floor, for something that should hang flat. `label=True` lets players write a name on a block.
 
-**Electricity** is in `mods/power`, and only worlds with that mod have it: Wired to Survive does. A part says how many watts it uses in the catalogue
+**Electricity** is in `blocklab/builtin/power`. Circuits need it, except in worlds saved before there was any (the world setting `electricity`). A part says how many watts it uses in the catalogue
 (`'watts'`), and `feeds=['left', 'right']` in `blocks.define` says where power cable joins it, as `connects` does for signals. A part can be several
 blocks wide: name its other blocks in the catalogue's `'rest'`, and give a port a fourth value, which of its blocks it's on. In a world that says so
-(`data['mains']` of the power mod), the outpost's machines are on the house's wiring, the biggest cable in its walls and ground, with no cable of their own. A power outlet is a conduit marked as power (`'w': True`) with a plate, and has power
+(`data['mains']` of `power`), the outpost's machines are on the house's wiring, the biggest cable in its walls and ground, with no cable of their own. A power outlet is a conduit marked as power (`'w': True`) with a plate, and has power
 only if it's joined to something. Something that isn't in a circuit asks `board.mains.on()`
-whether there's power, and says it's using some with `board.mains.use(name, ticks)`; `board.mains` is None in a world without electricity.
+whether there's power, and says it's using some with `board.mains.use(name, ticks)`.
 A texture can give colours that are different while the house has no power: `{'pal': {...}, 'rows': [...], 'dead': {'g': '#20262f'}}`, for a screen or a light
 (`kit.power_light(on)` is a machine's little light). Cable goes up and down steps a block high. A breaker joins its two sides, or cuts them apart by its lever or by
 a 1 on its pin, and a battery puts out how full it is (0 to 6, 3 bits).
 
-In those worlds copper wire (`power:wire`) joins only what it was laid or soldered to: see `mods/power/wires.py`. `"trial": true` in `mod.json` keeps a mod
+Copper wire (`power:wire`) joins only what it was laid or soldered to: see `blocklab/builtin/power/wires.py`. `"example": true` in `mod.json` keeps a mod
 out of new worlds unless it's turned on, and `"before": [...]` loads it before others.
 
 Make one general thing, not one for each place. There's a single tank, valve, temperature sensor and dial: two tanks together are a bigger tank, a
 temperature sensor reads the place it's in, and pressing R names a part or changes its settings.
 
-For anything more particular, build it from boxes: `mods/outpost/appliances.py` has a stove, a heater, louvres, a pump, a 3D printer and more to copy from.
+For anything more particular, build it from boxes: `blocklab/builtin/outpost/appliances.py` has a stove, a heater, louvres, a pump, a 3D printer and more to copy from.
 `kit.portrait(parts, texture)` draws the inventory picture from the model. Keep one pixel to a sixteenth of a block, so everything has the same amount of detail.
 
 There's also `kit.light(colour, on)`, `kit.switch(on)`, `kit.dial(colour, position, positions)`, and the shared colours and `MATERIALS`.
@@ -187,6 +190,20 @@ api.log('debugging output')     # printed in the server window
 
 `/help` (or any unknown command) lists every command with its help text.
 
+### A language for the computer
+
+```python
+from blocklab.hardware import Fault
+
+def start(source, devices):          # a program from the disk; devices: the radio, keyboard and screen (hardware.Devices)
+    ...                              # raise Fault('why') if it can't run
+    return cpu                       # run(n) -> how many it ran, and count, halted, out, where()
+
+api.language('MIPS assembly', start, tests={'bench': 'what it tests'}, test=lambda name, source: (passed, lines))
+```
+
+Without a mod that does this the computer still works, but can't run programs. `mods/assembly` is the one to copy from.
+
 ### Saved data
 
 `api.data` is a dict saved with the world. Keep it JSON-friendly (numbers, strings, lists, dicts).
@@ -213,11 +230,11 @@ export default function setup(api) {
 
 `api` here has: `panel(title)` (with `el`, `show()`, `hide()`, `toggle()`, `visible`, `setTitle()`),
 `key(code, fn, help)`, `toast(text)`, `net.on(type, fn)` / `net.send(type, data)` (to and from your mod.py),
-`book()` (an open pixel-art book with pages that turn: `api.book().show({ id, title, html })`, see `web/js/book.js`), `me()` (position, view, inventory), `target()` (the block being looked at), `give(item, count)`.
+`book()` (an open pixel-art book with pages that turn: `api.book().show({ id, title, html })`, see `web/js/book.js`), `me()` (position, view, inventory), `target()` (the block being looked at), `give(item, count)`, `settings()` (the world's).
 
 ## Moving machines (client.js)
 
-`api.machines` draws groups of blocks that move, and carries players on them. The `machines` mod is built on it.
+`api.machines` draws groups of blocks that move, and carries players on them. `blocklab/builtin/machines` is built on it.
 
 ```js
 const body = api.machines.body([[0, 0, 0, 'planks', 0], [1, 0, 0, 'planks', 0]], { pivot: [0.5, 0.5, 0.5], solid: false });
@@ -236,7 +253,7 @@ A mod can bring books. List them in its `mod.json`, and put a Markdown file for 
 ```
 
 Chapters go in the order of their file names, and the first line of each is its title. With `volumes`, each chapter is a book of
-its own on the bookshelves; without it, they're all one book. With `open`, it starts open in a course. In a course,
+its own on the bookshelves; without it, they're all one book. With `open`, it starts open in a course. With `story`, it's only in worlds whose `story` setting is that. In a course,
 staff choose when each chapter opens (the world's Books tab), and the server sends a chapter only to those who can read it. Don't put its pictures
 in `assets/`: anyone can fetch those.
 

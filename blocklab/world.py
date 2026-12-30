@@ -29,9 +29,13 @@ DEFAULT_SETTINGS = {
     'fallDamage': True,
     'geology': True,
     'oreGrowth': True,
+    'trees': 'natural',  # worlds made before there were any keep the ones they have
     'season': 'cycle',  # or one it stays at, or 'none' (seasons.py)
     # how long a torch burns in somebody's hand (0: for ever, and you can leave it standing)
     'torchMinutes': 0,
+    'dayLength': 0,  # how many seconds a day and a night take (0: as long as usual)
+    'electricity': True,  # gates, chips and lights only work on a power cable (not in worlds from before there was one)
+    'story': None,  # which story its labs tell (mods.py: STORY)
 }
 MAX_UPDATES_PER_TICK = 4096
 DIRS6 = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
@@ -40,11 +44,13 @@ DIRS6 = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 class Chunk:
     __slots__ = ('cx', 'cz', 'data', 'meta', 'biome', 'tint', 'temp', 'top', 'max_y')
 
-    def __init__(self, cx, cz, data, biome, tint, temp):
+    def __init__(self, cx, cz, data, biome, tint, temp, meta=None):
         self.cx, self.cz = cx, cz
         # block id per cell (x + z*16 + y*256), 16-bit
         self.data = array('H', np.ascontiguousarray(data, dtype='<u2').tobytes())
-        self.meta = bytearray(len(self.data))  # a 0-255 state number per cell (water level, custom state)
+        self.meta = (
+            bytearray(len(self.data)) if meta is None else bytearray(meta.tobytes())
+        )  # a 0-255 state number per cell (water level, custom state)
         self.biome = bytes(biome.tobytes())  # biome index per column
         # sRGB grass/foliage/water per column
         self.tint = np.clip(np.round(tint * 255), 0, 255).astype(np.uint8).tobytes()
@@ -86,6 +92,7 @@ class World:
             self.settings['worldType'],
             self.settings.get('geology', True),
             self.settings.get('land'),
+            self.settings.get('trees'),
         )
         self.chunks = {}  # (cx, cz) -> Chunk
         self.edits = {}  # (cx, cz) -> {cell index: id | meta << 16}; the changes, saved with the world
@@ -107,8 +114,7 @@ class World:
     def chunk(self, cx, cz, generate=True):
         ch = self.chunks.get((cx, cz))
         if ch is None and generate:
-            data, biome, tint, temp = self.gen.generate(cx, cz)
-            ch = Chunk(cx, cz, data, biome, tint, temp)
+            ch = Chunk(cx, cz, *self.gen.generate(cx, cz))
             for i, v in self.edits.get((cx, cz), {}).items():
                 ch.data[i] = v & 0xFFFF
                 ch.meta[i] = v >> 16
@@ -345,6 +351,7 @@ class World:
     @classmethod
     def from_json(cls, registry, d):
         settings = dict(d.get('settings') or {})
+        settings.setdefault('trees', None)
         settings.setdefault('geology', False)  # worlds saved before real rock existed keep their plain stone
         w = cls(registry, d.get('seed', 1337), settings)
         w.tick_count = int(d.get('tick', 0))

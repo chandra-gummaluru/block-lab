@@ -25,7 +25,8 @@ from .veins import Veins
 from .maps import Maps
 from .world import World, DEFAULT_SETTINGS
 from .worldgen import HEIGHT
-from .mods import ModHost, find_mods, ModError
+from . import mods
+from .mods import ModError, ModHost, find_mods
 from . import rules
 
 PROTOCOL_VERSION = 2
@@ -112,7 +113,9 @@ class Room:
         self.single, self.motd, self.log = single, motd, log
         self.allowed_mods = mod_ids  # None: every mod in mods/
         self.available_mods = {}
+        self.title = None  # what a course calls the world
         self.players = {}
+        self.maker = None  # makes terrain on a thread of its own (a ChunkMaker); without one it's made in the tick
         self.next_id = 1
         self.world = None
         self.name = None
@@ -132,12 +135,16 @@ class Room:
     def mods_on_disk(self):
         found = find_mods(self.mods_dir)
         if self.allowed_mods is not None:
-            missing = [m for m in self.allowed_mods if m not in found]
+            missing = [m for m in self.allowed_mods if m not in found and m not in mods.ORDER]
             if missing:
                 raise ModError(f'No mod {", ".join(missing)} in {self.mods_dir}')
             found = {k: v for k, v in found.items() if k in self.allowed_mods}
-        self.available_mods = found
-        return found
+        self.available_mods = {**mods.builtin(), **found}
+        return self.available_mods
+
+    def added_mods(self):
+        """The mods in this world that not every world has."""
+        return [m for m in self.mod_ids if m not in mods.ORDER]
 
     def world_file(self, name):
         return self.worlds_dir / f'{name}.json'
@@ -155,7 +162,7 @@ class Room:
                     'seed': d.get('seed'),
                     'mode': d.get('mode', 'survival'),
                     'worldType': d.get('settings', {}).get('worldType', 'normal'),
-                    'mods': [m['id'] for m in d.get('mods', [])],
+                    'mods': mods.settle((m['id'] for m in d.get('mods', [])), {})[0],
                     'modified': f.stat().st_mtime,
                 }
             )
@@ -173,13 +180,13 @@ class Room:
         available = self.mods_on_disk()
         if create is not None:
             wanted = create.get('mods')
-            mod_ids = (
-                [m for m, (_, man) in available.items() if not man.get('trial')]
-                if wanted is None
-                else [m for m in wanted if m in available]
-            )
+            if wanted is None:
+                wanted = [m for m, (_, man) in available.items() if not man.get('builtin') and not man.get('example')]
+            mod_ids, settings = mods.settle(wanted, create.get('settings') or {})
+            mod_ids = [m for m in mod_ids if m in available]
         else:
-            mod_ids = [m['id'] for m in d.get('mods', [])]
+            mod_ids, settings = mods.settle((m['id'] for m in d.get('mods', [])), d.get('settings') or {})
+            d['settings'] = settings
             missing = [m for m in mod_ids if m not in available]
             if missing:
                 self.log(
@@ -187,6 +194,7 @@ class Room:
                 )
             mod_ids = [m for m in mod_ids if m in available]
 
+        mod_ids = [*mods.ORDER, *mod_ids]
         for m in list(mod_ids):  # a mod that others build on is loaded before them
             first = min((mod_ids.index(o) for o in available[m][1].get('before', ()) if o in mod_ids), default=None)
             if first is not None and first < mod_ids.index(m):
@@ -197,6 +205,8 @@ class Room:
         self.books.define(self.registry)
         self.mods = ModHost(self)
         self.cold = None
+        self.story = settings.get('story')  # which story its labs tell, or None (mods.py: STORY)
+        self.electric = settings.get('electricity', True)  # whether circuits need any
         self.world = None
         self.wildlife.clear()
         for mid in mod_ids:  # mods first: saved blocks are translated by name, so mod blocks must exist
@@ -205,7 +215,7 @@ class Room:
         if create is not None:
             seed = create.get('seed')
             seed = int(seed) if seed not in (None, '') else random.randrange(2**31)
-            settings = {**DEFAULT_SETTINGS, **(create.get('settings') or {})}
+            settings = {**DEFAULT_SETTINGS, **settings}
             self.world = World(self.registry, seed, settings)
             self.mode = create.get('mode', 'survival')
             self.day_time, self.weather, self.players_saved = 0.05, 'clear', {}
@@ -231,7 +241,7 @@ class Room:
         self.mod_ids = mod_ids
         self.books.load((d or {}).get('books'), ((d or {}).get('modData', {}).get('outpost') or {}).get('booksGiven'))
         self.log(
-            f'World "{name}" seed {self.world.seed} ({"new" if create is not None else "loaded"}){", mods: " + ", ".join(mod_ids) if mod_ids else ""}'
+            f'World "{name}" seed {self.world.seed} ({"new" if create is not None else "loaded"}){", mods: " + ", ".join(self.added_mods()) if self.added_mods() else ""}'
         )
         self.mods.emit('world_start')
         if create is not None:
@@ -258,7 +268,7 @@ class Room:
                 'players': self.players_saved,
                 'mods': [
                     {'id': m, 'version': self.available_mods[m][1]['version']}
-                    for m in self.mod_ids
+                    for m in self.added_mods()
                     if m in self.available_mods
                 ],
                 'modData': self.mods.data,
@@ -296,7 +306,7 @@ class Room:
         if self.world is not None and welcome:
             self.welcome(p)
             self.broadcast({'t': 'join', 'player': self.info(p)}, p)
-            self.system_chat(f'{name} joined')
+            self.system_chat(f'{name} joined the world')
             self.mods.emit('player_join', p.ref())
             self.books.check()
         self.log(f'+ {name} ({len(self.players)} here)')
@@ -328,7 +338,7 @@ class Room:
                 'lit': [list(at) for at in self.world.lit],
                 'registry': reg,
                 'players': [self.info(q) for q in self.players.values() if q is not p],
-                'motd': self.motd or (f'Welcome to {self.name}' if not self.single else ''),
+                'motd': self.motd,
                 'spawn': [x, y, z],
                 'you': saved,
                 # someone new to this world, or to what it was reset to, is shown the basics; not staff who drop in on
@@ -358,6 +368,8 @@ class Room:
         w = self.world
         return {
             'name': self.name,
+            'title': self.title or self.name,
+            'group': self.group,
             'seed': w.seed,
             'settings': w.settings,
             'tick': w.tick_count,
@@ -374,7 +386,7 @@ class Room:
         if self.world is not None:
             self.look_in(p, None)
             self.broadcast({'t': 'leave', 'id': p.id})
-            self.system_chat(f'{p.name} left')
+            self.system_chat(f'{p.name} left the world')
             self.mods.emit('player_leave', p.ref())
             if not self.players:
                 self.plates.release()
@@ -692,13 +704,24 @@ class Room:
     def _stream_chunks(self):
         """Send players the chunks they asked for, making new ones within a time budget."""
         t0 = time.perf_counter()
+
+        def there(c):
+            """Whether a piece can be used now. If not it's being made, or there's no time left this tick to make it."""
+            if c in self.world.chunks:
+                return True
+            if time.perf_counter() - t0 > CHUNK_BUDGET:
+                return False
+            if self.maker and not self.world.gen.made(*c):
+                self.maker.ask(self.world.gen, *c)
+                return False
+            return True
+
         for p in self.players.values():
             sent = 0
-            while p.wanted and sent < 24:
-                c = p.wanted[0]
-                if c not in self.world.chunks and time.perf_counter() - t0 > CHUNK_BUDGET:
-                    break
-                p.wanted.pop(0)
+            for c in p.wanted[:24]:
+                if not there(c):
+                    continue
+                p.wanted.remove(c)
                 ch = self.world.chunk(*c)
                 p.send(encode_chunk(self.world, ch))
                 p.sent.add(c)
@@ -708,9 +731,7 @@ class Room:
             cx, cz = int(p.pos[0]) >> 4, int(p.pos[2]) >> 4
             for dz in range(-KEEP_RADIUS, KEEP_RADIUS + 1):
                 for dx in range(-KEEP_RADIUS, KEEP_RADIUS + 1):
-                    if (cx + dx, cz + dz) not in self.world.chunks:
-                        if time.perf_counter() - t0 > CHUNK_BUDGET:
-                            return
+                    if there((cx + dx, cz + dz)):
                         self.world.chunk(cx + dx, cz + dz)
 
     def _unload_far(self):

@@ -96,9 +96,15 @@ export function updateSeason() {
 // ----- for the graphics card (render.js puts these in its programs) -----
 // look: what it is and how much this place changes; how much snow lies on it (1 on top, 0.5 down its side); how many
 // leaves fall on it; how bright this corner is
+const NOISE = `float hash3(vec3 p) { p = fract(mod(p, 509.0) * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float hills(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash3(vec3(i, 1.0)), hash3(vec3(i + vec2(1.0, 0.0), 1.0)), f.x), mix(hash3(vec3(i + vec2(0.0, 1.0), 1.0)), hash3(vec3(i + 1.0, 1.0)), f.x), f.y); }`;
+
 export const SEASON_VERTEX = `
 attribute vec4 look; varying vec4 vLook2; varying vec3 vRest;
 uniform float uSeasonOn; uniform vec4 uGround;
+varying vec3 vHills; // which colour this tree turns, how early, and how brown the grass goes: they change slowly from place to place
+${NOISE}
 float lookKind() { return floor(look.x * 255.0 / 16.0 + 0.01); }
 `;
 
@@ -107,16 +113,15 @@ export const SEASON_MOVE = `
 vRest = (modelMatrix * vec4(position, 1.0)).xyz;
 { float kind = lookKind(), much = look.x * 255.0 / 15.0 - kind * 16.0 / 15.0;
   vLook2 = vec4(kind, much, look.y, look.z);
+  vHills = uSeasonOn > 0.0 && kind > 0.5 ? vec3(hills(vRest.xz * 0.16 + 3.7), hills(vRest.zx * 0.13 + 11.3), hills(vRest.xz * 0.3)) : vec3(0.0);
   if (kind == 3.0) transformed.y -= 1.0 - uGround.z * much * uSeasonOn;
   if (kind == 5.0 && uSeasonOn > 0.0) transformed.y -= 0.7 * uGround.x * smoothstep(0.12, 1.0, much); }
 `;
 
 export const SEASON_COLOURS = `
-varying vec4 vLook2; varying vec3 vRest; varying float vBright;
+varying vec4 vLook2; varying vec3 vRest; varying float vBright; varying vec3 vHills;
 uniform float uSeasonOn; uniform vec4 uLeaves; uniform vec4 uGround; uniform vec2 uTiles; uniform vec2 uCell;
-float hash3(vec3 p) { p = fract(mod(p, 509.0) * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
-float hills(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash3(vec3(i, 1.0)), hash3(vec3(i + vec2(1.0, 0.0), 1.0)), f.x), mix(hash3(vec3(i + vec2(0.0, 1.0), 1.0)), hash3(vec3(i + 1.0, 1.0)), f.x), f.y); }
+${NOISE}
 vec3 fallColour(float k) { return k < 0.34 ? vec3(0.62, 0.33, 0.045) : k < 0.62 ? vec3(0.58, 0.17, 0.028) : k < 0.8 ? vec3(0.42, 0.055, 0.03) : vec3(0.3, 0.13, 0.05); }
 `;
 
@@ -127,7 +132,7 @@ if (uSeasonOn > 0.0 && (vLook2.x > 0.5 || vLook2.z > 0.0)) {
   float h = hash3(dot3);
   float cold = smoothstep(0.12, 0.9, much), snow = uGround.x * cold;
   if (kind == 1.0) {
-    float tree = hills(vRest.xz * 0.16 + 3.7), when = hills(vRest.zx * 0.13 + 11.3);     // trees don't all do it at once
+    float tree = vHills.x, when = vHills.y;     // trees don't all do it at once
     float out_ = mix(1.0, clamp(uLeaves.x * 1.3 - when * 0.3, 0.0, 1.0), smoothstep(0.12, 0.5, much));
     if (h < out_) {
       float light = texture2D(map, vMapUv).g * vBright * 2.1;
@@ -146,7 +151,7 @@ if (uSeasonOn > 0.0 && (vLook2.x > 0.5 || vLook2.z > 0.0)) {
   } else if (kind == 2.0 || kind == 5.0) {
     vec3 c = diffuseColor.rgb;
     if (c.g > c.r * 1.02 && c.g > c.b * 1.15) {      // what's green of it
-      float patch_ = hills(vRest.xz * 0.3);
+      float patch_ = vHills.z;
       diffuseColor.rgb = mix(c, vec3(0.95, 0.74, 0.36) * c.g * 0.95, clamp(uGround.y * 1.4 - patch_ * 0.4, 0.0, 1.0) * 0.78 * much);
       diffuseColor.rgb *= mix(vec3(1.0), vec3(1.05, 1.13, 0.8), uGround.w * much);
     }

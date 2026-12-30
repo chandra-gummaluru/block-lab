@@ -14,7 +14,9 @@ export const G = {
   rules: null,
   /** In the tutorial, which is only in this browser (net.js: stepOut). */
   away: null,
-  soundOn: true,
+  volume: 1, // of every sound, 0 to 1
+  mouseSpeed: 1,
+  place: null, // the world you're in: { title, group }
 
   // ----- what you carry -----
   /** 0 to 8 are the hotbar, 9 to 35 the backpack (as far as the one you wear goes). */

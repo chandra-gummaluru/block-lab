@@ -144,6 +144,7 @@ def add_mods(course_dir, mods_dir, world_id, ids):
 
 
 def main(argv=None):
+    sys.setswitchinterval(0.001)  # terrain is made on a thread of its own, and the worlds mustn't wait for it
     ap = argparse.ArgumentParser(prog='python -m blocklab', description='Run BlockLab: a voxel sandbox for teaching.')
     ap.add_argument(
         '--host', action='store_true', help='host a shared world others on your network can join (default: play alone)'

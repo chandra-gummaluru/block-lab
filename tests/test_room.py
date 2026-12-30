@@ -12,7 +12,8 @@ from blocklab.server import Server
 from blocklab.mods import ModError
 
 ROOT = Path(__file__).resolve().parent.parent
-MODS = ROOT / 'mods'
+MODS = ROOT / 'docs' / 'example-mods'
+BUILTIN = ['circuits', 'power', 'outpost', 'machines']
 
 
 class Inbox:
@@ -74,14 +75,15 @@ class RoomTest(unittest.TestCase):
 
     def test_welcome_chunks_and_block_changes(self):
         r = self.room()
-        r.open('w', create={'seed': 7, 'mode': 'creative', 'settings': {'worldType': 'flat'}})
+        r.open('w', create={'seed': 7, 'mode': 'creative', 'settings': {'worldType': 'flat'}, 'mods': ['switches']})
         a, b = Inbox(), Inbox()
         pa = r.join('Ada', a)
         r.join('Ben', b)
+        self.assertEqual(a.chats(), ['Ada joined the world', 'Ben joined the world'])
         w = a.last('welcome')
         self.assertEqual(w['world']['seed'], 7)
         self.assertIn('switches:lamp_on', [x['name'] for x in w['registry']['blocks']])
-        self.assertEqual([m['id'] for m in w['mods']], ['circuits', 'hello', 'machines', 'outpost', 'switches'])
+        self.assertEqual([m['id'] for m in w['mods']], [*BUILTIN, 'switches'])
         self.assertEqual(w['mods'][4]['client'], 'mods/switches/client.js')
         # chunks come compressed: 'C', cx, cz, then zlib of 32768 ids + 32768 meta + 256 biomes + 2304 colours + 256
         # temperatures
@@ -113,7 +115,7 @@ class RoomTest(unittest.TestCase):
 
     def test_switches_mod_circuit_commands_messages_and_saving(self):
         r = self.room()
-        r.open('w', create={'seed': 7, 'settings': {'worldType': 'flat'}})
+        r.open('w', create={'seed': 7, 'settings': {'worldType': 'flat'}, 'mods': ['hello', 'switches']})
         a = Inbox()
         pa = r.join('Ada', a)
         self.assertTrue(any('Hello mod says hi to Ada' in t for t in a.chats()), 'player_join event reached the mod')
@@ -155,7 +157,7 @@ class RoomTest(unittest.TestCase):
         r.handle(pa, {'t': 'state', 'data': {'pos': [3.5, 46, 3.5], 'inv': [{'item': 'switches:lever', 'count': 2}]}})
         r.save()
         d = json.loads((self.dir / 'w.json').read_text())
-        self.assertEqual([m['id'] for m in d['mods']], ['circuits', 'hello', 'machines', 'outpost', 'switches'])
+        self.assertEqual([m['id'] for m in d['mods']], ['hello', 'switches'], 'not what every world has')
         self.assertEqual(d['modData']['hello']['count'], 2)
         # reopen: blocks, mod data and the player's own things come back
         r2 = self.room()
@@ -174,6 +176,8 @@ class RoomTest(unittest.TestCase):
         r.open('plain', create={'seed': 1, 'mods': []})
         self.assertNotIn('switches:lamp', r.registry.B)
         r.open('other', create={'seed': 1})
+        self.assertNotIn('switches:lamp', r.registry.B, 'an example has to be asked for')
+        r.open('other', create={'seed': 1, 'mods': ['switches']})
         self.assertIn('switches:lamp', r.registry.B)
         r.open('plain')
         self.assertNotIn('switches:lamp', r.registry.B, 'each world gets its own mods')
@@ -197,7 +201,7 @@ class RoomTest(unittest.TestCase):
         out = Inbox()
         s.lobby_message({'t': 'create', 'name': 'Alpha', 'seed': 5, 'mode': 'creative', 'mods': ['hello']}, out)
         self.assertEqual(s.room.name, 'Alpha')
-        self.assertEqual(s.room.mod_ids, ['hello'])
+        self.assertEqual(s.room.mod_ids, [*BUILTIN, 'hello'])
         s.lobby_message({'t': 'export'}, out)
         f = out.last('worldFile')['data']
         s.lobby_message({'t': 'import', 'name': 'Alpha', 'data': f}, out)
@@ -214,9 +218,7 @@ class RoomTest(unittest.TestCase):
         self.assertEqual([m[:1] for m in out.chunks()], [b'P', b'P'])  # 'P': drawn only on the title screen
         lobby = s.lobby()
         self.assertTrue(lobby['single'])
-        self.assertEqual(
-            [m['id'] for m in lobby['mods']], ['circuits', 'hello', 'machines', 'outpost', 'power', 'switches']
-        )
+        self.assertEqual([m['id'] for m in lobby['mods']], ['hello', 'switches'])
         self.assertNotIn('switches:lamp', [b['name'] for b in lobby['registry']['blocks']], 'the backdrop has no mods')
         s.lobby_message({'t': 'create', 'name': 'A'}, out)
         s.room.join('You', out, welcome=False)

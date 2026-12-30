@@ -1,6 +1,6 @@
 # Machines
 
-The `machines` mod makes groups of blocks move: water wheels, windmills, pulleys, lifts, carts and boats. Wheels can also
+Machines (`blocklab/builtin/machines`) make groups of blocks move: water wheels, windmills, pulleys, lifts, carts and boats. Wheels can also
 lift water into troughs and make electricity. At rest a machine is
 ordinary blocks. When it starts, its blocks are lifted out of the world and move as one; when it stops, they go back
 exactly as they were. Everything is saved with the world, even in the middle of a move.
@@ -54,7 +54,7 @@ blocks to the side of it, near the top. A ready-made water wheel has buckets; a 
 
 Put a **generator** on a windmill's or water wheel's shaft. It lights up while it's turning. (A motor can't turn one.)
 
-Normally circuits need no electricity. `/machines power on` (staff) makes every circuit in the world work only while a
+That's enough for most things: circuits get their power from a coal generator or a battery (see [MODS.md](MODS.md)). `/machines power on` (staff) makes every circuit in the world work only while a
 generator is turning: when it stops, every wire reads 0, and flip-flops keep what they remember until the power is back.
 In the template, the command reaches every group's copy too. `/machines power off` goes back. The chip tester and the
 computer don't need power.
