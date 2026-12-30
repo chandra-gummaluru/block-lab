@@ -39,7 +39,7 @@ function halo() {
 const thick = {};
 function solidArt(item, art) {
   if (thick[item]) return thick[item];
-  const N = art.width, d = art.getContext('2d').getImageData(0, 0, N, N).data, on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 127, T = 0.5 / N, pos = [], col = [], idx = [], c = new THREE.Color();
+  const N = art.width, d = art.getContext('2d').getImageData(0, 0, N, N).data, on = (x, y) => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4 + 3] > 127, T = (ITEMS[item].read ? 1.5 : 0.5) / N, pos = [], col = [], idx = [], c = new THREE.Color();
   let x0 = N, x1 = 0, y0 = N, y1 = 0; for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) if (on(x, y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); }
   const ox = (x0 + x1) / 2, quad = (k, ...p) => { const b = pos.length / 3; for (const q of p) { pos.push(...q); col.push(c.r * k, c.g * k, c.b * k); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
   for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {

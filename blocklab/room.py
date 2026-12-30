@@ -292,7 +292,7 @@ class Room:
                 try: b.on_use(self.world, x, y, z)
                 except Exception as e: self.log_error(f'{b.name}.on_use: {e!r}')
                 self.world.cause, self.world.actor = 'script', None
-        elif t == 'book?': self.books.send(p, msg.get('book'), msg.get('chapter'))
+        elif t == 'book?': self.books.send(p, msg.get('book'), msg.get('chapter'), bool(msg.get('key')))
         elif t == 'sleep':     # one player slept: the night is over for everyone
             if self.day_time > 0.5:
                 self.day_time = 0.02; self.dirty = True; self.clock()
@@ -557,6 +557,7 @@ class Room:
         elif self.world.jobs and reg.blocks[old].extra.get('cooker') and reg.blocks[new].extra.get('cooker') != reg.blocks[old].extra['cooker']: self.world.jobs.pop(f'{x},{y},{z}', None)
         if 'campfire' in reg.blocks[old].name or 'campfire' in reg.blocks[new].name: self.fires.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
         self.veins.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
+        if old != new and 'bookshelf' in (reg.blocks[old].name, reg.blocks[new].name): self.books.moved((x, y, z), reg.blocks[new].name == 'bookshelf')
         self.pending.append([x, y, z, reg.blocks[new].name, meta]); self.dirty = True
         if self.mods.events.get('block_change'):
             self.mods.emit('block_change', {'x': x, 'y': y, 'z': z, 'from': reg.blocks[old].name, 'to': reg.blocks[new].name, 'meta': meta, 'cause': cause,

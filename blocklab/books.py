@@ -1,8 +1,12 @@
 """Books: each world can have some, made of chapters that open to students when staff say.
 
 A book is a folder of Markdown files, one for each chapter (its first line is the title), with the pictures they use beside them. A mod brings
-books by listing them in its mod.json ("books": [{"id", "title", "folder", "color"}]); staff add their own to a course's world, and
+books by listing them in its mod.json ("books": [{"id", "title", "folder", "color", "volumes", "open"}]; open: it's for everybody from the start, unless staff say otherwise); staff add their own to a course's world, and
 those are kept in the world's folder (books/<id>/, with a book.json for the title, the colour and the order of the chapters).
+
+In the game a book is a thing: COPIES of each stand on the world's bookshelves, to take down, carry, read and put back. Some are one volume for each chapter
+("volumes": true in mod.json: a book for every lab), and the rest one volume for all of it. A volume is on the shelf from when it opens. In a world with no
+bookshelf, players are given their books instead, and the B key reads them.
 
 What keeps a chapter closed is that it isn't sent: students' browsers get the text and pictures of a chapter only once it's open to them.
 Staff can read everything, and so can everyone in a world that isn't part of a course.
@@ -15,6 +19,8 @@ from pathlib import Path
 PICTURES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp'}
 COLORS = ('#3f76e4', '#c0503f', '#3f9a55', '#b98a2c', '#8a5bd0', '#33909a', '#6b727c')
 NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,80}$')
+GUIDE = Path(__file__).resolve().parent / 'guide'      # how to stay alive in any world: it says nothing about one world in particular
+COPIES, LOST = 3, 5 * 60 * 20      # how many of each volume there are, and how long one can be nowhere to be found before there's another on the shelf
 CHECK_TICKS = 100          # how often to see whether a chapter's time has come: every 5 seconds
 
 
@@ -36,7 +42,8 @@ def short(title, n):
 
 class Book:
     """One book on disk."""
-    def __init__(self, id, title, folder, color=None, own=False, order=()):
+    def __init__(self, id, title, folder, color=None, own=False, order=(), volumes=False, always=False):
+        self.volumes, self.always = bool(volumes), bool(always)
         self.id, self.title, self.dir, self.own = id, title, Path(folder), own
         self.color = color if re.fullmatch(r'#[0-9a-fA-F]{6}', str(color or '')) else COLORS[0]
         found = {f.stem: f for f in self.dir.glob('*.md') if f.is_file()}
@@ -50,7 +57,7 @@ class Book:
         """[{id, title, short}], in order."""
         out = []
         for n, (k, f) in enumerate(self.files.items(), 1):
-            t = heading(f) or k; out.append({'id': k, 'title': t, 'short': short(t, n)})
+            t = heading(f) or k; out.append({'id': k, 'title': t, 'short': t if len(self.files) == 1 else short(t, n)})
         return out
 
     def pictures(self, text):
@@ -73,12 +80,13 @@ def heading(f):
 
 
 def shelf(mods, on, own=None):
-    """A world's books: the ones its mods bring (mods: {id: (folder, manifest)}, on: the ids that are turned on), then its own."""
+    """A world's books: the ones its mods bring (mods: {id: (folder, manifest)}, on: the ids that are turned on), its own, and the
+    Survival Guide, which every world has."""
     out = []
     for mid in on:
         folder, manifest = mods.get(mid, (None, {}))
         for b in manifest.get('books') or []:
-            try: out.append(Book(f'{mid}:{b["id"]}', str(b.get('title') or b['id']), folder / str(b.get('folder', 'books')), b.get('color')))
+            try: out.append(Book(f'{mid}:{b["id"]}', str(b.get('title') or b['id']), folder / str(b.get('folder', 'books')), b.get('color'), volumes=b.get('volumes'), always=b.get('open')))
             except (KeyError, TypeError): continue
     if own and Path(own).is_dir():
         for f in sorted(Path(own).glob('*/book.json')):
@@ -86,6 +94,7 @@ def shelf(mods, on, own=None):
             try: d = json.loads(f.read_text(encoding='utf-8'))
             except ValueError: d = {}
             out.append(Book(f.parent.name, str(d.get('title') or f.parent.name), f.parent, d.get('color'), own=True, order=d.get('order') or ()))
+    out.append(Book('game:guide', 'Survival Guide', GUIDE, '#8a5a34', always=True))
     return out
 
 
@@ -95,14 +104,22 @@ class Books:
         self.room = room
         self.own = None       # the folder with the world's own books, if it has any
         self.rules = None     # fn() -> {book: {chapter: (open?, when it opens)}}, without the books that are turned off. None: everything is open
-        self.data = {}
+        self.data, self.gone, self.fresh = {}, {}, True      # gone: when a copy was first missed; fresh: the world has just been opened
 
     def load(self, d, given=None):
         """What was saved with the world: 'open' and 'shut' are the chapters staff opened or closed in this copy alone, 'told' the ones
-        players have heard about, and 'given' who has which book."""
+        players have heard about, 'given' who has which book, 'cases' where the bookshelves are, and 'printed' the volumes there have been."""
         self.data = d if isinstance(d, dict) else {}
         if not d and given: self.data['open'] = {'outpost:manual': [f'lab{n}' for n in given]}       # lab books that were handed out one by one
-        for k in ('open', 'shut', 'told', 'given'): self.data.setdefault(k, {})
+        for k in ('open', 'shut', 'told', 'given', 'printed'): self.data.setdefault(k, {})
+        self.data.setdefault('cases', []); self.gone, self.fresh = {}, True
+        now = {name for name, _, o in self.volumes() if o}; shut = lambda s: isinstance(s, dict) and str(s.get('item', '')).startswith('book.') and s['item'] not in now      # closed since, or gone
+        places = [*self.room.world.boxes.values(), *((d.get('inv') or []) for d in self.room.players_saved.values())]
+        for slots in places: slots[:] = [None if shut(s) else s for s in slots]
+        for d in self.room.players_saved.values():
+            if isinstance(d.get('equip'), dict): d['equip'] = {k: None if shut(s) else s for k, s in d['equip'].items()}
+        self.data['printed'] = {name: v for name, v in self.data['printed'].items() if name in now}
+        for name, v in self.data['printed'].items(): self.volume(name, v)
 
     def define(self, reg):
         """The things books are read with: the stand, and a book to hold."""
@@ -120,12 +137,65 @@ class Books:
             p = self.room.players.get(getattr(w.actor, 'id', None))
             if p: self.send(p)
         reg.define_block('book_stand', display='Book Stand', tex={f: f'book_stand#{f}' for f in faces}, tex_data=faces, hardness=1, tool='axe',
-                         transparent=True, solid=False, facing=True, form='parts', parts=parts, height=16, group=None).on_use = use
-        reg.recipes.append({'station': 'carpenters_bench', 'in': [['planks', 2], ['stick', 2]], 'out': ['book_stand', 1]})
+                         transparent=True, solid=False, facing=True, form='parts', parts=parts, height=16, group=None).on_use = use      # (from before there were bookshelves)
         t = Grid('.'); t.rect(2, 1, 13, 14, 'c'); t.rect(2, 1, 3, 14, 'd'); t.rect(4, 12, 13, 13, 'p'); t.rect(6, 4, 11, 4, 'g'); t.rect(6, 6, 11, 6, 'g')
         t.px(2, 1, '.'); t.px(2, 14, '.')
-        rgb = {k: [int(v[i:i + 2], 16) for i in (1, 3, 5)] for k, v in {'c': '#8c3a28', 'd': '#5c2015', 'p': '#efe6cf', 'g': '#e3b448'}.items()}
-        reg.define_item('book', display='Book', stack=1, icon={'rows': [''.join(r) for r in t.g], 'pal': rgb})
+        self.art = [''.join(r) for r in t.g]
+        reg.define_item('book', display='Book', stack=1, icon=self.icon('#8c3a28'))
+
+    def icon(self, color):
+        """A book's picture, in the colour of its cover."""
+        rgb = [int(color[i:i + 2], 16) for i in (1, 3, 5)]
+        return {'rows': self.art, 'pal': {'c': rgb, 'd': [int(v * .62) for v in rgb], 'p': [239, 230, 207], 'g': [227, 180, 72]}}
+
+    # ----- volumes, and the shelves they stand on -----
+    def volumes(self):
+        """Every volume there could be, in the order they stand in: [(item, {title, color, read: [book, chapter or None]}, open?)]. Books for everybody come first."""
+        out = []
+        for b, now in sorted(self.state(), key=lambda s: not s[0].always):
+            if b.volumes:
+                about = {c['id']: c['title'] for c in b.chapters()}
+                out += [(f'book.{b.id}.{c}', {'title': about[c], 'color': COLORS[i % len(COLORS)], 'read': [b.id, c]}, now[c][0]) for i, c in enumerate(now)]
+            elif now: out.append((f'book.{b.id}', {'title': b.title, 'color': b.color, 'read': [b.id, None]}, any(o for o, _ in now.values())))
+        return out
+
+    def volume(self, name, v):
+        """The thing itself: an item of its own, so it stays the same book wherever it's put."""
+        if name not in self.room.registry.items: self.room.new_item(name, display=v['title'], stack=1, icon=self.icon(v['color']), read=v['read'], color=v['color'])
+
+    def moved(self, at, there):
+        """A bookshelf was put up, or taken down."""
+        at, cases = list(at), self.data['cases']
+        if there and at not in cases: cases.append(at); self.room.world.boxes.setdefault(','.join(map(str, at)), [None] * 9)
+        elif not there and at in cases: cases.remove(at)
+
+    def stock(self):
+        """Put on the shelves what has opened, take off what has closed, and make up for copies that are lost."""
+        if not self.data['cases'] or self.room.world is None: return
+        w = self.room.world; cases = sorted(self.data['cases'], key=lambda c: (-c[1], c[0], c[2])); boxes = {tuple(c): [*(w.boxes.get(','.join(map(str, c))) or []), *[None] * 9][:9] for c in cases}; changed = set()
+        every = self.volumes(); is_open = {name for name, _, o in every if o}; have = {}
+        for at, slots in boxes.items():
+            for i, s in enumerate(slots):
+                if s and str(s['item']).startswith('book.') and s['item'] not in is_open: slots[i] = None; changed.add(at)
+        mine = {','.join(map(str, c)) for c in boxes}
+        things = [s for slots in boxes.values() for s in slots] + [s for k, slots in w.boxes.items() if k not in mine for s in slots]
+        for d in self.room.players_saved.values(): things += [*(d.get('inv') or []), *(d.get('equip') or {}).values(), d.get('cursor')]
+        for s in things:
+            if isinstance(s, dict) and str(s.get('item', '')).startswith('book.'): have[s['item']] = have.get(s['item'], 0) + (s.get('count') or 1)
+        for row, (name, v, o) in enumerate(every):
+            short_ = COPIES - have.get(name, 0)
+            if not o or short_ <= 0: self.gone.pop(name, None); continue
+            new = name not in self.data['printed']
+            if new or self.data['printed'][name] != v: self.data['printed'][name] = v; self.room.dirty = True
+            self.volume(name, v)
+            if not new and not self.fresh and w.tick_count - self.gone.setdefault(name, w.tick_count) < LOST: continue      # somebody has it in their hands, or it's lying about
+            spots = [(tuple(cases[row // 3]), row % 3 * 3 + i) for i in range(3)] if row // 3 < len(cases) else []
+            spots += [(tuple(c), i) for c in cases for i in range(9) if (tuple(c), i) not in spots]
+            for at, i in spots:
+                if short_ > 0 and boxes[at][i] is None: boxes[at][i] = {'item': name, 'count': 1}; changed.add(at); short_ -= 1
+            self.gone.pop(name, None)
+        self.fresh = False
+        for at in changed: self.room.set_box(at, slots=boxes[at])
 
     def shelf(self):
         return shelf(self.room.available_mods, self.room.mod_ids, self.own)
@@ -147,9 +217,11 @@ class Books:
     @staticmethod
     def reads_all(p): return p is None or p.rules is None
 
-    def send(self, p, book=None, chapter=None):
-        """Show a player a book: the one asked for, or the first with something to read, at the chapter asked for or the newest open one."""
-        everything = self.reads_all(p)
+    def send(self, p, book=None, chapter=None, key=False):
+        """Show a player a book: the one asked for, or the first with something to read, at the chapter asked for or the newest open one.
+        key: they pressed B with no book on them, which is enough only for staff, or where there are no bookshelves."""
+        everything = self.reads_all(p); apart = bool(self.data['cases']) and not (everything and self.rules is not None)
+        if apart and key: p.send({'t': 'book', 'books': [], 'message': 'You don\'t have a book with you. Take one from the bookshelf.'}); return
         state = [(b, now) for b, now in self.state() if b.files and (everything or any(o for o, _ in now.values()) or any(w for _, w in now.values()))]
         if not state:
             p.send({'t': 'book', 'books': [], 'message': 'There are no books in this world yet.' if everything else 'No books are open yet.'}); return
@@ -160,7 +232,7 @@ class Books:
         about = {x['id']: x for x in b.chapters()}
         msg = {'t': 'book', 'books': [{'id': x.id, 'title': x.title, 'color': x.color} for x, _ in state], 'book': b.id, 'title': b.title, 'color': b.color,
                'chapters': [{'id': k, 'short': about[k]['short'], 'title': about[k]['title'] if can(k) else '', 'open': now[k][0], 'when': now[k][1]} for k in now],
-               'chapter': c, 'staff': everything and self.rules is not None}
+               'chapter': c, 'staff': everything and self.rules is not None, 'apart': apart, 'volumes': b.volumes}
         if can(c):
             text = b.text(c); msg['text'] = text; msg['pictures'] = b.pictures(text)
         p.send(msg)
@@ -169,17 +241,20 @@ class Books:
     def check(self, quiet=False):
         """Tell the students who are here about chapters that have opened, and hand them books they don't have yet.
         Returns whether what they can read has changed (their browsers have been told)."""
+        self.stock()
         students = [p for p in self.room.players.values() if p.rules is not None]
         if self.rules is None or not students: return False
         news = []
         for b, now in self.state():
             told = self.data['told'].setdefault(b.id, [])
             fresh = [c for c, (o, _) in now.items() if o and c not in told]
-            if fresh:
-                told += fresh; self.room.dirty = True
+            if fresh: told += fresh; self.room.dirty = True
+            if fresh and not b.always:
                 about = {x['id']: x for x in b.chapters()}; names = [about[c]['short'] if not about[c]['short'].isdigit() else about[c]['title'] for c in fresh]
-                news.append(f'{" and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names)} {"are" if len(names) > 1 else "is"} open in the {b.title}. Press B to read {"them" if len(names) > 1 else "it"}.')
-            if any(o for o, _ in now.values()):
+                names = " and ".join([", ".join(names[:-1]), names[-1]] if len(names) > 1 else names); many = len(fresh) > 1
+                if self.data['cases'] and b.volumes: news.append(f'The {"books" if many else "book"} for {names} {"are" if many else "is"} on the bookshelf.')
+                else: news.append(f'{names} {"are" if many else "is"} open in the {b.title}. ' + ("It\'s on the bookshelf." if self.data['cases'] else f'Press B to read {"them" if many else "it"}.'))
+            if any(o for o, _ in now.values()) and not self.data['cases']:
                 for p in students: self.give(p, b)
         if news and not quiet:
             for p in students:

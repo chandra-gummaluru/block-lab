@@ -42,6 +42,19 @@ function roll(o, kind, x, y, z, w, l) {
   const h = w / 2; tube(h, h / 2, z - l, z, 0); tube(h / 2, h, z - l, z, 0); tube(h * .75, h * .75, z - l, z, 0); tube(h * 1.08, h * .56, z - 1.7, z - .9, 1); tube(h * .56, h * 1.08, z - 1.7, z - .9, 1); tube(h * .82, h * .82, z - 1.7, z - .9, 1);
   quad([[x - h, y - h, z], [x + h, y - h, z], [x + h, y + h, z], [x - h, y + h, z]], .95, [[0, 16], [16, 16], [16, 0], [0, 0]]);
 }
+// Books stand upright, their spines to the front
+function bookCell(item) {      // the spine, 8 x 16, and beside it a patch of the cover and one of the pages' edges
+  const key = `book:${item}`; if (cells.has(key)) return cells.get(key);
+  const n = cells.size, X = n % WIDE * CELL, Y = (n / WIDE | 0) * CELL, fill = (c, x, y, w, h) => { paper.fillStyle = c; paper.fillRect(X + x, Y + y, w, h); }, c = ITEMS[item].color, dark = '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * .62).toString(16).padStart(2, '0')).join(''); cells.set(key, n);
+  fill(c, 0, 0, 16, 32); fill(dark, 0, 0, 2, 32); fill(dark, 14, 0, 2, 32); for (const y of [4, 24]) fill('#e3b448', 0, y, 16, 3); fill('#efe6cf', 4, 11, 8, 8); fill(c, 16, 0, 16, 16); fill('#efe6cf', 16, 16, 16, 16); tex.needsUpdate = true; return n;
+}
+/** A book with the foot of its spine at (x, y, z): w thick, h high and l deep. In 16ths, from the middle of the block. */
+function volume(o, item, x, y, z, w, h, l) {
+  const cell = bookCell(item), quad = (ps, shade, uvs) => { const b = o.pos.length / 3; ps.forEach((p, i) => { o.pos.push(p[0] / 16, p[1] / 16, p[2] / 16); o.uv.push((cell % WIDE + uvs[i][0] / 32) / WIDE, 1 - ((cell / WIDE | 0) + uvs[i][1] / 32) / WIDE); o.col.push(shade, shade, shade); }); o.idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
+  const cover = Array(4).fill([24, 8]), pages = Array(4).fill([24, 24]), a = x - w / 2, b = x + w / 2, t = y + h, k = z - l;
+  quad([[a, y, z], [b, y, z], [b, t, z], [a, t, z]], .95, [[0, 32], [16, 32], [16, 0], [0, 0]]); quad([[b, y, z], [b, y, k], [b, t, k], [b, t, z]], .7, cover); quad([[a, y, k], [a, y, z], [a, t, z], [a, t, k]], .7, cover);
+  quad([[a, t, z], [b, t, z], [b, t, k], [a, t, k]], .8, cover); quad([[a + .4, t + .01, z - .5], [b - .4, t + .01, z - .5], [b - .4, t + .01, k], [a + .4, t + .01, k]], .9, pages);
+}
 /** How much of the sky the block gets: what its own part of the chunk was drawn with. */
 function skyOf(x, y, z) {
   const ch = getChunk(x >> 4, z >> 4), g = ch?.mesh?.geometry; if (!g) return null;
@@ -57,6 +70,7 @@ function show(k) {
   for (const [spot, item, count] of out) {
     if (!S.spots[spot]) break;
     const kind = !S.lie && (ITEMS[item].plan ? 'plan' : ITEMS[item].dish ? 'dish' : null);
+    if (ITEMS[item].read && !S.lie) { const [x, y, z] = S.spots[spot]; volume(made[1], item, x - 8, y, z - 8, S.size * .74, S.size * .99, 8); continue; }
     if (kind) { const [x, y, z] = S.spots[spot], w = S.size * .54; for (const [a, b, c] of (count > 1 ? [[-.5, 0, 1.8], [.5, 0, 1.3], [0, .85, .8]] : [[0, 0, 1.6]]).slice(0, count)) roll(made[1], kind, x - 8 + a * w, y + w * (.52 + b), z - 8 + c, w, 9); continue; }
     const look = lookOf(item, () => hide(k)); if (!look) continue;      // drawn again once its picture is there
     const flat = look.flat, o = made[flat ? 1 : 0], size = S.size / 16 * (flat ? 1 : .82), [sx, sy, sz] = S.spots[spot].map(v => v / 16);

@@ -8,7 +8,8 @@
       "id": "manual",
       "title": "Lab Manual",
       "folder": "books",
-      "color": "#3f76e4"
+      "color": "#3f76e4",
+      "volumes": true
     }
   ]
 }

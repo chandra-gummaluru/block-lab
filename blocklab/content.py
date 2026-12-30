@@ -120,6 +120,7 @@ CHEST = {'boxes': [[1, 0, 1, 15, 14, 15]], 'open': [[1, 0, 1, 15, 1, 15], [1, 1,
 BARREL = {'boxes': [[0, 0, 0, 16, 16, 16]], 'open': [[0, 0, 0, 16, 1, 16], [0, 1, 0, 2, 14, 16], [14, 1, 0, 16, 14, 16], [2, 1, 0, 14, 14, 2], [2, 1, 14, 14, 14, 16]], 'lid': [0, 14, 0, 16, 16, 16]}
 # what's in it, where you can see it: spots for the middle of each thing's foot, seen from the front; slots: which slots, in order; pack: no gaps between them
 ON_SHELVES = {'spots': [[x, y, 11] for y in (11, 6, 1) for x in (3.4, 8, 12.6)], 'slots': list(range(9)), 'size': 3.9}
+ON_BOOKSHELF = {'spots': [[x, y, 13.6] for y in (11, 6, 1) for x in (4.9, 8, 11.1)], 'slots': list(range(9)), 'size': 3.9}      # books, three to a shelf
 ON_TOP = {'slots': [*range(7, 13), *range(1, 7)], 'pack': True, 'lie': True}
 # bed: two blocks long, like a door is two blocks tall: boxes for the foot, head for the half with the pillow (meta 8), further on.
 # paint: which texture each box wears, by its number in boxes and in head (the rest wear the block's own).
@@ -730,6 +731,9 @@ class _Gen:
             cloth, seat = ({'pattern': 'wool', 'color': k} for k in (c, light))
             self.block(f'{col}_armchair', f'{disp} Armchair', {'top': cloth, 'side': cloth, 'bottom': wood, 'seat': seat, 'wood': wood}, shape='model', model=ARMCHAIR, hardness=1, tool='axe')
             self.recipe('carpenters_bench', [('planks', 2), ('stick', 4), (wool, 2)], f'{col}_armchair', 1)
+        dark = {'pattern': 'planks', 'color': '#5f4026'}
+        self.block('bookshelf', 'Bookshelf', {'top': dark, 'side': dark}, shape='model', model=SHELVES, container=9, shows=ON_BOOKSHELF, hardness=1.5, tool='axe', facing=True)
+        self.recipe('carpenters_bench', [('planks', 6), ('stick', 2)], 'bookshelf', 1)
         pot, soil, leaf = {'pattern': 'polished', 'color': '#b5653f'}, {'pattern': 'polished', 'color': '#4a3626'}, {'pattern': 'polished', 'color': '#4f8a3c'}
         for name, disp, model, bloom, plant in (('potted_flower', 'Potted Flower', POTTED_FLOWER, '#d9534a', 'flower_red'), ('potted_fern', 'Potted Fern', POTTED_FERN, '#6aa84f', 'fern')):
             self.block(name, disp, {'top': pot, 'side': pot, 'soil': soil, 'leaf': leaf, 'bloom': {'pattern': 'polished', 'color': bloom}, 'heart': {'pattern': 'polished', 'color': '#f0c94a'}}, shape='model', model=model, hardness=0.3, solid=False)

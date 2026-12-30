@@ -233,5 +233,34 @@ async (D) => {
     pic.forEach((r, y) => [...r].forEach((c, x) => { q.rect(8 + x * w, 8 + y * w, w, w, kinds[c][1]); }));
     q.rect(8 + 7 * w + 6, 8 + 8 * w + 2, 2, 5, '#2a1d04'); kinds.forEach(([n, c], i) => { const y = 18 + i * 27; q.rect(16 * w + 28, y - 1, 16, 16, INK); q.rect(16 * w + 29, y, 14, 14, c); q.text(`${i} ${n}`, 16 * w + 52, y + 2); }); done('camera', q);
   }
+
+  // ----- the Survival Guide -----
+  const guide = (name, q) => done(`guide/${name}`, q), pics = {}, art = async (n, k = 16) => { if (pics[n + k]) return pics[n + k]; const im = new Image(); im.src = Ic.icon(n); await im.decode(); const c = document.createElement('canvas'); c.width = c.height = k; const g = c.getContext('2d'); g.imageSmoothingEnabled = k % 16 > 0; g.drawImage(im, 0, 0, k, k); return pics[n + k] = c; };
+  for (const [name, ic] of [['heart', 'heartFull'], ['food', 'foodFull'], ['water', 'dropFull'], ['energy', 'boltFull'], ['temperature', 'thermo'], ['air', 'bubble']]) {      // the symbols on the screen, as they are there
+    const im = new Image(); im.src = Ic.ICONS[ic]; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); guide(name, { c });
+  }
+  /** Recipes on the crafting table's grid, straight from the game's list: [what it makes, its name here]. */
+  async function recipes(file, list, cols = 2) {
+    const cw = 484 / cols, rh = 86, S9 = 22, q = sheet(484, Math.ceil(list.length / cols) * rh + 4), slot = (x, y, w = S9) => { q.rect(x, y, w, w, '#a98f5c'); q.rect(x + 1, y + 1, w - 1, w - 1, '#fffdf4'); q.rect(x + 1, y + 1, w - 2, w - 2, '#ecdfba'); };
+    for (const [i, [item, name]] of list.entries()) {
+      const r = En.RECIPES.find(r => !r.station && r.out[0] === item), x = Math.round(i % cols * cw) + 8, y = (i / cols | 0) * rh + 8, grid = r.pattern || r.shapeless.map(n => [n]).reduce((a, n, k) => { (a[k / 3 | 0] ||= []).push(n[0]); return a; }, []);
+      for (let b = 0; b < 3; b++) for (let a = 0; a < 3; a++) { slot(x + a * S9, y + b * S9); const it = grid[b]?.[a]; if (it) q.img(await art(it), x + a * S9 + 3, y + b * S9 + 3); }
+      const ax = x + 3 * S9 + 8, my = y + 33; q.rect(ax, my - 1, 10, 3, SOFT); for (let k = 0; k < 5; k++) q.rect(ax + 10 + k, my - 4 + k, 1, 9 - 2 * k, SOFT);
+      q.img(await art(item, 32), ax + 22, y + 17);
+      const need = new Map(); for (const it of grid.flat()) if (it) need.set(it, (need.get(it) || 0) + 1);
+      const words = { planks: ['plank', 'planks'], stick: ['stick', 'sticks'], log: ['log', 'logs'], plant_fiber: ['plant fibre', 'plant fibres'], iron_ingot: ['iron ingot', 'iron ingots'], cobblestone: ['cobblestone', 'cobblestone'], bricks: ['bricks', 'bricks'], wool: ['wool', 'wool'], clay: ['clay', 'clay'] };
+      const says = (r.out[1] > 1 ? `${r.out[1]} ${name}` : name).split('|'), lines = [...says, ...[...need].map(([it, n]) => `${n} ${(words[it] || [it, it])[n > 1 ? 1 : 0]}`)];
+      lines.forEach((t, k) => q.text(t, ax + 60, y + 34 - 7 * lines.length + 14 * k, { col: k < says.length ? INK : SOFT }));
+    }
+    guide(file, q);
+  }
+  await recipes('basics', [['planks', 'planks'], ['stick', 'sticks'], ['crafting_table', 'crafting table'], ['torch', 'torches'], ['campfire', 'campfire'], ['flint_and_steel', 'flint and steel'], ['fishing_rod', 'fishing rod'], ['bandage', 'bandage'], ['flask_empty', 'flask'], ['bedroll', 'bedroll']]);
+  await recipes('tools', [['wooden_pickaxe', 'pickaxe'], ['wooden_axe', 'axe'], ['wooden_shovel', 'shovel'], ['wooden_hoe', 'hoe']]);
+  await recipes('stations', [['furnace', 'furnace'], ['kiln', 'kiln'], ['sawbench', 'sawbench'], ['masons_bench', 'mason\'s bench'], ['anvil', 'anvil'], ['kitchen_counter', 'kitchen counter'], ['oven', 'brick oven'], ['carpenters_bench', 'carpenter\'s|bench'], ['quern', 'quern']]);
+  { // the ores, and the softest pickaxe each one needs
+    const list = [['coal_ore', 'coal'], ['copper_ore', 'copper'], ['iron_ore', 'iron'], ['tin_ore', 'tin'], ['zinc_ore', 'zinc'], ['lead_ore', 'lead'], ['silver_ore', 'silver'], ['gold_ore', 'gold']], q = sheet(484, 256), w = 484 / 4;
+    list.forEach(([b, name], i) => { const p = shoot([[0, 0, 0, b]], { p: 2.2 }), x = Math.round(w * (i % 4 + .5)), y = 8 + (i / 4 | 0) * 124; q.img(p, x - p.width / 2, y); q.text(name, x, y + 6 + p.height, { align: 'center' }); q.text(`${['', 'any', 'stone', 'iron', 'steel'][En.BLOCKS[En.B[b]].tier]} pickaxe`, x, y + 20 + p.height, { align: 'center', col: SOFT }); });
+    guide('ores', q);
+  }
   return out;
 }

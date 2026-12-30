@@ -230,10 +230,11 @@ out of the world in `mod.py` first, keep them in `api.data` so they're saved, an
 A mod can bring books. List them in its `mod.json`, and put a Markdown file for each chapter in the folder, with the pictures they use:
 
 ```json
-"books": [{"id": "manual", "title": "Lab Manual", "folder": "books", "color": "#3f76e4"}]
+"books": [{"id": "manual", "title": "Lab Manual", "folder": "books", "color": "#3f76e4", "volumes": true}]
 ```
 
-Chapters go in the order of their file names, and the first line of each is its title. Players read with B or at a `book_stand`. In a course,
+Chapters go in the order of their file names, and the first line of each is its title. With `volumes`, each chapter is a book of
+its own on the bookshelves; without it, they're all one book. With `open`, it starts open in a course. In a course,
 staff choose when each chapter opens (the world's Books tab), and the server sends a chapter only to those who can read it. Don't put its pictures
 in `assets/`: anyone can fetch those.
 

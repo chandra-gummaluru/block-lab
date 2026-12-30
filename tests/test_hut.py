@@ -370,7 +370,7 @@ class HutTest(unittest.TestCase):
                     b = ch.data[i + y * 256]
                     if b: found[w.reg.blocks[b].name] = found.get(w.reg.blocks[b].name, 0) + 1
         for n in ('fabricator', 'computer', 'screen', 'keyboard', 'robot', 'intake', 'filter', 'pump'): self.assertEqual(found.get(f'outpost:{n}'), 1, n)
-        self.assertEqual(found.get('book_stand'), 1)
+        self.assertEqual([self.name(-2, y, -21) for y in (58, 59, 60)], ['bookshelf'] * 3); self.assertEqual(sorted(self.r.books.data['cases']), [[-2, y, -21] for y in (58, 59, 60)])
         self.assertEqual([n for n in found if n == 'torch' or n.endswith('lantern')], [], 'light is something you carry here'); self.assertEqual(w.settings['torchMinutes'], 5)
         self.assertEqual([self.name(2, y, -21) for y in range(50, 62)], ['ladder'] * 7 + ['mahogany_trapdoor'] + ['ladder'] * 4); self.assertEqual(w.get_meta(2, 57, -21) & 12, 8, 'shut, level with the floor')
         self.assertEqual(found.get('name_plate', 0), 0); self.assertEqual({t for t in w.signs.values()}, {'Cave', 'Fishing', 'Weather', 'Heating', 'Lookout'})

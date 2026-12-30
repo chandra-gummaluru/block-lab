@@ -81,6 +81,7 @@ const CSS = () => `
 .bookFlow figure img{box-sizing:content-box;max-width:none;background:#fffaf0;padding:0;border:3px solid #8a6a3c;box-shadow:3px 3px 0 #cdb27a}
 .bookFlow figure img{cursor:zoom-in}
 .bookLarge{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:rgba(10,8,14,.75);cursor:zoom-out}.bookLarge img{background:#fffaf0;border:6px solid #8a6a3c;box-shadow:0 0 0 3px #17100b,9px 9px 0 3px rgba(0,0,0,.4)}
+.bookFlow td img{display:block;margin:1px 6px 3px 0}
 .bookFlow figcaption{font-size:.9em;line-height:1.1;color:#6a5334;margin-top:8px}
 .bookFlow .bkNote{border:3px solid #b5563f;border-left-width:9px;padding:6px 12px;margin:.3em 0 .8em;background:#ecd5ae;break-inside:avoid}
 .bookFront{break-after:column;text-align:center;height:var(--h);display:flex;flex-direction:column}
@@ -89,6 +90,7 @@ const CSS = () => `
 .bookFront .rule{height:21px;background:${pix(FLOURISH, { '#': '#b0905a' })} center no-repeat;margin:0 0 9%}
 .bookFront .toc{text-align:left;margin:0 6%;display:grid;gap:3px}
 .bookWin .bookFront .toc button{display:flex;align-items:baseline;gap:9px;width:100%;text-align:left;font:var(--size)/1.25 var(--body);color:#4c3420}
+.bookWin .bookFront.many .toc{gap:0;margin:0 3%}.bookWin .bookFront.many .toc button{font:var(--tocSize)/var(--tocLine) var(--body)}.bookFront.many .rule{height:9px;background:none;margin:0}.bookFront.many .over:empty{margin:0}.bookFront.many h2{margin:0 0 .15em}      /* a long list of contents still goes on the one page */
 .bookWin .bookFront .toc button:hover{color:#b03a2c}
 .bookFront .toc i{flex:1;height:3px;background:repeating-linear-gradient(90deg,#b79c6c 0 3px,transparent 3px 9px)}
 .bookFirst>p:first-of-type::first-letter{float:left;font:700 54px/.76 var(--title);color:#a03522;padding:3px 9px 0 0}
@@ -125,11 +127,12 @@ export function makeBook(win) {
   function fitPictures(f) {
     for (const img of f.querySelectorAll('img')) {
       const n = sizes.get(img.getAttribute('src')); if (!n) continue;
+      if (img.closest('td')) { img.style.cssText = `width:${n[0] * 3}px;height:${n[1] * 3}px;image-rendering:pixelated`; continue; }      // a small one, in a table
       const most = Math.min((W - 6) / n[0], H * 0.82 / n[1]), k = [3, 2, 1].map(v => v / devicePixelRatio).find(v => v <= most && v >= most * 0.5);
       img.style.width = `${Math.floor(n[0] * (k || most))}px`; img.style.height = `${Math.floor(n[1] * (k || most))}px`; img.style.imageRendering = k ? 'pixelated' : 'auto';
     }
   }
-  let toc = [], tight = [];             // tight: the tables too wide for a page at the usual size
+  let toc = [], many = 0, tight = [];   // many: how high a line of a long list of contents can be; tight: the tables too wide for a page at the usual size
   /** A picture on its own, as large as the window allows (whole multiples of its size, if any fit). Any key or click puts it back. */
   let large = null;
   function enlarge(m) {
@@ -146,9 +149,10 @@ export function makeBook(win) {
     if (i >= pages) return p;
     const clip = document.createElement('div'); clip.className = 'bookClip'; clip.style.cssText = `left:${PAD.x}px;top:${PAD.top}px;width:${W}px;height:${H}px`;
     const f = flow(); f.style.transform = `translateX(${-i * (W + GAP)}px)`; clip.appendChild(f); p.appendChild(clip);
+    if (many) { const front = f.querySelector('.bookFront'); front.classList.add('many'); front.style.cssText = `--tocLine:${many}px;--tocSize:${Math.min(textSize(), many >= 21 ? 20 : many >= 17 ? 16 : many - 1)}px`; }
     f.querySelector('.toc').append(...toc.map(([t, n]) => { const b = document.createElement('button'); b.innerHTML = `<span>${esc(t)}</span><i></i><span>${n}</span>`; b.onclick = () => go(n); if (i) b.tabIndex = -1; return b; }));
     f.querySelectorAll('input[type=checkbox]').forEach((c, k) => { c.checked = !!marks[k]; c.onchange = () => { marks[k] = c.checked; saveTicks(o.id, marks); }; });
-    f.querySelectorAll('img').forEach(m => { m.title = 'Click to see it larger'; m.onclick = () => enlarge(m); });
+    f.querySelectorAll('img').forEach(m => { if (m.closest('td')) return; m.title = 'Click to see it larger'; m.onclick = () => enlarge(m); });
     clip.addEventListener('scroll', () => { clip.scrollLeft = clip.scrollTop = 0; });         // tabbing to something on another page mustn't shift this one
     if (i) p.insertAdjacentHTML('beforeend', `<div class="bookHead">${esc(side === 'left' ? o.over || o.title : o.title)}</div><div class="bookNum">${i}</div>`);
     return p;
@@ -172,6 +176,8 @@ export function makeBook(win) {
     pages = Math.max(1, Math.round((f.scrollWidth + GAP) / (W + GAP)));
     const x0 = f.getBoundingClientRect().left;
     toc = [...f.querySelectorAll('.bookFirst h3')].map(h => [h.textContent, Math.round((h.getBoundingClientRect().left - x0) / (W + GAP))]);
+    const front = f.querySelector('.bookFront'), room = () => H - (front.querySelector('.toc').getBoundingClientRect().top - front.getBoundingClientRect().top); many = 0;
+    if (toc.length * (textSize() * 1.25 + 3) > room()) { front.classList.add('many'); many = Math.min(26, Math.floor(room() / toc.length)); }
     probe.remove();
     at = Math.max(0, Math.min(at, pages - 1)); if (two) at -= at % 2;
     draw();

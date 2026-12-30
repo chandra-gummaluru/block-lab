@@ -134,6 +134,7 @@ export function useItem() {
   }
   if (useFitting(G.inv[G.selected], buildingOff)) { mouse.right = false; return; }      // a conduit or a cover plate goes into the block
   if (G.inv[G.selected]?.item === 'book') { hooks.readBook(G.inv[G.selected].book); mouse.right = false; return; }
+  { const it = ITEMS[G.inv[G.selected]?.item]; if (it?.read) { hooks.readBook(...it.read); mouse.right = false; return; } }
   // an item a mod does something with
   const modUse = G.inv[G.selected] && G.itemUse?.get(G.inv[G.selected].item);
   if (modUse && modUse() !== false) { mouse.right = false; return; }   // once for each click, however long it's held

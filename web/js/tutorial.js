@@ -101,7 +101,7 @@ hooks.startTutorial = async () => {
 };
 async function finish() {
   at = -1; goal = null; outline(); draw();
-  const r = await ask('tutorial', { title: 'That\'s the tutorial', text: 'You can move, build, craft and mine. A few more keys: Q drops what you\'re holding, B opens a book, and T is for talking to the others in your world.', buttons: ['Leave', 'Stay a while'] });
+  const r = await ask('tutorial', { title: 'That\'s the tutorial', text: 'You can move, build, craft and mine. A few more keys: Q drops what you\'re holding, B reads the book you have with you, and T is for talking to the others in your world.', buttons: ['Leave', 'Stay a while'] });
   if (G.away && r?.button === 'Leave') quitToTitle();
 }
 

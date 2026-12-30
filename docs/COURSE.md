@@ -249,20 +249,25 @@ of ore, including everything the Fabricator uses.
 
 ## Books
 
-A world can have books: the ones its mods bring (the outpost's *Lab Manual*, with a chapter for each lab) and your own.
+A world can have books: the ones its mods bring (the outpost's *Lab Manual*, with a chapter for each lab), your
+own, and the *Survival Guide*, which every world has: how to mine, craft, cook and stay alive.
 Everything about them is on the world's **Books** tab, and any staff can change it.
 
 - **When a chapter opens**: *Closed*, *Open*, *On a date*, or *By section* (a date and time for each of the course's
   sections, for the groups in it). Times are in the world's time zone. Set the first one and press **Open the rest a week
-  apart** to fill in the others. Chapters start closed, and an open one stays open.
+  apart** to fill in the others. Chapters start closed, and an open one stays open. Only the Survival Guide starts open.
 - **Your own books**: give one a title under **Add a book**, then add chapters. They're written in Markdown, and you can
   upload `.md` files and pictures. The first line of a chapter is its title. A chapter you remove is
   kept in the world's `removed-chapters` folder.
 - **Deleting a book**: **Delete book** takes it away from everyone in this world, a mod's book too. It goes to **Deleted books** at
   the bottom, where **Put back** returns it with its chapters and dates.
-- **In the game**: students read with **B**, at a **Book Stand**, or by right-clicking with the book in their hand. They get
-  each book in their inventory when its first chapter opens, and a chat message for each chapter after that. A chapter that
-  isn't open is a tab with a lock, and says when it opens. Staff can read every chapter.
+- **In the game**: the books are on the world's **bookshelves**, 3 copies of each: one book for each lab, and the Survival
+  Guide. A lab's book appears when it opens, with a chat message, and is taken away if you close it. Students take one, and
+  read it with **B** or by right-clicking with it in their hand. A copy that gets lost is replaced after 5 minutes. Staff can
+  read everything with **B**, without a book.
+- **Worlds with no bookshelf**, such as groups that started before there were any: students get each book in their inventory
+  when its first chapter opens. A chapter that isn't open is a tab with a lock, and says when it opens. To change to shelves,
+  put a bookshelf anywhere in the world. It fills up by itself.
 - **One group early or late**: in that group's world, `/book open 3` opens chapter 3 now, `/book close 3` keeps it closed, and
   `/book auto 3` goes back to the dates. With more than one book, add its title: `/book open 3 manual`.
 
@@ -272,7 +277,8 @@ reach their browser. The files of a mod's books are in its folder, though, so an
 ## The outpost (CSC258)
 
 
-The *Lab Manual* is the `outpost` mod's `books/lab1.md` to `lab7.md`, with the pictures beside them. The pictures are drawn
+The *Survival Guide* is `blocklab/guide/guide.md`. `tests/test_guide.py` checks its numbers against the game's own, so run it after changing
+a rule. The *Lab Manual* is the `outpost` mod's `books/lab1.md` to `lab7.md`, with the pictures beside them. The pictures are drawn
 from the game's own blocks: after changing how a part looks or what it costs, run `python3 tools/book_pictures.py` to draw
 them again.
 

@@ -550,7 +550,7 @@ def build(site):
         if b: s.set(4, 59, z, b, W)
     rack(-25, [{'item': 'outpost:disk', 'count': 1} for _ in range(4)] + [{'item': 'outpost:schematic_disk', 'count': 4}, *({'item': f'outpost:schematic_{n}', 'count': 4} for n in ('radio', 'battery', 'daylight', 'soldering_iron'))])
     state = s.room.mods.mods['outpost'].outpost['state'](); rack(-24, fabricator.scrap(state.pop('materials'))); state['unpacked'] = True      # the scrapped parts
-    s.set(-2, 58, -21, 'book_stand', S_)                        # and the book, on the other side of the door from the ladder
+    for y in (58, 59, 60): s.set(-2, y, -21, 'bookshelf', S_)   # and the books, on the other side of the door from the ladder: a row for each, three copies of it, that fill up as the labs open (books.py)
     # what makes it a home: a corner to read in, under the window beside the book, with a rug and two armchairs by the stove; plants, pictures, and a chest for people's own things
     s.set(-4, 58, -22, 'red_armchair', W); s.set(-3, 58, -21, 'green_armchair', S_); s.set(-4, 58, -21, 'potted_fern')
     for x in range(-3, 2):
@@ -1067,6 +1067,7 @@ def main(out=ROOT / 'sites' / 'wired-to-survive-hut.json'):
     o = r.mods.mods['outpost'].outpost; o['state']()['places'] = {'house': [-14, 49, -33, 9, 68, -19], 'green': [11, 58, -33, 19, 66, -17]}      # what the thermometers and the heating go by
     for p, buckets in (((-9, 50, -26), 5), ((15, 59, -31), 2)): o['tanks'].fill(o['tanks'].at(p), buckets * 8)
     for _ in range(45): r.tick()                                 # let the circuits and the tanks settle
+    for y in (58, 59, 60): r.books.moved((-2, y, -21), True)
     d = r.to_json()
     d['title'] = 'Wired to Survive: the hut'; d['players'] = {}; d['tick'] = 0; d['dayTime'] = 0.05; d['weather'] = 'clear'
     for k in ('epoch', 'lastSol', 'log', 'mudUntil'): d['modData'].get('outpost', {}).pop(k, None)

@@ -26,7 +26,7 @@ class BooksTest(unittest.TestCase):
         self.prof = self.conn(); self.msg(self.prof, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
         self.msg(self.prof, t='worldCreate', title='Lab', settings={'worldType': 'flat'}, mods=['circuits', 'outpost'])
         self.msg(self.prof, t='groupsUpload', world='lab', data={'g01': {'section': 'PRA0101', 'members': ['ann.lee@mail.utoronto.ca']}, 'g02': {'section': 'PRA0102', 'members': ['bob.ng@mail.utoronto.ca']}, 'g03': ['cat.wu@mail.utoronto.ca']})
-        self.msg(self.prof, t='worldSet', world='lab', hidden=False)
+        self.msg(self.prof, t='worldSet', world='lab', hidden=False, books={'game:guide': {'off': True}})      # (the guide, open to everybody, has tests of its own)
 
     def tearDown(self): shutil.rmtree(self.tmp)
 
@@ -107,7 +107,7 @@ class BooksTest(unittest.TestCase):
         for text in ('# Week 1: Hello\n\n![A dot](my-dot.png)\n![](../../world.json)\n', '# Week 2'): self.msg(self.prof, t='chapterSave', world='lab', book=bid, chapter=None, text=text)
         for wrong in ('../..', 'nope', None): self.assertIsInstance(self.msg(self.prof, t='chapterSave', world='lab', book=wrong, chapter='week-2', text='x'), str)
         books = self.srv.course_lobby(self.prof)['course']['worlds'][0]['books']
-        self.assertEqual([(b['title'], [c['short'] for c in b['chapters']][:2]) for b in books], [('Lab Manual', ['Lab 1', 'Lab 2']), ('Course Syllabus', ['Week 1', 'Week 2'])])
+        self.assertEqual([(b['title'], [c['short'] for c in b['chapters']][:2]) for b in books], [('Lab Manual', ['Lab 1', 'Lab 2']), ('Course Syllabus', ['Week 1', 'Week 2']), ('Survival Guide', ['Survival Guide'])])
         self.opens(bid, **{'week-1-hello': {'how': 'open'}}); ann = self.student('ann'); got = self.read(ann)
         self.assertEqual((got['title'], list(got['pictures'])), ('Course Syllabus', ['my-dot.png']))
         self.msg(self.prof, t='chapterMove', world='lab', book=bid, chapter='week-2', by=-1); self.assertEqual([c['id'] for c in self.read(ann)['chapters']], ['week-2', 'week-1-hello'])
@@ -129,12 +129,65 @@ class BooksTest(unittest.TestCase):
         w = self.c.world('lab'); w.pop('books', None); w.setdefault('rules', {})['lab'] = 2; self.c.save_world('lab', w)      # it was on Lab 2
         self.assertEqual([k for k, (o, _) in self.c.book_rules('lab', '', self.srv.room.mods_on_disk())[MANUAL].items() if o], ['lab1', 'lab2'])
 
+    def shelves(self, room, *at):
+        for x, y, z in at: room.world.chunk(x >> 4, z >> 4); room.world.set_block(x, y, z, room.registry.B['bookshelf'], 0)
+        room.books.check()
+
+    def on(self, room, *at): return [s and s['item'] for a in at for s in room.world.boxes[','.join(map(str, a))]]
+
+    def test_the_bookshelf(self):
+        A, B = (1, 41, 1), (1, 42, 1); G, L = 'book.game:guide', 'book.outpost:manual.lab%d'
+        self.msg(self.prof, t='worldSet', world='lab', books={'game:guide': {}}); self.opens(lab1={'how': 'open'}); ann = self.student('ann'); room = ann['room']; ann['out'].clear(); self.shelves(room, A, B)
+        self.assertEqual(self.on(room, B, A), [G] * 3 + [L % 1] * 3 + [None] * 12, 'three of each, from the top')
+        self.assertEqual(room.registry.items[L % 1]['display'], 'Lab 1: Off Course'); self.assertNotIn(L % 2, room.registry.items)
+        self.assertNotIn('Lab 2', json.dumps([m for m in ann['out'] if m.get('t') == 'items']))
+        # one that opens later goes in the row that was waiting for it
+        self.opens(lab1={'how': 'open'}, lab3={'how': 'open'}); self.assertIn('The book for Lab 3 is on the bookshelf.', self.chats(ann))
+        self.assertEqual(self.on(room, A), [L % 3] * 3 + [None] * 6); self.assertFalse([m for m in ann['out'] if m.get('t') == 'bookGive'])
+        # one that's been taken isn't replaced while somebody has it, even after they've left
+        room.set_box(B, slots=[None, {'item': G, 'count': 1}, {'item': G, 'count': 1}, None, *[{'item': L % 1, 'count': 1}] * 2, *[None] * 3])
+        room.players_saved[ann['player'].key] = {'inv': [{'item': G, 'count': 1}, {'item': L % 1, 'count': 1}]}
+        room.world.tick_count += 10 ** 6; room.books.check(); room.world.tick_count += 10 ** 6; room.books.check()
+        self.assertEqual(self.on(room, B).count(None), 5)
+        # one that's nowhere to be found is, after a while
+        room.players_saved[ann['player'].key]['inv'][0] = None; room.books.check(); self.assertEqual(self.on(room, B).count(G), 2)
+        room.world.tick_count += 6001; room.books.check(); self.assertEqual(self.on(room, B).count(G), 3)
+        # B with no book on them, and what a volume shows
+        self.assertEqual(self.read(ann, key=True)['message'], 'You don\'t have a book with you. Take one from the bookshelf.')
+        got = self.read(ann, book=MANUAL, chapter='lab1'); self.assertTrue(got['apart'] and got['volumes'])
+        # closing one takes it off the shelf, and out of people's hands when the world is next opened
+        room.books.command(['close', 'lab1'], lambda t: None); self.assertNotIn(L % 1, self.on(room, A, B))
+        room.save(); d = json.loads(json.dumps(room.to_json())); again = Room(self.tmp / 'again', ROOT / 'mods', log=lambda *a: None); (self.tmp / 'again').mkdir(exist_ok=True)
+        (self.tmp / 'again' / 'x.json').write_text(json.dumps(d)); again.books.rules = room.books.rules; again.open('x')
+        self.assertIn(L % 3, again.registry.items); self.assertNotIn(L % 1, again.registry.items); self.assertEqual(again.players_saved[ann['player'].key]['inv'], [None, None])
+
+    def test_the_guide_is_open_from_the_start(self):
+        self.msg(self.prof, t='worldSet', world='lab', books={'game:guide': {}}); ann = self.student('ann')
+        self.assertEqual(self.read(ann)['text'][:16], '# Survival Guide'); self.assertFalse(self.chats(ann))
+        self.assertEqual([m['title'] for m in ann['out'] if m.get('t') == 'bookGive'], [])
+        self.opens('game:guide', guide={'how': 'closed'}); self.assertEqual(self.read(ann)['books'], [])      # unless staff say otherwise
+
+    def test_staff_read_without_a_book(self):
+        self.opens(lab1={'how': 'open'}); self.student('ann'); room = [r for (w, g), r in self.srv.rooms.items() if g][0]; self.shelves(room, (1, 41, 1))
+        self.msg(self.prof, t='join', world='lab', group='g01'); self.prof['room'] = room
+        got = self.read(self.prof, key=True); self.assertFalse(got['apart']); self.assertEqual(len(got['chapters']), 7)
+
+    def test_a_new_template_keeps_its_own_shelves(self):
+        self.opens(lab1={'how': 'open'}); f = self.c.world_dir('lab') / 'template.json'; d = json.loads(f.read_text()); d['books'] = {'open': {MANUAL: ['lab2']}, 'cases': [[9, 9, 9]]}; f.write_text(json.dumps(d))
+        self.c.replace_template('lab', 'wired-to-survive-hut'); got = json.loads(f.read_text())['books']
+        self.assertEqual(got['open'], {MANUAL: ['lab2']}); self.assertEqual(sorted(got['cases']), [[-2, 58, -21], [-2, 59, -21], [-2, 60, -21]])
+
     def test_on_your_own_everything_is_open(self):
         out = []; r = Room(self.tmp / 'solo', ROOT / 'mods', log=lambda *a: None)
         r.open('w', create={'seed': 7, 'mode': 'survival', 'settings': {'worldType': 'flat'}, 'mods': ['circuits', 'outpost']})
         p = r.join('Ada', out.append); r.world.chunk(0, 0); out.clear()
         r.handle(p, {'t': 'set', 'list': [[1, 41, 1, 'book_stand', 0]]}); r.handle(p, {'t': 'use', 'at': [1, 41, 1]})
         got = [m for m in out if m.get('t') == 'book'][-1]; self.assertEqual((got['chapter'], all(c['open'] for c in got['chapters'])), ('lab1', True))
+
+    def test_every_world_has_the_guide(self):
+        out = []; r = Room(self.tmp / 'solo', ROOT / 'mods', log=lambda *a: None); r.open('w', create={'seed': 7, 'settings': {'worldType': 'flat'}, 'mods': []})
+        p = r.join('Ada', out.append); r.handle(p, {'t': 'book?', 'key': True}); got = [m for m in out if m.get('t') == 'book'][-1]
+        self.assertEqual((got['title'], got['text'][:16], len(got['pictures'])), ('Survival Guide', '# Survival Guide', 10))
 
 
 if __name__ == '__main__':

@@ -190,7 +190,8 @@ def clean_books(new):
             elif how == 'date': chapters[str(k)] = {'how': 'date', 'at': at(c.get('at'), name)}
             elif how == 'sections':
                 chapters[str(k)] = {'how': 'sections', 'sections': {clean_section(s): at(v, f'{name}, {s}') for s, v in (c.get('sections') or {}).items() if s and v}}
-            elif how not in (None, 'closed'): raise CourseError('Bad books.')
+            elif how == 'closed': chapters[str(k)] = {'how': 'closed'}      # (a book that's open to everybody can be closed)
+            elif how is not None: raise CourseError('Bad books.')
         out[str(bid)] = {'chapters': chapters, **({'off': True} if b.get('off') else {})}
     return out
 
@@ -731,7 +732,7 @@ class Course:
             for k in ('epoch', 'people', 'booksGiven'):
                 if k in had: has[k] = had[k]
             new['eventsDone'] = old.get('eventsDone', [])
-            if 'books' in old: new['books'] = old['books']      # the chapters that were opened early or kept closed
+            if 'books' in old: new['books'] = {**(new.get('books') or {}), **{k: old['books'][k] for k in ('open', 'shut') if k in old['books']}}      # the chapters that were opened early or kept closed
         if now.exists():
             keep = d / 'old-templates'; keep.mkdir(exist_ok=True)
             shutil.copyfile(now, keep / f'{time.strftime("%Y%m%d-%H%M%S")}.json')
@@ -784,7 +785,7 @@ class Course:
             if c.get('off'): continue
             out[b.id] = {}
             for k in b.files:
-                s = (c.get('chapters') or {}).get(k) or {}; how, at = s.get('how', 'closed'), s.get('at')
+                s = (c.get('chapters') or {}).get(k) or {}; how, at = s.get('how', 'open' if b.always else 'closed'), s.get('at')
                 if how == 'sections': at = next((t for x, t in (s.get('sections') or {}).items() if section and same_section(x, section)), None)
                 if how in ('date', 'sections') and at:
                     d = datetime.strptime(at, '%Y-%m-%dT%H:%M').replace(tzinfo=tz)
@@ -798,7 +799,7 @@ class Course:
         for b in self.shelf(wid, mods):
             c = cfg.get(b.id) or {}; how = c.get('chapters') or {}
             out.append({'id': b.id, 'title': b.title, 'color': b.color, 'own': b.own, 'off': bool(c.get('off')),
-                        'chapters': [{**x, 'how': 'closed', **how.get(x['id'], {})} for x in b.chapters()]})
+                        'chapters': [{**x, 'how': 'open' if b.always else 'closed', **how.get(x['id'], {})} for x in b.chapters()]})
         return out
 
     def own_book(self, wid, bid):

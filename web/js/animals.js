@@ -303,7 +303,7 @@ export function predatorThink(a, distP, playerHere) {
   const P = a.sp.predator, p = a.pos;
   a.hunger = (a.hunger ?? a.rng() * 60) + TICK;
   if (a.hp < a.sp.hp * 0.3) { a.fleeT = 3; a.fleeFrom = player.pos; return null; }          // badly hurt: run
-  const lit = lightAt(p.x, p.y + 0.5, p.z, 0.85);
+  const lit = lightAt(p.x, p.y + 0.5, p.z, 0.85) || (G.torch && distP < 7 ? player.pos.toArray() : null);      // (a torch in your hand counts too)
   if (lit) { a.fleeT = 1.5; a.fleeFrom = new THREE.Vector3(lit[0], lit[1], lit[2]); return null; }   // fire scares them
   if (a.fleeT > 0) return null;
   let target = null, best = Infinity;
