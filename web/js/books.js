@@ -70,7 +70,7 @@ export function markdown(src, asset) {
   return out.join('\n');
 }
 
-export const COVERS = ['#3f76e4', '#c0503f', '#3f9a55', '#b98a2c', '#8a5bd0', '#33909a', '#6b727c'];      // covers, and chapters' tabs, one colour after another (books.py: COLORS)
+export const COVERS = ['#6e2b2d', '#34503a', '#33435e', '#8a6a35', '#573a52', '#3d5a5c', '#4a4540'];      // covers, and chapters' tabs, one colour after another: maroon, pine, navy, ochre, plum, slate green, charcoal (books.py: COLORS)
 export const leather = c => '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.42 + 14).toString(16).padStart(2, '0')).join('');
 /** What makeBook shows for a chapter: its title in two parts ("Lab 3" over "Monitoring the Weather") and its text. */
 export function chapterView(text, pictures) {

@@ -120,7 +120,8 @@ CHEST = {'boxes': [[1, 0, 1, 15, 14, 15]], 'open': [[1, 0, 1, 15, 1, 15], [1, 1,
 BARREL = {'boxes': [[0, 0, 0, 16, 16, 16]], 'open': [[0, 0, 0, 16, 1, 16], [0, 1, 0, 2, 14, 16], [14, 1, 0, 16, 14, 16], [2, 1, 0, 14, 14, 2], [2, 1, 14, 14, 14, 16]], 'lid': [0, 14, 0, 16, 16, 16]}
 # what's in it, where you can see it: spots for the middle of each thing's foot, seen from the front; slots: which slots, in order; pack: no gaps between them
 ON_SHELVES = {'spots': [[x, y, 11] for y in (11, 6, 1) for x in (3.4, 8, 12.6)], 'slots': list(range(9)), 'size': 3.9}
-ON_BOOKSHELF = {'spots': [[x, y, 13.6] for y in (11, 6, 1) for x in (4.9, 8, 11.1)], 'slots': list(range(9)), 'size': 3.9}      # books, three to a shelf
+BOOKCASE = {'boxes': [[0, 0, 0, 1, 16, 16], [15, 0, 0, 16, 16, 16], [1, 0, 0, 15, 16, 1], [1, 0, 1, 15, 1, 16], [1, 7.5, 1, 15, 8.5, 16], [1, 15, 1, 15, 16, 16]], 'shelf': True}
+ON_BOOKSHELF = {'spots': [[2.6 + 2.7 * i, y, 13.6] for y, n in ((8.5, 5), (1, 4)) for i in range(n)], 'slots': list(range(9)), 'size': 2.6, 'books': [[8.5, 5], [1, 4]]}      # books: they stand close together, in rows this high up, with this many slots in each
 ON_TOP = {'slots': [*range(7, 13), *range(1, 7)], 'pack': True, 'lie': True}
 # bed: two blocks long, like a door is two blocks tall: boxes for the foot, head for the half with the pillow (meta 8), further on.
 # paint: which texture each box wears, by its number in boxes and in head (the rest wear the block's own).
@@ -136,6 +137,7 @@ _POT = [[5, 0, 5, 11, 5, 11], [4, 5, 4, 12, 7, 12], [5, 7, 5, 11, 7.4, 11]]
 POTTED_FLOWER = {'boxes': [*_POT, [7.5, 7, 7.5, 8.5, 12, 8.5], [4.5, 8, 7, 7.5, 9, 9], [8.5, 9.4, 7, 11.5, 10.4, 9], [7, 8.6, 8.5, 9, 9.6, 11.5], [6.9, 12, 5.4, 9.1, 13.3, 10.6], [5.4, 12, 6.9, 10.6, 13.3, 9.1], [7.2, 12.8, 7.2, 8.8, 14, 8.8]], 'paint': ['side', 'side', 'soil'] + ['leaf'] * 4 + ['bloom', 'bloom', 'heart']}
 POTTED_FERN = {'boxes': [*_POT, [7, 7, 7, 9, 13, 9], [3, 9, 7, 7, 10.2, 9], [9, 10, 7, 13, 11.2, 9], [7, 9.6, 3, 9, 10.8, 7], [7, 8.8, 9, 9, 10, 13], [2, 7.6, 7.2, 3.6, 9.4, 8.8], [12.4, 8.6, 7.2, 14, 10.4, 8.8], [7.2, 8.2, 2, 8.8, 10, 3.6], [7.2, 7.4, 12.4, 8.8, 9.2, 14], [5, 12, 6, 11, 13.2, 10], [6.5, 13, 6.5, 9.5, 15.4, 9.5]],
                'paint': ['side', 'side', 'soil', 'leaf', 'bloom', 'leaf', 'bloom', 'leaf', 'leaf', 'bloom', 'leaf', 'bloom', 'bloom', 'leaf']}
+CHART = {'boxes': [[0, 0, 0, 16, 16, 1]], 'wall': True}
 PICTURE = {'boxes': [[1, 2, 0, 15, 14, 1]], 'wall': True}
 LANTERN = {'boxes': [[5, 0, 5, 11, 8, 11], [6, 8, 6, 10, 10, 10]]}
 
@@ -732,7 +734,7 @@ class _Gen:
             self.block(f'{col}_armchair', f'{disp} Armchair', {'top': cloth, 'side': cloth, 'bottom': wood, 'seat': seat, 'wood': wood}, shape='model', model=ARMCHAIR, hardness=1, tool='axe')
             self.recipe('carpenters_bench', [('planks', 2), ('stick', 4), (wool, 2)], f'{col}_armchair', 1)
         dark = {'pattern': 'planks', 'color': '#5f4026'}
-        self.block('bookshelf', 'Bookshelf', {'top': dark, 'side': dark}, shape='model', model=SHELVES, container=9, shows=ON_BOOKSHELF, hardness=1.5, tool='axe', facing=True)
+        self.block('bookshelf', 'Bookshelf', {'top': dark, 'side': dark}, shape='model', model=BOOKCASE, container=9, shows=ON_BOOKSHELF, hardness=1.5, tool='axe', facing=True)
         self.recipe('carpenters_bench', [('planks', 6), ('stick', 2)], 'bookshelf', 1)
         pot, soil, leaf = {'pattern': 'polished', 'color': '#b5653f'}, {'pattern': 'polished', 'color': '#4a3626'}, {'pattern': 'polished', 'color': '#4f8a3c'}
         for name, disp, model, bloom, plant in (('potted_flower', 'Potted Flower', POTTED_FLOWER, '#d9534a', 'flower_red'), ('potted_fern', 'Potted Fern', POTTED_FERN, '#6aa84f', 'fern')):
@@ -742,6 +744,10 @@ class _Gen:
                 'rows': ['ffffffffffffffff', 'fFFFFFFFFFFFFFFf', 'fFFFFFFFFFFFFFFf', 'fFsssssssscsssFf', 'fFsccsswsscccsFf', 'fFsssswMwssssmFf', 'fFsssmMMMmssmMFf', 'fFssmMMMMMmmMMFf', 'fFTtmMMMMMMMMtFf', 'fFTTTtMMMMtTTTFf', 'fFtTllLLllllTtFf', 'fFglllllLLlllgFf', 'fFggglllllggggFf', 'fFFFFFFFFFFFFFFf', 'ffffffffffffffff', 'ffffffffffffffff']}
         self.block('picture', 'Picture of the Mountains', {'top': view, 'side': view}, shape='model', model=PICTURE, hardness=0.3, tool='axe', solid=False); self.reg.items['picture']['iconSpec'] = view
         self.recipe('carpenters_bench', [('stick', 4), ('wool', 1)], 'picture', 1)
+        chart = {'pal': {'f': '#5a3d26', 'p': '#e9d9b2', 'q': '#d8c290', 'g': '#a9b57c', 'w': '#86aebb', 'i': '#4a3420', 'r': '#b0402c'},
+                 'rows': ['', '', 'ffffffffffffffff', 'fppppppppppppppf', 'fpgggppppppwwwpf', 'fpggggpppwwwwwpf', 'fppggpprppwwwwpf', 'fpppppiippppwwpf', 'fppppipppppppppf', 'fpgpiiippppggppf', 'fpgggpppppggggpf', 'fppgppppprpggppf', 'fppppppppppppqqf', 'ffffffffffffffff', '', '']}
+        self.block('wall_map', 'Map', {'top': {'pattern': 'planks', 'color': '#5a3d26'}, 'side': {'pattern': 'planks', 'color': '#5a3d26'}}, shape='model', model=CHART, hardness=0.3, tool='axe', solid=False, map=True); self.reg.items['wall_map']['iconSpec'] = chart
+        self.recipe('carpenters_bench', [('planks', 1), ('plant_fiber', 2)], 'wall_map', 2)      # side by side they make one large map (maps.py)
 
 
 def _shade(hexcol, k):

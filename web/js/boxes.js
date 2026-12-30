@@ -43,17 +43,24 @@ function roll(o, kind, x, y, z, w, l) {
   quad([[x - h, y - h, z], [x + h, y - h, z], [x + h, y + h, z], [x - h, y + h, z]], .95, [[0, 16], [16, 16], [16, 0], [0, 0]]);
 }
 // Books stand upright, their spines to the front
-function bookCell(item) {      // the spine, 8 x 16, and beside it a patch of the cover and one of the pages' edges
+function bookCell(item) {      // the spine, 16 x 32, and beside it a patch of the cover and one of the pages' edges
   const key = `book:${item}`; if (cells.has(key)) return cells.get(key);
-  const n = cells.size, X = n % WIDE * CELL, Y = (n / WIDE | 0) * CELL, fill = (c, x, y, w, h) => { paper.fillStyle = c; paper.fillRect(X + x, Y + y, w, h); }, c = ITEMS[item].color, dark = '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * .62).toString(16).padStart(2, '0')).join(''); cells.set(key, n);
-  fill(c, 0, 0, 16, 32); fill(dark, 0, 0, 2, 32); fill(dark, 14, 0, 2, 32); for (const y of [4, 24]) fill('#e3b448', 0, y, 16, 3); fill('#efe6cf', 4, 11, 8, 8); fill(c, 16, 0, 16, 16); fill('#efe6cf', 16, 16, 16, 16); tex.needsUpdate = true; return n;
+  const n = cells.size, X = n % WIDE * CELL, Y = (n / WIDE | 0) * CELL, fill = (c, x, y, w, h) => { paper.fillStyle = c; paper.fillRect(X + x, Y + y, w, h); }, base = ITEMS[item].color, mix = k => '#' + [1, 3, 5].map(i => Math.max(0, Math.min(255, Math.round(parseInt(base.slice(i, i + 2), 16) * k + (k > 1 ? 5 : 0)))).toString(16).padStart(2, '0')).join(''), gold = '#94794a'; cells.set(key, n);
+  [.5, .66, .78, .86, .92, .95, .92, .86, .78, .66, .5].forEach((k, i) => fill(mix(k), Math.round(i * 16 / 11), 0, 2, 32));      // round, so it catches the light in the middle
+  for (const y of [2, 4, 27, 29]) fill(gold, 1, y, 14, 1); for (const y of [8, 23]) fill(mix(.55), 0, y, 16, 1);
+  fill(mix(.74), 3, 11, 10, 9); fill(gold, 4, 11, 8, 1); fill(gold, 4, 19, 8, 1); fill(gold, 5, 14, 6, 1); fill(gold, 6, 16, 4, 1);      // where its title is stamped, too small to read
+  fill(mix(.92), 16, 0, 16, 16); fill('#efe6cf', 16, 16, 16, 16); for (let x = 17; x < 32; x += 3) fill('#d5c8a4', x, 16, 1, 16); tex.needsUpdate = true; return n;
 }
-/** A book with the foot of its spine at (x, y, z): w thick, h high and l deep. In 16ths, from the middle of the block. */
-function volume(o, item, x, y, z, w, h, l) {
-  const cell = bookCell(item), quad = (ps, shade, uvs) => { const b = o.pos.length / 3; ps.forEach((p, i) => { o.pos.push(p[0] / 16, p[1] / 16, p[2] / 16); o.uv.push((cell % WIDE + uvs[i][0] / 32) / WIDE, 1 - ((cell / WIDE | 0) + uvs[i][1] / 32) / WIDE); o.col.push(shade, shade, shade); }); o.idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
-  const cover = Array(4).fill([24, 8]), pages = Array(4).fill([24, 24]), a = x - w / 2, b = x + w / 2, t = y + h, k = z - l;
-  quad([[a, y, z], [b, y, z], [b, t, z], [a, t, z]], .95, [[0, 32], [16, 32], [16, 0], [0, 0]]); quad([[b, y, z], [b, y, k], [b, t, k], [b, t, z]], .7, cover); quad([[a, y, k], [a, y, z], [a, t, z], [a, t, k]], .7, cover);
-  quad([[a, t, z], [b, t, z], [b, t, k], [a, t, k]], .8, cover); quad([[a + .4, t + .01, z - .5], [b - .4, t + .01, z - .5], [b - .4, t + .01, k], [a + .4, t + .01, k]], .9, pages);
+/** A book with the foot of its spine at (x, y, z): w thick, h high and l deep, leaning to the left. In 16ths, from the middle of the block. */
+function volume(o, item, x, y, z, w, h, l, lean = 0) {
+  const cell = bookCell(item), cs = Math.cos(lean), sn = Math.sin(lean), a = -w / 2, b = w / 2, k = z - l;
+  const quad = (ps, shade, uvs) => { const q = o.pos.length / 3; ps.forEach((p, i) => { const u = p[0] - a; o.pos.push((x + a + u * cs - p[1] * sn) / 16, (y + u * sn + p[1] * cs) / 16, p[2] / 16); o.uv.push((cell % WIDE + uvs[i][0] / 32) / WIDE, 1 - ((cell / WIDE | 0) + uvs[i][1] / 32) / WIDE); o.col.push(shade, shade, shade); }); o.idx.push(q, q + 1, q + 2, q, q + 2, q + 3); };
+  const cover = Array(4).fill([24, 8]), f = z - .35;      // the spine is round: its edges are further in than its middle
+  const m0 = a + w * .25, m1 = b - w * .25;
+  quad([[a, 0, f], [m0, 0, z], [m0, h, z], [a, h, f]], .8, [[0, 32], [4, 32], [4, 0], [0, 0]]); quad([[m0, 0, z], [m1, 0, z], [m1, h, z], [m0, h, z]], 1, [[4, 32], [12, 32], [12, 0], [4, 0]]); quad([[m1, 0, z], [b, 0, f], [b, h, f], [m1, h, z]], .8, [[12, 32], [16, 32], [16, 0], [12, 0]]);
+  quad([[b, 0, f], [b, 0, k], [b, h, k], [b, h, f]], .7, cover); quad([[a, 0, k], [a, 0, f], [a, h, f], [a, h, k]], .7, cover);
+  const t = h - .35, e = .3; quad([[a, h, f], [a + e, h, f], [a + e, h, k], [a, h, k]], .85, cover); quad([[b - e, h, f], [b, h, f], [b, h, k], [b - e, h, k]], .85, cover); quad([[a, h, f], [m0, h, z], [m1, h, z], [b, h, f]], .85, cover);
+  quad([[a + e, t, f], [b - e, t, f], [b - e, t, k], [a + e, t, k]], .95, [[16.5, 31.5], [31.5, 31.5], [31.5, 16.5], [16.5, 16.5]]); quad([[a + e, t, f - .4], [b - e, t, f - .4], [b - e, h, f - .4], [a + e, h, f - .4]], .6, cover);      // the pages, down between the covers
 }
 /** How much of the sky the block gets: what its own part of the chunk was drawn with. */
 function skyOf(x, y, z) {
@@ -67,10 +74,23 @@ function show(k) {
   const [x, y, z] = at(k), def = BLOCKS[getBlock(x, y, z)], S = def.shows, sky = skyOf(x, y, z); if (sky === null) return;
   const list = has.get(k), out = [], made = [{ pos: [], uv: [], col: [], idx: [] }, { pos: [], uv: [], col: [], idx: [] }];
   for (const [i, s] of S.slots.entries()) { const it = list[s]; if (it && ITEMS[it[0]]) out.push([S.pack ? out.length : i, ...it]); }
+  if (S.books) {      // side by side from the left, a gap where one's missing; the last one leans on the others
+    let first = 0;
+    for (const [y, n] of S.books) {
+      const row = list.slice(first, first + n).map(it => it && ITEMS[it[0]]?.read ? it[0] : null); let x = 1.15, last = -1;
+      row.forEach((item, i) => {
+        if (!item) { x += 2.6; return; }
+        const r = Math.abs(Math.sin((first + i + 1) * 12.9898) * 43758.5453) % 1, w = 2.15 + r * .4, h = 5.3 + (r * 7 % 1) * .75, l = 9.5 + (r * 13 % 1), lean = i && last === i - 1 && i < n - 1 && !row.slice(i + 1).some(Boolean) ? .17 : 0;
+        if (lean) x += h * Math.sin(lean); volume(made[1], item, x + w / 2 - 8, y, 14.4 - 8 - (r * 5 % 1) * .5, w, h, l, lean); x += w + .06; last = i;
+      });
+      first += n;
+    }
+  }
   for (const [spot, item, count] of out) {
     if (!S.spots[spot]) break;
     const kind = !S.lie && (ITEMS[item].plan ? 'plan' : ITEMS[item].dish ? 'dish' : null);
-    if (ITEMS[item].read && !S.lie) { const [x, y, z] = S.spots[spot]; volume(made[1], item, x - 8, y, z - 8, S.size * .74, S.size * .99, 8); continue; }
+    if (ITEMS[item].read && S.books) continue;
+    if (ITEMS[item].read && !S.lie) { const [x, y, z] = S.spots[spot]; volume(made[1], item, x - 8, y, z - 8, S.size * .52, S.size * 1.02, 8); continue; }
     if (kind) { const [x, y, z] = S.spots[spot], w = S.size * .54; for (const [a, b, c] of (count > 1 ? [[-.5, 0, 1.8], [.5, 0, 1.3], [0, .85, .8]] : [[0, 0, 1.6]]).slice(0, count)) roll(made[1], kind, x - 8 + a * w, y + w * (.52 + b), z - 8 + c, w, 9); continue; }
     const look = lookOf(item, () => hide(k)); if (!look) continue;      // drawn again once its picture is there
     const flat = look.flat, o = made[flat ? 1 : 0], size = S.size / 16 * (flat ? 1 : .82), [sx, sy, sz] = S.spots[spot].map(v => v / 16);
@@ -124,9 +144,9 @@ export function updateBoxes(dt) {
     if (!l.to && !l.now) { if (!l.gone) { lidsUp.delete(k); redraw(at(k)[0], at(k)[2]); } if ((l.gone += dt || .001) > .25) unlift(k); }      // the chunk is drawn with the lid down again before this one goes
     else if (l.to && !lidsUp.has(k)) { lidsUp.add(k); redraw(at(k)[0], at(k)[2]); }
   }
-  if (++n % 8) return;
+  if (++n % 4) return;
   for (const k of [...waiting]) { const [x, y, z] = at(k); if (MODEL[getBlock(x, y, z)]?.lid) { waiting.delete(k); lift(k, true); } }
-  let left = 3;      // a few at a time
+  let left = 5;      // a few at a time
   for (const k of has.keys()) {
     const [x, y, z] = at(k), near = Math.abs(x - player.pos.x) < FAR && Math.abs(y - player.pos.y) < FAR && Math.abs(z - player.pos.z) < FAR, d = drawn.get(k);
     if (d && (!near || d.meta !== getMeta(x, y, z))) hide(k); else if (near && !d && left && BLOCKS[getBlock(x, y, z)].shows) { left--; show(k); }

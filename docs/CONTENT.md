@@ -24,7 +24,7 @@ Each workstation makes its own kind of thing. Right-click one to see what it can
 | Mason's bench | cobblestone, planks | polished stone, bricks, slabs, stairs and walls of every rock; glass panes; concrete |
 | Kiln | clay | bricks and terracotta from clay; quicklime and cement from limestone; stone from rubble; charcoal from logs |
 | Furnace | cobblestone | glass from sand; metal from ore; bronze, brass, steel and solder; stained glass |
-| Carpenter's bench | planks, sticks | doors, trapdoors, fences, gates, tables, chairs, benches, shelves and chests in every wood; bookshelves, ladders, signs, name plates, barrels, beds, armchairs, potted plants, pictures |
+| Carpenter's bench | planks, sticks | doors, trapdoors, fences, gates, tables, chairs, benches, shelves and chests in every wood; bookshelves, ladders, signs, name plates, barrels, beds, armchairs, potted plants, pictures, maps |
 | Quern | cobblestone, a stick | flour, rye flour, cornmeal, rolled oats, pearl barley; sunflower and linseed oil |
 | Kitchen counter | cobblestone, planks | dough, pastry, butter, cake batter, salad, sandwiches |
 | Brick oven | 8 bricks | bread, rye bread, cornbread, pies, cake; roasts meat, fish and potatoes (fuel and time) |
@@ -72,6 +72,7 @@ nearby, once nobody is close enough to see it. Silver and gold take an hour or m
 |---|---|
 | Doors, trapdoors, fence gates | Right-click to open and close. A door is two blocks tall. A trapdoor placed on the top half of a block hangs from the top. Wooden doors need iron nails for the hinges. Trapdoors side by side along their hinges become one wide trapdoor, and open together. |
 | Signs | Hang one on a wall, or stand it on the ground, and type what it says (up to 120 characters; Shift+Enter starts a new line). Right-click it to change it. |
+| Maps | Hang one on a wall to see the country around it from above. Maps hung side by side join into one large map. Right-click for a close look, with an arrow for you and a dot for everyone else. A world's `map` setting can say what area it shows and which places are named (`blocklab/maps.py`). |
 | Name plates | A small sign for one short name, hung on a wall just above what it names. |
 | Terminals | Where a cable comes out of a wall: a block that carries one wire from front to back, and down. Its name is written on it (right-click it with nothing to place in your hand). A part hung on it plugs straight in. |
 | Fences | Join to each other, to gates and to solid blocks. |

@@ -21,6 +21,7 @@ import { emit } from './scripting.js';
 import { bookEvent } from './staff.js';
 import { setSign, setSigns, signChanged } from './signs.js';
 import { boxGone, boxMessage } from './boxes.js';
+import { takeMap } from './maps.js';
 import { inTheirHand } from './hand.js';
 import { bookChanged, otherBooks, showBook, takeBook } from './books.js';
 import { lockPointer, recipesChanged, setMode } from './ui.js';
@@ -130,6 +131,7 @@ async function handle(data) {
       break;
     case 'chat': chatLine(msg.from, msg.text, msg.color); emit('chat', { from: msg.from, text: msg.text }); break;
     case 'wild': wildMessage(msg); break;
+    case 'map': takeMap(msg); break;
     case 'shown': case 'lid': boxMessage(msg); break;
     case 'mod': netModHooks.message(msg.mod, msg.type, msg.data); break;
     case 'clock':

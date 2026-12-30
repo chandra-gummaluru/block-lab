@@ -23,7 +23,7 @@ In the days after the crash, you threw together a small house by the lake from l
 
 | Place | How to get there | What's there |
 |---|---|---|
-| The house | the front door, facing the lake | On the right as you come in, the workshop, in a row along the wall: the computer, with the screen on top of it and the keyboard in front, and then the disk drive, the Fabricator and the chip tester, standing on a long black chip that plugs them into the computer. In the wall over them are five shelves, from left to right: disks and a few extra schematics, scrapped parts, and three more of schematics. On the left, the kitchen: a chest of food, a counter, a stove, an oven, and a shelf of recipes. The one with the chimney, between the stove and the oven, is the heating stove, which warms the house. The back wall is for everything about temperature. By the door are the bookshelf and two armchairs. The chest past the computer is for your own things. |
+| The house | the front door, facing the lake | On the right as you come in, the workshop, in a row along the wall: the computer, with the screen on top of it and the keyboard in front, and then the disk drive, the Fabricator and the chip tester, standing on a long black chip that plugs them into the computer. In the wall over them are five shelves, from left to right: disks and a few extra schematics, scrapped parts, and three more of schematics. On the left, the kitchen: a chest of food, a counter, a stove, an oven, and a shelf of recipes. The one with the chimney, between the stove and the oven, is the heating stove, which warms the house. The back wall is for everything about temperature. By the door are two armchairs, with the bookshelves in the wall over them, and by the table is a map of the valley. The chest past the computer is for your own things. |
 | The loft | the ladder beside the front door | Your beds, each with a shelf to keep things on, and a door out to the deck. |
 | The beacon deck | the door at the end of the loft | A deck on the side of the roof, where the beacon light goes. |
 | The porch | outside, along the front of the house | The chest from the plane, and a rain barrel. |
@@ -34,6 +34,8 @@ In the days after the crash, you threw together a small house by the lake from l
 | The yard | the path along the shore | A gravelly clearing by the water, with the fishing machine on the point in front of it. |
 | The cave | the path from the front door, past the greenhouse | A dark opening at the foot of a rocky hill. It goes a long way down, so bring a torch. |
 
+To see where everything is, right-click the map in the house. The red arrow is you.
+
 There's nothing else here but the lake for water, and the forest all around for wood and food.
 
 You keep a log of the days and number them. You call them *sols*: one sol is a whole day and night in the valley, and passes in 20 minutes of real time. Your world keeps running even when nobody is online, so sols keep passing and the outpost keeps using its supplies. Press O at any time to see the sol, your supplies and the weather. Only the electricity waits for you: the generator burns coal only while someone in your group is there.
@@ -42,7 +44,7 @@ Nights are dark, and so are the cellar and the cave. The house has no light yet,
 
 After dark the animals of the valley go to sleep, and the wolves and bears come out. They keep away from fire and torches, and they don't come indoors. The campfire in front of the house burns wood: right-click it with a log to add some, or with an empty hand to put it out. The flint and steel in the chest beside the front door lights it again.
 
-Each lab gets one part of the outpost ready for winter. The book for each lab is on the shelf by the front door from the day it starts. The Survival Guide is there already: it tells you how to mine, cook, stay warm and keep out of trouble.
+Each lab gets one part of the outpost ready for winter. The book for each lab is on the shelf over the armchairs from the day it starts. The Survival Guide is there already: it tells you how to mine, cook, stay warm and keep out of trouble.
 
 ## Electricity
 
@@ -128,7 +130,7 @@ These keys help while you build:
 | R | Changes the settings of the part you're looking at: a pin's name and width, a constant's value, a clock's speed. |
 | N | Says what you're looking at, and what the wire on it is connected to. |
 | O | The outpost's status: the sol, supplies, tanks and temperatures. |
-| B | Opens the book you have with you. The books are on the shelf by the front door: this one, one for each lab after it, and the Survival Guide. There are 3 of each. |
+| B | Opens the book you have with you. The books are in the wall over the armchairs: the Survival Guide and one for each lab, three sets in all. |
 
 Right-click a switch to flip it.
 

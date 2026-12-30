@@ -30,6 +30,13 @@ class GuideTest(unittest.TestCase):
         self.assertIn('d > 3.5) hurt', js('player')); self.says('A fall of more than 3 blocks hurts')
         self.assertIn('player.energy < 12', js('interaction')); self.says('when your energy is below 60%')
 
+    def test_what_kills_you_first(self):
+        s = js('survival'); self.assertIn('if (G.starveT >= 4) {', s); self.assertIn("p.thirst < 0.5) hurt(1,", s); self.says('80 seconds, once')      # 1 of 20 every 4 seconds
+        self.assertIn('p.hunger === 0 && p.health > 1) hurt(1', s); self.says("Hunger alone won't quite kill you")
+        self.assertIn('Math.min(10, p.air', s); self.assertIn('G.drownT += dt) >= 1) { G.drownT = 0; hurt(2', s); self.says('10 seconds of air, then 10 more')
+        self.assertIn('player.bleed = Math.max(player.bleed, 40)', js('animals')); self.says('half your health in 40 seconds')
+        self.assertTrue(all(any(i[0] == 'iron_nails' for i in r['in']) for r in self.g.recipes if r['out'][0].endswith('_door') and r['out'][0] != 'iron_door')); self.says('A door takes iron nails')
+
     def test_mining(self):
         for n, tier in (('stone', 1), ('coal_ore', 1), ('copper_ore', 2), ('iron_ore', 2), ('gold_ore', 3)): self.assertEqual((self.block(n).tool, self.block(n).tier), ('pickaxe', tier), n)
         uses = dict(zip((1, 2, 3, 4), re.search(r'TOOL_DUR = \{ 1: (\d+), 2: (\d+), 3: (\d+), 4: (\d+)', js('engine')).groups()))

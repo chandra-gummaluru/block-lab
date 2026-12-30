@@ -20,6 +20,7 @@ from .plates import Plates
 from .wildlife import Wildlife
 from .fires import Fires
 from .veins import Veins
+from .maps import Maps
 from .world import World, make_world, DEFAULT_SETTINGS
 from .worldgen import CHUNK, HEIGHT, LAYER
 from .mods import ModHost, find_mods, ModError
@@ -86,7 +87,7 @@ class Room:
         self.box_notes = {}         # (x, y, z) -> what the window of a machine with slots says (api.boxes.note)
         self.books = Books(self)
         self.kitchen, self.plates, self.wildlife = Kitchen(self), Plates(self), Wildlife(self)
-        self.fires = Fires(self); self.veins = Veins(self)
+        self.fires = Fires(self); self.veins = Veins(self); self.maps = Maps(self)
         self.group = None           # whose copy of a course's world this is (None: the template, or no course)
         self.world_rules = None     # a course world's settings, the same for every group's copy (None outside a course)
         self.tz = None              # a course world's time zone (None outside a course: this machine's)
@@ -158,7 +159,7 @@ class Room:
             self.players_saved = d.get('players', {})
             self.mods.data = d.get('modData', {})
             self.events_done = list(d.get('eventsDone', []))
-        self.name = name
+        self.name = name; self.maps.clear()
         self.world.listeners.append(self._on_block); self.world.on_conduit = self._on_conduit
         self.world.on_error = lambda m: self.log_error(f'rule {m}')
         self.weather_left = 300
@@ -292,6 +293,7 @@ class Room:
                 try: b.on_use(self.world, x, y, z)
                 except Exception as e: self.log_error(f'{b.name}.on_use: {e!r}')
                 self.world.cause, self.world.actor = 'script', None
+        elif t == 'map?': self.maps.ask(p, tuple(int(v) for v in msg.get('at', (0, -1, 0))))
         elif t == 'book?': self.books.send(p, msg.get('book'), msg.get('chapter'), bool(msg.get('key')))
         elif t == 'sleep':     # one player slept: the night is over for everyone
             if self.day_time > 0.5:
@@ -427,6 +429,7 @@ class Room:
                 for p in moved: p.moved = False
         if w.tick_count % 40 == 0: self.clock()
         if w.tick_count % CHECK_TICKS == 0: self.books.check()
+        self.maps.tick()
         if w.tick_count % 200 == 0: self._unload_far()
 
     def _stream_chunks(self):
@@ -507,6 +510,7 @@ class Room:
 
     def shown(self, at):
         """What's in a shelf or on a counter can be seen by everybody."""
+        self.world.chunk(at[0] >> 4, at[2] >> 4)      # (it may not have been needed yet: books are put on the shelves as the first player comes in)
         if self.registry.blocks[self.world.get_block(*at)].extra.get('shows'): self.broadcast({'t': 'shown', 'at': list(at), 'has': self.glimpse(self.world.boxes[','.join(map(str, at))])})
 
     @staticmethod

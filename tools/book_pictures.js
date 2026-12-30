@@ -11,7 +11,7 @@ async (D) => {
   const X0 = 4, Y0 = 84, Z0 = 4, N = 0, E = 1, S = 2, W = 3, canvas = document.createElement('canvas');
   const keep = En.setCause ? (await mod('engine')) : En; keep.setCause?.('net');
   const gl = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, preserveDrawingBuffer: true }); gl.setPixelRatio(1); gl.outputColorSpace = R.renderer.outputColorSpace;
-  const draw = () => { for (const x of [-1, 0]) for (const z of [-1, 0]) Me.dirtyQueue.add(En.getChunk(x, z)); Me.flushDirty(); };      // now, not when it's these chunks' turn
+  const draw = () => { for (const x of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (En.getChunk(x, z)) Me.dirtyQueue.add(En.getChunk(x, z)); Me.flushDirty(); };      // now, not when it's these chunks' turn
   /** blocks: [x, y, z, name, meta]. p: pixels for a sixteenth of a block. Returns the picture and at(x, y, z): where a point of the scene is in it. */
   function shoot(blocks, { p = 2, view = 'corner', yaw = 45, tilt = 30, conduits = [] } = {}) {      // conduits: [x, y, z, open sides, { side: [name, turn] }]
     const put = (b, id, m) => En.setBlock(X0 + b[0], Y0 + b[1], Z0 + b[2], id, m);
@@ -262,5 +262,54 @@ async (D) => {
     list.forEach(([b, name], i) => { const p = shoot([[0, 0, 0, b]], { p: 2.2 }), x = Math.round(w * (i % 4 + .5)), y = 8 + (i / 4 | 0) * 124; q.img(p, x - p.width / 2, y); q.text(name, x, y + 6 + p.height, { align: 'center' }); q.text(`${['', 'any', 'stone', 'iron', 'steel'][En.BLOCKS[En.B[b]].tier]} pickaxe`, x, y + 20 + p.height, { align: 'center', col: SOFT }); });
     guide('ores', q);
   }
+
+  // scenes: little models of a place
+  const An = await mod('animals'), box = (x0, y0, z0, x1, y1, z1, n, m) => { const l = []; for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (let z = z0; z <= z1; z++) l.push([x, y, z, n, m]); return l; };
+  const over = (...lists) => [...new Map(lists.flat().map(b => [b.slice(0, 3).join(), b])).values()].filter(b => b[3]);      // later ones take the place of earlier ones
+  const tree = (x, z, h = 4) => [...box(x - 1, h - 1, z - 1, x + 1, h, z + 1, 'leaves'), [x, h + 1, z, 'leaves'], [x - 1, h + 1, z, 'leaves'], [x + 1, h + 1, z, 'leaves'], [x, h + 1, z - 1, 'leaves'], [x, h + 1, z + 1, 'leaves'], ...box(x, 1, z, x, h - 1, z, 'log')];
+  const hut = (x, z) => over(box(x, 1, z, x + 3, 2, z + 3, 'planks'), box(x, 1, z, x, 2, z, 'log'), box(x + 3, 1, z, x + 3, 2, z, 'log'), box(x, 1, z + 3, x, 2, z + 3, 'log'), box(x + 3, 1, z + 3, x + 3, 2, z + 3, 'log'), box(x + 1, 1, z + 1, x + 2, 2, z + 2, null), [[x + 1, 1, z + 3, null], [x + 1, 2, z + 3, null]], box(x, 3, z, x + 3, 3, z + 3, 'cobblestone_slab'));
+  const FLAME = ['.....r', '.....rr', '...r.ror', '..rr.oor.r', '..rorooorr', '.rroooyoor', '.roooyyoorr', 'rrooyyyyoor', 'roooywwyyoor', 'rooyywwwyoor', '.rooywwwyor', '..rooyyoor'], HEAT = { r: '#d8431f', o: '#f08a24', y: '#f9cf45', w: '#fff3b8' };
+  /** Flames, which the game draws apart from its blocks: their foot in the middle at a point of the scene, k pixels to a square. */
+  const flame = (p, at, k) => { const [X, Y] = p.at(...at), g = p.getContext('2d'); FLAME.forEach((r, y) => [...r].forEach((v, x) => { if (HEAT[v]) { g.fillStyle = HEAT[v]; g.fillRect(X + (x - 6) * k, Y + (y - 11) * k, k, k); } })); return p; };
+  const plate = (name, p, pad = 8) => { const q = sheet(484, p.height + 2 * pad); q.img(p, 242 - p.width / 2, pad); guide(name, q); };
+  { // the first day, job by job
+    const pics8 = [
+      [shoot(over([[0, 0, 0, 'grass']], tree(0, 0, 4)), { p: .68 })], [shoot([[0, 0, 0, 'crafting_table']], { p: 1.7 })], [await art('planks', 32), await art('stick', 32)], [await art('wooden_pickaxe', 32), shoot([[0, 0, 0, 'stone']], { p: 1.2 })],
+      [await art('stone_pickaxe', 32), await art('stone_axe', 32)], [shoot([[0, 0, 0, 'coal_ore']], { p: 1.2 }), await art('torch', 32)], [await art('flask_dirty', 32), await art('berries', 32)], [flame(shoot(over(box(0, 0, 0, 4, 0, 5, 'grass'), hut(0, 0), [[4, 1, 5, 'campfire', 12]]), { p: .56 }), [4.5, 1.1, 5.5], 1)]];
+    const names = ['wood', 'workbench', 'planks, sticks', 'dig stone', 'stone tools', 'coal, torches', 'water, food', 'inside by dark'], q = sheet(484, 272);
+    pics8.forEach((ps, i) => { const x = (i % 4) * 121, y = (i / 4 | 0) * 134 + 4; q.rect(x + 4, y + 2, 113, 126, LINE); q.rect(x + 6, y + 4, 109, 122, '#f6ebcd'); const w = ps.reduce((a, p) => a + p.width, 0) + (ps.length - 1) * 4; let X = x + 60 - w / 2; for (const p of ps) { q.img(p, X, y + 58 - p.height / 2); X += p.width + 4; } q.rect(x + 8, y + 6, 16, 16, RED); q.text(String(i + 1), x + 16, y + 9, { align: 'center', col: '#fff6dc' }); q.text(names[i], x + 61, y + 108, { align: 'center' }); });
+    guide('firstday', q); }
+  plate('camp', flame(shoot(over(box(0, 0, 0, 9, 0, 7, 'grass'), box(0, 1, 0, 1, 1, 7, 'grass'), box(0, 1, 0, 9, 1, 0, 'grass'), box(0, 2, 0, 0, 2, 5, 'grass'), box(0, 2, 0, 5, 2, 0, 'grass'), tree(8, 1, 5), hut(2, 1),
+    [[6, 1, 2, 'crafting_table'], [6, 1, 3, 'spruce_chest', E], [5, 1, 6, 'campfire', 12], [3, 1, 7, 'log', 4], [2, 1, 7, 'log', 4], [2, 2, 7, 'log', 4], [8, 1, 4, 'tall_grass'], [9, 1, 5, 'flower_yellow'], [8, 1, 6, 'tall_grass'], [1, 2, 6, 'berry_bush'], [1, 2, 3, 'tall_grass'], [7, 1, 7, 'torch']]), { p: 1.55 }), [5.5, 1.1, 6.5], 2));
+  { const list = [['campfire', 8, 'burning'], ['campfire_out', 0, 'out']], ps = list.map(([b, m]) => shoot([[0, 0, 0, 'grass'], [0, 1, 0, b, m]], { p: 2.6 })), q = sheet(484, ps[0].height + 54), H = ps[0].height; ps.forEach((p, i) => { q.img(p, 121 + i * 242 - p.width / 2, 28 + H - p.height); if (!i) { const [u, v] = p.at(.5, 1.25, .5), c = document.createElement('canvas'); c.width = 80; c.height = 80; c.at = () => [40, 70]; flame(c, [0, 0, 0], 4); q.img(c, 121 - p.width / 2 + u - 40, 28 + H - p.height + v - 70); } q.text(list[i][2], 121 + i * 242, H + 36, { align: 'center' }); }); guide('fire', q); }
+  { const row = (z, crop) => [0, 0, 1, 1, 2, 2, 3, 3].flatMap((n, x) => [[x, 0, z, 'farmland_wet'], [x, 1, z, `${crop}_crop_${n}`]]);
+    plate('farm', shoot(over(row(0, 'wheat'), row(1, 'wheat'), box(0, 0, 2, 7, 0, 2, 'water'), row(3, 'carrot'), row(4, 'potato')), { p: 1.9 })); }
+  { const b = box(0, 0, -1, 10, 6, -1, 'basalt'); for (let x = 0; x <= 10; x++) { const floor = Math.max(1, 6 - x), roof = x < 2 ? 9 : floor + 4; for (let y = 0; y <= 6; y++) if (y < floor || y >= roof) b.push([x, y, 0, y === 6 ? 'grass' : y === 5 ? 'dirt' : 'stone']); }
+    b.push([0, 6, 0, 'grass'], [4, 2, 0, 'torch'], [8, 1, 0, 'torch'], [10, 1, 0, 'iron_ore'], [10, 2, 0, 'iron_ore'], [9, 0, 0, 'coal_ore'], [10, 3, 0, 'stone'], [10, 4, 0, 'stone']); plate('stairs', shoot(over(b), { p: 2.4, view: 'front' })); }
+  /** An animal, seen from its front corner. */
+  function portrait(kind, s = 46, yaw = 145) {
+    const sp = An.SPECIES[kind], fur = sp.fur ? sp.fur.default ?? sp.fur.list[0] : 0, g = An.buildModel(sp, fur).group, stage = new THREE.Scene(), sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(-2, 5, 3); stage.add(new THREE.AmbientLight(0xffffff, 1.5), sun); g.rotation.y = yaw * Math.PI / 180; stage.add(g); stage.updateMatrixWorld(true);
+    const cam = new THREE.OrthographicCamera(), W = 260, H = 220; Object.assign(cam, { left: -W / 2 / s, right: W / 2 / s, top: H / 2 / s, bottom: -H / 2 / s, near: .1, far: 50 }); cam.position.set(0, 6.5, 14); cam.lookAt(0, .5, 0); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
+    gl.setSize(W, H, false); gl.setClearColor(0x000000, 0); gl.render(stage, cam); const c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true }); x.drawImage(canvas, 0, 0);
+    const d = x.getImageData(0, 0, W, H).data; let a = W, b = 0, t = H, u = 0; for (let i = 0; i < W * H; i++) if (d[i * 4 + 3] > 20) { const X = i % W, Y = i / W | 0; a = Math.min(a, X); b = Math.max(b, X); t = Math.min(t, Y); u = Math.max(u, Y); }
+    const o = document.createElement('canvas'); o.width = b - a + 1; o.height = u - t + 1; o.getContext('2d').drawImage(c, -a, -t); return o;
+  }
+  const gallery = (name, list, cols, h, s) => { const w = 484 / cols, q = sheet(484, Math.ceil(list.length / cols) * h + 4); list.forEach(([k, n], i) => { const p = portrait(k, s), x = Math.round((i % cols + .5) * w), y = (i / cols | 0) * h; q.img(p, x - p.width / 2, y + h - 28 - p.height); q.text(n, x, y + h - 20, { align: 'center' }); }); guide(name, q); };
+  gallery('predators', [['wolf', 'wolf'], ['bear', 'bear'], ['crocodile', 'crocodile'], ['snake', 'snake']], 2, 150, 54);
+  gallery('animals', [['cow', 'cow'], ['sheep', 'sheep'], ['goat', 'goat'], ['chicken', 'hen'], ['deer', 'deer'], ['rabbit', 'rabbit']], 3, 136, 44);
+  { // what grows wild, and the mushroom to leave alone
+    const list = [['berry_bush', 'berries'], ['raspberry_bush', 'raspberries'], ['blueberry_bush', 'blueberries'], ['nut_pile', 'nuts'], ['fallen_apple', 'apples'], ['wild_carrot', 'carrots'], ['wild_potato', 'potatoes'], ['mushroom_brown', 'mushrooms'], ['mushroom_red', 'never this']], q = sheet(484, 220);
+    list.forEach(([b, n], i) => { const p = shoot([[0, 0, 0, 'grass'], [0, 1, 0, b]], { p: 1.35 }), bad = b === 'mushroom_red', x = Math.round(((i % 5) + .5) * 96.8) + (i > 4 ? 48 : 0), y = (i / 5 | 0) * 112 + 6; q.img(p, x - p.width / 2, y + 76 - p.height); q.text(n, x, y + 84, { align: 'center', col: bad ? RED : INK });
+      if (bad) for (let k = -15; k <= 15; k++) for (const s of [1, -1]) q.rect(x + 25 + k * .6 - 1.5, y + 30 + k * .6 * s - 1.5, 3, 3, RED); });
+    guide('forage', q); }
+  for (const n of ['flask_empty', 'flask_dirty', 'flask_clean', 'meat_stew', 'vegetable_soup', 'cooked_meat', 'bread', 'salad', 'iron_pickaxe', 'iron_axe', 'iron_shovel', 'iron_hoe', 'pliers']) guide(`i-${n}`, { c: await art(n) });
+  { const S = { y: '#e8b530', o: '#c98a1c', w: '#f6f8fa', g: '#a9b4bf', d: '#707b88', b: '#3f7fc4', k: '#59636f' };
+    const sky = { sun: ['', '.......yy', '.......yy', '..yy........yy', '..yy.oooo...yy', '.....oyyyyo', '....oyyyyyyo', '.yy.oyyyyyyo.yy', '.yy.oyyyyyyo.yy', '....oyyyyyyo', '.....oyyyyo', '..yy..oooo..yy', '..yy........yy', '.......yy', '.......yy'],
+      cloud: ['', '', '', '.....dddd', '....dwwwwd', '...dwwwwwwddd', '..dwwwwwwwwwwd', '.ddwwwwwwwwwwwd', 'dwwwwwwwwwwwwwd', 'dwwwwwwwwwwgggd', 'dgggggggggggggd', '.dddddddddddddd'],
+      wind: ['', '', '.........ddd', '........d...d', '............d', '.ddddddddddd', '', 'dddddddddddddd', '..............d', '...........d..d', '............dd', '.ddddddd', '........d', '.....d..d', '......dd'],
+      fog: ['', '', '', '..gggggggggg', '', 'dddddddddddddd', '', '..gggggggggggg', '', 'dddddddddddd', '', '...gggggggggg', '', '.dddddddddd'],
+      rain: ['', '.....dddd', '....dggggd', '...dggggggddd', '..dggggggggggd', '.dggggggggggggd', '.dddddddddddddd', '', '...b...b...b', '...b...b...b', '.....b...b...b', '.....b...b...b', '..b....b...b', '..b....b...b'],
+      storm: ['.....kkkk', '....kddddk', '...kddddddkkk', '..kddddddddddk', '.kddddddddddddk', '.kkkkkkkkkkkkkk', '........yy', '.......yy', '..b...yy....b', '..b..yyyyy..b', '.......yy', '.b....yy...b', '.b...yy....b', '.....y'] };
+    for (const [n, rows] of Object.entries(sky)) { const c = document.createElement('canvas'); c.width = c.height = 16; const g = c.getContext('2d'); rows.forEach((r, y) => [...r].forEach((v, x) => { if (S[v]) { g.fillStyle = S[v]; g.fillRect(x, y, 1, 1); } })); guide(`w-${n}`, { c }); } }
   return out;
 }

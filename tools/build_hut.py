@@ -16,6 +16,9 @@ import numpy as np
 from blocklab.land import clearing
 from blocklab.room import Room
 
+# what's written on the map in the house: a name, where, whether it's a place or water, and on which side of its mark the name goes
+PLACES = [['House', 0, -26, 'place', 'w'], ['Greenhouse', 15, -25, 'place', 'n'], ['Weather Station', 1, -48, 'place', 'e'], ['Terrace', 28, -27, 'place', 'e'], ['Lookout', -20, -45, 'place', 'n'], ['Yard', -22, -14, 'place', 'w'], ['Cave', 24, -12, 'place', 'e'],
+          ['Campfire', -3, -13, 'place', 's'], ['Lake', 3, 6, 'water']]
 SEED, LAKE = 1825156137, 54          # the valley, and the lake's top layer of water
 SIX = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 N, E, S_, W = 0, 1, 2, 3
@@ -58,12 +61,6 @@ class Site:
     def clear(self, x, z):
         for y in range(self.H(x, z) + 1, self.H(x, z) + 9):
             if self.get(x, y, z) != 'air': self.set(x, y, z, 'air')
-
-    def sign(self, x, y, z, text, back=None):
-        """A sign, hung with its back to a wall (N, E, S_ or W), or (back + 8) on a post."""
-        self.set(x, y, z, 'sign', back); self.w.signs[f'{x},{y},{z}'] = text
-
-    def label(self, x, y, z, text, back): self.set(x, y, z, 'name_plate', back); self.w.signs[f'{x},{y},{z}'] = text
 
     def plug(self, net, cells, side, name=None, turn=0, part=None):
         """One end of a cable: it comes out of this side (as in SIX) of the first of these blocks, through a cover plate if it has a name. part: what it joins there."""
@@ -391,7 +388,6 @@ def build(site):
         for nets, z, d in ((reads, zi, -1), (drives, zo, 1)): outcrop(first, len(nets), z, d, D)
         s.outlet(first + 1, D + 1, zi, N, 'power_' + name.lower())
         rows(first, D + 1, reads, zi, drives, zo)
-        s.set(first + 2, D + 1, zo, 'spruce_log'); s.set(first + 2, D + 2, zo, 'air'); s.sign(first + 2, D + 2, zo, name, S_ | 8)
         s.keep(xa, D + 1, zi, xb, D + 4, zo); s.solid.update((x, D, z) for x in range(xa, xb + 1) for z in range(zi, zo + 1))
 
     for z in (-29, -19):                                        # the water controller, down here with the tanks and the pump: boards between two posts
@@ -550,13 +546,15 @@ def build(site):
         if b: s.set(4, 59, z, b, W)
     rack(-25, [{'item': 'outpost:disk', 'count': 1} for _ in range(4)] + [{'item': 'outpost:schematic_disk', 'count': 4}, *({'item': f'outpost:schematic_{n}', 'count': 4} for n in ('radio', 'battery', 'daylight', 'soldering_iron'))])
     state = s.room.mods.mods['outpost'].outpost['state'](); rack(-24, fabricator.scrap(state.pop('materials'))); state['unpacked'] = True      # the scrapped parts
-    for y in (58, 59, 60): s.set(-2, y, -21, 'bookshelf', S_)   # and the books, on the other side of the door from the ladder: a row for each, three copies of it, that fill up as the labs open (books.py)
+    for z in (-23, -22, -21): s.set(-5, 60, z, 'bookshelf', W)   # and the books, set into the wall over the armchairs, across from the schematics: a shelf for each person, which fills up as the labs open (books.py)
     # what makes it a home: a corner to read in, under the window beside the book, with a rug and two armchairs by the stove; plants, pictures, and a chest for people's own things
     s.set(-4, 58, -22, 'red_armchair', W); s.set(-3, 58, -21, 'green_armchair', S_); s.set(-4, 58, -21, 'potted_fern')
     for x in range(-3, 2):
         for z in (-24, -23, -22): s.set(x, 58, z, 'orange_carpet' if z == -23 and -3 < x < 1 else 'red_carpet')
     s.set(4, 58, -27, 'spruce_chest', E); s.set(4, 58, -26, 'potted_fern'); s.set(0, 59, -27, 'potted_flower'); s.set(-4, 58, -31, 'potted_flower')
-    s.set(4, 60, -27, 'picture', E); s.set(-4, 60, -29, 'picture', W)
+    s.set(-4, 60, -29, 'picture', W); s.set(-2, 60, -21, 'picture', S_)
+    for z in (-28, -27, -26):      # a map of the whole valley, on the wall by the table
+        for y in (59, 60): s.set(4, y, z, 'wall_map', E)
     s.set(-5, 60, -28, 'teak_shelves', W); s.w.boxes['-5,60,-28'] = [{'item': i, 'count': n} for i, n in (('wooden_bowl', 1), ('wooden_bowl', 1), ('wooden_bowl', 1), ('tomato', 1), ('onion', 1), ('carrot', 1), ('potato', 1), ('cabbage', 1), ('lettuce', 1))]
     # a table to eat at
     for x in (-1, 0): s.set(x, 58, -27, 'spruce_table'); s.set(x, 58, -28, 'spruce_chair', N); s.set(x, 58, -26, 'spruce_chair', S_)
@@ -897,10 +895,6 @@ def build(site):
             for y in up: s.set(c[0], y, c[2], 'air')
     print(sum(g[2] for g in grown), 'old trees,', sum(not g[2] for g in grown), 'others;', len(woody - held), 'loose leaves')
 
-    # ===================== where the two paths go (indoors there are no signs: every plate has its own name on it, and everything says what it is when you point at it) =====================
-    for x, z, text, b in ((5, -18, 'Cave', E), (-6, -18, 'Fishing', W)):
-        s.clear(x, z); s.sign(x, s.H(x, z) + 1, z, text, b | 8)
-
     # ===================== lay it all =====================
     laid = {'pipe': s.route('pipe', 'outpost:pipe'), 'wire': s.wire_up()}      # the few pipes first: the cables find a way round them
 
@@ -1062,12 +1056,13 @@ def main(out=ROOT / 'sites' / 'wired-to-survive-hut.json'):
     tmp = Path(tempfile.mkdtemp())
     r = Room(tmp, ROOT / 'mods', log=lambda *a: None)
     r.open('hut', create={'seed': SEED, 'mode': 'survival', 'mods': ['circuits', 'power', 'outpost', 'machines'],
-                          'settings': {'geology': False, 'land': 'wilds', 'animals': True, 'predators': True, 'torchMinutes': 5, 'spawn': [-6.5, 57, -13.5]}})
+                          'settings': {'geology': False, 'land': 'wilds', 'animals': True, 'predators': True, 'torchMinutes': 5, 'spawn': [-6.5, 57, -13.5],
+                                       'map': {'area': [-52, -60, 65, 18], 'places': PLACES}}})
     site = Site(r); info = build(site)
     o = r.mods.mods['outpost'].outpost; o['state']()['places'] = {'house': [-14, 49, -33, 9, 68, -19], 'green': [11, 58, -33, 19, 66, -17]}      # what the thermometers and the heating go by
     for p, buckets in (((-9, 50, -26), 5), ((15, 59, -31), 2)): o['tanks'].fill(o['tanks'].at(p), buckets * 8)
     for _ in range(45): r.tick()                                 # let the circuits and the tanks settle
-    for y in (58, 59, 60): r.books.moved((-2, y, -21), True)
+    for z in (-23, -22, -21): r.books.moved((-5, 60, z), True)
     d = r.to_json()
     d['title'] = 'Wired to Survive: the hut'; d['players'] = {}; d['tick'] = 0; d['dayTime'] = 0.05; d['weather'] = 'clear'
     for k in ('epoch', 'lastSol', 'log', 'mudUntil'): d['modData'].get('outpost', {}).pop(k, None)

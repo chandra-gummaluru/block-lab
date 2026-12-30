@@ -127,7 +127,7 @@ export function makeBook(win) {
   function fitPictures(f) {
     for (const img of f.querySelectorAll('img')) {
       const n = sizes.get(img.getAttribute('src')); if (!n) continue;
-      if (img.closest('td')) { img.style.cssText = `width:${n[0] * 3}px;height:${n[1] * 3}px;image-rendering:pixelated`; continue; }      // a small one, in a table
+      if (img.closest('td')) { const k = n[0] > 12 ? 2 : 3; img.style.cssText = `width:${n[0] * k}px;height:${n[1] * k}px;image-rendering:pixelated`; continue; }      // a small one, in a table
       const most = Math.min((W - 6) / n[0], H * 0.82 / n[1]), k = [3, 2, 1].map(v => v / devicePixelRatio).find(v => v <= most && v >= most * 0.5);
       img.style.width = `${Math.floor(n[0] * (k || most))}px`; img.style.height = `${Math.floor(n[1] * (k || most))}px`; img.style.imageRendering = k ? 'pixelated' : 'auto';
     }

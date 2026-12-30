@@ -343,6 +343,13 @@ class HutTest(unittest.TestCase):
         water['15,59,-31'] = 0; self.tick(400); self.assertEqual(look(), {'outpost:channel'}); water['15,59,-31'] = had; self.tick(400); self.assertEqual(look(), {'outpost:channel_wet'}); water['15,59,-31'] = 16
         self.assertEqual(sum(self.name(x, 58, z).startswith('farmland') for x in (12, 14, 16, 18) for z in range(-31, -21)), 36)
 
+    def test_the_map(self):
+        """A map in the house says where everything is, so there are no signs outside."""
+        self.assertEqual({self.name(4, y, z) for y in (59, 60) for z in (-28, -27, -26)}, {'wall_map'}); self.assertFalse(self.r.world.signs)
+        m = self.r.world.settings['map']; x0, z0, x1, z1 = m['area']; self.assertEqual((x1 - x0) * 2, (z1 - z0) * 3)      # as wide for its height as the space on the wall
+        for name, x, z, *_ in m['places']: self.assertTrue(x0 < x < x1 and z0 < z < z1, name)
+        self.assertTrue({'House', 'Greenhouse', 'Weather Station', 'Terrace', 'Lookout', 'Yard', 'Cave', 'Lake'} <= {p[0] for p in m['places']})
+
     def test_nothing_hangs_in_the_air(self):
         """Every tree stands on the ground, and every leaf is joined, side by side, to a tree or a bush. Clearing the land used to leave bits behind."""
         w = self.r.world; kind = {b.id: 'leaf' if b.name.endswith('leaves') else 'log' if b.name.endswith('_log') or b.name == 'log' else 'plant' if b.cross and b.name not in ('vine', 'lily_pad', 'cattail') else 'solid' if w.reg.solid[b.id] else '' for b in w.reg.blocks if b}; cells = {}
@@ -370,10 +377,10 @@ class HutTest(unittest.TestCase):
                     b = ch.data[i + y * 256]
                     if b: found[w.reg.blocks[b].name] = found.get(w.reg.blocks[b].name, 0) + 1
         for n in ('fabricator', 'computer', 'screen', 'keyboard', 'robot', 'intake', 'filter', 'pump'): self.assertEqual(found.get(f'outpost:{n}'), 1, n)
-        self.assertEqual([self.name(-2, y, -21) for y in (58, 59, 60)], ['bookshelf'] * 3); self.assertEqual(sorted(self.r.books.data['cases']), [[-2, y, -21] for y in (58, 59, 60)])
+        self.assertEqual([self.name(-5, 60, z) for z in (-23, -22, -21)], ['bookshelf'] * 3); self.assertEqual(sorted(self.r.books.data['cases']), [[-5, 60, z] for z in (-23, -22, -21)])
         self.assertEqual([n for n in found if n == 'torch' or n.endswith('lantern')], [], 'light is something you carry here'); self.assertEqual(w.settings['torchMinutes'], 5)
         self.assertEqual([self.name(2, y, -21) for y in range(50, 62)], ['ladder'] * 7 + ['mahogany_trapdoor'] + ['ladder'] * 4); self.assertEqual(w.get_meta(2, 57, -21) & 12, 8, 'shut, level with the floor')
-        self.assertEqual(found.get('name_plate', 0), 0); self.assertEqual({t for t in w.signs.values()}, {'Cave', 'Fishing', 'Weather', 'Heating', 'Lookout'})
+        self.assertEqual(found.get('name_plate', 0), 0); self.assertEqual((found.get('sign', 0), w.signs), (0, {}))
         self.assertGreater(sum(v for k, v in found.items() if k.endswith('leaves')), 15000)
         chest = {i['item'] for i in w.boxes['2,58,-19']}; self.assertEqual(self.name(2, 58, -19), 'spruce_chest')
         self.assertLessEqual({'outpost:beacon', 'iron_axe', 'iron_pickaxe', 'iron_shovel', 'pliers', 'torch'}, chest); self.assertLessEqual({'ration', 'flask_clean'}, {i['item'] for i in w.boxes['-4,58,-28']}); self.assertLessEqual(len(w.boxes['2,58,-19']), 27)

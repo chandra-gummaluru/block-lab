@@ -138,28 +138,34 @@ class BooksTest(unittest.TestCase):
     def test_the_bookshelf(self):
         A, B = (1, 41, 1), (1, 42, 1); G, L = 'book.game:guide', 'book.outpost:manual.lab%d'
         self.msg(self.prof, t='worldSet', world='lab', books={'game:guide': {}}); self.opens(lab1={'how': 'open'}); ann = self.student('ann'); room = ann['room']; ann['out'].clear(); self.shelves(room, A, B)
-        self.assertEqual(self.on(room, B, A), [G] * 3 + [L % 1] * 3 + [None] * 12, 'three of each, from the top')
+        full = lambda *n: [G, *[L % i if i in n else None for i in range(1, 9)]]
+        self.assertEqual((self.on(room, A), self.on(room, B)), (full(1), full(1)), 'each shelf has a set of its own')
         self.assertEqual(room.registry.items[L % 1]['display'], 'Lab 1: Off Course'); self.assertNotIn(L % 2, room.registry.items)
         self.assertNotIn('Lab 2', json.dumps([m for m in ann['out'] if m.get('t') == 'items']))
-        # one that opens later goes in the row that was waiting for it
+        # one that opens later goes in the place that was waiting for it
         self.opens(lab1={'how': 'open'}, lab3={'how': 'open'}); self.assertIn('The book for Lab 3 is on the bookshelf.', self.chats(ann))
-        self.assertEqual(self.on(room, A), [L % 3] * 3 + [None] * 6); self.assertFalse([m for m in ann['out'] if m.get('t') == 'bookGive'])
+        self.assertEqual((self.on(room, A), self.on(room, B)), (full(1, 3), full(1, 3))); self.assertFalse([m for m in ann['out'] if m.get('t') == 'bookGive'])
         # one that's been taken isn't replaced while somebody has it, even after they've left
-        room.set_box(B, slots=[None, {'item': G, 'count': 1}, {'item': G, 'count': 1}, None, *[{'item': L % 1, 'count': 1}] * 2, *[None] * 3])
-        room.players_saved[ann['player'].key] = {'inv': [{'item': G, 'count': 1}, {'item': L % 1, 'count': 1}]}
-        room.world.tick_count += 10 ** 6; room.books.check(); room.world.tick_count += 10 ** 6; room.books.check()
-        self.assertEqual(self.on(room, B).count(None), 5)
+        put = room.world.boxes['1,42,1']; room.set_box(B, slots=[None, *put[1:]]); room.players_saved[ann['player'].key] = {'inv': [{'item': G, 'count': 1}, None]}
+        for _ in range(2): room.world.tick_count += 10 ** 6; room.books.check()
+        self.assertEqual(self.on(room, B), [None, *full(1, 3)[1:]])
         # one that's nowhere to be found is, after a while
-        room.players_saved[ann['player'].key]['inv'][0] = None; room.books.check(); self.assertEqual(self.on(room, B).count(G), 2)
-        room.world.tick_count += 6001; room.books.check(); self.assertEqual(self.on(room, B).count(G), 3)
+        room.players_saved[ann['player'].key]['inv'][0] = None; room.books.check(); self.assertIsNone(self.on(room, B)[0])
+        room.world.tick_count += 6001; room.books.check(); self.assertEqual(self.on(room, B), full(1, 3))
+        # another shelf: another set
+        C = (1, 43, 1); self.shelves(room, C); self.assertEqual(self.on(room, C), full(1, 3))
         # B with no book on them, and what a volume shows
         self.assertEqual(self.read(ann, key=True)['message'], 'You don\'t have a book with you. Take one from the bookshelf.')
         got = self.read(ann, book=MANUAL, chapter='lab1'); self.assertTrue(got['apart'] and got['volumes'])
         # closing one takes it off the shelf, and out of people's hands when the world is next opened
-        room.books.command(['close', 'lab1'], lambda t: None); self.assertNotIn(L % 1, self.on(room, A, B))
-        room.save(); d = json.loads(json.dumps(room.to_json())); again = Room(self.tmp / 'again', ROOT / 'mods', log=lambda *a: None); (self.tmp / 'again').mkdir(exist_ok=True)
+        room.players_saved[ann['player'].key]['inv'][1] = {'item': L % 1, 'count': 1}
+        room.books.command(['close', 'lab1'], lambda t: None); self.assertEqual(self.on(room, A), full(3))
+        room.save(); d = json.loads(json.dumps(room.to_json())); d['boxes']['1,41,1'] = [d['boxes']['1,41,1'][3], None, d['boxes']['1,41,1'][0], *[None] * 6]; again = Room(self.tmp / 'again', ROOT / 'mods', log=lambda *a: None); (self.tmp / 'again').mkdir(exist_ok=True)
         (self.tmp / 'again' / 'x.json').write_text(json.dumps(d)); again.books.rules = room.books.rules; again.open('x')
         self.assertIn(L % 3, again.registry.items); self.assertNotIn(L % 1, again.registry.items); self.assertEqual(again.players_saved[ann['player'].key]['inv'], [None, None])
+        # and whoever comes in first sees them at once, back in their places, though that part of the world wasn't needed yet
+        out = []; again.join('Bob', out.append); seen = {tuple(m['at']): [s and s[0] for s in m['has']] for m in out if m.get('t') == 'shown' and 'at' in m}
+        self.assertEqual([v or None for v in seen[A]], full(3))
 
     def test_the_guide_is_open_from_the_start(self):
         self.msg(self.prof, t='worldSet', world='lab', books={'game:guide': {}}); ann = self.student('ann')
@@ -175,7 +181,7 @@ class BooksTest(unittest.TestCase):
     def test_a_new_template_keeps_its_own_shelves(self):
         self.opens(lab1={'how': 'open'}); f = self.c.world_dir('lab') / 'template.json'; d = json.loads(f.read_text()); d['books'] = {'open': {MANUAL: ['lab2']}, 'cases': [[9, 9, 9]]}; f.write_text(json.dumps(d))
         self.c.replace_template('lab', 'wired-to-survive-hut'); got = json.loads(f.read_text())['books']
-        self.assertEqual(got['open'], {MANUAL: ['lab2']}); self.assertEqual(sorted(got['cases']), [[-2, 58, -21], [-2, 59, -21], [-2, 60, -21]])
+        self.assertEqual(got['open'], {MANUAL: ['lab2']}); self.assertEqual(sorted(got['cases']), [[-5, 60, -23], [-5, 60, -22], [-5, 60, -21]])
 
     def test_on_your_own_everything_is_open(self):
         out = []; r = Room(self.tmp / 'solo', ROOT / 'mods', log=lambda *a: None)
@@ -187,7 +193,7 @@ class BooksTest(unittest.TestCase):
     def test_every_world_has_the_guide(self):
         out = []; r = Room(self.tmp / 'solo', ROOT / 'mods', log=lambda *a: None); r.open('w', create={'seed': 7, 'settings': {'worldType': 'flat'}, 'mods': []})
         p = r.join('Ada', out.append); r.handle(p, {'t': 'book?', 'key': True}); got = [m for m in out if m.get('t') == 'book'][-1]
-        self.assertEqual((got['title'], got['text'][:16], len(got['pictures'])), ('Survival Guide', '# Survival Guide', 10))
+        self.assertEqual((got['title'], got['text'][:16], len(got['pictures'])), ('Survival Guide', '# Survival Guide', len(list((ROOT / 'blocklab' / 'guide').glob('*.png')))))
 
 
 if __name__ == '__main__':

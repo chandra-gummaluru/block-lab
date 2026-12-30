@@ -363,7 +363,7 @@ export function addChunk(ch) {
   if (old && old !== ch) hooks.chunkReplaced(old);   // a second copy (asked for again): the old one's drawing goes
   chunks.set(key(ch.cx, ch.cz), ch);
   for (let i = 0; i < ch.data.length; i++) {   // lights in the new chunk
-    const id = ch.data[i]; if (id && BLOCKS[id].light) { const col = i % LAYER; hooks.light(ch.cx * CHUNK + (col & 15), (i / LAYER) | 0, ch.cz * CHUNK + (col >> 4), id); }
+    const id = ch.data[i]; if (id && (BLOCKS[id].light || BLOCKS[id].map)) { const col = i % LAYER; hooks.light(ch.cx * CHUNK + (col & 15), (i / LAYER) | 0, ch.cz * CHUNK + (col >> 4), id); }
   }
   // A new chunk is drawn once all its neighbours are here, so neighbours already drawn never depend on it, unless it
   // replaces an older copy. Then they are redrawn too, in the renderer's own time (not all in this frame).
@@ -420,7 +420,7 @@ export function setBlock(x, y, z, id, meta = 0) {
     if (dz && lz !== (dz < 0 ? 0 : 15)) continue;
     const n = getChunk(cx + dx, cz + dz); if (n) { n.dirty = true; hooks.chunkDirty(n); }
   }
-  if (BLOCKS[old].light || BLOCKS[id].light) hooks.light(x, y, z, id);
+  if (BLOCKS[old].light || BLOCKS[id].light || BLOCKS[old].map || BLOCKS[id].map) hooks.light(x, y, z, id);
   if (old !== id && conduits.size && conduits.has(cell(x, y, z)) && !takesConduit(id)) setConduit([x, y, z], null);
   hooks.blockChange(x, y, z, old, id, meta, currentCause);
   return true;

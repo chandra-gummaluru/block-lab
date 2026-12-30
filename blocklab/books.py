@@ -4,7 +4,7 @@ A book is a folder of Markdown files, one for each chapter (its first line is th
 books by listing them in its mod.json ("books": [{"id", "title", "folder", "color", "volumes", "open"}]; open: it's for everybody from the start, unless staff say otherwise); staff add their own to a course's world, and
 those are kept in the world's folder (books/<id>/, with a book.json for the title, the colour and the order of the chapters).
 
-In the game a book is a thing: COPIES of each stand on the world's bookshelves, to take down, carry, read and put back. Some are one volume for each chapter
+In the game a book is a thing: one of each stands on every one of the world's bookshelves, to take down, carry, read and put back. Some are one volume for each chapter
 ("volumes": true in mod.json: a book for every lab), and the rest one volume for all of it. A volume is on the shelf from when it opens. In a world with no
 bookshelf, players are given their books instead, and the B key reads them.
 
@@ -17,10 +17,10 @@ import re
 from pathlib import Path
 
 PICTURES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp'}
-COLORS = ('#3f76e4', '#c0503f', '#3f9a55', '#b98a2c', '#8a5bd0', '#33909a', '#6b727c')
+COLORS = ('#6e2b2d', '#34503a', '#33435e', '#8a6a35', '#573a52', '#3d5a5c', '#4a4540')
 NAME_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,80}$')
 GUIDE = Path(__file__).resolve().parent / 'guide'      # how to stay alive in any world: it says nothing about one world in particular
-COPIES, LOST = 3, 5 * 60 * 20      # how many of each volume there are, and how long one can be nowhere to be found before there's another on the shelf
+LOST = 5 * 60 * 20         # how long a copy can be nowhere to be found before there's another on the shelf
 CHECK_TICKS = 100          # how often to see whether a chapter's time has come: every 5 seconds
 
 
@@ -94,7 +94,7 @@ def shelf(mods, on, own=None):
             try: d = json.loads(f.read_text(encoding='utf-8'))
             except ValueError: d = {}
             out.append(Book(f.parent.name, str(d.get('title') or f.parent.name), f.parent, d.get('color'), own=True, order=d.get('order') or ()))
-    out.append(Book('game:guide', 'Survival Guide', GUIDE, '#8a5a34', always=True))
+    out.append(Book('game:guide', 'Survival Guide', GUIDE, '#6a4a2e', always=True))
     return out
 
 
@@ -118,7 +118,7 @@ class Books:
         for slots in places: slots[:] = [None if shut(s) else s for s in slots]
         for d in self.room.players_saved.values():
             if isinstance(d.get('equip'), dict): d['equip'] = {k: None if shut(s) else s for k, s in d['equip'].items()}
-        self.data['printed'] = {name: v for name, v in self.data['printed'].items() if name in now}
+        self.data['printed'] = {name: v for name, v, o in self.volumes() if o and name in self.data['printed']}
         for name, v in self.data['printed'].items(): self.volume(name, v)
 
     def define(self, reg):
@@ -166,36 +166,37 @@ class Books:
     def moved(self, at, there):
         """A bookshelf was put up, or taken down."""
         at, cases = list(at), self.data['cases']
-        if there and at not in cases: cases.append(at); self.room.world.boxes.setdefault(','.join(map(str, at)), [None] * 9)
+        if there and at not in cases: cases.append(at); self.fresh = True; self.room.world.boxes.setdefault(','.join(map(str, at)), [None] * 9)
         elif not there and at in cases: cases.remove(at)
 
     def stock(self):
-        """Put on the shelves what has opened, take off what has closed, and make up for copies that are lost."""
+        """Put on the shelves what has opened, take off what has closed, and make up for copies that are lost. Each bookshelf has one of every book, so that there's a
+        shelf for each person: put up another, and there's another set."""
         if not self.data['cases'] or self.room.world is None: return
-        w = self.room.world; cases = sorted(self.data['cases'], key=lambda c: (-c[1], c[0], c[2])); boxes = {tuple(c): [*(w.boxes.get(','.join(map(str, c))) or []), *[None] * 9][:9] for c in cases}; changed = set()
-        every = self.volumes(); is_open = {name for name, _, o in every if o}; have = {}
-        for at, slots in boxes.items():
+        w = self.room.world; cases = [tuple(c) for c in sorted(self.data['cases'], key=lambda c: (-c[1], c[0], c[2]))]; boxes = {c: [*(w.boxes.get(','.join(map(str, c))) or []), *[None] * 9][:9] for c in cases}
+        was = {c: list(v) for c, v in boxes.items()}; every = self.volumes(); is_open = {name for name, _, o in every if o}; have = {}; each = -(-len(every) // 9); sets = max(1, len(cases) // each)      # (more than 9 books take two shelves)
+        for slots in boxes.values():
             for i, s in enumerate(slots):
-                if s and str(s['item']).startswith('book.') and s['item'] not in is_open: slots[i] = None; changed.add(at)
+                if s and str(s['item']).startswith('book.') and (self.fresh or s['item'] not in is_open): slots[i] = None      # when the world is opened they're all put back in their places
         mine = {','.join(map(str, c)) for c in boxes}
         things = [s for slots in boxes.values() for s in slots] + [s for k, slots in w.boxes.items() if k not in mine for s in slots]
         for d in self.room.players_saved.values(): things += [*(d.get('inv') or []), *(d.get('equip') or {}).values(), d.get('cursor')]
         for s in things:
             if isinstance(s, dict) and str(s.get('item', '')).startswith('book.'): have[s['item']] = have.get(s['item'], 0) + (s.get('count') or 1)
-        for row, (name, v, o) in enumerate(every):
-            short_ = COPIES - have.get(name, 0)
+        for n, (name, v, o) in enumerate(every):
+            short_ = sets - have.get(name, 0)
             if not o or short_ <= 0: self.gone.pop(name, None); continue
             new = name not in self.data['printed']
             if new or self.data['printed'][name] != v: self.data['printed'][name] = v; self.room.dirty = True
             self.volume(name, v)
             if not new and not self.fresh and w.tick_count - self.gone.setdefault(name, w.tick_count) < LOST: continue      # somebody has it in their hands, or it's lying about
-            spots = [(tuple(cases[row // 3]), row % 3 * 3 + i) for i in range(3)] if row // 3 < len(cases) else []
-            spots += [(tuple(c), i) for c in cases for i in range(9) if (tuple(c), i) not in spots]
+            spots = [(cases[k * each + n // 9], n % 9) for k in range(sets) if k * each + n // 9 < len(cases)]; spots += [(c, i) for c in cases for i in range(len(every) % 9, 9) if (c, i) not in spots]
             for at, i in spots:
-                if short_ > 0 and boxes[at][i] is None: boxes[at][i] = {'item': name, 'count': 1}; changed.add(at); short_ -= 1
+                if short_ > 0 and boxes[at][i] is None: boxes[at][i] = {'item': name, 'count': 1}; short_ -= 1
             self.gone.pop(name, None)
         self.fresh = False
-        for at in changed: self.room.set_box(at, slots=boxes[at])
+        for at in cases:
+            if boxes[at] != was[at]: self.room.set_box(at, slots=boxes[at])
 
     def shelf(self):
         return shelf(self.room.available_mods, self.room.mod_ids, self.own)

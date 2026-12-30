@@ -261,8 +261,8 @@ Everything about them is on the world's **Books** tab, and any staff can change 
   kept in the world's `removed-chapters` folder.
 - **Deleting a book**: **Delete book** takes it away from everyone in this world, a mod's book too. It goes to **Deleted books** at
   the bottom, where **Put back** returns it with its chapters and dates.
-- **In the game**: the books are on the world's **bookshelves**, 3 copies of each: one book for each lab, and the Survival
-  Guide. A lab's book appears when it opens, with a chat message, and is taken away if you close it. Students take one, and
+- **In the game**: the books are on the world's **bookshelves**. Each bookshelf holds a full set, for one person: the Survival
+  Guide, and one book for each lab. The house has three. For a bigger group, put up another bookshelf, and it gets a set too. A lab's book appears when it opens, with a chat message, and is taken away if you close it. Students take one, and
   read it with **B** or by right-clicking with it in their hand. A copy that gets lost is replaced after 5 minutes. Staff can
   read everything with **B**, without a book.
 - **Worlds with no bookshelf**, such as groups that started before there were any: students get each book in their inventory

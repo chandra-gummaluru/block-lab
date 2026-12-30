@@ -9,6 +9,7 @@ import { resolveTiles } from './textures.js';
 import './icons.js';
 import { dirtyQueue } from './meshing.js';
 import { scene, trackLight } from './render.js';
+import { trackMap } from './maps.js';
 import './weather.js';
 import './physics.js';
 import './player.js';
@@ -25,7 +26,7 @@ import './api.js';
 
 hooks.chunkDirty = ch => { if (currentCause !== 'net') dirtyQueue.add(ch); };      // what you change is drawn at once; what comes from the server a little at a time, nearest first (updateChunks)
 hooks.chunkReplaced = old => { for (const k of ['mesh', 'water']) if (old[k]) { scene.remove(old[k]); old[k].geometry.dispose(); old[k] = null; } };
-hooks.light = (x, y, z, id) => trackLight(x, y, z, id);
+hooks.light = (x, y, z, id) => { trackLight(x, y, z, id); trackMap(x, y, z, id); };
 hooks.chunkReady = ch => {
   settleSpawn(ch);
   if ((net.single || G.away) && settings.animals && settings.worldType === 'normal') {   // playing alone, the bigger animals live in this browser; else the server has them (critters.js)

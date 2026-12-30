@@ -129,6 +129,7 @@ export function useItem() {
     }
     const inHand = G.inv[G.selected];      // (a part you hold goes against a terminal)
     if (def.sign && def.sign !== 'meter' && !G.control && !(def.sign === 'label' && inHand && ITEMS[inHand.item].block !== undefined)) { if (!buildingOff()) hooks.editSign?.(tx, ty, tz); mouse.right = false; return; }
+    if (def.map && !G.control) { mouse.right = false; hooks.readMap?.(tx, ty, tz); return; }
     if (def.container && !G.control) { hooks.openBox?.([tx, ty, tz], def); return; }   // a chest, barrel or shelves (ui.js)
     if (def.sleep) { trySleep(tx, ty, tz); return; }
   }
