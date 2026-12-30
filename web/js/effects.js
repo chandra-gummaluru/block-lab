@@ -2,9 +2,10 @@
 // fireflies at night. They're all one set of points, drawn in one go and only near you, so a forest of them costs
 // about as much as one animal.
 import { G } from './state.js';
+import { season, warmth } from './seasons.js';
 import './weather.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
-import { BLOCKS, LEAFY, biomeAtPos, getBlock, getMeta, topAt } from './engine.js';
+import { B, BLOCKS, LEAFY, biomeAtPos, getBlock, getMeta, topAt } from './engine.js';
 import { camera, dayU, lights, renderer, scene } from './render.js';
 import { weather } from './weather.js';
 
@@ -57,7 +58,9 @@ const SMOKE = ['#5b5a60', '#77767c'].map(lin);
 const STEAM = lin('#e8ecf0');
 const POLLEN = lin('#fff6d0');
 const FLY = lin('#d8ff6a');
-const LEAVES = ['#5f8f3a', '#74a043', '#8fae45', '#c9a33a', '#d08a32', '#b5602c'].map(lin);
+const LEAVES = ['#5f8f3a', '#74a043', '#8fae45'].map(lin);
+const TURNED = ['#c9a33a', '#d9b04a', '#d08a32', '#c4602c', '#a8382a', '#8a5a34'].map(lin);
+const PETALS = ['#e8b8c4', '#f2d4da', '#dc9cae'].map(lin);
 const rnd = (a, b) => a + Math.random() * (b - a);
 let next = 0;
 let live = 0;
@@ -207,14 +210,20 @@ function leaf(c) {
   const x = Math.floor(c.x + rnd(-20, 20));
   const z = Math.floor(c.z + rnd(-20, 20));
   let y = Math.floor(c.y + rnd(-3, 16));
-  if (!LEAFY[getBlock(x, y, z)]) return;
+  const id = getBlock(x, y, z);
+  if (!LEAFY[id]) return;
+  // blossom in spring; in fall most of them, and in winter there are none left. A fir hardly drops any
+  const falls = id === B.leaves;
+  const [turned, petals] = falls ? [season.turned, season.blossom * 0.6] : [0, 0];
+  if (Math.random() > (falls ? season.leaves * (0.35 + 0.65 * turned + petals) : 0.08)) return;
   while (LEAFY[getBlock(x, y - 1, z)] && y > 1) y--;
   if (getBlock(x, y - 1, z)) return;
   count.leaf++;
   const sway = rnd(0.5, 1.2);
   const ph = rnd(0, 6);
   const day = 0.35 + 0.65 * Math.min(1, dayU.value);
-  const c0 = LEAVES[(Math.random() * LEAVES.length) | 0];
+  const kinds = Math.random() < turned ? TURNED : Math.random() < petals ? PETALS : LEAVES;
+  const c0 = kinds[(Math.random() * kinds.length) | 0];
   add({
     x: x + Math.random(),
     y: y - 0.05,
@@ -305,6 +314,9 @@ function firefly(c) {
   });
 }
 
+/** Most of them come out in summer. */
+const fireflies = () => (season.on ? Math.max(0.15, warmth()) : 1);
+
 export function updateEffects(dt) {
   const c = camera.position;
   if (dt > 0) {
@@ -312,12 +324,19 @@ export function updateEffects(dt) {
     if (G.state !== 'title' && outside(c)) {
       const wet = weather.intensity;
       const bio = biomeAtPos(c.x, c.z);
-      const cold = bio.precip === 'snow';
+      const cold = bio.precip === 'snow' || season.snow > 0.2;
+      const fall = season.on ? season.turned * season.leaves : 0;
       const gust = 1 + (2 * Math.abs(weather.wind)) / 6;
-      for (let k = Math.min(90, 260 * dt * gust * (1 + 2 * weather.gust)); k > 0; k--)
-        if (count.leaf < 70 + 110 * weather.gust && Math.random() < k) leaf(c);
+      for (let k = Math.min(90 + 90 * fall, 260 * dt * gust * (1 + 2 * weather.gust) * (1 + 2 * fall)); k > 0; k--)
+        if (count.leaf < 70 + 130 * fall + 110 * weather.gust && Math.random() < k) leaf(c);
       if (!cold && dayU.value > 0.6 && wet < 0.3 && count.mote < 26 && Math.random() < dt * 9) mote(c);
-      if (!cold && Math.sin(G.dayTime * Math.PI * 2) < 0.02 && wet < 0.3 && count.fly < 24 && Math.random() < dt * 10)
+      if (
+        !cold &&
+        Math.sin(G.dayTime * Math.PI * 2) < 0.02 &&
+        wet < 0.3 &&
+        count.fly < 24 * fireflies() &&
+        Math.random() < dt * 10
+      )
         firefly(c);
     }
   }

@@ -58,6 +58,8 @@ def data():
         'wire': '8 wires',
         'cable': '8 power cables',
         'cross': '4 crossovers',
+        'splitter': '4 splitters',
+        'combiner': '4 combiners',
         'conduit': '4 conduits',
         'cover_plate': '4 cover plates',
         'const': 'constant',
@@ -97,7 +99,7 @@ async def draw():
         await pg.goto(f'http://localhost:{PORT}/')
         await pg.wait_for_timeout(2500)
         await pg.evaluate(
-            "game.newWorld({seed:5,mode:'creative',name:'pictures',worldType:'flat',weather:false,animals:false,daylight:false,mods:['circuits','power','outpost']})"
+            "game.newWorld({seed:5,mode:'creative',name:'pictures',worldType:'flat',weather:false,animals:false,daylight:false,season:'none',mods:['circuits','power','outpost']})"
         )
         await pg.evaluate(
             "Promise.all([import('/js/engine.js'), import('/js/state.js')]).then(([e, s]) => { window.near = () => s.G.online && [-1, 0, 1].every(x => [-1, 0, 1].every(z => e.getChunk(x, z))); })"

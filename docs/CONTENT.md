@@ -108,9 +108,14 @@ Where seeds come from: tall grass sometimes has wheat, barley, oat or rye seeds,
 come up on grass in the biome they come from (maize, tomatoes and beans in savanna and jungle; cabbage, garlic and
 peas in forests...). In creative mode they're all in the item list.
 
+Every biome has its own animals (`blocklab/data/biomes.json`): polar bears, seals, caribou and arctic foxes where it's cold, moose
+in the north, wild horses and bison on the plains, zebras, giraffes, elephants and lions in the savanna, camels and meerkats in the
+desert, monkeys in the jungle, llamas in the mountains. To add one: its boxes in `web/js/species.js`, its speed and so on in
+`blocklab/wildlife.py`, and its name in the biomes it lives in.
+
 Woodland animals (deer, foxes, rabbits, squirrels, hedgehogs), and bees, butterflies, songbirds and ducks turn up near the players.
 In a shared world the server moves them (`blocklab/wildlife.py`), so everyone sees the same ones. After dark most of
-them sleep, and wolves and bears come out (the `predators` setting); they stay away from fire and torches.
+them sleep, and the predators come out (the `predators` setting); they stay away from fire and torches.
 
 A **campfire** burns wood (`blocklab/fires.py`): a log lasts 2 minutes, planks 40 seconds, a stick 15 and coal 3 minutes, up to 10 in all. An empty hand
 puts it out, and flint and steel (an iron ingot and a flint, which gravel sometimes has in it) lights it. Turn them off with the world's `animals` setting.
@@ -121,6 +126,21 @@ wooden pail to milk it (once every two minutes). A pail also fills from any wate
 Real processes: raw kidney beans can make you sick, and boiling them makes them safe; dough needs water (you get the
 flask back); soups come in a bowl you keep when you've eaten. Recipes that give something back show a `+` and its
 picture.
+
+## Seasons
+
+Spring, summer, fall and winter go round as people play (`blocklab/seasons.py`, `web/js/seasons.js`). How much a place changes depends
+on its climate: forests the most, deserts and jungles hardly at all, and where it's cold there's snow all year.
+
+| | Looks | Weather | Animals |
+|---|---|---|---|
+| Spring | leaves grow back, some trees blossom, flowers | a lot of rain | more than usual |
+| Summer | full and green | clear, some storms | the most |
+| Fall | leaves turn, fall and lie on the ground; the grass goes brown | wind and fog | fewer |
+| Winter | bare trees, snow on the ground, roofs and firs | snow | few; bears, snakes, hedgehogs, frogs, raccoons and turtles sleep |
+
+A season lasts 6 days of the game (about an hour), or as many as the world's `seasonDays` says (Wired to Survive: 24, and it starts late
+in the fall). The setting `season` is `cycle`, one season it stays at, or `none`. `/season winter` jumps to one.
 
 ## Adding a material
 

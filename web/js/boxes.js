@@ -47,310 +47,208 @@ function lookOf(item, again) {
   return look;
 }
 
-// Schematics and recipes are kept rolled up on a shelf, their ends to the front
-
-// the paper, the gaps between its turns, its edge, and the ribbon round it
+// Schematics and recipes are kept rolled up on a shelf, their ends to the front: 4 squares of the blocks' size thick
+// with the corners off, and a ribbon round them. The colours: the paper, its shaded side, the hole in it, the ribbon
 const PAPERS = {
-  plan: ['#2f69a8', '#173e6b', '#8fb8e0', '#d8c28a'],
-  dish: ['#f1e4c4', '#a98e60', '#fff8e4', '#c8503c'],
+  plan: ['#3f74ae', '#2c5788', '#173450', '#c2a266'],
+  dish: ['#d6c396', '#ab9566', '#6b5636', '#a5483a'],
 };
+const END = ['.ll.', 'ldhl', 'lhdl', '.dd.'];
+const ROLL = END.length;
 
-const END = ['..eeee..', '.eppppe.', 'epgggppe', 'epgppgpe', 'epgpggpe', 'eppgpppe', '.epppge.', '..eeee..'];
-
-// the end of a roll, 16 x 16, and beside it a patch of each of its colours
+/** A roll's picture: its end in the corner of a cell, its side from 8 on, the front at the left. */
 function paperCell(kind) {
   const key = `roll:${kind}`;
   if (cells.has(key)) return cells.get(key);
   const n = cells.size;
-  const X = (n % WIDE) * CELL;
-  const Y = ((n / WIDE) | 0) * CELL;
-  const [p, g, e, r] = PAPERS[kind];
   cells.set(key, n);
-  END.forEach((row, y) =>
-    [...row].forEach((c, x) => {
-      if (c === '.') return;
-      paper.fillStyle = { e, p, g }[c];
-      paper.fillRect(X + x * 2, Y + y * 2, 2, 2);
-    }),
-  );
-  [p, r, e].forEach((c, i) => {
-    paper.fillStyle = c;
-    paper.fillRect(X + 16, Y + i * 8, 16, 8);
+  const [l, d, h, ribbon] = PAPERS[kind];
+  const fill = (color, x, y, wide, high) => {
+    paper.fillStyle = color;
+    paper.fillRect((n % WIDE) * CELL + x, ((n / WIDE) | 0) * CELL + y, wide, high);
+  };
+  END.forEach((row, y) => [...row].forEach((c, x) => c !== '.' && fill({ l, d, h }[c], x, y, 1, 1)));
+  fill(l, 8, 0, 16, 1);
+  fill(ribbon, 10, 0, 1, 1);
+  tex.needsUpdate = true;
+  return n;
+}
+
+/** Four corners of a face, from its bottom left and anticlockwise, with the part of a cell that's on it. */
+function face(o, cell, corners, shade, u, v, wide, high) {
+  const q = o.pos.length / 3;
+  const uvs = [
+    [u, v + high],
+    [u + wide, v + high],
+    [u + wide, v],
+    [u, v],
+  ];
+  corners.forEach((p, i) => {
+    o.pos.push(p[0] / 16, p[1] / 16, p[2] / 16);
+    o.uv.push(((cell % WIDE) + uvs[i][0] / CELL) / WIDE, 1 - (((cell / WIDE) | 0) + uvs[i][1] / CELL) / WIDE);
+    o.col.push(shade, shade, shade);
   });
-  tex.needsUpdate = true;
-  return n;
+  o.idx.push(q, q + 1, q + 2, q, q + 2, q + 3);
 }
 
-/** A roll with the middle of its front end at (x, y, z), w thick and l long, going back into the shelf. In 16ths, from the middle of the block. */
-function roll(o, kind, x, y, z, w, l) {
+/** A roll: x is its left side, y its underside and z its front end; it goes `long` back into the shelf. In 16ths, from the middle of the block. */
+function roll(o, kind, x, y, z, long) {
   const cell = paperCell(kind);
-  const at_ = (u, v) => [((cell % WIDE) + u / 32) / WIDE, 1 - (((cell / WIDE) | 0) + v / 32) / WIDE];
-  const quad = (ps, shade, uvs) => {
-    const b = o.pos.length / 3;
-    ps.forEach((p, i) => {
-      o.pos.push(p[0] / 16, p[1] / 16, p[2] / 16);
-      o.uv.push(...at_(...uvs[i]));
-      o.col.push(shade, shade, shade);
-    });
-    o.idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
-  };
-  // the sides of a box along z
-  const tube = (rx, ry, z0, z1, i) => {
-    const c = Array(4).fill([24, i * 8 + 4]);
-    const [a, b, d, e] = [x - rx, x + rx, y - ry, y + ry];
-    quad(
-      [
-        [a, e, z1],
-        [b, e, z1],
-        [b, e, z0],
-        [a, e, z0],
-      ],
-      1,
-      c,
-    );
-    quad(
-      [
-        [a, d, z0],
-        [b, d, z0],
-        [b, d, z1],
-        [a, d, z1],
-      ],
-      0.55,
-      c,
-    );
-    quad(
-      [
-        [b, d, z1],
-        [b, d, z0],
-        [b, e, z0],
-        [b, e, z1],
-      ],
-      0.8,
-      c,
-    );
-    quad(
-      [
-        [a, d, z0],
-        [a, d, z1],
-        [a, e, z1],
-        [a, e, z0],
-      ],
-      0.8,
-      c,
-    );
-  };
-  const h = w / 2;
-  tube(h, h / 2, z - l, z, 0);
-  tube(h / 2, h, z - l, z, 0);
-  tube(h * 0.75, h * 0.75, z - l, z, 0);
-  tube(h * 1.08, h * 0.56, z - 1.7, z - 0.9, 1);
-  tube(h * 0.56, h * 1.08, z - 1.7, z - 0.9, 1);
-  tube(h * 0.82, h * 0.82, z - 1.7, z - 0.9, 1);
-  quad(
+  const b = z - long;
+  const [r, t] = [x + ROLL, y + ROLL];
+  face(
+    o,
+    cell,
     [
-      [x - h, y - h, z],
-      [x + h, y - h, z],
-      [x + h, y + h, z],
-      [x - h, y + h, z],
-    ],
-    0.95,
-    [
-      [0, 16],
-      [16, 16],
-      [16, 0],
-      [0, 0],
-    ],
-  );
-}
-
-// Books stand upright, their spines to the front
-
-// the spine, 16 x 32, and beside it a patch of the cover and one of the pages' edges
-function bookCell(item) {
-  const key = `book:${item}`;
-  if (cells.has(key)) return cells.get(key);
-  const n = cells.size;
-  const X = (n % WIDE) * CELL;
-  const Y = ((n / WIDE) | 0) * CELL;
-  const fill = (c, x, y, w, h) => {
-    paper.fillStyle = c;
-    paper.fillRect(X + x, Y + y, w, h);
-  };
-  const base = ITEMS[item].color;
-  const mix = k =>
-    '#' +
-    [1, 3, 5]
-      .map(i =>
-        Math.max(0, Math.min(255, Math.round(parseInt(base.slice(i, i + 2), 16) * k + (k > 1 ? 5 : 0))))
-          .toString(16)
-          .padStart(2, '0'),
-      )
-      .join('');
-  const gold = '#94794a';
-  cells.set(key, n);
-  // round, so it catches the light in the middle
-  [0.5, 0.66, 0.78, 0.86, 0.92, 0.95, 0.92, 0.86, 0.78, 0.66, 0.5].forEach((k, i) =>
-    fill(mix(k), Math.round((i * 16) / 11), 0, 2, 32),
-  );
-  for (const y of [2, 4, 27, 29]) fill(gold, 1, y, 14, 1);
-  for (const y of [8, 23]) fill(mix(0.55), 0, y, 16, 1);
-  // where its title is stamped, too small to read
-  fill(mix(0.74), 3, 11, 10, 9);
-  fill(gold, 4, 11, 8, 1);
-  fill(gold, 4, 19, 8, 1);
-  fill(gold, 5, 14, 6, 1);
-  fill(gold, 6, 16, 4, 1);
-  fill(mix(0.92), 16, 0, 16, 16);
-  fill('#efe6cf', 16, 16, 16, 16);
-  for (let x = 17; x < 32; x += 3) fill('#d5c8a4', x, 16, 1, 16);
-  tex.needsUpdate = true;
-  return n;
-}
-
-/** A book with the foot of its spine at (x, y, z): w thick, h high and l deep, leaning to the left. In 16ths, from the middle of the block. */
-function volume(o, item, x, y, z, w, h, l, lean = 0) {
-  const cell = bookCell(item);
-  const cs = Math.cos(lean);
-  const sn = Math.sin(lean);
-  const a = -w / 2;
-  const b = w / 2;
-  const k = z - l;
-  const quad = (ps, shade, uvs) => {
-    const q = o.pos.length / 3;
-    ps.forEach((p, i) => {
-      const u = p[0] - a;
-      o.pos.push((x + a + u * cs - p[1] * sn) / 16, (y + u * sn + p[1] * cs) / 16, p[2] / 16);
-      o.uv.push(((cell % WIDE) + uvs[i][0] / 32) / WIDE, 1 - (((cell / WIDE) | 0) + uvs[i][1] / 32) / WIDE);
-      o.col.push(shade, shade, shade);
-    });
-    o.idx.push(q, q + 1, q + 2, q, q + 2, q + 3);
-  };
-  const cover = Array(4).fill([24, 8]);
-  const f = z - 0.35; // the spine is round: its edges are further in than its middle
-  const m0 = a + w * 0.25;
-  const m1 = b - w * 0.25;
-  quad(
-    [
-      [a, 0, f],
-      [m0, 0, z],
-      [m0, h, z],
-      [a, h, f],
-    ],
-    0.8,
-    [
-      [0, 32],
-      [4, 32],
-      [4, 0],
-      [0, 0],
-    ],
-  );
-  quad(
-    [
-      [m0, 0, z],
-      [m1, 0, z],
-      [m1, h, z],
-      [m0, h, z],
+      [x, y, z],
+      [r, y, z],
+      [r, t, z],
+      [x, t, z],
     ],
     1,
-    [
-      [4, 32],
-      [12, 32],
-      [12, 0],
-      [4, 0],
-    ],
+    0,
+    0,
+    ROLL,
+    ROLL,
   );
-  quad(
+  // round it, corner by corner: a square off each one
+  const ring = [
+    [1, 0],
+    [3, 0],
+    [3, 1],
+    [4, 1],
+    [4, 3],
+    [3, 3],
+    [3, 4],
+    [1, 4],
+    [1, 3],
+    [0, 3],
+    [0, 1],
+    [1, 1],
+  ];
+  ring.forEach(([u, v], i) => {
+    const [p, q] = ring[(i + 1) % ring.length];
+    const shade = v === q ? (p > u ? 0.5 : 1) : 0.75; // (underneath, on top, at the sides)
+    const [x0, y0, x1, y1] = [x + u, y + v, x + p, y + q];
+    face(
+      o,
+      cell,
+      [
+        [x0, y0, z],
+        [x0, y0, b],
+        [x1, y1, b],
+        [x1, y1, z],
+      ],
+      shade,
+      8,
+      0,
+      long,
+      1,
+    );
+  });
+}
+
+// Books stand upright, their spines to the front. They're drawn in the same pixels as the blocks: a book is 2 or 3
+// wide and 5 or 6 high.
+const DESIGNS = [
+  w => [0, 1, w, 1], // a gold band near the top
+  (w, h) => [0, h - 2, w, 1], // or near the foot
+  w => [w > 2 ? 1 : 0, 1, 1, 2], // or a small label
+];
+
+/** A number for a book, from its name: the same book looks the same wherever it stands. */
+const bookNumber = item => [...item].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);
+
+/** Its picture: the spine (w x h) in the corner of a cell, the top beside it at 8, and the cover at 16. */
+function bookCell(item, w, h) {
+  const key = `book:${item}:${w}:${h}`;
+  if (cells.has(key)) return cells.get(key);
+  const n = cells.size;
+  cells.set(key, n);
+  const fill = (color, x, y, wide = 1, high = 1) => {
+    paper.fillStyle = color;
+    paper.fillRect((n % WIDE) * CELL + x, ((n / WIDE) | 0) * CELL + y, wide, high);
+  };
+  const rgb = [1, 3, 5].map(i => parseInt(ITEMS[item].color.slice(i, i + 2), 16));
+  const tone = k => `rgb(${rgb.map(v => Math.min(255, Math.round(v * k))).join()})`;
+  fill(tone(1), 0, 0, w, h);
+  fill(tone(0.84), w - 1, 0, 1, h);
+  fill(tone(0.84), 0, h - 1, w);
+  fill(tone(1.14), 0, 0, 1, h - 1);
+  fill('#857246', ...DESIGNS[bookNumber(item) % DESIGNS.length](w, h));
+  fill(tone(0.9), 8, 0, w);
+  fill('#d9cfb0', 9, 0, Math.max(1, w - 2));
+  fill(tone(0.8), 16, 0);
+  tex.needsUpdate = true;
+  return n;
+}
+
+/** A book: x is its left side, y its foot and z its spine; w wide, h high, l deep. In 16ths, from the middle of the block. */
+function volume(o, item, x, y, z, w, h, l) {
+  const cell = bookCell(item, w, h);
+  const r = x + w;
+  const t = y + h;
+  const b = z - l;
+  // the spine, the two covers and the top
+  face(
+    o,
+    cell,
     [
-      [m1, 0, z],
-      [b, 0, f],
-      [b, h, f],
-      [m1, h, z],
+      [x, y, z],
+      [r, y, z],
+      [r, t, z],
+      [x, t, z],
     ],
-    0.8,
-    [
-      [12, 32],
-      [16, 32],
-      [16, 0],
-      [12, 0],
-    ],
+    0.86,
+    0,
+    0,
+    w,
+    h,
   );
-  quad(
+  face(
+    o,
+    cell,
     [
-      [b, 0, f],
-      [b, 0, k],
-      [b, h, k],
-      [b, h, f],
-    ],
-    0.7,
-    cover,
-  );
-  quad(
-    [
-      [a, 0, k],
-      [a, 0, f],
-      [a, h, f],
-      [a, h, k],
-    ],
-    0.7,
-    cover,
-  );
-  const t = h - 0.35;
-  const e = 0.3;
-  quad(
-    [
-      [a, h, f],
-      [a + e, h, f],
-      [a + e, h, k],
-      [a, h, k],
-    ],
-    0.85,
-    cover,
-  );
-  quad(
-    [
-      [b - e, h, f],
-      [b, h, f],
-      [b, h, k],
-      [b - e, h, k],
-    ],
-    0.85,
-    cover,
-  );
-  quad(
-    [
-      [a, h, f],
-      [m0, h, z],
-      [m1, h, z],
-      [b, h, f],
-    ],
-    0.85,
-    cover,
-  );
-  // the pages, down between the covers
-  quad(
-    [
-      [a + e, t, f],
-      [b - e, t, f],
-      [b - e, t, k],
-      [a + e, t, k],
-    ],
-    0.95,
-    [
-      [16.5, 31.5],
-      [31.5, 31.5],
-      [31.5, 16.5],
-      [16.5, 16.5],
-    ],
-  );
-  quad(
-    [
-      [a + e, t, f - 0.4],
-      [b - e, t, f - 0.4],
-      [b - e, h, f - 0.4],
-      [a + e, h, f - 0.4],
+      [r, y, z],
+      [r, y, b],
+      [r, t, b],
+      [r, t, z],
     ],
     0.6,
-    cover,
+    16.2,
+    0.2,
+    0.6,
+    0.6,
+  );
+  face(
+    o,
+    cell,
+    [
+      [x, y, b],
+      [x, y, z],
+      [x, t, z],
+      [x, t, b],
+    ],
+    0.6,
+    16.2,
+    0.2,
+    0.6,
+    0.6,
+  );
+  face(
+    o,
+    cell,
+    [
+      [x, t, z],
+      [r, t, z],
+      [r, t, b],
+      [x, t, b],
+    ],
+    0.8,
+    8,
+    0,
+    w,
+    1,
   );
 }
 
@@ -408,27 +306,16 @@ function show(k) {
     if (it && ITEMS[it[0]]) out.push([S.pack ? out.length : i, ...it]);
   }
   if (S.books) {
-    // side by side from the left, a gap where one's missing; the last one leans on the others
+    // side by side from the left, a gap where one's missing
     let first = 0;
     for (const [y, n] of S.books) {
-      const row = list.slice(first, first + n).map(it => (it && ITEMS[it[0]]?.read ? it[0] : null));
-      let x = 1.15;
-      let last = -1;
-      row.forEach((item, i) => {
-        if (!item) {
-          x += 2.6;
-          return;
-        }
-        const r = Math.abs(Math.sin((first + i + 1) * 12.9898) * 43758.5453) % 1;
-        const w = 2.15 + r * 0.4;
-        const h = 5.3 + ((r * 7) % 1) * 0.75;
-        const l = 9.5 + ((r * 13) % 1);
-        const lean = i && last === i - 1 && i < n - 1 && !row.slice(i + 1).some(Boolean) ? 0.17 : 0;
-        if (lean) x += h * Math.sin(lean);
-        volume(made[1], item, x + w / 2 - 8, y, 14.4 - 8 - ((r * 5) % 1) * 0.5, w, h, l, lean);
-        x += w + 0.06;
-        last = i;
-      });
+      let x = 1;
+      for (let i = 0; i < n; i++) {
+        const item = list[first + i]?.[0];
+        const w = i % 3 === 1 ? 2 : 3;
+        if (ITEMS[item]?.read) volume(made[1], item, x - 8, y, 6, w, 5 + (bookNumber(item) % 2), 9);
+        x += w;
+      }
       first += n;
     }
   }
@@ -438,21 +325,12 @@ function show(k) {
     if (ITEMS[item].read && S.books) continue;
     if (ITEMS[item].read && !S.lie) {
       const [x, y, z] = S.spots[spot];
-      volume(made[1], item, x - 8, y, z - 8, S.size * 0.52, S.size * 1.02, 8);
+      volume(made[1], item, Math.round(x) - 9, y, Math.round(z) - 8, 3, 5, 6);
       continue;
     }
     if (kind) {
       const [x, y, z] = S.spots[spot];
-      const w = S.size * 0.54;
-      for (const [a, b, c] of (count > 1
-        ? [
-            [-0.5, 0, 1.8],
-            [0.5, 0, 1.3],
-            [0, 0.85, 0.8],
-          ]
-        : [[0, 0, 1.6]]
-      ).slice(0, count))
-        roll(made[1], kind, x - 8 + a * w, y + w * (0.52 + b), z - 8 + c, w, 9);
+      roll(made[1], kind, Math.round(x) - 8 - ROLL / 2, y, Math.round(z) - 7 - (spot % 2), 9);
       continue;
     }
     // drawn again once its picture is there

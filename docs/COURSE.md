@@ -166,13 +166,13 @@ These are on a world's other tabs. A bar along the bottom shows when something i
   set, otherwise the time zone of the computer it was made on.
 - **Things that happen on their own**, at a date and time (in the world's time zone): open the world to students, close
   it, or run commands. Give each one a name, like *Winter starts*. Commands run in the template and in every group's
-  copy, as if staff typed them (`/weather storm`, `/time night`, `/outpost force otemp -10`,
+  copy, as if staff typed them (`/weather storm`, `/time night`, `/season winter`, `/outpost force otemp -10`,
   `/say` and a message). A copy that isn't open at that moment gets them when it's next opened (a `/say` more than
   half an hour late is skipped). A change whose time has passed happens as soon as you save. Each runs once; change
   its time or what it does and it runs again at the new time.
 
 **Permissions**: the game mode (creative or survival), whether students can build and break blocks, chat and open the
-script console, and which chat commands they can use: the general ones (`/who`, `/time`, `/weather`, `/mode`), then the
+script console, and which chat commands they can use: the general ones (`/who`, `/time`, `/weather`, `/season`, `/mode`), then the
 ones each of the world's mods adds. Commands that are only for staff (`/book`, `/ores`, and `/outpost` with anything
 after it) aren't in the list, and students can't use them.
 
@@ -197,7 +197,7 @@ schedule, chat, commands and building; the game mode and the script console are 
 ## Commands in the template
 
 A command that changes the world, typed in the chat while you're in the template, also runs in every group's copy:
-`/time`, `/weather`, `/say`, `/book`, `/ores` and the `/outpost` staff commands. Copies that are open get it at once;
+`/time`, `/weather`, `/season`, `/say`, `/book`, `/ores` and the `/outpost` staff commands. Copies that are open get it at once;
 the others get it when they're next opened (a `/say` more than half an hour late is skipped). Commands that only tell you
 something (`/who`, `/benches`) don't. To change the time or weather in the template
 alone, use the script console (the ` key): `game.setTime('noon')` or `game.setWeather('clear')`.

@@ -1,8 +1,9 @@
 // Weather is world-wide; what falls depends on the biome you're in (none in deserts, snow when cold or high up).
 import { G } from './state.js';
+import { snowsHere } from './seasons.js';
 import './render.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, SEA, biomeAtPos, getBlock, lerp, rand, topAt } from './engine.js';
+import { B, SEA, biomeAtPos, columnInfo, getBlock, lerp, rand, topAt } from './engine.js';
 import { CLOUD_Y, camera, scene, shaderTime, waveAmp, windAmp } from './render.js';
 
 import { toast } from './ui.js';
@@ -200,7 +201,10 @@ export function updateWeather(dt) {
       ? bio.key === 'desert' || bio.key === 'badlands'
         ? 'dust'
         : 'none'
-      : weather.cold || bio.precip === 'snow' || c.y > SEA + 50
+      : weather.cold ||
+          bio.precip === 'snow' ||
+          c.y > SEA + 50 ||
+          snowsHere(columnInfo(Math.floor(c.x), Math.floor(c.z)).t)
         ? 'snow'
         : 'rain';
   const wI = weather.intensity;

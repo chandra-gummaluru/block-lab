@@ -114,8 +114,10 @@ api.blocks.define('name',
 # reaches it, like a pail), listed=True/False (whether creative's item list shows it). A block that drops another block of
 # your mod is taken to be that block in another state (a lamp that's on), so it isn't listed on its own.
 api.blocks.exists('name')
+api.blocks.renamed('old_name', 'new_name')   # worlds saved with the old one open with the new one
 
 api.items.define('name', display='...', stack=64, food=0, icon={'pal': {'a': '#ff0000'}, 'rows': [...]})
+#   or a shape the game has, in any colour: icon={'pattern': 'ingot', 'color': '#c87a4a'} (the shapes: web/js/pictures.js)
 #   plan='circuits:and' instead of an icon draws it as a schematic of that item
 
 api.recipes.add(('lever', 1), shape=['s', 'c'], key={'s': 'stick', 'c': 'cobblestone'})

@@ -81,11 +81,11 @@ Only the last one, `station`, gets wired to the cover plates.
 | `label` | `s` (2 bits) | `l` (7 bits) | which segments to light to show o, i or G. `s` is never 3, so it doesn't matter what it does then. | `lab3_label` |
 | `station` | `sel1`, `tmp3`, `tmp1`, `tmp2` | `lbl1` (7 bits), `sgn1`, `ten1`, `one1` (7 bits) | the whole display board: the chips above, wired together. `lbl1` drives the display beside the dial, `sgn1` the sign display, `ten1` the tens display and `one1` the ones display. | `lab3_station` |
 
-A Combiner puts single bits together into one wide value: it has an input for each bit at the back, and one wide output at the front. A Splitter does the opposite: it takes one wide value in at the back, and gives out each of its bits at the front. Both are one block long for every bit, with the highest bit on the left: the bars on top climb toward it, and the notch is at the low end. You choose how many bits when you place one, and right-clicking it changes that. As with a chip, the pins are next to each other, and wires laid side by side from them stay apart. You'll need these parts to build the 7-bit outputs from single bits, and to take the bits of a reading apart.
+A Combiner puts single bits together into one wide value: it has an input for each bit at the back, and one wide output at the front. A Splitter does the opposite: it takes one wide value in at the back, and gives out each of its bits at the front. One block is one bit: put several side by side and they join into one, with the highest bit on the left. The bars on top climb toward it, and the notch is at the low end. Taking a block out makes it narrower. As with a chip, the pins are next to each other, and wires laid side by side from them stay apart. You'll need these parts to build the 7-bit outputs from single bits, and to take the bits of a reading apart.
 
 ![A 4-bit splitter and a 4-bit combiner, from the side with a leg for each bit.](splitter-combiner.png)
 
-Gates work on every bit of a wide value at once: an AND gate with two 5-bit inputs gives a 5-bit output. But a 1-bit value meets only the lowest bit of a wider one, so to use a select bit with 5-bit values, first copy it into all five bits: wire it to all five inputs of a 5-bit Combiner.
+Gates work on every bit of a wide value at once: an AND gate with two 5-bit inputs gives a 5-bit output. But a 1-bit value meets only the lowest bit of a wider one, so to use a select bit with 5-bit values, first copy it into all five bits: wire it to all five inputs of a 5-bit Combiner (five in a row).
 
 Each chip is small enough to reason about on its own, and when something goes wrong you'll know which chip to look in.
 

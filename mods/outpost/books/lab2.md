@@ -39,7 +39,7 @@ In the cellar, what the controller reads is on one side of the room, and what it
 | Rain sensor | `wet3` | 1 | 0: it's dry. 1: it's raining or snowing. |
 | Battery | `bat1` | 3 | how many of the bars on its front are lit, from 000 (0) to 110 (6). It's never 111. It takes a new reading every 5 seconds. |
 
-To look at the bits of a value one at a time, use a Splitter: it takes one wide value in at the back, and gives out each of its bits at the front, with the highest bit on the left. You choose how many bits when you place it.
+To look at the bits of a value one at a time, use a Splitter: it takes one wide value in at the back, and gives out each of its bits at the front, with the highest bit on the left. One Splitter is one bit wide, so put as many side by side as the value has bits: three in a row for a 3-bit reading.
 
 The rules below use these words for how much water there is:
 

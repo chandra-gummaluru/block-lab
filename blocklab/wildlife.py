@@ -26,6 +26,26 @@ LAND = {
     'penguin': (0.9, 6, 1, 0, []),
     'frog': (1.6, 3, 1, 0, []),
     'capybara': (1.0, 8, 1, 0, [('raw_meat', 1, 2)]),
+    'seal': (0.7, 8, 1, 0, [('raw_meat', 1, 2)]),
+    'caribou': (1.9, 10, 2, 1, [('raw_meat', 1, 3)]),
+    'moose': (1.4, 18, 3, 0, [('raw_meat', 3, 5)]),
+    'arctic_fox': (2.1, 6, 1, 1, []),
+    'boar': (1.4, 10, 1, 0, [('raw_meat', 1, 3)]),
+    'raccoon': (1.3, 4, 1, 0, []),
+    'beaver': (0.8, 5, 1, 0, []),
+    'turtle': (0.4, 8, 1, 0, []),
+    'crab': (0.9, 3, 1, 0, []),
+    'flamingo': (0.8, 5, 2, 1, []),
+    'horse': (2.1, 12, 2, 1, [('raw_meat', 1, 3)]),
+    'bison': (1.2, 20, 2, 0, [('raw_meat', 2, 5), ('wool', 0, 2)]),
+    'zebra': (2.0, 10, 2, 1, [('raw_meat', 1, 3)]),
+    'giraffe': (1.5, 16, 4, 0, [('raw_meat', 2, 4)]),
+    'elephant': (0.9, 40, 3, 0, [('raw_meat', 4, 7)]),
+    'camel': (1.2, 14, 2, 0, [('raw_meat', 1, 3)]),
+    'meerkat': (1.9, 2, 1, 1, []),
+    'lizard': (1.8, 2, 1, 1, []),
+    'monkey': (2.0, 5, 1, 1, []),
+    'llama': (1.3, 10, 2, 0, [('raw_meat', 1, 2), ('wool', 1, 2)]),
 }
 FISH = (1.6, 2, 1, 0, [('raw_fish', 1, 1)])
 # speed, health, height, how close it notices you, and how fast it comes, the time between bites; how hard it bites is
@@ -34,8 +54,18 @@ HUNT = {
     'wolf': (1.5, 10, 1, 15, 5.0, 1.2, [('raw_meat', 1, 2)]),
     'bear': (1.1, 26, 2, 9, 4.4, 1.5, [('raw_meat', 3, 5)]),
     'snake': (0.9, 4, 1, 4, 3.0, 1.2, []),
+    'polar_bear': (1.1, 30, 2, 11, 4.4, 1.5, [('raw_meat', 3, 5)]),
+    'lion': (1.3, 18, 2, 13, 4.9, 1.3, [('raw_meat', 1, 3)]),
 }
-NIGHT = {'fox', 'hedgehog', 'frog'}  # who's about after dark, besides the hunters; the others sleep
+HERDS = {'deer', 'caribou', 'zebra', 'horse', 'bison', 'seal', 'meerkat', 'flamingo', 'monkey', 'penguin', 'llama'}
+NIGHT = {
+    'fox',
+    'hedgehog',
+    'frog',
+    'raccoon',
+    'arctic_fox',
+    'beaver',
+}  # who's about after dark, besides the hunters; the others sleep
 LIKES = {
     'cow': ('plant_fiber', 'apple', 'carrot', 'wheat', 'barley'),
     'sheep': ('plant_fiber', 'carrot', 'wheat', 'oats'),
@@ -49,6 +79,21 @@ LIKES = {
     'capybara': ('berries', 'apple'),
     'penguin': ('raw_fish',),
     'frog': ('berries',),
+    'caribou': ('plant_fiber', 'apple', 'berries'),
+    'moose': ('plant_fiber', 'apple', 'berries'),
+    'boar': ('apple', 'potato', 'mushroom_brown', 'nuts'),
+    'raccoon': ('berries', 'apple', 'raw_fish'),
+    'beaver': ('stick', 'plant_fiber'),
+    'turtle': ('lettuce', 'cabbage', 'plant_fiber'),
+    'horse': ('apple', 'carrot', 'wheat', 'oats'),
+    'bison': ('plant_fiber', 'wheat', 'barley'),
+    'zebra': ('plant_fiber', 'apple', 'wheat'),
+    'giraffe': ('plant_fiber', 'apple'),
+    'elephant': ('apple', 'plant_fiber', 'maize'),
+    'camel': ('plant_fiber', 'wheat', 'carrot'),
+    'monkey': ('apple', 'berries', 'nuts'),
+    'llama': ('plant_fiber', 'wheat', 'carrot'),
+    'seal': ('raw_fish',),
 }
 MOST = {'hunter': 3, 'land': 13, 'fish': 5, 'duck': 5, 'bird': 7, 'bee': 5, 'butterfly': 4}  # around each player
 # how far off they turn up
@@ -510,12 +555,17 @@ class Wildlife:
             if not kinds or y is None:
                 return
             kind = r.choice(kinds)
+            if r.random() > self.about(kind, cx, cz):
+                return
             if self.stands(cx, y, cz, (LAND.get(kind) or HUNT.get(kind))[2]) and not (
                 group == 'hunter' and self.fire(x, y, z, 10)
             ):
                 self.add(kind, cx + 0.5, y, cz + 0.5)
-                if kind == 'deer' and r.random() < 0.5 and self.step(cx + 1, y, cz, 2) is not None:
-                    self.add(kind, cx + 1.5, self.step(cx + 1, y, cz, 2), cz + 0.5)
+                # some go about in twos and threes
+                for k in range(1, 3 if kind in HERDS and r.random() < 0.6 else 1):
+                    ny = self.step(cx + k, y, cz, LAND[kind][2])
+                    if ny is not None:
+                        self.add(kind, cx + k + 0.5, ny, cz + 0.5)
         elif group == 'fish':
             y = self.top(cx, cz) - r.randint(1, 3)
             if y > 1 and self.wet(cx, y, cz) and self.wet(cx, y + 1, cz):
@@ -543,6 +593,14 @@ class Wildlife:
             return self.dark() and self.room.world.settings.get('predators', True)
         return group in ('land', 'fish') or not self.dark()  # the rest sleep at night
 
+    def climate(self, x, z):
+        ch = self.room.world.chunks.get((x >> 4, z >> 4))
+        return ch.temp[(x & 15) + (z & 15) * 16] / 255 if ch else 0.5
+
+    def about(self, kind, x, z):
+        """How likely it is to be about there at this time of year, against the usual (seasons.py)."""
+        return self.room.seasons.about(kind, self.climate(int(x), int(z)))
+
     def dark(self):
         return not -0.01 < self.room.day_time < 0.53
 
@@ -553,7 +611,12 @@ class Wildlife:
             a = self.at(c)
             d, p = self.closest(a[0], a[2])
             asleep = c.group == 'land' and c.kind not in NIGHT and c.born is None and not c.ready and self.dark()
-            if d > FAR or p and d > 12 and (asleep or not self.wanted(c.group, p)):
+            if (
+                d > FAR
+                or p
+                and d > 12
+                and (asleep or not self.wanted(c.group, p) or not self.about(c.kind, a[0], a[2]))
+            ):
                 self.remove(c)
             elif c.born is not None and self.now - c.born > GROW:
                 c.born = None
@@ -562,7 +625,10 @@ class Wildlife:
         for p in ps:
             for g in groups:
                 n = sum(1 for k, x, _, z in where if k == g and abs(x - p.pos[0]) < NEAR and abs(z - p.pos[2]) < NEAR)
-                if n < (4 if g == 'land' and self.dark() else MOST[g]) and self.wanted(g, p):
+                most = (4 if g == 'land' and self.dark() else MOST[g]) * (
+                    1 if g in ('hunter', 'fish') else self.about(g, p.pos[0], p.pos[2])
+                )
+                if n < most and self.wanted(g, p):
                     self.turn_up(g, p)
 
     # ----- what people do to them -----

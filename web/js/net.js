@@ -4,6 +4,7 @@
 // computer and the title screen also lists your worlds.
 import './api.js'; // load order: the module before this one runs first
 import { G, emptyEquip } from './state.js';
+import { setYear } from './seasons.js';
 import * as THREE from 'three';
 
 import {
@@ -284,6 +285,7 @@ async function handle(data) {
       if (msg.settings) applyServerSettings(msg.settings);
       // a gentle change, not a jump
       weather.cold = !!msg.cold;
+      setYear(msg.year);
       if (msg.weather && msg.weather !== weather.type) setWeather(msg.weather);
       break;
     case 'found': {
@@ -330,6 +332,7 @@ export function stepOut(put, spawn) {
     G.mode = 'survival';
     G.dayTime = 0.13;
     weather.cold = false;
+    setYear(null);
     forceWeather('clear');
     G.torch = false;
     G.told = [];
@@ -408,6 +411,7 @@ async function onWelcome(msg) {
   G.mode = w.mode || 'survival';
   G.dayTime = w.dayTime;
   weather.cold = !!w.cold;
+  setYear(w.year);
   forceWeather(w.weather);
   G.rules = msg.rules || null; // a course world's limits for students; null for staff and playing alone
   for (const p of msg.players) addOther(p);

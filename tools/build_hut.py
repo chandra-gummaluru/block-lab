@@ -2268,6 +2268,9 @@ def main(out=ROOT / 'sites' / 'wired-to-survive-hut.json'):
     d['players'] = {}
     d['tick'] = 0
     d['dayTime'] = 0.05
+    # Lab 1 starts late in the fall, with snow on the way. A season lasts 24 days here, about four hours of playing
+    d['year'] = 0.64
+    d['settings']['seasonDays'] = 24
     d['weather'] = 'clear'
     for k in ('epoch', 'lastSol', 'log', 'mudUntil'):
         d['modData'].get('outpost', {}).pop(k, None)

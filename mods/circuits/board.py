@@ -161,11 +161,7 @@ def build(blocks, cat, params, chips, chip_at, mode='world', conduits=None):
             if n is None:
                 continue
             segs = row(pos, meta, n)
-            if any(
-                blocks.get(s) not in ((spec['bits'][n, n - 1 - i], meta), (spec['old'][n - 1 - i], meta))
-                for i, s in enumerate(segs)
-                if i
-            ):
+            if any(blocks.get(s) != (spec['bits'][n - 1 - i], meta) for i, s in enumerate(segs) if i):
                 problems.append(f'{spec["display"]} at {key(*pos)} is missing some of its blocks')
                 continue
             c = {
@@ -712,7 +708,7 @@ class Board:
             lines.append(('In: ' if split else 'Out: ') + self.value_text(bus))
             if split and bus[1] != n and s.drivers[s.ins[part][0]]:
                 lines.append(
-                    f'Its wire has {bus[1]} bit{"s" if bus[1] > 1 else ""}, not {n}: right-click it to change its size'
+                    f'Its wire has {bus[1]} bit{"s" if bus[1] > 1 else ""}, not {n}: put as many side by side as the wire has bits'
                 )
             if not split and any(s.read(k)[1] > 1 for k in s.ins[part]):
                 lines.append('Each pin takes 1 bit. A wider wire gives only its lowest bit.')

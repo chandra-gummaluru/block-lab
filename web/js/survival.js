@@ -1,5 +1,6 @@
 // Each need can be switched off in settings. Values are 0..20 like health; body temperature is in °C.
 import { G } from './state.js';
+import { change, warmth } from './seasons.js';
 import './interaction.js'; // load order: the module before this one runs first
 import { DAY_LENGTH, ITEMS, SEA, biomeAtPos, columnInfo, settings, tickCount, topAt } from './engine.js';
 import { lightAt, lights } from './render.js';
@@ -13,7 +14,9 @@ function ambientTemp() {
   const p = player;
   const x = Math.floor(p.pos.x);
   const z = Math.floor(p.pos.z);
-  let t = -8 + columnInfo(x, z).t * 46; // biome: about -8 °C in tundra to 38 °C in deserts
+  const climate = columnInfo(x, z).t;
+  let t = -8 + climate * 46; // biome: about -8 °C in tundra to 38 °C in deserts
+  t += 7 * warmth() * change(climate); // the time of year
   const sun = Math.sin(G.dayTime * Math.PI * 2);
   t += sun > 0 ? sun * 6 : sun * 10; // warm days, cold nights
   if (p.pos.y > SEA + 30) t -= (p.pos.y - SEA - 30) * 0.35; // colder higher up
@@ -29,8 +32,8 @@ function ambientTemp() {
     else if (d < 2.5) t += 5;
   }
   // clothes you wear keep the cold off
-  const warmth = Object.values(G.equip || {}).reduce((w, s) => w + (s ? ITEMS[s.item]?.warmth || 0 : 0), 0);
-  if (t < 18 && warmth) t = Math.min(18, t + warmth);
+  const worn = Object.values(G.equip || {}).reduce((w, s) => w + (s ? ITEMS[s.item]?.warmth || 0 : 0), 0);
+  if (t < 18 && worn) t = Math.min(18, t + worn);
   return t;
 }
 

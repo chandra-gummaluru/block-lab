@@ -1,5 +1,6 @@
 // Meshing: turns chunks into triangles (hidden faces skipped, corner shading, sky light, biome tint), and
 // loads/unloads chunks around the player.
+import { LOOK, change } from './seasons.js';
 import { G } from './state.js';
 import './icons.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
@@ -26,6 +27,7 @@ import {
   sunk,
   chunks,
   getChunk,
+  hash,
   isHung,
   key,
   mountBack,
@@ -93,6 +95,7 @@ const parts = room => ({
   col: new Float32Array(room * 3),
   sw: new Float32Array(room),
   sk: new Float32Array(room),
+  lk: new Uint8Array(room * 4),
 });
 
 const SOLID = parts(60000);
@@ -100,12 +103,18 @@ const WATER = parts(4000);
 
 function grow(o) {
   const n = parts(o.room * 2);
-  for (const k of ['pos', 'uv', 'col', 'sw', 'sk']) {
+  for (const k of ['pos', 'uv', 'col', 'sw', 'sk', 'lk']) {
     n[k].set(o[k]);
     o[k] = n[k];
   }
   o.room *= 2;
 }
+
+// what grows wild: it's mostly under the snow in winter
+const WILD =
+  /^(tall_grass|flower_|fern|shrub|bluebell|foxglove|daisy|lupine|heather|clover|bracken|mushroom|wild_|nut_pile|fallen_apple|dead_bush|.*berry_bush)/;
+const GREEN = /^(grass|turf|moss)/;
+const SPRING_FLOWERS = ['daisy', 'flower_yellow', 'bluebell', 'clover', 'flower_red', 'flower_blue', 'lupine'];
 
 const PAD = { id: new Uint16Array(0) }; // working space, kept from one chunk to the next
 
@@ -252,6 +261,40 @@ function buildMesh(ch) {
   };
   const X0 = ch.cx * CHUNK;
   const Z0 = ch.cz * CHUNK;
+  // For the seasons (seasons.js): in each column, the highest thing that keeps snow off what's under it, and whether
+  // there are leaves over it that fall
+  const roof = new Int16Array(SS);
+  const shed = new Uint8Array(SS);
+  for (let c = 0; c < SS; c++) {
+    let y = SH - 1;
+    for (; y > 0; y--) {
+      const id = P[y * SS + c];
+      if (id === B.leaves) shed[c] = 1;
+      if (id && !LEAFY[id] && !BLOCKS[id].cross && !BLOCKS[id].flat) break;
+    }
+    roof[c] = y;
+  }
+  const much = new Uint8Array(LAYER); // how much each place changes, of 15
+  const fallen = new Uint8Array(LAYER); // how many leaves land there
+  for (let z = 0; z < CHUNK; z++)
+    for (let x = 0; x < CHUNK; x++) {
+      much[x + z * CHUNK] = Math.round(change(ch.temp[x + z * CHUNK] / 255) * 15);
+      let n = 0;
+      for (let dz = -2; dz <= 2; dz++) for (let dx = -2; dx <= 2; dx++) n += shed[(z + dz + M) * SW + x + dx + M];
+      fallen[x + z * CHUNK] = Math.min(255, n * 18);
+    }
+  const look = [0, 0, 0]; // of the corners being put down: see SEASON_VERTEX
+  /** What a face of the block at (x, y, z) looks like through the year. f: which face; whole: its top is the block's own. */
+  const dress = (kind, x, y, z, f, whole) => {
+    const c = x + z * CHUNK;
+    const open = y >= roof[(z + M) * SW + x + M];
+    look[0] = kind * 16 + much[c];
+    look[1] = !open || f === 3 ? 0 : f === 2 ? 255 : whole ? 128 : 0;
+    look[2] = open && f === 2 && kind !== LOOK.leaves ? fallen[c] : 0;
+  };
+  const plain = () => {
+    look[0] = look[1] = look[2] = 0;
+  };
   const push = (out, x, y, z, u, v, b, tr, tg, tb, sw = 0, sk = 1) => {
     if (out.n === out.room) grow(out);
     const n = out.n++;
@@ -267,6 +310,10 @@ function buildMesh(ch) {
     out.col[p + 2] = b * tb;
     out.sw[n] = sw;
     out.sk[n] = sk;
+    out.lk[n * 4] = look[0];
+    out.lk[n * 4 + 1] = look[1];
+    out.lk[n * 4 + 2] = look[2];
+    out.lk[n * 4 + 3] = b * 255;
   };
   // Mod blocks that aren't cubes. A plate is a low box; a wire is a thin strip that reaches toward its neighbours.
   // four corners and their uvs, wound to face outward
@@ -826,6 +873,7 @@ function buildMesh(ch) {
           const tb = to < 0 ? 1 : tint[to + 2];
           const sk = skyAt(x, y, z);
           const skTop = skyAt(x, y + 1, z) * 0.5 + sk * 0.5;
+          if (WILD.test(def.name)) dress(LOOK.plant, x, y, z, 3);
           for (const [a, b] of CROSS_QUADS) {
             const base = out.n;
             push(out, x + a[0], y, z + a[1], u0, v0, 0.8, tr, tg, tb, 0, sk);
@@ -834,6 +882,7 @@ function buildMesh(ch) {
             push(out, x + a[0], y + 1, z + a[1], u0, v1, 1.0, tr, tg, tb, 1, skTop);
             out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
           }
+          plain();
           settle(was, down);
           continue;
         }
@@ -886,6 +935,7 @@ function buildMesh(ch) {
               const to = def.tint[f] ? col9 + TINT_OFS[def.tint[f]] : -1;
               const fc = to < 0 ? F.c : [F.c[0] * tint[to], F.c[1] * tint[to + 1], F.c[2] * tint[to + 2]];
               const base = out.n;
+              if (!def.light) dress(/turf|moss/.test(def.name) ? LOOK.grass : 0, x, y, z, f, hi[1] === 1);
               for (let i = 0; i < 4; i++) {
                 const c = [0, 0, 0];
                 for (let k = 0; k < 3; k++) {
@@ -910,6 +960,7 @@ function buildMesh(ch) {
                 );
               }
               out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+              plain();
             }
           }
           settle(was, down);
@@ -989,6 +1040,10 @@ function buildMesh(ch) {
           const base = out.n;
           const wh = def.liquid ? waterH(x, y, z) : 1;
           const leafSway = LEAFY[id] ? 0.35 : 0;
+          if (LEAFY[id]) {
+            dress(id === B.leaves ? LOOK.leaves : LOOK.needles, x, y, z, f, !get(x, y + 1, z));
+            if (f === 2 && nid) look[1] = 0;
+          } else if (!def.liquid) dress(GREEN.test(def.name) ? LOOK.grass : 0, x, y, z, f, true);
           for (let i = 0; i < 4; i++) {
             const vx = F.o[0] + F.u[0] * CU[i] + F.v[0] * CV[i];
             let vy = F.o[1] + F.u[1] * CU[i] + F.v[1] * CV[i];
@@ -1016,8 +1071,32 @@ function buildMesh(ch) {
           }
           if (ao[0] + ao[2] < ao[1] + ao[3]) out.idx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
           else out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          plain();
         }
       }
+  // flowers that come up in spring: a few kinds, each in patches of its own
+  const blooms = SPRING_FLOWERS.map(n => BLOCKS[B[n]]?.tiles[0]).filter(t => t !== undefined);
+  for (let z = 0; z < CHUNK; z++)
+    for (let x = 0; x < CHUNK; x++) {
+      const y = roof[(z + M) * SW + x + M];
+      if (BLOCKS[get(x, y, z)].name !== 'grass' || get(x, y + 1, z) || much[x + z * CHUNK] < 8) continue;
+      const [a, b] = [X0 + x, Z0 + z];
+      const patch = hash(a >> 3, 7, b >> 3, 91);
+      if (hash(a, 3, b, 92) > 0.05 + 0.5 * Math.max(0, patch - 0.4)) continue;
+      const kind = hash(a >> 3, 9, b >> 3, 93) * 0.8 + hash(a, 5, b, 94) * 0.2;
+      const [u0, v0, u1, v1] = tileUV(blooms[(kind * blooms.length) | 0]);
+      const sk = skyAt(x, y + 1, z);
+      dress(LOOK.flower, x, y, z, 3);
+      for (const [p, q] of CROSS_QUADS) {
+        const base = S.n;
+        push(S, x + p[0], y + 1, z + p[1], u0, v0, 0.8, 1, 1, 1, 0, sk);
+        push(S, x + q[0], y + 1, z + q[1], u1, v0, 0.8, 1, 1, 1, 0, sk);
+        push(S, x + q[0], y + 2, z + q[1], u1, v1, 1, 1, 1, 1, 1, sk);
+        push(S, x + p[0], y + 2, z + p[1], u0, v1, 1, 1, 1, 1, 1, sk);
+        S.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      }
+      plain();
+    }
   // cover plates, and the bare holes of conduits: laid on the sides of the blocks they're in
   const own = [BLOCKS[B['circuits:fittings']]?.tiles, BLOCKS[B['power:fittings']]?.tiles];
   const lines = [
@@ -1107,8 +1186,9 @@ function buildMesh(ch) {
       ['color', o.col, 3],
       ['sway', o.sw, 1],
       ['sky', o.sk, 1],
+      ['look', o.lk, 4],
     ])
-      g.setAttribute(name, new THREE.BufferAttribute(from.slice(0, o.n * size), size));
+      g.setAttribute(name, new THREE.BufferAttribute(from.slice(0, o.n * size), size, name === 'look'));
     g.setIndex(o.idx);
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, mat);

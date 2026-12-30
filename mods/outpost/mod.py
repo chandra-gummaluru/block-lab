@@ -20,7 +20,7 @@ from irrigation import setup_irrigation
 from sensors import models as sensor_models
 import plumbing as pl
 from datetime import datetime
-from blocklab import kit
+from blocklab import kit, seasons
 import appliances
 
 SOL_SECONDS = 1200
@@ -68,12 +68,15 @@ def setup(api):
         return 1 + (time.time() - S()['epoch']) / SOL_SECONDS
 
     def outdoor_temp(sol=None):
-        """Notches: colder as winter comes on, colder at night and in rain or snow. Always -15 to 15."""
+        """Notches: colder in winter, at night and in rain or snow. Always -15 to 15."""
         if sol is None and 'otemp' in S()['forced']:
             return S()['forced']['otemp']
         phase = room.day_time if sol is None else sol % 1
         sol = sol_now() if sol is None else sol
-        season = 9 - 15 * min(1.0, sol / 5000)  # +9 in early January to -6 by mid March
+        # from +9 in the middle of summer to -6 in the middle of winter; where there are no seasons, it gets colder from
+        # one to the other over the ten weeks of a course
+        now = room.seasons.now
+        season = 9 - 15 * min(1.0, sol / 5000) if now is None else 1.5 + 7.5 * seasons.warmth(now)
         day = 5 * math.cos(2 * math.pi * (phase - 0.25))  # warmest at noon (a quarter of the way through)
         wet = -2 if room.weather in ('drizzle', 'rain', 'storm') else 0
         return max(-15, min(15, round(season + day + wet)))

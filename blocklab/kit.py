@@ -632,18 +632,18 @@ def chip():
     )
 
 
-def bits(kind, bit, n):
+def bits(kind, bit, first):
     """One block of a splitter ('split') or a combiner ('merge'): a row of them makes one long chip, one leg for each
     single bit. Bars etched on top say which end is which: they climb from the lowest bit to the highest, and the
     notch is at the low end, where a chip's first pin is. The first block has the connector for the whole value, a
-    row of leads side by side. n: how many bits.
+    row of leads side by side. bit: which one it is, from 0 for the lowest.
     """
     split = kind == 'split'
     one, bus = ('front', 'back') if split else ('back', 'front')
     t = Grid('d')
     t.rect(0, 2, 15, 2, 's')
     t.rect(0, 13, 15, 13, 'k')
-    first, k = bit == n - 1, 1 + round(9 * bit / (n - 1))
+    k = 1 + min(bit, 9)
     t.rect(7, 13 - k, 9, 12, 'w')
     if bit == 0:
         t.rect(14, 6, 14, 9, 'k')

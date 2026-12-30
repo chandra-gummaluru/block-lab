@@ -17,6 +17,7 @@ import traceback
 from pathlib import Path
 
 from .rules import fill_rule
+from .world import RENAMED
 
 FACING_DIRS = ((0, -1), (1, 0), (0, 1), (-1, 0))  # meta & 3 of a facing block: north, east, south, west (dx, dz)
 ID_RE = re.compile(r'^[a-z0-9_-]+$')
@@ -234,6 +235,10 @@ class _Blocks:
     def __init__(self, api):
         self._api = api
 
+    def renamed(self, old, new):
+        """One of your blocks goes by another name now: worlds saved with the old one still load."""
+        RENAMED[self._api._full(old)] = self._api._full(new)
+
     def define(
         self,
         name,
@@ -446,15 +451,19 @@ class _Items:
 
     def define(self, name, display=None, stack=64, icon=None, food=0, plan=None, fitting=None):
         """Add an item. fitting: 'conduit' or 'plate', for one that goes into a block instead of beside it (see
-        World.fit). plan: it's a schematic of this other item, drawn on blue paper. icon: {'pal': {'a': '#ff0000',
-        ...}, 'rows': [16 rows of 16 characters]}. food: hunger restored when eaten.
+        World.fit). plan: it's a schematic of this other item, drawn on blue paper. icon: {'pattern': 'lump', 'color':
+        '#c8784a'}, one of the shapes in web/js/pictures.js in a colour of your own, or a picture you draw: {'pal':
+        {'a': '#ff0000', ...}, 'rows': [16 rows of 16 characters]}, best with an empty square all round for its
+        outline. food: hunger restored when eaten.
         """
         a = self._api
         if not NAME_RE.match(name):
             raise ModError('Item names use lowercase letters, digits and _')
         full = a._full(name)
         o = {'display': display or name.replace('_', ' ').capitalize(), 'stack': stack, 'mod': a.id}
-        if icon:
+        if icon and 'pattern' in icon:
+            o['iconSpec'] = dict(icon)
+        elif icon:
             o['icon'] = {
                 'rows': icon['rows'],
                 'pal': {k: [int(v[1:3], 16), int(v[3:5], 16), int(v[5:7], 16)] for k, v in icon['pal'].items()},

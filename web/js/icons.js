@@ -190,7 +190,7 @@ function flatFace(t, tint) {
 }
 
 export const iconCache = {};
-const ICON_GRID = 14; // block icons are drawn on this many pixels (outline included), like the 11x11 status icons
+const ICON_GRID = 16; // every picture is drawn on this many pixels, its outline included
 
 /** One pixel of outline around everything drawn on a small canvas (which must leave a 1-pixel margin).
  *  Like the status icons, the outline is a very dark shade of whatever it surrounds, not one flat colour. */
@@ -329,79 +329,6 @@ function cubeArt(def, G) {
   return pixelOutline(c);
 }
 
-/** Items and plants: their art at half resolution (each pixel 2x2 of the original), cropped to its own shape so small
- *  things come out big, with a lit edge, a shaded edge and a tinted outline, like the status icons. */
-function spriteArt(src16) {
-  const sd = src16.getContext('2d').getImageData(0, 0, S, S).data;
-  let x0 = S;
-  let y0 = S;
-  let x1 = -1;
-  let y1 = -1;
-  for (let y = 0; y < S; y++)
-    for (let x = 0; x < S; x++)
-      if (sd[(y * S + x) * 4 + 3] > 100) {
-        x0 = Math.min(x0, x);
-        y0 = Math.min(y0, y);
-        x1 = Math.max(x1, x);
-        y1 = Math.max(y1, y);
-      }
-  if (x1 < 0) {
-    x0 = y0 = 0;
-    x1 = y1 = S - 1;
-  }
-  // half-resolution size
-  const n = Math.max(3, Math.ceil(Math.max(x1 - x0 + 1, y1 - y0 + 1) / 2));
-  const cx = (x0 + x1 + 1) / 2;
-  const cy = (y0 + y1 + 1) / 2;
-  const c = document.createElement('canvas');
-  c.width = c.height = n + 2;
-  const g = c.getContext('2d');
-  const im = g.createImageData(n + 2, n + 2);
-  const d = im.data;
-  const on = new Array(n * n).fill(false);
-  const col = [];
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      // each art pixel: the 2x2 source pixels it covers
-      let r = 0;
-      let gg = 0;
-      let b = 0;
-      let m = 0;
-      for (let dy = 0; dy < 2; dy++)
-        for (let dx = 0; dx < 2; dx++) {
-          const sx = Math.floor(cx - n + 2 * x + dx);
-          const sy = Math.floor(cy - n + 2 * y + dy);
-          if (sx < 0 || sy < 0 || sx >= S || sy >= S) continue;
-          const i = (sy * S + sx) * 4;
-          if (sd[i + 3] > 100) {
-            r += sd[i];
-            gg += sd[i + 1];
-            b += sd[i + 2];
-            m++;
-          }
-        }
-      if (m >= 2) {
-        on[y * n + x] = true;
-        col[y * n + x] = [r / m, gg / m, b / m];
-      }
-    }
-  const at = (x, y) => x >= 0 && y >= 0 && x < n && y < n && on[y * n + x];
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      if (!on[y * n + x]) continue;
-      // lit top-left edge, shaded bottom-right edge
-      const k = !at(x, y - 1) || !at(x - 1, y) ? 1.22 : !at(x, y + 1) || !at(x + 1, y) ? 0.74 : 1;
-      const o = ((y + 1) * (n + 2) + x + 1) * 4;
-      const [r, gg, b] = col[y * n + x];
-      d[o] = Math.min(255, r * k);
-      d[o + 1] = Math.min(255, gg * k);
-      d[o + 2] = Math.min(255, b * k);
-      d[o + 3] = 255;
-    }
-  g.putImageData(im, 0, 0);
-  return pixelOutline(c);
-}
-
 /** A mod's part, at full size: its symbol has to be readable (a gate, a dial). A wire is a strip of itself. */
 function partArt(def) {
   const src = tileCanvas(def.tiles[2], null);
@@ -414,33 +341,21 @@ function partArt(def) {
   return c;
 }
 
-/** An item's picture, in as few pixels as it's drawn with. */
+/** An item's picture, 16 pixels square, with a dark outline where there's room for one. */
 function artOf(name) {
   const it = ITEMS[name];
   // a block as a little cube (doors, ladders, lanterns have their own pictures)
-  if (it.block !== undefined && !it.icon) {
-    const def = BLOCKS[it.block];
-    return def.cross
-      ? spriteArt(tileCanvas(def.tiles[0], ICON_TINT[def.tint[0]]))
-      : def.form
-        ? partArt(def)
-        : cubeArt(def, ICON_GRID);
-  } else return spriteArt(smallArt(it)); // items: their 16x16 art redrawn at 8x8, so each pixel is twice the size
+  const def = it.block !== undefined && !it.icon ? BLOCKS[it.block] : null;
+  if (!def) return pixelOutline(smallArt(it));
+  if (def.cross) return pixelOutline(tileCanvas(def.tiles[0], ICON_TINT[def.tint[0]]));
+  return def.form ? partArt(def) : cubeArt(def, ICON_GRID);
 }
 
 function smallArt(it) {
-  const a64 = document.createElement('canvas');
-  a64.width = a64.height = 64;
-  const ag = a64.getContext('2d');
-  ag.imageSmoothingEnabled = false;
-  if (it.draw) it.draw(ag);
-  else if (it.icon) drawPattern(ag, it.icon[0], it.icon[1]);
-  const small = document.createElement('canvas');
-  small.width = small.height = S;
-  const sg = small.getContext('2d');
-  sg.imageSmoothingEnabled = false;
-  sg.drawImage(a64, 0, 0, S, S);
-  return small;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  if (it.icon) drawPattern(c.getContext('2d'), it.icon[0], it.icon[1]);
+  return c;
 }
 
 /** An item's picture as it was drawn, 16 pixels square with no outline round it: what it's made of in your hand (hand.js). Null if there's only its icon. */
@@ -456,75 +371,54 @@ export function plainArt(name) {
       : tileCanvas(def.tiles[2], ICON_TINT[def.tint[2]]);
 }
 
-/** A schematic: blue paper with a grid, and on it the part it's of, in white. */
-function planIcon(of) {
+/** A sheet of paper, 16 pixels square with a margin at the sides, and an item's picture on it. */
+function paperIcon(of, { edge, paper, lines }, ink) {
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  c.width = c.height = S;
   const g = c.getContext('2d');
-  g.imageSmoothingEnabled = false;
-  const box = (x, y, w, h, col) => {
-    g.fillStyle = col;
-    g.fillRect(x * 4, y * 4, w * 4, h * 4);
+  const box = (color, ...at) => {
+    g.fillStyle = color;
+    g.fillRect(...at);
   };
-  box(1, 0, 14, 16, '#173e6b');
-  box(1.5, 0.5, 13, 15, '#2f69a8');
-  for (let i = 3; i < 15; i += 3) {
-    box(1.5, i, 13, 0.5, '#4480bf');
-    box(i + 0.5, 0.5, 0.5, 15, '#4480bf');
-  }
-  const art = artOf(of);
-  const p = document.createElement('canvas');
-  const k = Math.max(1, Math.floor(56 / Math.max(art.width, art.height)));
-  p.width = art.width;
-  p.height = art.height;
-  const pg = p.getContext('2d', { willReadFrequently: true });
-  pg.drawImage(art, 0, 0);
-  const d = pg.getImageData(0, 0, p.width, p.height);
-  for (let i = 0; i < d.data.length; i += 4)
-    if (d.data[i + 3]) {
-      const v = 0.45 + (0.75 * Math.max(d.data[i], d.data[i + 1], d.data[i + 2])) / 255;
-      d.data[i] = Math.min(255, 190 * v);
-      d.data[i + 1] = Math.min(255, 222 * v);
-      d.data[i + 2] = Math.min(255, 250 * v);
+  box(edge, 0, 0, S, S);
+  box(paper, 1, 1, S - 2, S - 2);
+  for (const [color, ...at] of lines) box(color, ...at);
+  const art = ink ? artOf(of) : smallArt(ITEMS[of]);
+  if (ink) {
+    // a white drawing: what's dark in the picture is the paper showing through
+    const p = art.getContext('2d');
+    const im = p.getImageData(0, 0, S, S);
+    const [from, to] = [hex(paper), hex(ink)];
+    for (let i = 0; i < im.data.length; i += 4) {
+      const light = Math.sqrt(Math.max(0, Math.max(im.data[i], im.data[i + 1], im.data[i + 2]) / 255 - 0.16) / 0.84);
+      from.forEach((v, k) => (im.data[i + k] = v + (to[k] - v) * light));
     }
-  pg.putImageData(d, 0, 0);
-  g.drawImage(p, (64 - p.width * k) >> 1, (64 - p.height * k) >> 1, p.width * k, p.height * k);
-  return c.toDataURL();
+    p.putImageData(im, 0, 0);
+  }
+  g.drawImage(art, 1, 1, S - 2, S - 2, 1, 1, S - 2, S - 2);
+  return c;
 }
 
-/** A recipe card: cream card with a red line across the top, and the dish on it. */
-function dishIcon(of) {
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d');
-  g.imageSmoothingEnabled = false;
-  const box = (x, y, w, h, col) => {
-    g.fillStyle = col;
-    g.fillRect(x * 4, y * 4, w * 4, h * 4);
-  };
-  box(1, 0, 14, 16, '#7a5c3a');
-  box(1.5, 0.5, 13, 15, '#f1e4c4');
-  box(1.5, 2, 13, 0.5, '#c8503c');
-  box(1.5, 14, 13, 0.5, '#d9c79c');
-  box(1.5, 12.5, 13, 0.5, '#d9c79c');
-  const art = artOf(of);
-  const k = Math.max(1, Math.floor(44 / Math.max(art.width, art.height)));
-  g.drawImage(art, (64 - art.width * k) >> 1, 34 - ((art.height * k) >> 1), art.width * k, art.height * k);
-  return c.toDataURL();
-}
+const BLUEPRINT = {
+  edge: '#173e6b',
+  paper: '#2f69a8',
+  lines: [4, 8, 12].flatMap(i => [
+    ['#3f7ab8', 1, i, 14, 1],
+    ['#3f7ab8', i, 1, 1, 14],
+  ]),
+};
+const CARD = { edge: '#6e5030', paper: '#d2b67e', lines: [['#b8483a', 1, 1, 14, 1]] };
 
 export function icon(name) {
   if (iconCache[name]) return iconCache[name];
-  if (ITEMS[name].plan) return (iconCache[name] = planIcon(ITEMS[name].plan));
-  if (ITEMS[name].dish) return (iconCache[name] = dishIcon(ITEMS[name].dish));
+  const it = ITEMS[name];
+  const art = it.plan ? paperIcon(it.plan, BLUEPRINT, '#e8f4ff') : it.dish ? paperIcon(it.dish, CARD) : artOf(name);
+  // four times the size, with hard edges
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  c.width = c.height = S * 4;
   const g = c.getContext('2d');
   g.imageSmoothingEnabled = false;
-  const art = artOf(name);
-  const k = Math.floor(64 / art.width);
-  const off = (64 - art.width * k) >> 1; // scaled up with hard edges, centred
-  g.drawImage(art, off, off, art.width * k, art.height * k);
+  g.drawImage(art, 0, 0, S * 4, S * 4);
   return (iconCache[name] = c.toDataURL());
 }
 

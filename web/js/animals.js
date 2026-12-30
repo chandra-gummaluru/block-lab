@@ -1,6 +1,4 @@
-// Models are lists of boxes: [kind, sizeX, sizeY, sizeZ, x, y, z, colour]. Models face -Z.
-// kind: body | head (turns with the neck) | leg (pivot at its top, swings) | tail | wing
-// 'FUR' is replaced by a colour picked for the biome or at random.
+// The animals: how they look, move, eat, breed and hunt (what each kind is: species.js).
 import { G } from './state.js';
 import './player.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
@@ -19,6 +17,7 @@ import {
   TICK,
   biomeAtPos,
   blockAtPos,
+  columnInfo,
   getBlock,
   getChunk,
   hash,
@@ -28,6 +27,8 @@ import {
   topAt,
 } from './engine.js';
 
+import { FAVORITE, SPECIES } from './species.js';
+import { about } from './seasons.js';
 import { ICONS } from './icons.js';
 
 import { lightAt, scene } from './render.js';
@@ -40,424 +41,6 @@ import { toast } from './ui.js';
 import { emit } from './scripting.js';
 import { stepWild } from './critters.js';
 import { send } from './net.js';
-
-export const SPECIES = {
-  cow: {
-    name: 'Highland cow',
-    w: 0.9,
-    h: 1.3,
-    speed: 1.3,
-    hp: 10,
-    neck: [0, 1.15, -0.6],
-    drops: [['raw_meat', 1, 3]],
-    parts: [
-      ['body', 0.9, 0.8, 1.3, 0, 0.95, 0, 0xb5652b],
-      ['head', 0.55, 0.5, 0.5, 0, 1.25, -0.88, 0xa85a24],
-      ['head', 0.36, 0.22, 0.12, 0, 1.1, -1.16, 0xd9a37a],
-      ['head', 0.5, 0.12, 0.08, 0, 1.46, -1.1, 0x8c4a1c],
-      ['head', 0.3, 0.09, 0.09, -0.4, 1.45, -0.85, 0xe8dcc0],
-      ['head', 0.3, 0.09, 0.09, 0.4, 1.45, -0.85, 0xe8dcc0],
-      ['tail', 0.08, 0.5, 0.08, 0, 0.95, 0.68, 0x8c4a1c],
-      ['leg', 0.24, 0.55, 0.24, -0.28, 0.55, -0.42, 0x6e3a16],
-      ['leg', 0.24, 0.55, 0.24, 0.28, 0.55, -0.42, 0x6e3a16],
-      ['leg', 0.24, 0.55, 0.24, -0.28, 0.55, 0.42, 0x6e3a16],
-      ['leg', 0.24, 0.55, 0.24, 0.28, 0.55, 0.42, 0x6e3a16],
-    ],
-  },
-  // a round cream fleece, tan face, curled horns
-  sheep: {
-    name: 'Woolly sheep',
-    w: 0.8,
-    h: 1.2,
-    speed: 1.1,
-    hp: 8,
-    neck: [0, 1.0, -0.5],
-    drops: [
-      ['raw_meat', 1, 2],
-      ['wool', 1, 2],
-    ],
-    parts: [
-      ['body', 0.9, 0.7, 1.1, 0, 0.8, 0, 0xf3ead8],
-      ['body', 1.02, 0.46, 0.84, 0, 0.8, 0, 0xe9dcc4],
-      ['body', 0.7, 0.2, 0.86, 0, 1.22, 0, 0xfaf4e8],
-      ['head', 0.34, 0.36, 0.4, 0, 1.0, -0.66, 0xc9946a],
-      ['head', 0.42, 0.14, 0.3, 0, 1.23, -0.62, 0xfaf4e8],
-      ['head', 0.16, 0.08, 0.04, 0, 0.92, -0.87, 0x5a4640],
-      ['head', 0.06, 0.06, 0.03, -0.09, 1.06, -0.87, 0x2b2420],
-      ['head', 0.06, 0.06, 0.03, 0.09, 1.06, -0.87, 0x2b2420],
-      ['head', 0.1, 0.2, 0.2, -0.22, 1.12, -0.58, 0xb98a52],
-      ['head', 0.1, 0.2, 0.2, 0.22, 1.12, -0.58, 0xb98a52],
-      ['tail', 0.18, 0.16, 0.12, 0, 0.98, 0.58, 0xfaf4e8],
-      ['leg', 0.14, 0.4, 0.14, -0.24, 0.4, -0.32, 0x7a5a48],
-      ['leg', 0.14, 0.4, 0.14, 0.24, 0.4, -0.32, 0x7a5a48],
-      ['leg', 0.14, 0.4, 0.14, -0.24, 0.4, 0.32, 0x7a5a48],
-      ['leg', 0.14, 0.4, 0.14, 0.24, 0.4, 0.32, 0x7a5a48],
-    ],
-  },
-  // a brown hen with a red comb
-  chicken: {
-    name: 'Chicken',
-    w: 0.4,
-    h: 0.7,
-    speed: 1.0,
-    hp: 4,
-    neck: [0, 0.55, -0.15],
-    drops: [['raw_meat', 1, 1]],
-    eggs: true,
-    parts: [
-      ['body', 0.34, 0.32, 0.46, 0, 0.36, 0, 0xb8743a],
-      ['body', 0.3, 0.12, 0.3, 0, 0.18, 0.02, 0x9a5a2a],
-      ['head', 0.2, 0.24, 0.2, 0, 0.66, -0.22, 0xc88448],
-      ['head', 0.06, 0.06, 0.1, 0, 0.64, -0.36, 0xe8a030],
-      ['head', 0.04, 0.08, 0.12, 0, 0.82, -0.22, 0xd02a20],
-      ['head', 0.05, 0.08, 0.04, 0, 0.56, -0.33, 0xd02a20],
-      ['head', 0.04, 0.04, 0.03, -0.08, 0.7, -0.31, 0x1a1a1a],
-      ['head', 0.04, 0.04, 0.03, 0.08, 0.7, -0.31, 0x1a1a1a],
-      ['wing', 0.05, 0.22, 0.3, -0.19, 0.42, 0.02, 0x9a5a2a],
-      ['wing', 0.05, 0.22, 0.3, 0.19, 0.42, 0.02, 0x9a5a2a],
-      ['tail', 0.2, 0.24, 0.1, 0, 0.5, 0.24, 0x5a3a1a],
-      ['leg', 0.05, 0.22, 0.05, -0.08, 0.22, 0, 0xe8b040],
-      ['leg', 0.05, 0.22, 0.05, 0.08, 0.22, 0, 0xe8b040],
-    ],
-  },
-  deer: {
-    name: 'Deer',
-    w: 0.7,
-    h: 1.7,
-    speed: 2.0,
-    hp: 8,
-    skittish: true,
-    neck: [0, 1.35, -0.45],
-    drops: [['raw_meat', 1, 3]],
-    parts: [
-      ['body', 0.6, 0.55, 1.1, 0, 1.15, 0, 0xa97a4c],
-      ['head', 0.24, 0.5, 0.24, 0, 1.55, -0.5, 0xa97a4c],
-      ['head', 0.3, 0.3, 0.48, 0, 1.8, -0.68, 0xa97a4c],
-      ['head', 0.16, 0.14, 0.1, 0, 1.74, -0.95, 0x3b2a1c],
-      ['head', 0.06, 0.4, 0.06, -0.12, 2.12, -0.62, 0xd8c8a8],
-      ['head', 0.06, 0.4, 0.06, 0.12, 2.12, -0.62, 0xd8c8a8],
-      ['head', 0.32, 0.06, 0.06, -0.24, 2.22, -0.62, 0xd8c8a8],
-      ['head', 0.32, 0.06, 0.06, 0.24, 2.22, -0.62, 0xd8c8a8],
-      ['head', 0.2, 0.08, 0.06, -0.22, 1.9, -0.58, 0x8f6640],
-      ['head', 0.2, 0.08, 0.06, 0.22, 1.9, -0.58, 0x8f6640],
-      ['tail', 0.14, 0.16, 0.08, 0, 1.3, 0.56, 0xf2efe6],
-      ['leg', 0.12, 0.88, 0.12, -0.2, 0.88, -0.42, 0x7d5634],
-      ['leg', 0.12, 0.88, 0.12, 0.2, 0.88, -0.42, 0x7d5634],
-      ['leg', 0.12, 0.88, 0.12, -0.2, 0.88, 0.42, 0x7d5634],
-      ['leg', 0.12, 0.88, 0.12, 0.2, 0.88, 0.42, 0x7d5634],
-    ],
-  },
-  rabbit: {
-    name: 'Rabbit',
-    w: 0.4,
-    h: 0.5,
-    speed: 2.2,
-    hp: 3,
-    hop: true,
-    skittish: true,
-    neck: [0, 0.3, -0.15],
-    drops: [['raw_meat', 1, 1]],
-    fur: { snow: 0xf2f2f2, sand: 0xd6b98a, default: 0x9b7b5a },
-    parts: [
-      ['body', 0.32, 0.3, 0.46, 0, 0.22, 0.02, 'FUR'],
-      ['head', 0.26, 0.26, 0.26, 0, 0.38, -0.26, 'FUR'],
-      ['head', 0.07, 0.26, 0.05, -0.07, 0.63, -0.24, 'FUR'],
-      ['head', 0.07, 0.26, 0.05, 0.07, 0.63, -0.24, 'FUR'],
-      ['head', 0.06, 0.06, 0.04, 0, 0.36, -0.4, 0xd88a8a],
-      ['head', 0.05, 0.06, 0.02, -0.08, 0.44, -0.395, 0x1c1612],
-      ['head', 0.05, 0.06, 0.02, 0.08, 0.44, -0.395, 0x1c1612],
-      ['tail', 0.1, 0.1, 0.08, 0, 0.28, 0.27, 0xf6f6f6],
-    ],
-  },
-  // rust red, with a white bib and dark stockings
-  fox: {
-    name: 'Fox',
-    w: 0.5,
-    h: 0.65,
-    speed: 2.1,
-    hp: 6,
-    skittish: true,
-    neck: [0, 0.5, -0.32],
-    drops: [],
-    parts: [
-      ['body', 0.32, 0.3, 0.7, 0, 0.46, 0, 0xc8622a],
-      ['body', 0.24, 0.12, 0.3, 0, 0.35, -0.24, 0xf2ebe0],
-      ['body', 0.2, 0.2, 0.2, 0, 0.56, -0.34, 0xc8622a],
-      ['head', 0.3, 0.26, 0.26, 0, 0.7, -0.46, 0xd06a2e],
-      ['head', 0.13, 0.11, 0.2, 0, 0.63, -0.67, 0xf2ebe0],
-      ['head', 0.06, 0.05, 0.04, 0, 0.68, -0.78, 0x1c1612],
-      ['head', 0.32, 0.1, 0.1, 0, 0.6, -0.53, 0xf2ebe0],
-      ['head', 0.09, 0.15, 0.05, -0.1, 0.89, -0.42, 0xc8622a],
-      ['head', 0.09, 0.15, 0.05, 0.1, 0.89, -0.42, 0xc8622a],
-      ['head', 0.05, 0.09, 0.02, -0.1, 0.88, -0.45, 0x2a1d16],
-      ['head', 0.05, 0.09, 0.02, 0.1, 0.88, -0.45, 0x2a1d16],
-      ['head', 0.05, 0.05, 0.02, -0.09, 0.75, -0.595, 0x1c1612],
-      ['head', 0.05, 0.05, 0.02, 0.09, 0.75, -0.595, 0x1c1612],
-      ['body', 0.18, 0.18, 0.4, 0, 0.44, 0.5, 0xc8622a],
-      ['body', 0.22, 0.22, 0.24, 0, 0.4, 0.72, 0xd06a2e],
-      ['body', 0.15, 0.15, 0.16, 0, 0.38, 0.9, 0xf6f1e8],
-      ['leg', 0.09, 0.32, 0.09, -0.1, 0.32, -0.25, 0x2a1d16],
-      ['leg', 0.09, 0.32, 0.09, 0.1, 0.32, -0.25, 0x2a1d16],
-      ['leg', 0.09, 0.32, 0.09, -0.1, 0.32, 0.25, 0x2a1d16],
-      ['leg', 0.09, 0.32, 0.09, 0.1, 0.32, 0.25, 0x2a1d16],
-    ],
-  },
-  // its tail over its back
-  squirrel: {
-    name: 'Squirrel',
-    w: 0.3,
-    h: 0.35,
-    speed: 2.4,
-    hp: 2,
-    hop: true,
-    skittish: true,
-    neck: [0, 0.22, -0.1],
-    drops: [],
-    fur: { list: [0xa8552a, 0x7a6a5c] },
-    parts: [
-      ['body', 0.16, 0.18, 0.26, 0, 0.15, 0, 'FUR'],
-      ['body', 0.11, 0.1, 0.16, 0, 0.11, -0.07, 0xf0e4d0],
-      ['head', 0.16, 0.15, 0.16, 0, 0.3, -0.18, 'FUR'],
-      ['head', 0.05, 0.07, 0.03, -0.05, 0.4, -0.15, 'FUR'],
-      ['head', 0.05, 0.07, 0.03, 0.05, 0.4, -0.15, 'FUR'],
-      ['head', 0.17, 0.035, 0.03, 0, 0.32, -0.24, 0x1c1612],
-      ['head', 0.04, 0.03, 0.03, 0, 0.27, -0.27, 0x2a1d16],
-      ['body', 0.12, 0.14, 0.12, 0, 0.2, 0.17, 'FUR'],
-      ['body', 0.15, 0.26, 0.12, 0, 0.36, 0.22, 'FUR'],
-      ['body', 0.13, 0.1, 0.14, 0, 0.5, 0.16, 'FUR'],
-      ['body', 0.06, 0.05, 0.12, -0.07, 0.03, 0.04, 'FUR'],
-      ['body', 0.06, 0.05, 0.12, 0.07, 0.03, 0.04, 'FUR'],
-    ],
-  },
-  hedgehog: {
-    name: 'Hedgehog',
-    w: 0.35,
-    h: 0.3,
-    speed: 0.6,
-    hp: 3,
-    neck: [0, 0.12, -0.14],
-    drops: [],
-    parts: [
-      ['body', 0.28, 0.2, 0.36, 0, 0.16, 0.02, 0x6a5240],
-      ['body', 0.22, 0.07, 0.3, 0, 0.28, 0.02, 0x57422f],
-      ['body', 0.32, 0.12, 0.28, 0, 0.17, 0.03, 0x7c6350],
-      ['body', 0.04, 0.05, 0.04, -0.07, 0.32, -0.05, 0xb09a80],
-      ['body', 0.04, 0.05, 0.04, 0.06, 0.32, 0.06, 0xb09a80],
-      ['body', 0.04, 0.05, 0.04, 0, 0.32, 0.13, 0xb09a80],
-      ['head', 0.16, 0.13, 0.14, 0, 0.12, -0.2, 0xcbb08c],
-      ['head', 0.07, 0.06, 0.08, 0, 0.1, -0.3, 0xcbb08c],
-      ['head', 0.04, 0.04, 0.03, 0, 0.11, -0.345, 0x1c1612],
-      ['head', 0.12, 0.025, 0.02, 0, 0.15, -0.275, 0x1c1612],
-      ['leg', 0.05, 0.06, 0.05, -0.09, 0.06, -0.09, 0xa88c68],
-      ['leg', 0.05, 0.06, 0.05, 0.09, 0.06, -0.09, 0xa88c68],
-      ['leg', 0.05, 0.06, 0.05, -0.09, 0.06, 0.12, 0xa88c68],
-      ['leg', 0.05, 0.06, 0.05, 0.09, 0.06, 0.12, 0xa88c68],
-    ],
-  },
-  goat: {
-    name: 'Mountain goat',
-    w: 0.7,
-    h: 1.3,
-    speed: 1.5,
-    hp: 8,
-    neck: [0, 1.05, -0.45],
-    drops: [['raw_meat', 1, 2]],
-    parts: [
-      ['body', 0.6, 0.6, 0.95, 0, 0.9, 0, 0xdcd8cf],
-      ['head', 0.34, 0.36, 0.46, 0, 1.25, -0.62, 0xdcd8cf],
-      ['head', 0.08, 0.3, 0.08, -0.1, 1.52, -0.55, 0x7b7166],
-      ['head', 0.08, 0.3, 0.08, 0.1, 1.52, -0.55, 0x7b7166],
-      ['head', 0.12, 0.2, 0.08, 0, 1.02, -0.82, 0xbdb6aa],
-      ['tail', 0.1, 0.14, 0.08, 0, 1.08, 0.5, 0xdcd8cf],
-      ['leg', 0.15, 0.6, 0.15, -0.2, 0.6, -0.33, 0xa9a196],
-      ['leg', 0.15, 0.6, 0.15, 0.2, 0.6, -0.33, 0xa9a196],
-      ['leg', 0.15, 0.6, 0.15, -0.2, 0.6, 0.33, 0xa9a196],
-      ['leg', 0.15, 0.6, 0.15, 0.2, 0.6, 0.33, 0xa9a196],
-    ],
-  },
-  penguin: {
-    name: 'Penguin',
-    w: 0.5,
-    h: 0.9,
-    speed: 0.9,
-    hp: 6,
-    waddle: true,
-    swims: true,
-    neck: [0, 0.75, 0],
-    drops: [],
-    parts: [
-      ['body', 0.42, 0.62, 0.36, 0, 0.46, 0, 0x23262b],
-      ['body', 0.3, 0.48, 0.04, 0, 0.43, -0.19, 0xf4f4f0],
-      ['head', 0.32, 0.28, 0.3, 0, 0.9, -0.02, 0x23262b],
-      ['head', 0.1, 0.06, 0.14, 0, 0.88, -0.22, 0xf0a020],
-      ['head', 0.05, 0.05, 0.02, -0.09, 0.95, -0.17, 0xffffff],
-      ['head', 0.05, 0.05, 0.02, 0.09, 0.95, -0.17, 0xffffff],
-      ['wing', 0.06, 0.38, 0.2, -0.24, 0.66, 0, 0x23262b],
-      ['wing', 0.06, 0.38, 0.2, 0.24, 0.66, 0, 0x23262b],
-      ['body', 0.12, 0.06, 0.18, -0.1, 0.03, -0.08, 0xf0a020],
-      ['body', 0.12, 0.06, 0.18, 0.1, 0.03, -0.08, 0xf0a020],
-    ],
-  },
-  frog: {
-    name: 'Frog',
-    w: 0.45,
-    h: 0.35,
-    speed: 1.6,
-    hp: 3,
-    hop: true,
-    swims: true,
-    neck: [0, 0.2, -0.1],
-    drops: [],
-    parts: [
-      ['body', 0.36, 0.2, 0.42, 0, 0.15, 0, 0x4f8a3a],
-      ['head', 0.1, 0.1, 0.1, -0.11, 0.3, -0.14, 0xd8e070],
-      ['head', 0.1, 0.1, 0.1, 0.11, 0.3, -0.14, 0xd8e070],
-      ['body', 0.12, 0.1, 0.24, -0.2, 0.08, 0.12, 0x3f7030],
-      ['body', 0.12, 0.1, 0.24, 0.2, 0.08, 0.12, 0x3f7030],
-    ],
-  },
-  capybara: {
-    name: 'Capybara',
-    w: 0.7,
-    h: 0.8,
-    speed: 1.0,
-    hp: 8,
-    swims: true,
-    neck: [0, 0.7, -0.45],
-    drops: [['raw_meat', 1, 2]],
-    parts: [
-      ['body', 0.6, 0.55, 0.95, 0, 0.6, 0, 0x8a6a4a],
-      ['head', 0.42, 0.4, 0.5, 0, 0.78, -0.68, 0x8a6a4a],
-      ['head', 0.3, 0.2, 0.06, 0, 0.7, -0.95, 0x4a3a2a],
-      ['head', 0.08, 0.08, 0.06, -0.15, 1.0, -0.55, 0x6e5238],
-      ['head', 0.08, 0.08, 0.06, 0.15, 1.0, -0.55, 0x6e5238],
-      ['leg', 0.16, 0.33, 0.16, -0.2, 0.33, -0.3, 0x6e5238],
-      ['leg', 0.16, 0.33, 0.16, 0.2, 0.33, -0.3, 0x6e5238],
-      ['leg', 0.16, 0.33, 0.16, -0.2, 0.33, 0.3, 0x6e5238],
-      ['leg', 0.16, 0.33, 0.16, 0.2, 0.33, 0.3, 0x6e5238],
-    ],
-  },
-  // Predators: hunt prey and the player, fear fire and torches. aggro = how far they notice you (day, night)
-  wolf: {
-    name: 'Wolf',
-    w: 0.6,
-    h: 0.85,
-    speed: 1.5,
-    hp: 10,
-    neck: [0, 0.75, -0.42],
-    drops: [['raw_meat', 1, 2]],
-    predator: {
-      aggro: [7, 18],
-      damage: 3,
-      cooldown: 1.0,
-      chase: 5.4,
-      bleed: 0.35,
-      prey: ['rabbit', 'sheep', 'deer', 'goat'],
-    },
-    parts: [
-      ['body', 0.5, 0.45, 0.95, 0, 0.6, 0, 0x85898d],
-      ['head', 0.38, 0.36, 0.38, 0, 0.82, -0.62, 0x8d9195],
-      ['head', 0.2, 0.16, 0.24, 0, 0.74, -0.88, 0x6f7377],
-      ['head', 0.08, 0.06, 0.04, 0, 0.8, -1.0, 0x18181a],
-      ['head', 0.1, 0.16, 0.06, -0.12, 1.06, -0.56, 0x6f7377],
-      ['head', 0.1, 0.16, 0.06, 0.12, 1.06, -0.56, 0x6f7377],
-      ['head', 0.06, 0.05, 0.02, -0.1, 0.9, -0.815, 0xf0d040],
-      ['head', 0.06, 0.05, 0.02, 0.1, 0.9, -0.815, 0xf0d040],
-      ['body', 0.44, 0.2, 0.3, 0, 0.75, -0.3, 0xa4a8ac],
-      ['tail', 0.12, 0.42, 0.12, 0, 0.78, 0.5, 0x7a7e82],
-      ['leg', 0.13, 0.38, 0.13, -0.15, 0.38, -0.32, 0x6a6e72],
-      ['leg', 0.13, 0.38, 0.13, 0.15, 0.38, -0.32, 0x6a6e72],
-      ['leg', 0.13, 0.38, 0.13, -0.15, 0.38, 0.32, 0x6a6e72],
-      ['leg', 0.13, 0.38, 0.13, 0.15, 0.38, 0.32, 0x6a6e72],
-    ],
-  },
-  bear: {
-    name: 'Brown bear',
-    w: 1.1,
-    h: 1.35,
-    speed: 1.1,
-    hp: 26,
-    neck: [0, 1.12, -0.7],
-    drops: [['raw_meat', 3, 5]],
-    predator: { aggro: [5, 8], damage: 6, cooldown: 1.4, chase: 4.6, bleed: 0.5, prey: ['deer', 'sheep'] },
-    parts: [
-      ['body', 1.0, 0.9, 1.5, 0, 0.95, 0, 0x5b3a22],
-      ['body', 0.9, 0.3, 0.5, 0, 1.45, -0.45, 0x553620],
-      ['head', 0.6, 0.55, 0.55, 0, 1.2, -0.95, 0x5f3d24],
-      ['head', 0.32, 0.26, 0.24, 0, 1.08, -1.3, 0x8a6a4a],
-      ['head', 0.1, 0.08, 0.04, 0, 1.15, -1.43, 0x141210],
-      ['head', 0.14, 0.14, 0.08, -0.22, 1.52, -0.85, 0x4a2e1a],
-      ['head', 0.14, 0.14, 0.08, 0.22, 1.52, -0.85, 0x4a2e1a],
-      ['leg', 0.3, 0.5, 0.3, -0.32, 0.5, -0.5, 0x4a2e1a],
-      ['leg', 0.3, 0.5, 0.3, 0.32, 0.5, -0.5, 0x4a2e1a],
-      ['leg', 0.3, 0.5, 0.3, -0.32, 0.5, 0.5, 0x4a2e1a],
-      ['leg', 0.3, 0.5, 0.3, 0.32, 0.5, 0.5, 0x4a2e1a],
-    ],
-  },
-  crocodile: {
-    name: 'Crocodile',
-    w: 0.9,
-    h: 0.55,
-    speed: 0.7,
-    hp: 18,
-    swims: true,
-    neck: [0, 0.32, -0.65],
-    drops: [['raw_meat', 2, 3]],
-    predator: { aggro: [6, 9], damage: 5, cooldown: 1.3, chase: 3.8, bleed: 0.5, prey: ['capybara', 'frog', 'deer'] },
-    parts: [
-      ['body', 0.8, 0.38, 1.6, 0, 0.3, 0.1, 0x4f6b35],
-      ['body', 0.1, 0.08, 1.4, 0, 0.53, 0.1, 0x3e5629],
-      ['body', 0.44, 0.26, 1.2, 0, 0.26, 1.45, 0x445e2e],
-      ['body', 0.24, 0.18, 0.6, 0, 0.22, 2.3, 0x445e2e],
-      ['head', 0.6, 0.26, 0.9, 0, 0.32, -1.1, 0x4a6331],
-      ['head', 0.62, 0.04, 0.8, 0, 0.2, -1.15, 0xe8e0c8],
-      ['head', 0.12, 0.1, 0.12, -0.18, 0.5, -0.8, 0x3a4c25],
-      ['head', 0.12, 0.1, 0.12, 0.18, 0.5, -0.8, 0x3a4c25],
-      ['leg', 0.18, 0.2, 0.18, -0.48, 0.2, -0.5, 0x3e5629],
-      ['leg', 0.18, 0.2, 0.18, 0.48, 0.2, -0.5, 0x3e5629],
-      ['leg', 0.18, 0.2, 0.18, -0.48, 0.2, 0.6, 0x3e5629],
-      ['leg', 0.18, 0.2, 0.18, 0.48, 0.2, 0.6, 0x3e5629],
-    ],
-  },
-  snake: {
-    name: 'Sand snake',
-    w: 0.4,
-    h: 0.25,
-    speed: 0.9,
-    hp: 4,
-    slither: true,
-    neck: [0, 0.1, -0.2],
-    drops: [],
-    predator: { aggro: [3, 4], damage: 2, cooldown: 1.2, chase: 3.0, bleed: 0, poison: 20, prey: ['rabbit'] },
-    parts: [
-      ['body', 0.18, 0.16, 0.5, 0, 0.08, 0, 0xb08a4a],
-      ['body', 0.19, 0.04, 0.12, 0, 0.17, 0.05, 0x6e5430],
-      ['body', 0.18, 0.16, 0.5, 0.12, 0.08, 0.46, 0xa8823f],
-      ['body', 0.16, 0.14, 0.45, 0.02, 0.07, 0.9, 0xb08a4a],
-      ['body', 0.17, 0.04, 0.1, 0.02, 0.15, 0.9, 0x6e5430],
-      ['body', 0.1, 0.1, 0.3, -0.04, 0.05, 1.25, 0x9c7a3c],
-      ['head', 0.24, 0.16, 0.28, 0, 0.1, -0.35, 0xa07c3e],
-      ['head', 0.04, 0.02, 0.1, 0, 0.08, -0.53, 0xc03030],
-    ],
-  },
-  fish: {
-    name: 'Fish',
-    w: 0.3,
-    h: 0.3,
-    speed: 1.6,
-    hp: 2,
-    aquatic: true,
-    neck: [0, 0.15, 0],
-    drops: [['raw_fish', 1, 1]],
-    fur: { list: [0xe07a2e, 0x3c7fd0, 0xa9b6c2, 0xd9c23a] },
-    parts: [
-      ['body', 0.16, 0.24, 0.46, 0, 0.15, 0, 'FUR'],
-      ['tail', 0.04, 0.22, 0.16, 0, 0.15, 0.3, 'FUR'],
-      ['body', 0.04, 0.1, 0.18, 0, 0.3, 0, 'FUR'],
-      ['body', 0.17, 0.04, 0.04, 0, 0.2, -0.17, 0x111111],
-    ],
-  },
-};
 
 export const animals = [];
 
@@ -613,6 +196,7 @@ export function spawnAnimalsFor(ch, heights) {
   const bio = BIOMES[ch.biome[col]];
   if (!bio.animals.length) return;
   const type = bio.animals[(hash(ch.cx, 79, ch.cz, SEED) * bio.animals.length) | 0];
+  if (rand() > about(type, ch.temp[col] / 255)) return;
   const sp = SPECIES[type];
   const n = 2 + ((hash(ch.cx, 80, ch.cz, SEED) * 3) | 0);
   for (let i = 0; i < n; i++) {
@@ -628,11 +212,11 @@ export function spawnAnimalsFor(ch, heights) {
     } else {
       if (
         h < SEA ||
-        !SOLID[ch.data[c + h * LAYER]] ||
+        !NATURAL.test(BLOCKS[ch.data[c + h * LAYER]].name) ||
         SOLID[ch.data[c + (h + 1) * LAYER]] ||
         ch.data[c + (h + 1) * LAYER] === B.water
       )
-        continue;
+        continue; // (not on anybody's roof)
       spawnAnimal(type, wx, h + 1, wz, bio.key);
     }
   }
@@ -641,7 +225,20 @@ export function spawnAnimalsFor(ch, heights) {
 /** Now and then one more turns up out of sight, as long as there are only a few around, so that a walk in the woods always meets someone. */
 // awake: also after dark, when the others are asleep somewhere
 const WANT = 14;
-const AWAKE = new Set(['fox', 'hedgehog', 'frog']);
+const AWAKE = new Set(['fox', 'hedgehog', 'frog', 'raccoon', 'arctic_fox', 'beaver']);
+const HERDS = new Set([
+  'deer',
+  'caribou',
+  'zebra',
+  'horse',
+  'bison',
+  'seal',
+  'meerkat',
+  'flamingo',
+  'monkey',
+  'penguin',
+  'llama',
+]);
 let moreT = 0;
 
 export function moreAnimals(dt) {
@@ -654,7 +251,8 @@ export function moreAnimals(dt) {
         !a.sp.aquatic &&
         Math.abs(a.pos.x - player.pos.x) < 48 &&
         Math.abs(a.pos.z - player.pos.z) < 48,
-    ).length >= (isNight() ? 4 : WANT) ||
+    ).length >=
+      (isNight() ? 4 : WANT) * about('', columnInfo(Math.floor(player.pos.x), Math.floor(player.pos.z)).t) ||
     animals.length >= MAX_ANIMALS - 6
   )
     return;
@@ -682,11 +280,12 @@ export function moreAnimals(dt) {
   )
     return;
   const kind = kinds[(rand() * kinds.length) | 0];
-  for (let i = kind === 'deer' && rand() < 0.5 ? 2 : 1; i--;)
+  if (rand() > about(kind, columnInfo(x, z).t)) return;
+  for (let i = HERDS.has(kind) && rand() < 0.6 ? 2 : 1; i--;)
     spawnAnimal(kind, x + 0.5 + i * 0.3, y + 1, z + 0.5, bio.key);
 }
 
-const NATURAL = /^(grass|dirt|coarse_dirt|podzol|mud|snow|sand)$/;
+const NATURAL = /^(grass|dirt|coarse_dirt|podzol|mud|snow|snow_block|sand|red_sand|gravel|terracotta.*|ice)$/;
 
 export function spawnPredatorsFor(ch, heights) {
   if (hash(ch.cx, 81, ch.cz, SEED + 63) > 0.07 || animals.length >= MAX_ANIMALS - 4) return;
@@ -729,6 +328,7 @@ export function nightSpawns(dt) {
   const bio = biomeAtPos(x, z);
   if (!bio.predators) return;
   const type = bio.predators[(rand() * bio.predators.length) | 0];
+  if (rand() > about(type, columnInfo(x, z).t)) return;
   for (let i = 0; i < (type === 'wolf' ? 2 : 1); i++) spawnAnimal(type, x + 0.5 + i, top + 1, z + 0.5, bio.key);
 }
 
@@ -998,20 +598,6 @@ export function bite(a, t) {
 }
 
 // ----- Breeding: feed two adults of the same kind a food they like; a baby appears and grows up -----
-export const FAVORITE = {
-  cow: ['plant_fiber', 'apple', 'carrot', 'wheat', 'barley'],
-  sheep: ['plant_fiber', 'carrot', 'wheat', 'oats'],
-  goat: ['plant_fiber', 'apple', 'cabbage'],
-  chicken: ['wheat_seeds', 'barley_seeds', 'oats_seeds', 'rye_seeds', 'maize_seeds', 'sunflower_seeds'],
-  deer: ['apple', 'carrot', 'berries'],
-  rabbit: ['carrot', 'berries'],
-  fox: ['berries', 'raw_fish'],
-  squirrel: ['apple', 'berries'],
-  hedgehog: ['berries', 'mushroom_brown'],
-  capybara: ['berries', 'apple'],
-  penguin: ['raw_fish'],
-  frog: ['berries'],
-};
 
 const BREED_COOLDOWN = 300;
 const GROW_TIME = 600; // seconds

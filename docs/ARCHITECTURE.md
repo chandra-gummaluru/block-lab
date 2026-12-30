@@ -25,6 +25,7 @@ noise.py       seeded noise and random numbers
 land.py        landscapes laid over the ordinary terrain (the world setting 'land')
 rules.py       built-in block rules: water, falling sand, plants needing ground, grass spreading, berries
 wildlife.py    the animals, the same ones for everybody in a shared world
+seasons.py     the time of year: the weather it makes likelier, and which animals are about
 fires.py       campfires burn wood               kitchen.py   counter, stove and oven
 plates.py      pressure plates and doors         veins.py     ore grows back
 maps.py        maps on the wall                  books.py     books, bookshelves, and when chapters open
@@ -61,12 +62,15 @@ index.html        every screen, hidden until it's needed      style.css   how th
 js/engine.js      the browser's copy of the world: definitions and chunks from the server, getBlock, setBlock
 js/state.js       what more than one module changes (G)
 js/textures.js    the 16x16 tiles, drawn by code, and the picture they're all on
+js/pictures.js    the shapes of items, in rows of letters: one shape, any colour
 js/icons.js       pictures of items
 js/meshing.js     chunks into triangles, sky light, which chunks to ask the server for
 js/render.js      scene, materials, sky, lights
+js/seasons.js     leaves, grass, flowers and snow through the year (the graphics card does the colouring)
 js/weather.js     clear, cloudy, windy, fog, drizzle, rain, storm (as the server says)
 js/effects.js     flames, smoke, leaves, fireflies
-js/animals.js     how animals look; playing alone, they live here       js/critters.js   the server's animals
+js/species.js     what each animal is and looks like: lists of boxes
+js/animals.js     how animals move; playing alone, they live here       js/critters.js   the server's animals
 js/bodies.js      machines that turn or travel, for mods
 js/boxes.js       what's on shelves and counters, chest lids            js/signs.js      what's written on signs
 js/maps.js        maps on the wall
@@ -99,7 +103,7 @@ Prettier (single quotes, `arrowParens: avoid`) for JavaScript.
 
 Browser → server: `hello`, `join` (hosting), `create` / `open` / `close` / `delete` / `import` / `export` (playing
 alone), `chunks` (the ones wanted, nearest first), `set` (block changes), `use` (right-click on a block whose rule
-is in Python), `move`, `chat`, `mod`, `state` (the player's own things), `admin` (time, weather, mode, settings,
+is in Python), `move`, `chat`, `mod`, `state` (the player's own things), `admin` (time, weather, season, mode, settings,
 find a biome).
 
 Server → browser: `lobby` (title screen), `welcome` (world, definitions, players, mods, where you are),

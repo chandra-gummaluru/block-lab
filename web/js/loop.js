@@ -1,5 +1,6 @@
 // Main loop: fixed 20 Hz ticks for the simulation, every frame for drawing.
 import { G } from './state.js';
+import { seasonName, tickYear, updateSeason } from './seasons.js';
 import './scripting.js'; // load order: the module before this one runs first
 
 import {
@@ -76,6 +77,8 @@ export function tick() {
   // block rules, weather and the clock run on the server; between its clock messages the day moves on here too
   // a world (or mod) can set its own day length in seconds
   if (settings.daylight) G.dayTime = (G.dayTime + TICK / (settings.dayLength || DAY_LENGTH)) % 1;
+  tickYear();
+  if (tickCount % 10 === 0) updateSeason();
   netTick(tickCount);
   emit('tick', tickCount);
 }
@@ -171,7 +174,7 @@ export function frame(now) {
     $('debug').textContent =
       `BlockLab  ${fps} fps\nXYZ ${p.x.toFixed(1)} ${p.y.toFixed(1)} ${p.z.toFixed(1)}\nChunk ${Math.floor(p.x) >> 4}, ${Math.floor(p.z) >> 4}  loaded ${chunks.size}  animals ${animals.length}\n` +
       `Tick ${tickCount}${G.simFrozen ? ' (paused)' : G.simSpeed !== 1 ? ` (×${G.simSpeed})` : ''}\n` +
-      `Biome ${biomeAtPos(p.x, p.z).name}  World ${settings.worldType}\nWeather ${weatherLabel()}\nTime ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}  Seed ${SEED}\n` +
+      `Biome ${biomeAtPos(p.x, p.z).name}  World ${settings.worldType}\nWeather ${weatherLabel()}  ${seasonName()}\nTime ${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}  Seed ${SEED}\n` +
       `Mode ${G.mode}${player.flying ? ' (flying)' : ''}${G.control ? ' (scripted)' : ''}  Target ${G.targetAnimal ? G.targetAnimal.sp.name : G.target ? BLOCKS[G.target.id].name + ` @ ${G.target.x} ${G.target.y} ${G.target.z}` : 'none'}`;
   }
 }

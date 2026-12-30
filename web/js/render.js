@@ -4,7 +4,8 @@ import { G } from './state.js';
 import './meshing.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
 import { BLOCKS, CHUNK, HEIGHT, chunks, mulberry32, smooth } from './engine.js';
-import { atlas, atlasCanvas } from './textures.js';
+import { CELL, COLS, GUT, atlas, atlasCanvas } from './textures.js';
+import { SEASON_COLOURS, SEASON_MOVE, SEASON_PAINT, SEASON_VERTEX, seasonU } from './seasons.js';
 
 import { weather } from './weather.js';
 import { player } from './player.js';
@@ -58,11 +59,25 @@ export function addSway(mat, body, lamps = true) {
     sh.uniforms.uLights = lightU;
     sh.uniforms.uLightCount = lightCountU;
     sh.uniforms.uDay = dayU;
+    if (body === 'wind')
+      Object.assign(sh.uniforms, {
+        uSeasonOn: seasonU.on,
+        uLeaves: seasonU.leaves,
+        uGround: seasonU.ground,
+        uTiles: { value: [COLS, atlasCanvas.height / CELL] },
+        uCell: { value: [CELL, GUT] },
+      });
     sh.fragmentShader =
       `uniform vec4 uLights[${MAX_LIGHTS}];\nuniform int uLightCount;\nuniform float uDay;\nvarying vec3 vWorld;\nvarying float vSky;\n` +
-      sh.fragmentShader.replace(
-        '#include <opaque_fragment>',
-        `
+      (body === 'wind' ? SEASON_COLOURS : '') +
+      sh.fragmentShader
+        .replace(
+          '#include <alphatest_fragment>',
+          `${body === 'wind' ? SEASON_PAINT : ''}\n#include <alphatest_fragment>`,
+        )
+        .replace(
+          '#include <opaque_fragment>',
+          `
       float tl = 0.0;
       ${
         lamps
@@ -74,7 +89,7 @@ export function addSway(mat, body, lamps = true) {
       float lit = uDay * mix(${SKY_MIN.toFixed(2)}, 1.0, vSky * vSky * (3.0 - 2.0 * vSky));   // shaded places get less daylight
       outgoingLight *= vec3(lit) + vec3(1.0, 0.8, 0.55) * tl * (1.05 - lit);
       #include <opaque_fragment>`,
-      );
+        );
     sh.vertexShader =
       'varying vec3 vWorld;\nattribute float sky;\nvarying float vSky;\n' +
       sh.vertexShader.replace(
@@ -82,10 +97,11 @@ export function addSway(mat, body, lamps = true) {
         '#include <project_vertex>\n      vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vSky = sky;',
       );
     sh.vertexShader =
-      'attribute float sway;\nuniform float uTime;\nuniform float uAmp;\n' +
+      `attribute float sway;\nuniform float uTime;\nuniform float uAmp;\n${body === 'wind' ? `${SEASON_VERTEX}varying float vBright;\n` : ''}` +
       sh.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+      ${body === 'wind' ? `${SEASON_MOVE} vBright = look.w;` : ''}
       if (sway < 0.0) vMapUv.x -= fract(uTime * 1.1) * ${FLOW};   // water running through a pipe: its picture repeats every half tile, and moves along
       if (sway > 0.0) {
         vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;

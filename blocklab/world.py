@@ -29,6 +29,7 @@ DEFAULT_SETTINGS = {
     'fallDamage': True,
     'geology': True,
     'oreGrowth': True,
+    'season': 'cycle',  # or one it stays at, or 'none' (seasons.py)
     # how long a torch burns in somebody's hand (0: for ever, and you can leave it standing)
     'torchMinutes': 0,
 }
@@ -59,7 +60,8 @@ class Chunk:
         self.max_y = int(tops.max())
 
 
-RENAMED = {'outpost:book_stand': 'book_stand'}  # blocks that go by another name than in worlds saved before
+# blocks that go by another name than in worlds saved before (mods add theirs: api.blocks.renamed)
+RENAMED = {'outpost:book_stand': 'book_stand'}
 
 
 class World:

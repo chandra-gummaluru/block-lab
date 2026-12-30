@@ -222,24 +222,7 @@ class Books:
             height=16,
             group=None,
         ).on_use = use
-        t = Grid('.')
-        t.rect(2, 1, 13, 14, 'c')
-        t.rect(2, 1, 3, 14, 'd')
-        t.rect(4, 12, 13, 13, 'p')
-        t.rect(6, 4, 11, 4, 'g')
-        t.rect(6, 6, 11, 6, 'g')
-        t.px(2, 1, '.')
-        t.px(2, 14, '.')
-        self.art = [''.join(r) for r in t.g]
-        reg.define_item('book', display='Book', stack=1, icon=self.icon('#8c3a28'))
-
-    def icon(self, color):
-        """A book's picture, in the colour of its cover."""
-        rgb = [int(color[i : i + 2], 16) for i in (1, 3, 5)]
-        return {
-            'rows': self.art,
-            'pal': {'c': rgb, 'd': [int(v * 0.62) for v in rgb], 'p': [239, 230, 207], 'g': [227, 180, 72]},
-        }
+        reg.define_item('book', display='Book', stack=1, iconSpec={'pattern': 'book', 'color': '#8c3a28'})
 
     # ----- volumes, and the shelves they stand on -----
     def volumes(self):
@@ -272,7 +255,12 @@ class Books:
         """The thing itself: an item of its own, so it stays the same book wherever it's put."""
         if name not in self.room.registry.items:
             self.room.new_item(
-                name, display=v['title'], stack=1, icon=self.icon(v['color']), read=v['read'], color=v['color']
+                name,
+                display=v['title'],
+                stack=1,
+                iconSpec={'pattern': 'book', 'color': v['color']},
+                read=v['read'],
+                color=v['color'],
             )
 
     def moved(self, at, there):

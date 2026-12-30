@@ -63,7 +63,7 @@ The full guide (roster, groups, email, HTTPS, labs) is in [docs/COURSE.md](docs/
 | W A S D, Shift, Space | Move, sprint, jump or swim |
 | Left click / right click | Mine / place a block, eat, use |
 | E | Inventory and crafting (in creative: every item) |
-| Enter or T | Chat and commands: `/help`, `/who`, `/time noon`, `/weather rain` (or `clear`, `cloudy`, `windy`, `fog`, `drizzle`, `storm`), plus any from mods |
+| Enter or T | Chat and commands: `/help`, `/who`, `/time noon`, `/weather rain` (or `clear`, `cloudy`, `windy`, `fog`, `drizzle`, `storm`), `/season winter` (or `spring`, `summer`, `fall`), plus any from mods |
 | ` (backquote) | Script console, with an API reference and examples |
 | F3, Esc | Debug info, pause |
 

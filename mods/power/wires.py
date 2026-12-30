@@ -12,35 +12,6 @@ from blocklab import kit
 
 ON, OFF = 'power:wire_on', 'power:wire'
 WIRE = (OFF, ON)
-IRON = {
-    'pal': {
-        's': '#c9d0d8',
-        'S': '#eef2f6',
-        'd': '#7d8792',
-        'r': '#d8452f',
-        'R': '#9c2d1d',
-        'k': '#2a2f37',
-        'g': '#ffb257',
-    },
-    'rows': [
-        '................',
-        '.g..............',
-        '..S.............',
-        '...s............',
-        '....Ss..........',
-        '.....sd.........',
-        '......sd........',
-        '.......kk.......',
-        '........rR......',
-        '.........rR.....',
-        '..........rR....',
-        '...........rR...',
-        '............k...',
-        '............kkk.',
-        '..............kk',
-        '................',
-    ],
-}
 
 
 def setup_wires(api, board, geo, tx):
@@ -66,7 +37,7 @@ def setup_wires(api, board, geo, tx):
             },
         )
     cat.add('wire:laid', {'kind': 'wire', 'display': 'Copper wire', 'ports': [], 'laid': True}, [OFF, ON])
-    api.items.define('soldering_iron', display='Soldering iron', stack=1, icon=IRON)
+    api.items.define('soldering_iron', display='Soldering iron', stack=1, icon={'pattern': 'soldering_iron'})
 
     last, busy = {}, []  # player -> the piece they laid last; are we changing blocks ourselves
     step = lambda p, d: (p[0] + d[0], p[1] + d[1], p[2] + d[2])

@@ -481,7 +481,7 @@ const packEmptyFrom = n => G.inv.slice(9 + n, 36).every(x => !x); // nothing kep
 
 const firstColour = it => {
   const pal = it?.icon?.[1];
-  const c = pal && (pal.w || pal.b || pal.f || Object.values(pal)[0]);
+  const c = pal && (pal[4] || Object.values(pal)[0]);
   return c ? `rgb(${c.join(',')})` : null;
 };
 

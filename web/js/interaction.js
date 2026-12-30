@@ -1235,7 +1235,7 @@ function cutOut(d, N) {
 export function dropLook(item) {
   if (dropShape[item]) return dropShape[item];
   const it = ITEMS[item];
-  const def = it.block !== undefined && !it.icon ? BLOCKS[it.block] : null;
+  const def = it.block !== undefined && (!it.icon || it.iconSpec?.solid) ? BLOCKS[it.block] : null;
   const look = (dropShape[item] = { geo: null, mat: solidMat, size: 0.28 });
   if (def && !def.cross && !def.flat && (!def.form || def.form === 'parts')) {
     look.geo = bodyGeometry([[0, 0, 0, def.name, 0]]).translate(-0.5, -0.5, -0.5);

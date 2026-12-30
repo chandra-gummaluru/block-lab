@@ -1,5 +1,6 @@
 // The public scripting API: window.game. Everything a student script can do goes through here.
 import { G } from './state.js';
+import { seasonName } from './seasons.js';
 import './loop.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
 
@@ -25,7 +26,8 @@ import {
 import { camera, scene } from './render.js';
 import { weather } from './weather.js';
 import { EYE, player } from './player.js';
-import { FAVORITE, SPECIES, animals, feedAnimal, spawnAnimal } from './animals.js';
+import { animals, feedAnimal, spawnAnimal } from './animals.js';
+import { FAVORITE, SPECIES } from './species.js';
 import { addItem, selectSlot } from './inventory.js';
 import { eye, eyeRay, fishing, lookDir, mouse, raycast } from './interaction.js';
 import { forceWeather, setMode } from './ui.js';
@@ -176,6 +178,7 @@ window.game = {
       target: r,
       time: +G.dayTime.toFixed(4),
       weather: weather.type,
+      season: seasonName().toLowerCase() || null,
       biome: biomeAtPos(p.pos.x, p.pos.z).key,
     };
   },
@@ -245,6 +248,10 @@ window.game = {
   },
   worlds: () => (net.lobby?.worlds || []).map(w => w.name),
   setSetting(k, v) {
+    if (k === 'season') {
+      applySetting(k, String(v)); // 'cycle', one it stays at, or 'none'
+      return { ...settings };
+    }
     if (!(k in SETTING_LABELS)) throw new Error(`Settings: ${Object.keys(SETTING_LABELS).join(', ')}`);
     applySetting(k, !!v);
     return { ...settings };
@@ -269,6 +276,10 @@ window.game = {
     if (!Number.isFinite(t)) throw new Error('setTime needs a number from 0 to 1, or a name like "noon"');
     G.dayTime = ((t % 1) + 1) % 1;
     send({ t: 'admin', op: 'time', value: G.dayTime });
+  },
+  setSeason: name => {
+    send({ t: 'admin', op: 'season', value: String(name).toLowerCase() });
+    return `Season: ${name}`;
   },
   setWeather: (type, seconds) => {
     forceWeather(type, seconds);

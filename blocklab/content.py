@@ -209,17 +209,17 @@ BOOKCASE = {
         [15, 0, 0, 16, 16, 16],
         [1, 0, 0, 15, 16, 1],
         [1, 0, 1, 15, 1, 16],
-        [1, 7.5, 1, 15, 8.5, 16],
+        [1, 7, 1, 15, 8, 16],
         [1, 15, 1, 15, 16, 16],
     ],
     'shelf': True,
 }
 # books: they stand close together, in rows this high up, with this many slots in each
 ON_BOOKSHELF = {
-    'spots': [[2.6 + 2.7 * i, y, 13.6] for y, n in ((8.5, 5), (1, 4)) for i in range(n)],
+    'spots': [[2.6 + 2.7 * i, y, 13.6] for y, n in ((8, 5), (1, 4)) for i in range(n)],
     'slots': list(range(9)),
     'size': 2.6,
-    'books': [[8.5, 5], [1, 4]],
+    'books': [[8, 5], [1, 4]],
 }
 ON_TOP = {'slots': [*range(7, 13), *range(1, 7)], 'pack': True, 'lie': True}
 # bed: two blocks long, like a door is two blocks tall: boxes for the foot, head for the half with the pillow (meta
@@ -333,6 +333,21 @@ LANTERN = {'boxes': [[5, 0, 5, 11, 8, 11], [6, 8, 6, 10, 10, 10]]}
 
 # Crops: name, display, how it grows (the picture), leaf colour, crop colour, what you harvest, its display, food,
 # and whether you plant seeds or the crop itself (seed potatoes, onion sets, bean seeds). Where it grows wild.
+# the shape of each one's picture (web/js/pictures.js), when it isn't a sheaf of grain or seeds
+CROP_SHAPES = {
+    'maize': 'cob',
+    'potato': 'tuber',
+    'carrot': 'carrot',
+    'onion': 'root',
+    'garlic': 'root',
+    'sugar_beet': 'root',
+    'cabbage': 'leafy',
+    'lettuce': 'leafy',
+    'tomato': 'round',
+    'pumpkin': 'gourd',
+    'beans': 'pod',
+    'peas': 'pod',
+}
 CROPS = [
     ('wheat', 'Wheat', 'grain', '#7a9a40', '#d8b850', 'wheat', 'Wheat', None, 'seeds', ('plains',)),
     ('barley', 'Barley', 'grain', '#80a048', '#d0b868', 'barley', 'Barley', None, 'seeds', ('plains', 'meadow')),
@@ -552,32 +567,14 @@ class _Gen:
             plant(name, disp)
         plant('bracken', 'Bracken', [['plant_fiber', 1, 2, 0.4]])
         plant('young_fir', 'Young Fir', [['stick', 1, 2, 0.7]])
-        for name, item, disp, col, hi in (
-            ('raspberry', 'raspberries', 'Raspberries', (206, 44, 84), (255, 150, 170)),
-            ('blueberry', 'blueberries', 'Blueberries', (70, 84, 170), (150, 170, 240)),
+        for name, item, disp, shape, col in (
+            ('raspberry', 'raspberries', 'Raspberries', 'bramble', '#ce2c54'),
+            ('blueberry', 'blueberries', 'Blueberries', 'berries', '#4a5cb4'),
         ):
             self.reg.define_item(
                 item,
                 display=disp,
-                icon={
-                    'rows': [
-                        '',
-                        '',
-                        '',
-                        '.....rr...rr....',
-                        '....rRrr.rRrr...',
-                        '....rrrr.rrrr...',
-                        '.....rrrrrrr....',
-                        '..rr..rRrr..rr..',
-                        '.rRrr.rrrr.rRrr.',
-                        '.rrrr..rr..rrrr.',
-                        '..rr.rr..rr.rr..',
-                        '....rRrrrRrr....',
-                        '....rrrrrrrr....',
-                        '.....rr..rr.....',
-                    ],
-                    'pal': {'r': list(col), 'R': list(hi)},
-                },
+                iconSpec={'pattern': shape, 'color': col},
                 food={'food': 2, 'drink': 1, 'spoil': 3},
             )
             self.tag(item, 'berries')  # wherever berries will do
@@ -599,13 +596,6 @@ class _Gen:
         if time:
             r['time'] = time
         self.reg.recipes.append(r)
-
-    def icon_from(self, base, colours):
-        """An item picture copied from a base item with its metal colours swapped (a copper pickaxe from the iron
-        one).
-        """
-        ic = self.reg.items[base]['icon']
-        return {'rows': ic['rows'], 'pal': {k: colours.get(k, v) for k, v in ic['pal'].items()}}
 
     def shaped(self, pattern, key, out, n=1):
         self.reg.recipes.append({'pattern': [[key.get(ch) for ch in row] for row in pattern], 'out': [out, n]})
@@ -877,7 +867,7 @@ class _Gen:
     # ----- metals: ores smelted in the furnace, alloyed, and worked on the anvil -----
     def metals(self):
         # fuel: coal, or charcoal made by burning wood slowly in a kiln
-        self.item('charcoal', 'Charcoal', icon=self.icon_from('coal', {'k': [48, 44, 42], 'K': [96, 88, 80]}))
+        self.item('charcoal', 'Charcoal', icon={'pattern': 'lump', 'color': '#3e3632'})
         self.tag('coal', 'fuel')
         self.tag('charcoal', 'fuel')
         self.recipe('kiln', [('log', 2)], 'charcoal', 2, time=20)
@@ -896,15 +886,15 @@ class _Gen:
             tier=2,
             station='anvil',
         )
+        self.reg.items['anvil']['iconSpec'] = {'pattern': 'anvil', 'color': '#5f6672', 'solid': True}
         self.shaped(['III', ' I ', 'III'], {'I': 'iron_ingot'}, 'anvil')
-        rgb = lambda h, k=1.0: [max(0, min(255, int(int(h[i : i + 2], 16) * k))) for i in (1, 3, 5)]
         for name, disp, col, ore, tools in METALS:
             ingot = f'{name}_ingot'
             if name != 'iron':
                 self.item(
                     ingot,
                     f'{disp} Ingot',
-                    icon=self.icon_from('iron_ingot', {'h': rgb(col), 'H': rgb(col, 1.18), 'd': rgb(col, 0.68)}),
+                    icon={'pattern': 'ingot', 'color': col},
                 )
             if ore:
                 mineral, tier, (lo, hi), odisp = ore
@@ -912,7 +902,7 @@ class _Gen:
                 self.item(
                     raw,
                     f'Raw {disp}',
-                    icon=self.icon_from('raw_iron', {'k': rgb(mineral, 0.85), 'K': rgb(mineral, 1.2)}),
+                    icon={'pattern': 'lump', 'color': mineral},
                 )
                 self.block(
                     f'{name}_ore',
@@ -943,7 +933,7 @@ class _Gen:
             self.recipe('anvil', [(ingot, 1)], f'{name}_plate', 1)
             self.recipe('anvil', [(ingot, 1)], f'{name}_rod', 2)
             if name in WIRE + OLD_WIRE:
-                self.item(f'{name}_wire', f'{disp} Wire', icon={'pattern': 'wire', 'color': col})
+                self.item(f'{name}_wire', f'{disp} Wire', icon={'pattern': 'coil', 'color': col})
             if name in OLD_WIRE:
                 self.reg.items[f'{name}_wire']['state'] = 'iron_wire'
             if name in WIRE:
@@ -968,13 +958,13 @@ class _Gen:
                         self.item(
                             tname,
                             f'{disp} {kind.title()}',
-                            icon=self.icon_from(f'iron_{kind}', {'h': rgb(col), 'H': rgb(col, 1.2)}),
+                            icon={'pattern': kind, 'color': col},
                             stack=1,
                             tool=t,
                         )
                     self.recipe('anvil', [(ingot, n), ('stick', 2)], tname, 1)
         # solder: tin and lead, melted together; for joining wires and pipes
-        self.item('solder', 'Solder', icon={'pattern': 'wire', 'color': '#b8bcc4'})
+        self.item('solder', 'Solder', icon={'pattern': 'coil', 'color': '#b8bcc4'})
         self.recipe('furnace', [('tin_ingot', 1), ('lead_ingot', 1), ('fuel', 1)], 'solder', 4, time=8)
 
         # pliers: what takes electrical parts and pipes out again (mods.py: pliers). They don't wear out
@@ -983,33 +973,7 @@ class _Gen:
             'Pliers',
             stack=1,
             tool={'type': 'pliers', 'tier': 1, 'speed': 4, 'dur': 0},
-            icon={
-                'pal': {
-                    'h': [214, 216, 224],
-                    'm': [150, 154, 166],
-                    'd': [84, 88, 100],
-                    'r': [204, 62, 48],
-                    'k': [138, 34, 28],
-                },
-                'rows': [
-                    '',
-                    '.....hm..hm.....',
-                    '....hmm..hmd....',
-                    '....hmd..hmd....',
-                    '....hmmdhmmd....',
-                    '.....hmmmmd.....',
-                    '......hddm......',
-                    '.....rmmmmr.....',
-                    '....rrk..rrk....',
-                    '...rrk....rrk...',
-                    '...rk......rk...',
-                    '..rrk......rrk..',
-                    '..rk........rk..',
-                    '..rk........rk..',
-                    '..kk........kk..',
-                    '',
-                ],
-            },
+            icon={'pattern': 'pliers'},
         )
         self.shaped(['I I', ' I ', 'S S'], {'I': 'iron_ingot', 'S': 'stick'}, 'pliers')
 
@@ -1071,8 +1035,12 @@ class _Gen:
                 if model:
                     extra.update(shape='model', model=model)
                 self.block(f'{name}_{form}', f'{disp} {fdisp}', t, **wood, **extra)
-                if form in ('door', 'chest'):
-                    self.reg.items[f'{name}_{form}']['iconSpec'] = {'pattern': form, 'color': plank}
+                if form in ('door', 'chest', 'fence_gate', 'chair'):
+                    self.reg.items[f'{name}_{form}']['iconSpec'] = {
+                        'pattern': form,
+                        'color': plank,
+                        'solid': form in ('chair', 'fence_gate'),  # in your hand it's the thing itself, not its picture
+                    }
                 self.recipe('carpenters_bench', ins, f'{name}_{form}', n)
         self.block(
             'ladder',
@@ -1109,6 +1077,7 @@ class _Gen:
             solid=False,
             sign=True,
         )
+        self.reg.items['sign']['iconSpec'] = {'pattern': 'sign', 'color': '#c9a56c', 'solid': True}
         self.recipe('carpenters_bench', [('planks', 1), ('stick', 1)], 'sign', 2)
         self.block(
             'name_plate',
@@ -1121,16 +1090,7 @@ class _Gen:
             solid=False,
             sign='plate',
         )
-        self.reg.items['name_plate']['icon'] = {
-            'pal': {'e': '#8f7247', 'b': '#dcbd85', 'k': '#4a3420'},
-            'rows': [''] * 4
-            + ['.eeeeeeeeeeeeee.']
-            + ['.ebbbbbbbbbbbbe.'] * 2
-            + ['.ebkkbkbkkbkbbe.']
-            + ['.ebbbbbbbbbbbbe.'] * 2
-            + ['.eeeeeeeeeeeeee.']
-            + [''] * 5,
-        }
+        self.reg.items['name_plate']['iconSpec'] = {'pattern': 'name_plate', 'color': '#c9a868'}
         self.recipe('carpenters_bench', [('planks', 1)], 'name_plate', 4)
         self.block(
             'barrel',
@@ -1229,22 +1189,6 @@ class _Gen:
     # ----- farming: hoes, tilled soil, and crops that grow on it -----
     def farming(self):
         self.reg.items['nut_pile']['state'] = 'nuts'
-        HOE = [
-            '',
-            '......hhhhh.',
-            '.....hHHHHHh',
-            '..........ss',
-            '.........ss',
-            '........ss',
-            '.......ss',
-            '......ss',
-            '.....ss',
-            '....ss',
-            '...ss',
-            '..ss',
-            '.ss',
-        ]
-        rgb = lambda h, k=1.0: [max(0, min(255, int(int(h[i : i + 2], 16) * k))) for i in (1, 3, 5)]
         hoes = [
             ('wooden', 'Wooden', '#b58d66', 1, 'planks', 'table'),
             ('stone', 'Stone', '#8c8c8c', 2, 'cobblestone', 'table'),
@@ -1257,7 +1201,7 @@ class _Gen:
             self.item(
                 f'{name}_hoe',
                 f'{disp} Hoe',
-                icon={'rows': HOE, 'pal': {'h': rgb(col), 'H': rgb(col, 1.2), 's': [120, 85, 45]}},
+                icon={'pattern': 'hoe', 'color': col},
                 stack=1,
                 tool={'type': 'hoe', 'tier': tier, 'speed': 1},
             )
@@ -1281,21 +1225,7 @@ class _Gen:
         self.reg.wild_crops = {}  # biome -> mature crops that sprout there now and then
         for name, disp, form, leaf, ripe, crop, cdisp, food, plant, wild in CROPS:
             if crop not in self.reg.items:
-                icon = {
-                    'pattern': {
-                        'grain': 'grain',
-                        'stalk': 'cob',
-                        'bush': 'round',
-                        'vine': 'round',
-                        'leafy': 'round',
-                        'root': 'round',
-                        'sunflower': 'seeds',
-                        'flower': 'seeds',
-                    }[form],
-                    'color': ripe,
-                }
-                if crop in ('beans', 'peas'):
-                    icon['pattern'] = 'pod'
+                icon = {'pattern': CROP_SHAPES.get(crop, 'sheaf' if form == 'grain' else 'seeds'), 'color': ripe}
                 self.item(crop, cdisp, icon=icon, **({'food': food} if food else {}))
             seed = crop if plant == 'self' else f'{name}_seeds'
             if plant == 'seeds':
@@ -1495,17 +1425,17 @@ class _Gen:
         ):
             thing(out, disp, 'sack', col)
             self.recipe('quern', [(src, 1)], out, n)
-        thing('sunflower_oil', 'Sunflower Oil', 'dye', '#e8c040')
+        thing('sunflower_oil', 'Sunflower Oil', 'oil', '#e8c040')
         self.recipe('quern', [('sunflower_seeds', 4)], 'sunflower_oil', 1)  # pressed
-        thing('linseed_oil', 'Linseed Oil', 'dye', '#c8a040')
+        thing('linseed_oil', 'Linseed Oil', 'oil', '#c8a040')
         self.recipe('quern', [('flax_seeds', 4)], 'linseed_oil', 1)
         # mixed: the counter. 'back' is what you get back (the flask the water was in, the empty pail)
         W, EMPTY = ('flask_clean', 1), ['flask_empty', 1]
         thing('dough', 'Bread Dough', 'dough', '#ece0c8')
         thing('rye_dough', 'Rye Dough', 'dough', '#c8b490')
-        thing('pastry', 'Pastry', 'dough', '#f0dcb0')
-        thing('butter', 'Butter', 'plate', '#f4dc78', food={'food': 2, 'spoil': 10})
-        thing('cake_batter', 'Cake Batter', 'bowl', '#f0d8a0')
+        thing('pastry', 'Pastry', 'pastry', '#f0dcb0')
+        thing('butter', 'Butter', 'butter', '#f4dc78', food={'food': 2, 'spoil': 10})
+        thing('cake_batter', 'Cake Batter', 'soup', '#f0d8a0')
         counter = [
             ([('flour', 3), W], 'dough', 1, EMPTY),
             ([('rye_flour', 3), W], 'rye_dough', 1, EMPTY),
@@ -1513,16 +1443,16 @@ class _Gen:
             ([('milk_pail', 1)], 'butter', 2, ['wooden_pail', 1]),
             ([('flour', 2), ('sugar', 2), ('egg', 2), ('milk_pail', 1)], 'cake_batter', 1, ['wooden_pail', 1]),
         ]
-        food('salad', 'Salad', 'bowl', '#78b850', {'food': 5, 'spoil': 2, 'empty': 'wooden_bowl'}, stack=1)
+        food('salad', 'Salad', 'salad', '#78b850', {'food': 5, 'spoil': 2, 'empty': 'wooden_bowl'}, stack=1)
         food('sandwich', 'Sandwich', 'sandwich', '#e0b878', {'food': 7, 'spoil': 2})
         counter += [
             ([('lettuce', 1), ('tomato', 1), ('onion', 1), ('wooden_bowl', 1)], 'salad', 1, None),
             ([('bread', 1), ('cooked_meat', 1), ('lettuce', 1)], 'sandwich', 2, None),
         ]
         # baked: the oven
-        food('bread', 'Bread', 'loaf', '#c8904a', {'food': 6, 'spoil': 5})
-        food('rye_bread', 'Rye Bread', 'loaf', '#8a5a34', {'food': 6, 'spoil': 8})
-        food('cornbread', 'Cornbread', 'loaf', '#e8b840', {'food': 5, 'spoil': 4})
+        food('bread', 'Bread', 'bread', '#c8904a', {'food': 6, 'spoil': 5})
+        food('rye_bread', 'Rye Bread', 'bread', '#8a5a34', {'food': 6, 'spoil': 8})
+        food('cornbread', 'Cornbread', 'bread', '#e8b840', {'food': 5, 'spoil': 4})
         food('apple_pie', 'Apple Pie', 'pie', '#d89860', {'food': 9, 'spoil': 4}, stack=8)
         food('pumpkin_pie', 'Pumpkin Pie', 'pie', '#d07830', {'food': 9, 'spoil': 4}, stack=8)
         food('cake', 'Cake', 'cake', '#f4e0b0', {'food': 12, 'spoil': 3}, stack=1)
@@ -1539,7 +1469,7 @@ class _Gen:
         ]
         # boiled: the stove
         bowl = lambda n, d, col, f, spoil=3: food(
-            n, d, 'bowl', col, {'food': f, 'spoil': spoil, 'empty': 'wooden_bowl'}, stack=1
+            n, d, 'soup', col, {'food': f, 'spoil': spoil, 'empty': 'wooden_bowl'}, stack=1
         )
         bowl('vegetable_soup', 'Vegetable Soup', '#d89040', 8)
         bowl('meat_stew', 'Meat Stew', '#8a4a2a', 11)
@@ -1549,7 +1479,7 @@ class _Gen:
         bowl('barley_soup', 'Barley Soup', '#c8b080', 8)
         bowl('boiled_beans', 'Boiled Beans', '#8a3a2a', 6, spoil=4)
         thing('sugar', 'Sugar', 'sack', '#fbfaf6')
-        food('popcorn', 'Popcorn', 'seeds', '#fbf4dc', {'food': 3})
+        food('popcorn', 'Popcorn', 'popcorn', '#fbf4dc', {'food': 3})
         food('fried_egg', 'Fried Egg', 'fried_egg', '#f4c030', {'food': 5, 'spoil': 2})
         B = ('wooden_bowl', 1)
         stove = [
@@ -1626,49 +1556,12 @@ class _Gen:
             drops=[['stick', 2, 2, 1]],
         )
         self.reg.items['campfire_out'].update(state='campfire', icon=self.reg.items['campfire']['icon'])
-        flint = {'k': '#3c414b', 'd': '#5a616e', 'm': '#7f8896', 'l': '#b9c2ce'}
         self.item('flint', 'Flint')
-        self.reg.items['flint']['icon'] = {
-            'pal': flint,
-            'rows': [
-                '',
-                '',
-                '.........kk',
-                '.......kkmlk',
-                '......kdmllk',
-                '.....kddmlk',
-                '....kddmmlk',
-                '....kddmlk',
-                '...kdddmlk',
-                '...kddmmk',
-                '..kdddmk',
-                '..kddmk',
-                '..kddk',
-                '...kk',
-            ],
-        }
+        self.reg.items['flint']['iconSpec'] = {'pattern': 'flint', 'color': '#4a4c56'}
         self.item(
             'flint_and_steel', 'Flint and Steel', stack=1, tool={'type': 'flint', 'tier': 1, 'speed': 1, 'dur': 64}
         )
-        self.reg.items['flint_and_steel']['icon'] = {
-            'pal': {**flint, 's': '#e4e9ef', 'S': '#a4adb9', 'y': '#ffd23f', 'o': '#ff9a24'},
-            'rows': [
-                '',
-                '..SSSSSSSS',
-                '.SssssssssS',
-                '.SsS....SsS',
-                '.SsS.....S',
-                '.SsS....y.o',
-                '.SsS...o.y..kk',
-                '.SsS.....kkkmlk',
-                '.SsS....kdmmllk',
-                '.SssSSSkddmmlk',
-                '..SSSSkddmmlk',
-                '......kddmmk',
-                '......kddkk',
-                '.......kk',
-            ],
-        }
+        self.reg.items['flint_and_steel']['iconSpec'] = {'pattern': 'flint_and_steel', 'color': '#4a4c56'}
         self.reg.blocks[self.reg.B['gravel']].drops = [['gravel', 1, 1, 1], ['flint', 1, 1, 0.15]]
         self.shaped(['I ', ' F'], {'I': 'iron_ingot', 'F': 'flint'}, 'flint_and_steel')
         # a card for each dish, which goes in the counter, the oven or the stove like a schematic (kitchen.py)

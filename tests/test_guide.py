@@ -132,11 +132,16 @@ class GuideTest(unittest.TestCase):
             self.assertTrue(self.g.items[n]['food'].get('cook'), n)
 
     def test_animals(self):
-        bites = dict(
-            re.findall(r"(\w+): \{ name: '[^{]*?predator: \{ aggro: \[\d+, \d+\], damage: (\d+)", js('animals'))
-        )
-        self.assertEqual(set(bites), {'wolf', 'bear', 'crocodile', 'snake'})
-        row = {m[0].lower(): m for m in re.findall(r'\| (\w+) \| ([^|]+) \| (\d+)% of your health', TEXT)}
+        parts = re.split(r'(\w+): (?:\{|recoloured\( SPECIES\.\w+, .*?\}, \{) name: ', js('species'))
+        bites = {}
+        for k, text in zip(parts[1::2], parts[2::2]):
+            if 'predator: {' in text:
+                bites[k] = re.search(r'damage: (\d+)', text)[1]
+        self.assertEqual(set(bites), {'wolf', 'bear', 'crocodile', 'snake', 'polar_bear', 'lion'})
+        row = {
+            m[0].lower().replace(' ', '_'): m
+            for m in re.findall(r'\| ([\w ]+) \| ([^|]+) \| (\d+)% of your health', TEXT)
+        }
         for k, hurt in bites.items():
             self.assertEqual(int(row[k][2]), int(hurt) * 5, k)
         near = {
@@ -144,6 +149,7 @@ class GuideTest(unittest.TestCase):
             'forests': 'forest',
             'mountains': 'mountains',
             'snow': 'tundra',
+            'frozen sea': 'frozen_ocean',
             'rivers': 'river',
             'swamps': 'swamp',
             'jungle': 'jungle',
@@ -156,7 +162,7 @@ class GuideTest(unittest.TestCase):
                 self.assertEqual(word in re.split(r', | and ', row[k][1]), k in lives[biome], (k, word))
         self.assertIn('(p.sprinting ? 5.6 : 4.3)', js('player'))
         self.assertTrue(
-            all(float(v) < 5.6 for v in re.findall(r'chase: ([\d.]+)', js('animals')))
+            all(float(v) < 5.6 for v in re.findall(r'chase: ([\d.]+)', js('species')))
             and all(4.3 < wildlife.HUNT[k][4] < 5.6 for k in ('wolf', 'bear'))
         )
         for k in ('cow', 'sheep', 'goat', 'deer', 'rabbit'):

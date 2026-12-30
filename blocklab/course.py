@@ -43,6 +43,7 @@ BUILTIN_COMMANDS = {
     'who': 'list who is here',
     'time': 'set the time of day',
     'weather': 'set the weather',
+    'season': 'set the season',
     'mode': 'switch creative/survival',
 }
 DEFAULT_RULES = {

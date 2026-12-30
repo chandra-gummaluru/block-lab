@@ -60,6 +60,8 @@ export const G = {
   // ----- time -----
   /** 0 is sunrise, 0.5 is sunset. */
   dayTime: 0.05,
+  /** The time of year, 0 to 1 from the first day of spring (seasons.js). */
+  year: 0.36,
   /** Time that's still to be worked through, in fixed steps. */
   acc: 0,
   simFrozen: false,

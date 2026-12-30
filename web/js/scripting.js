@@ -330,10 +330,11 @@ const REFERENCE = [
         '0 = sunrise, 0.25 = noon, 0.5 = sunset, 0.75 = midnight. Or a name: sunrise, day, noon, sunset, dusk, night.',
         "game.setTime('noon')",
       ],
+      ['setSeason(name)', "'spring', 'summer', 'fall' or 'winter'.", "game.setSeason('winter')"],
       [
-        'setWeather(type, seconds?)',
+        'setWeather(type)',
         "'clear', 'cloudy', 'windy', 'fog', 'drizzle', 'rain' or 'storm'.",
-        "game.setWeather('storm', 60)",
+        "game.setWeather('storm')",
       ],
       [
         'spawn(type, count?)',

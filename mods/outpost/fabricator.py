@@ -43,8 +43,9 @@ COSTS = {
     'xnor': {'copper': 5, 'clay': 3, 'quartz': 1},
     'tap': {'copper': 1, 'iron': 1},
     'join': {'copper': 1, 'iron': 1},
-    'split': {'copper': 1, 'iron': 1},
-    'merge': {'copper': 1, 'iron': 1},
+    # one block, for one bit
+    'split': {'copper': 1 / 4, 'iron': 1 / 4},
+    'merge': {'copper': 1 / 4, 'iron': 1 / 4},
     'switch': {'copper': 1, 'iron': 1},
     'pin_in': {'copper': 1, 'iron': 1},
     'pin_out': {'copper': 1},
@@ -75,8 +76,8 @@ GROUPS = [
             ('circuits:cross', 4, 'cross', 'Crossover'),
             ('circuits:conduit', 4, 'conduit', 'Conduit'),
             ('circuits:cover_plate', 4, 'cover_plate', 'Cover plate'),
-            ('circuits:splitter', 1, 'split', 'Splitter'),
-            ('circuits:combiner', 1, 'merge', 'Combiner'),
+            ('circuits:splitter', 4, 'split', 'Splitter'),
+            ('circuits:combiner', 4, 'merge', 'Combiner'),
         ],
     ),
     (
@@ -264,47 +265,7 @@ def setup_fabricator(api, board, S, tx, room):
     Grid = tx.Grid
     menu, plans, shelf = electric_menu() if 'power' in api._host.mods else (MENU, PLANS, CHEST)
 
-    def icon(colours, shape):
-        t = Grid('.')
-        rows = {
-            'ingot': [
-                '......aaaaaa....',
-                '....aabbbbbba...',
-                '..aabbbbbbbbbac.',
-                '.abbbbbbbbbbacc.',
-                '.accccccccccacc.',
-                '.accccccccccac..',
-                '.acccccccccca...',
-                '..aaaaaaaaaa....',
-            ],
-            'lump': [
-                '.....aaaa.......',
-                '...aabbbbaa.....',
-                '..abbbbbbbba....',
-                '.abbbccbbbbba...',
-                '.abbcccbbbbba...',
-                '.abbbbbbbccba...',
-                '..abbbbbbcca....',
-                '...aaaaaaaa.....',
-            ],
-            'crystal': [
-                '.......a........',
-                '......aba.......',
-                '.....abbba..a...',
-                '..a..abcba.aba..',
-                '.aba.abcba.abba.',
-                '.abbaabcbaabcba.',
-                '..abbbbcbbbcba..',
-                '...aaaaaaaaaa...',
-            ],
-        }[shape]
-        for y, row in enumerate(rows):
-            for x, ch in enumerate(row):
-                if ch != '.':
-                    t.px(x, y + 5, ch)
-        return {'pal': dict(zip('abc', colours)), 'rows': [''.join(r) for r in t.g]}
-
-    api.items.define('quartz', display='Quartz', icon=icon(('#8a8fa0', '#f4f4f0', '#d8dce6'), 'crystal'))
+    api.items.define('quartz', display='Quartz', icon={'pattern': 'crystal', 'color': '#d8dcea'})
 
     def ore(name, display, speck, drop, count=1):
         t = Grid('a')

@@ -444,7 +444,7 @@ async D => {
                     ? shoot(
                         [
                           [0, 0, 0, it.block, S],
-                          [-1, 0, 0, `${it.block}_2_0`, S],
+                          [-1, 0, 0, `${it.block}_bit0`, S],
                         ],
                         { p: 1.1 },
                       )
@@ -825,7 +825,7 @@ async D => {
   {
     // taking a value apart, and putting one together, each seen from the side with a leg for every bit
     const row = (fam, m) =>
-      [0, 1, 2, 3].map(i => [m === S ? -i : i, 0, 0, i ? `circuits:${fam}_4_${3 - i}` : `circuits:${fam}_4`, m]);
+      [0, 1, 2, 3].map(i => [m === S ? -i : i, 0, 0, i ? `circuits:${fam}_bit${3 - i}` : `circuits:${fam}_4`, m]);
     const q = sheet(484, 176);
     for (const [fam, m, X, what] of [
       ['splitter', S, 122, 'one value in'],
@@ -1196,7 +1196,8 @@ async D => {
   }
 
   // scenes: little models of a place
-  const An = await mod('animals');
+  const { SPECIES } = await mod('species');
+  const { buildModel } = await mod('animals');
   const box = (x0, y0, z0, x1, y1, z1, n, m) => {
     const l = [];
     for (let x = x0; x <= x1; x++)
@@ -1408,9 +1409,9 @@ async D => {
   }
   /** An animal, seen from its front corner. */
   function portrait(kind, s = 46, yaw = 145) {
-    const sp = An.SPECIES[kind];
+    const sp = SPECIES[kind];
     const fur = sp.fur ? (sp.fur.default ?? sp.fur.list[0]) : 0;
-    const g = An.buildModel(sp, fur).group;
+    const g = buildModel(sp, fur).group;
     const stage = new THREE.Scene();
     const sun = new THREE.DirectionalLight(0xffffff, 2.2);
     sun.position.set(-2, 5, 3);
@@ -1471,13 +1472,52 @@ async D => {
     [
       ['wolf', 'wolf'],
       ['bear', 'bear'],
+      ['polar_bear', 'polar bear'],
+      ['lion', 'lion'],
       ['crocodile', 'crocodile'],
       ['snake', 'snake'],
     ],
-    2,
-    150,
-    54,
+    3,
+    138,
+    44,
   );
+  gallery(
+    'faraway',
+    [
+      'caribou',
+      'moose',
+      'seal',
+      'horse',
+      'bison',
+      'monkey',
+      'zebra',
+      'giraffe',
+      'elephant',
+      'camel',
+      'llama',
+      'flamingo',
+    ].map(k => [k, k]),
+    4,
+    142,
+    30,
+  );
+  {
+    // one tree, as the game shows it at four times of the year
+    const { setYear } = await mod('seasons');
+    const trees = Object.entries({ spring: 0.12, summer: 0.36, fall: 0.62, winter: 0.86 }).map(([name, year]) => {
+      setYear(year);
+      return [name, shoot(over(box(-1, 0, -1, 1, 0, 1, 'grass'), tree(0, 0, 4)), { p: 1 })];
+    });
+    const tall = Math.max(...trees.map(([, p]) => p.height));
+    const q = sheet(484, tall + 24);
+    trees.forEach(([name, p], i) => {
+      const x = Math.round(484 * ((i + 0.5) / 4));
+      q.img(p, x - p.width / 2, tall - p.height);
+      q.text(name, x, tall + 4, { align: 'center' });
+    });
+    setYear(null);
+    guide('seasons', q);
+  }
   gallery(
     'animals',
     [
@@ -1657,4 +1697,4 @@ async D => {
     }
   }
   return out;
-}
+};

@@ -34,6 +34,15 @@ export const SETTING_LABELS = {
   oreGrowth: 'Ore grows back',
 };
 
+const SEASONS = {
+  cycle: 'they pass',
+  spring: 'always spring',
+  summer: 'always summer',
+  fall: 'always fall',
+  winter: 'always winter',
+  none: 'off',
+};
+
 export function applySetting(k, v) {
   settings[k] = v;
   G.lastBars = '';
@@ -57,6 +66,19 @@ function renderToggles(el, obj, live) {
     };
     el.appendChild(b);
   }
+  // the seasons aren't just on or off: each click is the next choice
+  const b = document.createElement('button');
+  const all = Object.keys(SEASONS);
+  b.className = 'toggle';
+  b.setAttribute('aria-pressed', obj.season === 'none' ? 'false' : 'true');
+  b.textContent = `Seasons: ${SEASONS[obj.season] || SEASONS.cycle}`;
+  b.onclick = () => {
+    const next = all[(all.indexOf(obj.season) + 1) % all.length];
+    if (live) applySetting('season', next);
+    else obj.season = next;
+    renderToggles(el, obj, live);
+  };
+  el.appendChild(b);
 }
 
 // ----- your own things, saved with the world on the server -----

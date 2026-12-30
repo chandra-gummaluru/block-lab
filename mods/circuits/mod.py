@@ -11,7 +11,7 @@ How it works: board.py turns the blocks into a circuit, sim.py runs it, testbenc
 import re
 import textures as tx
 from blocklab import kit
-from board import Board, Catalog, DIRS4, key, unkey, build, row, side_vec, to_chip, SIX
+from board import Board, Catalog, DIRS4, key, unkey, build, side_vec, to_chip, SIX
 from sim import ChipInstance, ChipError, chip_parts_used, count_parts
 import testbenches
 
@@ -236,53 +236,38 @@ def setup(api):
     plate('const', 'Constant', 'const', {'front': 'out'})
     cat.add('const', {'kind': 'const', 'display': 'Constant', 'ports': [('front', 'out', 'y')]}, ['circuits:const'])
     # A splitter takes one n-bit value apart into n single bits, and a combiner puts n single bits together into one
-    # n-bit value. Each is a row of n blocks, going to the right from the one you place, the highest bit first. Every
-    # block has a name of its own for each size and bit (they look different); the item is the first of a 2-bit one.
+    # n-bit value. One block is one bit: put more beside it and it's a wider one (arrange, below). They're blocks of
+    # their own by where they are in the row, because they look different: the first, on the left, is the highest bit,
+    # has the pin for the whole value and says how many there are; the others are named after their bit.
     for fam, kind in ROWS.items():
-        name = lambda n: fam if n == 2 else f'{fam}_{n}'
-        shown = (
-            'Splitter (one n-bit input to n single bits)'
-            if kind == 'split'
-            else 'Combiner (n single bits to one n-bit output)'
-        )
+        name = lambda n: fam if n == 2 else f'{fam}_{n}'  # (2 because the item used to be a 2-bit one)
+        shown = 'Splitter (one block for each bit)' if kind == 'split' else 'Combiner (one block for each bit)'
         one = 'front' if kind == 'split' else 'back'
-        for n in range(2, MAX_BITS + 1):
-            api.blocks.define(
-                name(n),
-                display=shown if n == 2 else fam.capitalize(),
-                hardness=0.3,
-                facing=True,
-                mount=True,
-                shape='model',
-                drops=None if n == 2 else fam,
-                on_use=lambda x, y, z, w: resize_ask(api.actor(), (x, y, z)),
-                connects=['front', 'back'],
-                **kit.bits(kind, n - 1, n),
-            )
-        # the rest of the row: how it looks depends on the size too. The ones named bit are from before it did.
-        for i, n, b in [(i, n, f'{fam}_{n}_{i}') for n in range(2, MAX_BITS + 1) for i in range(n - 1)] + [
-            (i, MAX_BITS, f'{fam}_bit{i}') for i in range(MAX_BITS - 1)
+        for block, bit, first in [(name(n), n - 1, True) for n in range(1, MAX_BITS + 1)] + [
+            (f'{fam}_bit{i}', i, False) for i in range(MAX_BITS - 1)
         ]:
             api.blocks.define(
-                b,
-                display=fam.capitalize(),
+                block,
+                display=shown if block == fam else fam.capitalize(),
                 hardness=0.3,
                 facing=True,
                 mount=True,
                 shape='model',
-                drops=fam,
-                on_use=lambda x, y, z, w: resize_ask(api.actor(), (x, y, z)),
-                connects=[one],
-                **kit.bits(kind, i, n),
+                drops=None if block == fam else fam,
+                connects=['front', 'back'] if first else [one],
+                **kit.bits(kind, bit, first),
             )
-        size = {f'circuits:{name(n)}': n for n in range(2, MAX_BITS + 1)}
-        bit = {(n, i): f'circuits:{fam}_{n}_{i}' for n in range(2, MAX_BITS + 1) for i in range(n - 1)}
-        old = [f'circuits:{fam}_bit{i}' for i in range(MAX_BITS - 1)]
+        size = {f'circuits:{name(n)}': n for n in range(1, MAX_BITS + 1)}
+        bits = [f'circuits:{fam}_bit{i}' for i in range(MAX_BITS - 1)]
         cat.add(
             fam,
-            {'kind': kind, 'display': fam.capitalize(), 'ports': [], 'size': size, 'bits': bit, 'old': old},
-            [*size, *bit.values(), *old],
+            {'kind': kind, 'display': fam.capitalize(), 'ports': [], 'size': size, 'bits': bits},
+            [*size, *bits],
         )
+        # there used to be one for each size and bit
+        for n in range(2, MAX_BITS + 1):
+            for i in range(n - 1):
+                api.blocks.renamed(f'{fam}_{n}_{i}', f'{fam}_bit{i}')
     # the ones from before: any range of bits, and two values of any width. Only here for circuits built with them.
     plate('tap', 'Splitter (takes some bits)', 'tap', {'back': 'in', 'front': 'out'}, listed=False)
     cat.add(
@@ -499,10 +484,10 @@ def setup(api):
             place_chip(e.get('player'), pos, e['meta'] & 3)
         elif fa == 'chip' and fb != 'chip':
             remove_chip(pos, e.get('player') if e['cause'] == 'player' else None)
-        if fb in ROWS and fa != fb and e['cause'] == 'player' and e['to'] == f'circuits:{fb}':
-            place_row(e.get('player'), fb, pos, e['meta'])
+        if fb in ROWS and fa != fb and e['cause'] == 'player':
+            add_to_row(e.get('player'), fb, pos, e['meta'])
         elif fa in ROWS and fa != fb and not busy:
-            remove_row(pos)
+            take_from_row(fa, pos)
         if fb in CONFIGURABLE and fa != fb and e.get('player') is not None:
             configure(e['player'], pos)
 
@@ -510,115 +495,61 @@ def setup(api):
     def fitted(e):
         board.dirty = True
 
-    # ----- splitters and combiners: a row of blocks. Where each one is: data['rows'], first block -> [family, meta,
-    # how many bits] -----
+    # ----- splitters and combiners: blocks side by side are one part, as wide as the row is long -----
     busy = []
 
-    def rows():
-        return api.data.setdefault('rows', {})
-
-    def quietly(blocks):
-        """Set blocks as the row's own doing: not the player's, and without the row looking at itself."""
+    def line_of(pos, fam, meta):
+        """The blocks of the row that this place is in, from its first. (The place itself needn't be one.)"""
         w = board.world
-        was = w.cause
-        w.cause = 'script'
+        same = lambda p: cat.of(w.block_name(*p)) == fam and w.get_meta(*p) == meta
+        line = [tuple(pos)]
+        for side, at in (('left', 0), ('right', None)):
+            step = side_vec(side, meta)
+            p = tuple(a + b for a, b in zip(pos, step))
+            while same(p):
+                line.insert(len(line) if at is None else at, p)
+                p = tuple(a + b for a, b in zip(p, step))
+        return line
+
+    def arrange(line, fam, meta):
+        """Give each block of a row the look for its place in it."""
+        w, spec, n = board.world, cat.specs[fam], len(line)
+        first = next((b for b, k in spec['size'].items() if k == n), None)
+        was, w.cause = w.cause, 'script'
         busy.append(1)
         try:
-            for p, b, m in blocks:
-                w.set_block(*p, w.reg.B[b] if b else 0, m)
+            for i, p in enumerate(line):
+                w.set_block(*p, w.reg.B[spec['bits'][n - 1 - i] if i else first], meta)
         finally:
             w.cause = was
             busy.pop()
-
-    def row_at(pos):
-        return next((k for k, (fam, meta, n) in rows().items() if tuple(pos) in row(unkey(k), meta, n)), None)
-
-    def lay_row(at, fam, meta, n):
-        """Make the row at this first block n long. Returns a reason if there's no room for it."""
-        w = board.world
-        had = rows().get(key(*at))
-        old = set(row(at, meta, had[2])) if had else {at}
-        new = row(at, meta, n)
-        if any(w.get_block(*s) != 0 for s in new if s not in old):
-            return (
-                f'A {n}-bit {fam} is {n} blocks long: it needs {n - 1} empty block{"s" if n > 2 else ""} to its right.'
-            )
-        spec = cat.specs[fam]
-        first = next(b for b, k in spec['size'].items() if k == n)
-        quietly(
-            [(s, None, 0) for s in old - set(new)]
-            + [(s, spec['bits'][n, n - 1 - i] if i else first, meta) for i, s in enumerate(new)]
-        )
-        rows()[key(*at)] = [fam, meta, n]
         board.dirty = True
 
-    def wire_width(at, side, meta):
-        """How many bits the wire on one side of a block has now, or 0 if there's no wire."""
-        d = side_vec(side, meta)
-        n = board.built['wire_net'].get(tuple(a + b for a, b in zip(at, d))) if board.built else None
-        return board.sim.read(n)[1] if n is not None and board.sim else 0
-
-    def place_row(player, fam, pos, meta):
-        # a splitter on the end of a wide wire starts at that wire's size
-        want = wire_width(pos, 'back', meta) if fam == 'splitter' else 0
-        why = lay_row(pos, fam, meta, min(MAX_BITS, max(2, want))) if want > 2 else 'try 2'
-        if why:
-            why = lay_row(pos, fam, meta, 2)
-        if why:
-            quietly([(pos, None, 0)])
+    def add_to_row(player, fam, pos, meta):
+        w = board.world
+        # beside one that's already there, it faces the same way
+        meta = next((m for _, m in beside(pos, fam)), meta)
+        line = line_of(pos, fam, meta)
+        if len(line) > MAX_BITS:
+            w.set_block(*pos, 0)
             if player:
-                api.chat(why, to=player)
+                api.chat(f'A {fam} has {MAX_BITS} bits at most.', to=player)
                 api.net.send('back', {'item': f'circuits:{fam}'}, to=player)
             return
-        resize_ask(player, pos)
+        arrange(line, fam, meta)
 
-    def remove_row(pos):
-        k = row_at(pos)
-        if k is None:
-            return
-        fam, meta, n = rows().pop(k)
-        board.dirty = True
-        quietly([(s, None, 0) for s in row(unkey(k), meta, n) if s != tuple(pos) and cat.of(board.block(s)[0]) == fam])
+    def beside(pos, fam):
+        """The splitters (or combiners) this place is in one row with, and which way they face."""
+        for side in SIX:
+            p = tuple(a + b for a, b in zip(pos, side))
+            name, m = board.block(p)
+            if cat.of(name) == fam and side in (side_vec('left', m), side_vec('right', m)):
+                yield p, m
 
-    def resize_ask(player, pos):
-        k = row_at(pos)
-        if k is None or player is None:
-            return True
-        fam, meta, n = rows()[k]
-        split = fam == 'splitter'
-
-        def done(v, b):
-            if b != 'Save' or k not in rows():
-                return
-            why = lay_row(unkey(k), fam, meta, num(v.get('n'), 2, MAX_BITS, n))
-            if why:
-                tell(player, fam.capitalize(), [why])
-
-        ask(
-            player,
-            {
-                'title': fam.capitalize(),
-                'text': (
-                    'Takes one value apart into its bits: one wide input at the back, and an output for each bit at the front.'
-                    if split
-                    else 'Puts single bits together into one value: an input for each bit at the back, and one wide output at the front.'
-                )
-                + ' It\'s one block long for each bit, with the highest bit on the left.',
-                'fields': [
-                    {
-                        'name': 'n',
-                        'label': f'Bits (2 to {MAX_BITS})',
-                        'value': n,
-                        'type': 'number',
-                        'min': 2,
-                        'max': MAX_BITS,
-                    }
-                ],
-                'buttons': ['Save', 'Cancel'],
-            },
-            done,
-        )
-        return True
+    def take_from_row(fam, pos):
+        """One was taken out: what's left on either side of it is a part of its own."""
+        for p, m in list(beside(pos, fam)):
+            arrange([q for q in line_of(p, fam, m) if q != tuple(pos)], fam, m)
 
     def chip_len(name):
         rec = library(name)
@@ -706,9 +637,7 @@ def setup(api):
         name, meta = board.block(pos)
         fam = cat.of(name)
         p = board.params(pos)
-        if fam in ROWS:
-            resize_ask(player, pos)
-        elif fam == 'pin_in' or fam == 'pin_out':
+        if fam == 'pin_in' or fam == 'pin_out':
             fields = [
                 {'name': 'name', 'label': 'Name', 'value': p.get('name', ''), 'placeholder': 'e.g. lvl1'},
                 {'name': 'w', 'label': 'Width (bits)', 'value': p.get('w', 1), 'type': 'number', 'min': 1, 'max': 32},

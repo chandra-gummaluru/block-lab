@@ -169,12 +169,14 @@ Sleeping fills your energy and skips the rest of the night for everyone in the w
 
 Most of them come after dark, when they also see you from further away.
 
-![Wolf, bear, crocodile and snake](predators.png)
+![Wolf, bear, polar bear, lion, crocodile and snake](predators.png)
 
 | Animal | Where it lives | A bite costs |
 |---|---|---|
 | Wolf | plains, forests, mountains and snow | 15% of your health |
 | Bear | forests | 30% of your health |
+| Polar bear | snow and frozen sea | 35% of your health |
+| Lion | savanna | 30% of your health |
 | Crocodile | rivers, swamps and jungle | 25% of your health |
 | Snake | deserts, savanna and jungle | 10% of your health, and poison |
 
@@ -183,7 +185,7 @@ All of them but the snake can make you bleed, so carry a bandage.
 - **Stay in the light.** They don't come near a campfire or a torch.
 - **Go indoors**, and close the gap behind you.
 - **Walk, don't run**, if they haven't seen you. They notice you from further away when you run.
-- **Run if they have.** On land, you can outrun all of them. If you only walk, a wolf or a bear will catch you.
+- **Run if they have.** On land, you can outrun all of them. If you only walk, most of them will catch you.
 - **Fight** only if you have to, with an axe. It does the most damage.
 
 ## Other Animals
@@ -202,6 +204,21 @@ Hold food an animal likes and right-click it. Feed two of the same kind and they
 | Chicken | seeds |
 | Deer | apples, carrots, berries |
 | Rabbit | carrots, berries |
+
+Every kind of place has animals of its own, so what you meet tells you where you are:
+
+![Caribou, moose, seal, horse, bison, monkey, zebra, giraffe, elephant, camel, llama and flamingo](faraway.png)
+
+| Place | Animals |
+|---|---|
+| Snow | caribou, arctic foxes, seals, penguins |
+| Forests | deer, foxes, wild boar, raccoons, and moose further north |
+| Plains | wild horses, bison, cows, sheep |
+| Savanna | zebras, giraffes, elephants, meerkats |
+| Deserts | camels, meerkats, lizards |
+| Jungle and swamps | monkeys, capybaras, frogs, turtles, flamingos |
+| Mountains | goats, llamas |
+| By the water | beavers, crabs, turtles |
 
 ## Mining
 
@@ -287,6 +304,21 @@ You can carry 9 different things. To carry more, wear something on your back: pr
 | Backpack | 27 | a fibre pouch and 8 wool |
 
 Put what you don't need in a chest.
+
+## Seasons
+
+![A tree in spring, summer, fall and winter](seasons.png)
+
+The year goes round as you play. You see it most in forests. Deserts and jungles stay nearly the same, and where it's cold there's snow all year.
+
+| Season | What changes |
+|---|---|
+| Spring | It rains a lot. Leaves grow back, and flowers come up. |
+| Summer | Warm, with clear days and some thunderstorms. This is when you see the most animals. |
+| Fall | Leaves turn and drop. It's windy, and often foggy. |
+| Winter | Rain falls as snow, and the trees are bare. Few animals are about: bears, snakes, hedgehogs and frogs sleep until spring. |
+
+Winter is much colder than summer, so make warm clothes before the snow comes.
 
 ## Weather
 

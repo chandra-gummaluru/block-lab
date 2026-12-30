@@ -470,20 +470,21 @@ class CircuitsTest(unittest.TestCase):
     def bus(self, x, z):
         return self.board.sim.read(self.board.built['wire_net'][(x, Y, z)])
 
+    def names(self, places):
+        return [self.name(*p).removeprefix('circuits:') for p in places]
+
     def test_splitter(self):
         # a 4-bit constant into the back of a splitter facing north: its bits come out in front, the highest on the
-        # left
+        # left. It's four blocks, put down in any order, whichever way you face for the later ones
         self.put((0, 2, 'const', N))
         self.board.set_params((0, Y, 2), v=0b1010, w=4)
         self.put((0, 1, 'wire', 0))
-        self.tick()
-        self.put((0, 0, 'splitter', N))
-        spec = self.answer_last({'n': 4})
-        self.assertEqual(spec['fields'][0]['value'], 4, 'it starts at the size of the wire behind it')
-        self.assertEqual(
-            [self.name(x, 0) for x in range(5)],
-            ['circuits:splitter_4', 'circuits:splitter_4_2', 'circuits:splitter_4_1', 'circuits:splitter_4_0', 'air'],
-        )
+        self.put((1, 0, 'splitter', N))
+        self.assertEqual(self.names([(1, 0)]), ['splitter_1'])
+        self.put((3, 0, 'splitter', N))
+        self.put((0, 0, 'splitter', S), (2, 0, 'splitter', E))
+        line = [(x, 0) for x in range(5)]
+        self.assertEqual(self.names(line), ['splitter_4', 'splitter_bit2', 'splitter_bit1', 'splitter_bit0', 'air'])
         self.put(*[(x, -1, 'cross', 0) for x in range(4)], *[(x, -2, 'lamp', N) for x in range(4)])
         self.tick()
         lit = lambda: [self.name(x, -2) == 'circuits:lamp_on' for x in range(4)]
@@ -495,27 +496,32 @@ class CircuitsTest(unittest.TestCase):
         self.board.set_params((0, Y, 2), v=0b0111)
         self.tick()
         self.assertEqual(lit(), [False, True, True, True])
-        # one built when every size looked the same still works
-        for x, i in ((1, 2), (2, 1), (3, 0)):
-            self.r.world.set_block(x, Y, 0, self.r.registry.B[f'circuits:splitter_bit{i}'], N)
+        # one taken off the end: the rest is a 3-bit one
+        self.r.handle(self.p, {'t': 'set', 'list': [[3, Y, 0, 'air', 0]]})
         self.tick()
-        self.assertEqual(lit(), [False, True, True, True])
-        # made smaller, then broken from the middle: all of it goes
-        self.use(1, 0)
-        self.answer_last({'n': 3})
-        self.tick()
-        self.assertEqual(
-            [self.name(x, 0) for x in range(4)],
-            ['circuits:splitter_3', 'circuits:splitter_3_1', 'circuits:splitter_3_0', 'air'],
-        )
+        self.assertEqual(self.names(line), ['splitter_3', 'splitter_bit1', 'splitter_bit0', 'air', 'air'])
         self.assertIn('not 3', self.board.describe((0, Y, 0))[-1])
+        # and one out of the middle leaves two
         self.r.handle(self.p, {'t': 'set', 'list': [[1, Y, 0, 'air', 0]]})
-        self.tick()
-        self.assertEqual([self.name(x, 0) for x in range(4)], ['air'] * 4)
+        self.assertEqual(self.names(line), ['splitter_1', 'air', 'splitter_1', 'air', 'air'])
+
+    def test_a_row_has_an_end(self):
+        self.put(*[(x, 0, 'splitter', N) for x in range(17)])
+        self.assertEqual(self.names([(0, 0), (15, 0), (16, 0)]), ['splitter_16', 'splitter_bit0', 'air'])
+        self.assertEqual(self.inbox.mods('back')[-1], {'item': 'circuits:splitter'})
+
+    def test_worlds_with_one_for_each_size(self):
+        w = self.r.world
+        w.edits_from_json(
+            {'0,0': [[5, 1 | N << 16], [6, 2 | N << 16]]}, ['air', 'circuits:splitter_3', 'circuits:splitter_3_1']
+        )
+        self.assertEqual(
+            [w.reg.blocks[v & 0xFFFF].name for v in w.edits[0, 0].values()],
+            ['circuits:splitter_3', 'circuits:splitter_bit1'],
+        )
 
     def test_combiner(self):
-        self.put((0, 0, 'combiner', N))
-        self.answer_last({'n': 3})
+        self.put(*[(x, 0, 'combiner', N) for x in range(3)])
         self.put(*[(x, 1, 'switch', N) for x in range(3)], (0, -1, 'wire', 0))
         self.tick()
         self.assertEqual(self.bus(0, -1), (0, 3))
@@ -523,32 +529,18 @@ class CircuitsTest(unittest.TestCase):
         self.use(2, 1)
         self.tick()
         self.assertEqual(self.bus(0, -1), (0b101, 3))
-        # no room to grow
-        self.put((3, 0, 'wire', 0))
-        self.use(0, 0)
-        self.answer_last({'n': 5})
-        self.assertIn('needs 4 empty blocks', self.inbox.mods('ask')[-1]['lines'][0])
-        self.tick()
-        self.assertEqual(self.bus(0, -1), (0b101, 3))
-        # and none to put one down: you get it back
-        self.put((5, 8, 'wire', 0), (4, 8, 'combiner', N))
-        self.assertEqual(self.name(4, 8), 'air')
-        self.assertEqual(self.inbox.mods('back')[-1], {'item': 'circuits:combiner'})
 
     def test_splitter_and_combiner_up_a_wall_and_in_a_chip(self):
         m = E | 1 << 2  # on the wall to the north, turned so its front points right: the row goes down
-        self.r.handle(self.p, {'t': 'set', 'list': [[0, Y + 5, 0, 'circuits:splitter', m]]})
-        self.answer_last({'n': 3})
+        self.r.handle(self.p, {'t': 'set', 'list': [[0, Y + 5 - i, 0, 'circuits:splitter', m] for i in range(3)]})
         self.assertEqual(
             [self.r.world.block_name(0, Y + 5 - i, 0) for i in range(3)],
-            ['circuits:splitter_3', 'circuits:splitter_3_1', 'circuits:splitter_3_0'],
+            ['circuits:splitter_3', 'circuits:splitter_bit1', 'circuits:splitter_bit0'],
         )
         # x[1:0] swapped, as a chip
         self.pin(0, 12, 'pin_in', N, 'x', 2)
-        self.put((0, 11, 'splitter', N))
-        self.answer_last({'n': 2})
-        self.put((0, 10, 'not', N), (1, 10, 'cross', 0), (0, 9, 'combiner', N))
-        self.answer_last({'n': 2})
+        self.put((0, 11, 'splitter', N), (1, 11, 'splitter', N))
+        self.put((0, 10, 'not', N), (1, 10, 'cross', 0), (0, 9, 'combiner', N), (1, 9, 'combiner', N))
         self.pin(0, 8, 'pin_out', N, 'y', 2)
         self.tick()
         self.chipper((0, Y, 7), 'flip')
