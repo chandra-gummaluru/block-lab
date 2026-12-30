@@ -265,6 +265,9 @@ function turned(boxes, f, flip) {
 
 export const lidsUp = new Set(); // 'x,y,z' of the chests that are open (boxes.js draws their lids)
 
+/** Which face is the front of a stair, going up from it: an index of FACES. */
+export const stairFront = meta => [4, 1, 5, 0][meta & 3];
+
 export function shapeBoxes(id, meta, x, y, z, at = getBlock) {
   switch (SHAPE[id]) {
     case 1:

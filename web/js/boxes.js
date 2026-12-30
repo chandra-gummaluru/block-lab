@@ -253,7 +253,7 @@ function volume(o, item, x, y, z, w, h, l) {
 }
 
 /** How much of the sky the block gets: what its own part of the chunk was drawn with. */
-function skyOf(x, y, z) {
+export function skyOf(x, y, z) {
   const ch = getChunk(x >> 4, z >> 4);
   const g = ch?.mesh?.geometry;
   if (!g) return null;

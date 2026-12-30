@@ -22,6 +22,7 @@ import {
   LEAFY,
   OPAQUE,
   SHAPE,
+  stairFront,
   SITS,
   SKY_PASS,
   sunk,
@@ -333,6 +334,48 @@ function buildMesh(ch) {
     out.lk[n * 4 + 1] = look[1];
     out.lk[n * 4 + 2] = look[2];
     out.lk[n * 4 + 3] = b * 255;
+  };
+  /** Ivy over the treads and risers of a stair: two layers of leaves, the outer one thinner. */
+  const creep = (def, x, y, z, boxes, front, col9) => {
+    const turn = (hash(X0 + x, y, Z0 + z, 95) * 16) | 0;
+    for (const b of boxes)
+      for (const f of [2, front]) {
+        const F = FACES[f];
+        const ax = F.n[0] ? 0 : F.n[1] ? 1 : 2;
+        const ua = F.u[0] ? 0 : 2;
+        const va = F.v[1] ? 1 : 2;
+        const sk = skyAt(x + F.n[0], y + F.n[1], z + F.n[2]);
+        for (let k = 0; k < 2; k++) {
+          const [u0, v0, u1, v1] = tileUV(def.ivy[k]);
+          const base = S.n;
+          dress(LOOK.leaves, x, y, z, f, true);
+          for (let i = 0; i < 4; i++) {
+            const c = [0, 1, 2].map(a => b[a + (F.o[a] + F.u[a] * CU[i] + F.v[a] * CV[i] ? 3 : 0)]);
+            let fu = F.u[ua] > 0 ? c[ua] : 1 - c[ua];
+            let fv = F.v[va] > 0 ? c[va] : 1 - c[va];
+            // not the same leaves on every one
+            if (turn & (1 << k)) fu = 1 - fu;
+            if (turn & (4 << k)) fv = 1 - fv;
+            c[ax] += F.n[ax] * [0.03, 0.095][k];
+            push(
+              S,
+              x + c[0],
+              y + c[1],
+              z + c[2],
+              u0 + (u1 - u0) * fu,
+              v0 + (v1 - v0) * fv,
+              k ? 1.15 : 0.9,
+              F.c[0] * tint[col9 + 3],
+              F.c[1] * tint[col9 + 4],
+              F.c[2] * tint[col9 + 5],
+              k * 0.12,
+              sk,
+            );
+          }
+          S.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+        }
+      }
+    plain();
   };
   // Mod blocks that aren't cubes. A plate is a low box; a wire is a thin strip that reaches toward its neighbours.
   // four corners and their uvs, wound to face outward
@@ -982,6 +1025,7 @@ function buildMesh(ch) {
               plain();
             }
           }
+          if (def.ivy) creep(def, x, y, z, boxes, stairFront(getM(x, y, z)), col9);
           settle(was, down);
           continue;
         }

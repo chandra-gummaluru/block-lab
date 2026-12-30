@@ -741,6 +741,16 @@ class HutTest(unittest.TestCase):
             any((r[0] + a, r[1], r[2] + b) in seen for a, b in ((1, 0), (-1, 0), (0, 1), (0, -1))), 'the robot'
         )
 
+    def test_the_roof_is_wood_with_ivy_on_part_of_it(self):
+        w = self.r.world
+        name = lambda x, y, z: w.reg.blocks[w.get_block(x, y, z)].name
+        roof = [name(x, 67 - abs(x), z) for x in range(-9, 0) for z in range(-32, -19)]
+        ivy = sum('_ivy' in n for n in roof)
+        self.assertGreater(sum(n.startswith('walnut_stairs') for n in roof), 0.85 * len(roof))
+        self.assertTrue(0.15 < ivy / len(roof) < 0.6, ivy)
+        # and it comes off as shingles
+        self.assertEqual(w.reg.blocks[w.reg.B['walnut_stairs_ivy']].drops[0][0], 'walnut_stairs')
+
     def test_the_way_out_to_the_deck_on_the_roof(self):
         """Along the loft, through the dormer's door and out: room to stand all the way, and something to stand on."""
         for x in range(-2, 8):

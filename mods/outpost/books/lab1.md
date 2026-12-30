@@ -19,7 +19,7 @@ The beacon light, the sensor, the tools and some torches are in the chest beside
 
 ## Your Outpost
 
-In the days after the crash, you threw together a small house by the lake from logs, turf and a scrap of the plane. This is what's where:
+In the days after the crash, you threw together a small house by the lake from logs, boards and a scrap of the plane. This is what's where:
 
 | Place | How to get there | What's there |
 |---|---|---|

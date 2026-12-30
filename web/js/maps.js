@@ -6,7 +6,8 @@ import { ICON_TINT, tileCanvas } from './icons.js';
 import { bigWindow } from './mods.js';
 import { net, send } from './net.js';
 import { player } from './player.js';
-import { scene } from './render.js';
+import { hungUp, scene } from './render.js';
+import { skyOf } from './boxes.js';
 
 // where the map blocks are; 'x,y,z' of a map's corner -> its picture on the wall; -> what the server said is on it
 const FAR = 28;
@@ -208,7 +209,7 @@ function drop(k) {
   hung.delete(k);
 }
 
-function hang({ at: [x, y, z], w, h, f }, m) {
+function hang({ at: [x, y, z], w, h, f }, m, sky) {
   const W = w - 2 / 16;
   const H = h - 2 / 16;
   const { c } = paint(m, 6, W / H);
@@ -218,7 +219,7 @@ function hang({ at: [x, y, z], w, h, f }, m) {
   t.anisotropy = 8;
   const o = new THREE.Mesh(
     new THREE.PlaneGeometry(W, H),
-    new THREE.MeshBasicMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -1 }),
+    hungUp(new THREE.MeshBasicMaterial({ map: t, polygonOffset: true, polygonOffsetFactor: -1 }), sky),
   );
   const a = (-f * Math.PI) / 2;
   const [rx, rz] = right(f);
@@ -260,8 +261,10 @@ export function updateMaps() {
     }
     const was = hung.get(k);
     if (was && was.userData.is === `${g.w},${g.h},${g.f}`) continue;
+    const sky = skyOf(...g.at);
+    if (sky === null) continue; // (the wall isn't drawn yet)
     drop(k);
-    hung.set(k, hang(g, m));
+    hung.set(k, hang(g, m, sky));
   }
   for (const k of [...hung.keys()]) if (!now.has(k)) drop(k);
 }

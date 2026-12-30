@@ -146,7 +146,9 @@ Smaller things that come with it:
 
 - **Ice** grows out from the shore in winter. It's only drawn on: the water under it is still water, so you fall through, and labs that
   use the lake work as before.
-- **Geese** fly south in the fall and north in early spring. Everyone in a world sees the same flock.
+- **Geese** fly south in the fall and north in early spring, in any world with seasons. When they come, where, how many and in what shape is
+  random (`web/js/geese.js`), a flock every few minutes or so, and everyone in a world sees the same one.
+- **Ivy** (`walnut_stairs_ivy`, `walnut_stairs_ivy_thin`) grows over a wooden roof. It turns in the fall and is bare in winter like the trees.
 - **Northern lights** on clear winter nights, and all year where it's always cold. Look north.
 - **Mist** lies over the water in the morning, most of it in spring and fall.
 - **Footprints** in snow, sand and mud, of people and animals. They fade in about three minutes, sooner when it snows, and aren't saved.

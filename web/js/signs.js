@@ -2,7 +2,8 @@
 // are kept by the server with the world; here each sign near you gets a small picture of them on its board.
 import * as THREE from 'three';
 import { BLOCKS, conduits, getBlock, getMeta, hooks, plateAxes } from './engine.js';
-import { scene } from './render.js';
+import { hungUp, scene } from './render.js';
+import { skyOf } from './boxes.js';
 import { player } from './player.js';
 import { ask } from './mods.js';
 import { send } from './net.js';
@@ -84,20 +85,24 @@ function hide(k) {
   }
 }
 
+const lettering = map =>
+  new THREE.MeshBasicMaterial({
+    map,
+    transparent: true,
+    alphaTest: 0.35,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+
 function show(k, x, y, z, meta) {
   const def = BLOCKS[getBlock(x, y, z)];
   const kind = KINDS[def.sign];
   const stands = kind === KINDS.true && meta & 8;
-  const m = new THREE.Mesh(
-    boards[def.sign],
-    new THREE.MeshBasicMaterial({
-      map: picture(words.get(k), kind),
-      transparent: true,
-      alphaTest: 0.35,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-    }),
-  );
+  const sky = skyOf(x, y, z);
+  if (sky === null) return; // (what it's on isn't drawn yet)
+  const mat = lettering(picture(words.get(k), kind));
+  // a meter's figures light up by themselves
+  const m = new THREE.Mesh(boards[def.sign], kind === KINDS.meter ? mat : hungUp(mat, sky));
   // its back is toward -z, turned f quarter turns
   const f = meta & 3;
   const up = (stands ? 11 : kind.up) / 16;
@@ -164,16 +169,9 @@ function updatePlates() {
         if (names.get(id)?.userData.was === was) continue;
         if (names.has(id)) drop(id, names.get(id));
         const { n, r, u } = plateAxes(+side, turn);
-        const m = new THREE.Mesh(
-          boards.cover,
-          new THREE.MeshBasicMaterial({
-            map: picture(name, KINDS.cover),
-            transparent: true,
-            alphaTest: 0.35,
-            polygonOffset: true,
-            polygonOffsetFactor: -1,
-          }),
-        );
+        const sky = skyOf(c.x + n[0], c.y + n[1], c.z + n[2]);
+        if (sky === null) continue;
+        const m = new THREE.Mesh(boards.cover, hungUp(lettering(picture(name, KINDS.cover)), sky));
         const at = i => [c.x, c.y, c.z][i] + 0.5 + n[i] * (0.5 + 0.55 / 16) + (u[i] * 4.5) / 16;
         m.quaternion.setFromRotationMatrix(
           new THREE.Matrix4().makeBasis(new THREE.Vector3(...r), new THREE.Vector3(...u), new THREE.Vector3(...n)),

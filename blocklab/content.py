@@ -517,6 +517,8 @@ def build(reg):
     g.farming()
     g.kitchen()
     g.homely()
+    g.ivy()
+    # (what's new goes last: the numbers of the ones before it stay the same)
     return g
 
 
@@ -825,6 +827,22 @@ class _Gen:
         self.block('turf', 'Turf', tex, **kw)
         self.block('turf_slab', 'Turf Slab', tex, shape='slab', **kw)
         self.block('turf_stairs', 'Turf Stairs', tex, shape='stairs', **kw)
+
+    # ----- ivy over a wooden roof: thick, or a few stems of it. It turns with the seasons, and comes off with the
+    # shingles under it -----
+    def ivy(self):
+        wood = {'pattern': 'planks', 'color': next(w[4] for w in WOODS if w[0] == 'walnut')}
+        for name, disp, near in (('ivy', 'Ivy', 'ivy'), ('ivy_thin', 'Young Ivy', 'ivy_thin')):
+            self.block(
+                f'walnut_stairs_{name}',
+                f'Walnut Stairs with {disp}',
+                {'top': wood, 'side': wood, 'ivy': f'tile:{near}', 'ivy_thin': 'tile:ivy_thin'},
+                shape='stairs',
+                hardness=2,
+                tool='axe',
+                drops=[['walnut_stairs', 1, 1, 1], ['plant_fiber', 1, 1, 0.5]],
+            )
+            self.reg.items[f'walnut_stairs_{name}']['state'] = 'walnut_stairs'
 
     # ----- wool and carpets, glass and panes, dyed in the vat or coloured in the furnace -----
     def wool_and_glass(self):

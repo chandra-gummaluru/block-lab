@@ -893,6 +893,38 @@ tile('young_fir', g => {
   );
 });
 
+// ivy over shingles: small three-lobed leaves on a few stems, in greys like the other leaves (the game colours them)
+const LEAF = ['.n.', 'hnm', '.k.'];
+const ivy = many => (g, r) => {
+  g.clearRect(0, 0, S, S);
+  const dot = (x, y, c) => px(g, (x + S) % S, (y + S) % S, c);
+  for (let i = 0; i < 3; i++) {
+    let x = ri(r, S);
+    for (let y = 0; y < S; y++) {
+      dot(x, y, '#7a7a74');
+      if (r() < 0.4) x += r() < 0.5 ? 1 : -1;
+    }
+  }
+  for (let i = 0; i < many; i++) {
+    const [x, y] = [ri(r, S), ri(r, S)];
+    const dark = r() < 0.4;
+    LEAF.forEach((row, b) =>
+      [...row].forEach((c, a) => {
+        if (c !== '.')
+          dot(
+            x + a,
+            y + b,
+            { h: '#dadad6', n: '#b8b8b4', m: '#a0a09b', k: '#74746f' }[
+              dark && c === 'h' ? 'n' : dark && c === 'n' ? 'm' : c
+            ],
+          );
+      }),
+    );
+  }
+};
+tile('ivy', ivy(38));
+tile('ivy_thin', ivy(13));
+
 tile('moss', (g, r) => {
   fill(g, '#5f8a45');
   for (let i = 0; i < 46; i++) {
@@ -1625,6 +1657,8 @@ export function resolveTiles(b) {
     b.paint = [b.model.paint, b.model.headPaint || b.model.paint].map(l => l.map(n => id(t[n])));
   // a trapdoor with more of the same door on its left (1), its right (2) or both
   if (t.join_l) b.joined = ['side', 'join_l', 'join_r', 'join_lr'].map(n => id(t[n]));
+  // what grows over it: the picture close to it, and the one a little further off
+  if (t.ivy) b.ivy = [id(t.ivy), id(t.ivy_thin)];
   b.log = /(^|_)log$/.test(b.name); // can lie on its side (meshing.js)
   if (b.facing && typeof t !== 'string') {
     // rtiles[d]: the tile on each face (+x, -x, +y, -y, +z, -z) when the front points north, east, south or west

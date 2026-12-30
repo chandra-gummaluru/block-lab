@@ -696,9 +696,9 @@ def build(site):
     )
 
     # =====
-    # the hut: a frame of dark logs filled in with light boards, on a course of fieldstone, under a roof of turf that
-    # comes down to the ground
-    x0, x1, z0, z1 = -5, 5, -32, -20  # the room's walls, with turf banked up outside the long ones
+    # the hut: a frame of dark logs filled in with light boards, on a course of fieldstone, under a roof of walnut
+    # shingles that comes down to the ground, with ivy growing up it
+    x0, x1, z0, z1 = -5, 5, -32, -20  # the room's walls, with earth banked up outside the long ones
     top = lambda x: 67 - abs(x)  # the roof's height
     north, south = z0 - 1, z1 + 1  # the eaves
     # a post, and beams that lie east to west and north to south
@@ -734,6 +734,24 @@ def build(site):
             return STONE()
         return ALONG if y == 61 else LOG if z in (-30, -26, -22) else BOARDS
 
+    # The ivy comes up from the ground: thick at the back corners, by the front on the left and round the chimney, a few
+    # stems of it in between, some of them all the way to the ridge
+    twig = random.Random(4)
+    stems = {(side, z): twig.choice((0, 0, 0, 0, 0, 2, 3, 6)) for side in (-1, 1) for z in range(north, south + 1)}
+
+    def ivy(x, y, z):
+        side = -1 if x < 0 else 1
+        clump = lambda z0, high, wide: high * max(0, 1 - abs(z - z0) / wide)
+        reach = (
+            max(clump(-33, 8, 4.5), clump(-19, 6, 3.2)) if side < 0 else max(clump(-33, 7, 4.5), clump(-27, 2.5, 2))
+        ) + twig.uniform(-0.8, 0.8)
+        up = y - 57
+        if side < 0 and abs(z + 25) < 2 and 59 < y < 65 and twig.random() < 0.6:
+            return '_ivy' if twig.random() < 0.5 else '_ivy_thin'
+        if up < reach:
+            return '_ivy' if twig.random() < 0.85 else '_ivy_thin'
+        return '_ivy_thin' if up < reach + 1.2 or up <= stems[side, z] else ''
+
     for x in range(-9, 10):
         for z in range(north, south + 1):
             t = top(x)
@@ -747,17 +765,11 @@ def build(site):
                 if y > t:
                     b = ('air', 0)
                 elif y == t:
-                    b = (
-                        ALONG
-                        if x == 0
-                        else ('walnut_stairs', up)
-                        if eave or y > 60 + 3.6 * noise(z, x * 9, 5)
-                        else ('spruce_stairs', up)
-                        if z in (-30, -26, -22)
-                        else ('turf', 0)
-                        if rnd.random() < 0.05
-                        else ('turf_stairs', up)
-                    )  # shingles, and the bank grown up over the foot of them, between the ribs
+                    b = ALONG if x == 0 else ('walnut_stairs' + ivy(x, y, z), up)
+                    # (chances not taken any more: without them everything that's placed after this would move)
+                    if x and not eave and y <= 60 + 3.6 * noise(z, x * 9, 5) and z not in (-30, -26, -22):
+                        if rnd.random() < 0.05:
+                            pick('flower_yellow', 'flower_red', 'flower_blue', 'tall_grass', 'fern')
                 elif eave:
                     b = ('air', 0)
                 elif z in (z0, z1):
@@ -777,12 +789,23 @@ def build(site):
                     if north + 1 < z < z1 and not eave and y < min(t, 61) and (abs(x) > x1 or z < z0)
                     else s.solid
                 ).add((x, y, z))
-            if s.get(x, t, z) == 'turf':
-                s.set(x, t + 1, z, pick('flower_yellow', 'flower_red', 'flower_blue', 'tall_grass', 'fern'))
     # the ridge
     for z in range(north - 1, south + 2):
         s.set(0, 67, z, *ALONG)
         s.set(0, 68, z, 'walnut_slab')
+    # vines hanging from the edge of the roof at either end, clear of the windows
+    for x, z, n in (
+        (-7, south, 1),
+        (-6, south, 2),
+        (6, south, 2),
+        (7, south, 1),
+        (-4, north, 2),
+        (-5, north, 3),
+        (5, north, 2),
+    ):
+        for y in range(top(x) - 1, top(x) - 1 - n, -1):
+            if s.get(x, y, z) == 'air':
+                s.set(x, y, z, 'vine')
     # the stove's pipe, up to a chimney
     for y in range(59, 62):
         s.set(-4, y, -25, 'basalt_brick_wall')
@@ -2135,6 +2158,15 @@ def build(site):
         ):
             for q in range(low, y + 1):
                 s.set(x, q, z, 'air')
+    # bushes that have grown up against the hut, over the foot of its roof at three of the corners
+    for side, z, high in (
+        (-1, -32, 3), (-1, -31, 3), (-1, -30, 1), (-1, -29, 1), (-1, -22, 1), (-1, -21, 2),
+        (1, -32, 3), (1, -31, 1), (1, -30, 1),
+    ):  # fmt: skip
+        for x, y in ((10, s.H(10 * side, z) + 1), (9, 59), (8, 60))[:high]:
+            b = s.w.reg.blocks[s.w.get_block(side * x, y, z)]
+            if y < 61 and (not b.id or b.cross):
+                s.set(side * x, y, z, 'leaves')
     tidy(s)
     return {'laid': laid, 'robot': (rx, ry, rz), 'filter': (ix, f + 1, fz), 'intake': (ix, LAKE, iz)}
 

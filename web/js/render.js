@@ -61,6 +61,38 @@ export const lightCountU = { value: 0 };
 export const dayU = { value: 1 };
 const FLOW = ((0.5 * 16) / atlasCanvas.width).toFixed(8); // half a tile, as part of the whole atlas
 
+/** The end of a fragment shader: daylight, less of it where little sky is seen, and the warm light of what burns nearby. */
+const lightOn = lamps => `
+      float tl = 0.0;
+      ${
+        lamps
+          ? `float near = 1.0;      // the nearest light, as part of its reach, squared (w: 1 / reach squared)
+      for (int i = 0; i < ${MAX_LIGHTS}; i++) { if (i >= uLightCount) break; vec3 to = vWorld - uLights[i].xyz; near = min(near, dot(to, to) * uLights[i].w); }
+      tl = 1.0 - sqrt(near); tl = tl * tl * (3.0 - 2.0 * tl);`
+          : ''
+      }
+      float lit = uDay * mix(${SKY_MIN.toFixed(2)}, 1.0, vSky * vSky * (3.0 - 2.0 * vSky));   // shaded places get less daylight
+      outgoingLight *= vec3(lit) + vec3(1.0, 0.8, 0.55) * tl * (1.05 - lit);`;
+
+const LIGHTS = `uniform vec4 uLights[${MAX_LIGHTS}];\nuniform int uLightCount;\nuniform float uDay;\nvarying vec3 vWorld;\n`;
+
+/** For a picture that hangs on something (a map, the words on a sign): as light or dark as the wall there. sky: how much of the sky it gets. */
+export function hungUp(mat, sky) {
+  mat.customProgramCacheKey = () => 'hung';
+  mat.onBeforeCompile = sh => {
+    Object.assign(sh.uniforms, { uLights: lightU, uLightCount: lightCountU, uDay: dayU, uSky: { value: sky } });
+    sh.fragmentShader = `${LIGHTS}uniform float uSky;\n#define vSky uSky\n${sh.fragmentShader.replace(
+      '#include <opaque_fragment>',
+      `${lightOn(true)}\n#include <opaque_fragment>`,
+    )}`;
+    sh.vertexShader = `varying vec3 vWorld;\n${sh.vertexShader.replace(
+      '#include <project_vertex>',
+      '#include <project_vertex>\nvWorld = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+    )}`;
+  };
+  return mat;
+}
+
 export function addSway(mat, body, lamps = true) {
   mat.customProgramCacheKey = () => `${body} ${lamps}`;
   mat.onBeforeCompile = sh => {
@@ -78,24 +110,14 @@ export function addSway(mat, body, lamps = true) {
         uCell: { value: [CELL, GUT] },
       });
     sh.fragmentShader =
-      `uniform vec4 uLights[${MAX_LIGHTS}];\nuniform int uLightCount;\nuniform float uDay;\nvarying vec3 vWorld;\nvarying float vSky;\n` +
+      `${LIGHTS}varying float vSky;\n` +
       SEASON_COLOURS +
       (wind ? '' : 'uniform vec3 uHole;\n') +
       sh.fragmentShader
         .replace('#include <alphatest_fragment>', `${wind ? SEASON_PAINT : ICE_PAINT}\n#include <alphatest_fragment>`)
         .replace(
           '#include <opaque_fragment>',
-          `
-      float tl = 0.0;
-      ${
-        lamps
-          ? `float near = 1.0;      // the nearest light, as part of its reach, squared (w: 1 / reach squared)
-      for (int i = 0; i < ${MAX_LIGHTS}; i++) { if (i >= uLightCount) break; vec3 to = vWorld - uLights[i].xyz; near = min(near, dot(to, to) * uLights[i].w); }
-      tl = 1.0 - sqrt(near); tl = tl * tl * (3.0 - 2.0 * tl);`
-          : ''
-      }
-      float lit = uDay * mix(${SKY_MIN.toFixed(2)}, 1.0, vSky * vSky * (3.0 - 2.0 * vSky));   // shaded places get less daylight
-      outgoingLight *= vec3(lit) + vec3(1.0, 0.8, 0.55) * tl * (1.05 - lit);
+          `${lightOn(lamps)}
       #include <opaque_fragment>`,
         );
     sh.vertexShader =
