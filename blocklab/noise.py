@@ -5,6 +5,7 @@ _v that works on whole numpy arrays at once (used to generate a chunk's 256 colu
 The arithmetic copies the original JavaScript exactly (32-bit integer hashing, the same order of floating-point
 operations), so a seed makes the same world it always has.
 """
+
 import math
 import numpy as np
 
@@ -21,7 +22,9 @@ def hash3(x, y, z, s):
 
 
 def hash3_v(x, y, z, s):
-    x = np.asarray(x, dtype=np.int64); y = np.asarray(y, dtype=np.int64); z = np.asarray(z, dtype=np.int64)
+    x = np.asarray(x, dtype=np.int64)
+    y = np.asarray(y, dtype=np.int64)
+    z = np.asarray(z, dtype=np.int64)
     s = np.int64(s) if np.isscalar(s) else np.asarray(s, dtype=np.int64)
     h = ((x * 374761393) & M32) ^ ((y * 668265263) & M32) ^ ((z * 1274126177) & M32) ^ ((s * 1442695041) & M32)
     h = ((h ^ (h >> 13)) * 1274126177) & M32
@@ -93,7 +96,9 @@ def fbm2(x, z, octaves, s):
     total, amp, f, norm = 0.0, 1.0, 1.0, 0.0
     for i in range(octaves):
         total += noise2(x * f, z * f, s + i * 101) * amp
-        norm += amp; amp *= 0.5; f *= 2
+        norm += amp
+        amp *= 0.5
+        f *= 2
     return total / norm
 
 
@@ -101,7 +106,9 @@ def fbm2_v(x, z, octaves, s):
     total, amp, f, norm = 0.0, 1.0, 1.0, 0.0
     for i in range(octaves):
         total = total + noise2_v(x * f, z * f, s + i * 101) * amp
-        norm += amp; amp *= 0.5; f *= 2
+        norm += amp
+        amp *= 0.5
+        f *= 2
     return total / norm
 
 
@@ -126,7 +133,7 @@ class Rng:
 
     def get_state(self):
         a = self.state
-        return a - 0x100000000 if a & 0x80000000 else a   # as a signed 32-bit number, like the JavaScript saves
+        return a - 0x100000000 if a & 0x80000000 else a  # as a signed 32-bit number, like the JavaScript saves
 
     def set_state(self, s):
         self.state = int(s) & M32

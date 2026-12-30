@@ -9,7 +9,7 @@ def setup(api):
 
     @api.command('hello', 'Say hello (and count how many times)')
     def hello(args, ctx):
-        api.data['count'] = api.data.get('count', 0) + 1   # api.data is saved with the world
+        api.data['count'] = api.data.get('count', 0) + 1  # api.data is saved with the world
         return f'Hello, {ctx.player.name}! (said {api.data["count"]} times in this world)'
 
     @api.on('player_join')

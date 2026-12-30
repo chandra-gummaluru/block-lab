@@ -14,16 +14,32 @@ everyone.
 ## Python: `blocklab/`
 
 ```
-__main__.py   command line: python -m blocklab [--host] ...
-server.py     aiohttp: serves web/, a WebSocket per browser, the title screen (lobby), the 20 Hz clock, autosave
-room.py       one open world and its players: chunk streaming, block changes, commands, time, weather, saving
-world.py      a world: chunks, saved changes (edits), set_block, update queue, scheduled and random ticks
-worldgen.py   terrain, biomes, caves, ores, trees, plants (numpy for whole chunks at once)
-noise.py      seeded noise and random numbers, bit-identical to the original JavaScript
-rules.py      built-in block rules: water, falling sand, plants needing ground, grass spreading, berries
-registry.py   blocks, items and recipes, loaded from data/*.json and extended by mods
-mods.py       finding and loading mods, and the API they get
-data/         blocks.json, items.json, recipes.json, biomes.json: the definitions (block ids follow the order)
+__main__.py    command line: python -m blocklab [--host | --course DIR | --courses DIR] ...
+server.py      aiohttp: serves web/, a WebSocket per browser, the title screen (lobby), the 20 Hz clock, autosave
+room.py        one open world and its players: chunk streaming, block changes, commands, time, weather, saving
+
+  the world
+world.py       chunks, saved changes (edits), set_block, update queue, scheduled and random ticks
+worldgen.py    terrain, biomes, caves, ores, trees, plants (numpy for whole chunks at once)
+noise.py       seeded noise and random numbers
+land.py        landscapes laid over the ordinary terrain (the world setting 'land')
+rules.py       built-in block rules: water, falling sand, plants needing ground, grass spreading, berries
+wildlife.py    the animals, the same ones for everybody in a shared world
+fires.py       campfires burn wood               kitchen.py   counter, stove and oven
+plates.py      pressure plates and doors         veins.py     ore grows back
+maps.py        maps on the wall                  books.py     books, bookshelves, and when chapters open
+
+  what there is
+registry.py    blocks, items and recipes: loaded from data/, extended by content.py and mods, sent to every browser
+content.py     families of materials (woods, stones, metals, colours), furniture, and how they're made
+kit.py         how circuit parts, sensors and machines are drawn, for mods
+mods.py        finding and loading mods, and the API they get
+data/          blocks.json, items.json, recipes.json, biomes.json (block ids follow the order)
+guide/         the Survival Guide and its pictures
+
+  a course
+course.py      who may sign in, the worlds, groups and their copies, schedules, permissions
+emails.py      sign-in codes and invites
 ```
 
 A block rule is a function `rule(world, x, y, z)` attached to a block. `World.set_block` records the change,
@@ -31,7 +47,7 @@ queues updates for the block and its six neighbours, and tells listeners (the ro
 Each tick the world runs scheduled ticks that are due, then queued updates; the room adds a few random ticks
 around each player.
 
-Chunk cell `i = x + z*16 + y*256`. Saved changes are `{chunk: {cell: id | meta << 8}}`; world files also store
+Chunk cell `i = x + z*16 + y*256`. Saved changes are `{chunk: {cell: id | meta << 16}}`; world files also store
 block names, so ids are translated if the block list changes.
 
 ## Browser: `web/`
@@ -39,27 +55,45 @@ block names, so ids are translated if the block list changes.
 Plain JavaScript modules, loaded directly (no build). Three.js is in `web/vendor/`.
 
 ```
+index.html        every screen, hidden until it's needed      style.css   how they look
+
+  the world, and drawing it
 js/engine.js      the browser's copy of the world: definitions and chunks from the server, getBlock, setBlock
+js/state.js       what more than one module changes (G)
+js/textures.js    the 16x16 tiles, drawn by code, and the picture they're all on
+js/icons.js       pictures of items
+js/meshing.js     chunks into triangles, sky light, which chunks to ask the server for
+js/render.js      scene, materials, sky, lights
+js/weather.js     clear, cloudy, windy, fog, drizzle, rain, storm (as the server says)
+js/effects.js     flames, smoke, leaves, fireflies
+js/animals.js     how animals look; playing alone, they live here       js/critters.js   the server's animals
+js/bodies.js      machines that turn or travel, for mods
+js/boxes.js       what's on shelves and counters, chest lids            js/signs.js      what's written on signs
+js/maps.js        maps on the wall
+
+  you
+js/physics.js     collisions                      js/player.js        movement, swimming, flying
+js/interaction.js mining, placing, using          js/fittings.js      conduits and cover plates
+js/inventory.js   what you carry                  js/hand.js          what's in your hand
+js/survival.js    health, hunger, warmth...       js/ui.js            the screens, keyboard and mouse
+js/book.js        a book with pages that turn     js/books.js         the books of a world
+js/tutorial.js    the tutorial                    js/meadow.js        the place it's in
+
+  the rest
+js/save.js        title screen, entering and leaving worlds, saving your own things to the server
+js/staff.js       a course's staff pages
 js/net.js         the connection: messages in order, chunks, other players, chat, entering a world
-js/save.js        title screen, entering and leaving worlds, saving your player's own state to the server
 js/mods.js        mods' browser halves (client.js): panels, keys, messages
-js/textures.js    the hand-drawn 16x16 tiles, the texture atlas, texture packs, mod block textures
-js/icons.js       inventory icons
-js/meshing.js     chunk meshes, sky light, which chunks to ask the server for
-js/render.js      scene, sky, lights          js/weather.js   clear, cloudy, windy, fog, drizzle, rain, storm (as the server says)
-js/physics.js     collisions                  js/player.js    movement, swimming, flying
-js/animals.js     animals (playing alone they live here)
-js/effects.js     flames, smoke, leaves, fireflies        js/critters.js  the server's animals
-js/boxes.js       what's on shelves and counters, chest lids
-js/inventory.js, interaction.js, survival.js, ui.js     what the player does and sees
-js/scripting.js, api.js                                 the script console and window.game
+js/scripting.js, api.js     the script console and window.game
 js/loop.js        20 Hz ticks for the player, drawing every frame
 js/main.js        connects the pieces
 ```
 
-Modules import the one before them first (state, textures, icons, meshing, render, weather, physics, player,
-animals, inventory, interaction, survival, ui, save, scripting, loop, api, net, mods), so they load in a fixed
-order. A module may use a later module's exports only inside functions.
+The modules load in a fixed order: many import the one before them first (marked "load order"). A module may use a
+later module's exports only inside functions.
+
+The code is laid out by tools, 120 characters wide: `ruff format` (keeping the quotes as they are) for Python, and
+Prettier (single quotes, `arrowParens: avoid`) for JavaScript.
 
 ## Messages
 

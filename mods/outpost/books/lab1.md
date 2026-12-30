@@ -34,7 +34,7 @@ In the days after the crash, you threw together a small house by the lake from l
 | The yard | the path along the shore | A gravelly clearing by the water, with the fishing machine on the point in front of it. |
 | The cave | the path from the front door, past the greenhouse | A dark opening at the foot of a rocky hill. It goes a long way down, so bring a torch. |
 
-To see where everything is, right-click the map in the house. The red arrow is you.
+To see where everything is, right-click the map in the house. The white marker is you.
 
 There's nothing else here but the lake for water, and the forest all around for wood and food.
 

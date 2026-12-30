@@ -118,7 +118,7 @@ On the title screen, pick **Staff** and sign in with your email and password. Do
 ## 5. Worlds and groups
 
 As the owner, press **+ New world** on the left: give it a name (e.g. `Lab 1: Logic gates`) and pick normal,
-flat or empty, or **From a world file** to start from a world you built playing alone (pause menu, World file).
+flat or empty, or **From a world file** to start from a world you built playing alone (it's in the `worlds` folder).
 
 New worlds start **hidden** from students. Use **Edit template** on the **World** tab to go into the template and build the lab (place the
 circuits, signs and so on). Then put students in groups on the world's **Groups** tab:
@@ -148,7 +148,7 @@ can't join that world and are told to contact course staff. Anyone you put in a 
 on the roster file. When the groups are ready, open the **World** tab, turn on **Students can see this world** and save.
 
 A world can be used for more than one lab. Groups keep their copies, so work carries over between labs. If a later lab
-needs different groups, make a second world from the same template (save it as a world file and use **From a world
+needs different groups, make a second world from the same template (it's `template.json`, in the world's folder in the course folder: use **From a world
 file**) and give it its own groups.
 
 ## World settings: when students can play, and what they can do

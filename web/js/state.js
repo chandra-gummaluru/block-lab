@@ -1,67 +1,84 @@
-// Game state shared between modules. Anything more than one module changes lives here, read and written as G.name.
-export const G = {
-  animalIds: 0,   // was in animals.ts
-  target: null,   // was in interaction.ts
-  targetAnimal: null,   // was in interaction.ts
-  mining: null,   // was in interaction.ts
-  prevAttack: false,   // was in interaction.ts
-  inv: new Array(36).fill(null),   // 0-8 hotbar, 9-35 backpack (usable only up to the worn pack's size)
-  equip: { head: null, body: null, legs: null, feet: null, back: null, left: null },   // what you wear, and your left hand
-  selected: 0,   // was in inventory.ts
-  invDirty: true,   // was in inventory.ts
-  cursor: null,   // was in inventory.ts
-  craft: [],   // was in inventory.ts
-  craftSize: 2,   // was in inventory.ts
-  acc: 0,   // was in loop.ts
-  simFrozen: false,   // was in loop.ts
-  simSpeed: 1,   // was in loop.ts
-  RENDER_DIST: 5,   // was in meshing.ts
-  mode: 'survival',   // was in player.ts
-  spawn: [0.5, 60, 0.5],   // was in player.ts
-  control: null,   // was in player.ts
-  dayTime: 0.05,   // was in render.ts
-  flash: 0,   // was in render.ts
-  regenT: 0,   // was in survival.ts
-  starveT: 0,   // was in survival.ts
-  drownT: 0,   // was in survival.ts
-  survT: 0,   // was in survival.ts
-  nightSpawnT: 0,   // was in survival.ts
-  state: 'title',   // was in ui.ts
-  lastBars: '',   // was in ui.ts
-  soundOn: true,
-  away: null,   // the player is in the tutorial, which is only in this browser (net.js: stepOut)
-  online: false,   // connected to a multiplayer server (see net.ts)   // was in weather.ts
-}
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
- ;
-
+// What more than one module changes lives here, read and written as G.name.
 export const EQUIP_SLOTS = ['head', 'body', 'legs', 'feet', 'back', 'left'];
 export const emptyEquip = () => Object.fromEntries(EQUIP_SLOTS.map(k => [k, null]));
+
+export const G = {
+  // ----- the game -----
+  /** What's on: 'title', 'playing', 'paused', 'inventory', 'station', 'console', 'dead'... */
+  state: 'title',
+  /** 'survival' or 'creative' */
+  mode: 'survival',
+  /** Connected to a server. */
+  online: false,
+  /** What a course world lets you do; null outside a course, and for staff. */
+  rules: null,
+  /** In the tutorial, which is only in this browser (net.js: stepOut). */
+  away: null,
+  soundOn: true,
+
+  // ----- what you carry -----
+  /** 0 to 8 are the hotbar, 9 to 35 the backpack (as far as the one you wear goes). */
+  inv: new Array(36).fill(null),
+  /** What you wear, and what's in your left hand. */
+  equip: emptyEquip(),
+  /** Which hotbar slot is in your right hand. */
+  selected: 0,
+  /** What the pointer is holding while a window is open. */
+  cursor: null,
+  /** Something you carry changed: draw it again. */
+  invDirty: true,
+  /** The needs as they were last drawn, so that they're drawn only when they change. */
+  lastBars: '',
+  /** The chest or machine that's open: what's in it. */
+  box: null,
+  boxName: null,
+  /** What's in the crafting squares, and how many they are across. */
+  craft: [],
+  craftSize: 2,
+
+  // ----- where you look and what you do -----
+  /** The block, and the animal, you look at. */
+  target: null,
+  targetAnimal: null,
+  /** The block you're breaking, and how far. */
+  mining: null,
+  /** The torch in your hand: how much of it is left, 0 for none. */
+  torch: 0,
+  /** The left button was down the last time we looked. */
+  prevAttack: false,
+  /** The item being placed, when the block it becomes has another name. */
+  placing: null,
+  /** What mods do when you use an item: name -> function. */
+  itemUse: new Map(),
+  /** What a script holds down instead of the keyboard (api.js). */
+  control: null,
+  /** Where you start, and start again. */
+  spawn: [0.5, 60, 0.5],
+  /** Your first place still has to be moved to solid ground, once that part of the world is here. */
+  safeSpawn: false,
+
+  // ----- time -----
+  /** 0 is sunrise, 0.5 is sunset. */
+  dayTime: 0.05,
+  /** Time that's still to be worked through, in fixed steps. */
+  acc: 0,
+  simFrozen: false,
+  simSpeed: 1,
+  /** Seconds since you last healed, went hungry, ran out of air, and warmed up or cooled down; and since animals last came out at night. */
+  regenT: 0,
+  starveT: 0,
+  drownT: 0,
+  survT: 0,
+  nightSpawnT: 0,
+
+  /** The reminders you've had already (tutorial.js). */
+  told: [],
+
+  // ----- the picture -----
+  /** How far you see, in chunks. */
+  RENDER_DIST: 5,
+  /** Lightning, from 1 down to 0. */
+  flash: 0,
+  /** The number the next animal gets. */
+  animalIds: 0,
+};

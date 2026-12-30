@@ -4,6 +4,7 @@ block changes, runs the block rules, time of day and weather, chat commands and 
 The room is plain Python with no networking: each player has a send(message) function (the server puts one
 on every WebSocket; tests use a list). Messages are dicts (sent as JSON) or bytes (chunks).
 """
+
 import json
 import math
 import os
@@ -21,23 +22,48 @@ from .wildlife import Wildlife
 from .fires import Fires
 from .veins import Veins
 from .maps import Maps
-from .world import World, make_world, DEFAULT_SETTINGS
-from .worldgen import CHUNK, HEIGHT, LAYER
+from .world import World, DEFAULT_SETTINGS
+from .worldgen import HEIGHT
 from .mods import ModHost, find_mods, ModError
 from . import rules
 
 PROTOCOL_VERSION = 2
-TICK = 0.05                    # seconds per tick: 20 ticks per second
-DAY_LENGTH = 600               # seconds for a whole day and night
+TICK = 0.05  # seconds per tick: 20 ticks per second
+DAY_LENGTH = 600  # seconds for a whole day and night
 COLORS = ['#e0546a', '#3d8ee8', '#f2b33d', '#46a35a', '#9b6ad6', '#e07a3c', '#2fb3a6', '#d65aa6']
-WEATHER_TIMES = {'clear': (180, 480), 'cloudy': (80, 200), 'windy': (80, 200), 'fog': (90, 200), 'drizzle': (60, 180), 'rain': (60, 180), 'storm': (40, 100)}      # how long each lasts, in seconds
+# how long each lasts, in seconds
+WEATHER_TIMES = {
+    'clear': (180, 480),
+    'cloudy': (80, 200),
+    'windy': (80, 200),
+    'fog': (90, 200),
+    'drizzle': (60, 180),
+    'rain': (60, 180),
+    'storm': (40, 100),
+}
 # what comes after it, and how likely
-WEATHER_NEXT = {'clear': {'cloudy': 5, 'windy': 3, 'fog': 2, 'drizzle': 1, 'rain': 3, 'storm': 1}, 'cloudy': {'rain': 6, 'drizzle': 4, 'storm': 3, 'windy': 1, 'clear': 2}, 'storm': {'rain': 2, 'clear': 3, 'windy': 1},
-                'rain': {'clear': 5, 'drizzle': 2, 'cloudy': 1, 'fog': 1, 'storm': 1}, 'drizzle': {'clear': 4, 'rain': 2, 'fog': 1, 'cloudy': 1}, 'windy': {'clear': 3, 'cloudy': 2}, 'fog': {'clear': 3, 'cloudy': 1}}
-RAINY = ('drizzle', 'rain', 'storm')
-TIMES = {'sunrise': 0, 'day': 0.05, 'morning': 0.1, 'noon': 0.25, 'afternoon': 0.38, 'sunset': 0.48, 'dusk': 0.52, 'night': 0.75, 'midnight': 0.75}
-CHUNK_BUDGET = 0.030           # seconds per tick spent making chunks for players
-KEEP_RADIUS = 3                # chunks around each player kept loaded so block rules run there
+WEATHER_NEXT = {
+    'clear': {'cloudy': 5, 'windy': 3, 'fog': 2, 'drizzle': 1, 'rain': 3, 'storm': 1},
+    'cloudy': {'rain': 6, 'drizzle': 4, 'storm': 3, 'windy': 1, 'clear': 2},
+    'storm': {'rain': 2, 'clear': 3, 'windy': 1},
+    'rain': {'clear': 5, 'drizzle': 2, 'cloudy': 1, 'fog': 1, 'storm': 1},
+    'drizzle': {'clear': 4, 'rain': 2, 'fog': 1, 'cloudy': 1},
+    'windy': {'clear': 3, 'cloudy': 2},
+    'fog': {'clear': 3, 'cloudy': 1},
+}
+TIMES = {
+    'sunrise': 0,
+    'day': 0.05,
+    'morning': 0.1,
+    'noon': 0.25,
+    'afternoon': 0.38,
+    'sunset': 0.48,
+    'dusk': 0.52,
+    'night': 0.75,
+    'midnight': 0.75,
+}
+CHUNK_BUDGET = 0.030  # seconds per tick spent making chunks for players
+KEEP_RADIUS = 3  # chunks around each player kept loaded so block rules run there
 NAME_RE = re.compile(r'[^\w _-]')
 
 
@@ -52,14 +78,14 @@ class Player:
         self.id, self.name, self.send, self.local = id, name, send, local
         self.color = COLORS[id % len(COLORS)]
         self.pos, self.yaw, self.pitch = (0.5, 80.0, 0.5), 0.0, 0.0
-        self.box = None        # the last chest or machine whose slots they looked in
-        self.moved = self.torch = False      # torch: they're carrying one that burns
-        self.held = ''         # the item in their hand
+        self.box = None  # the last chest or machine whose slots they looked in
+        self.moved = self.torch = False  # torch: they're carrying one that burns
+        self.held = ''  # the item in their hand
         self.set_budget = 400
-        self.wanted = []            # chunks the player asked for, nearest first
-        self.sent = set()           # chunks the player has
-        self.rules = None           # a course world's limits for students (None: no limits)
-        self.warned = set()         # end-of-session warnings already given
+        self.wanted = []  # chunks the player asked for, nearest first
+        self.sent = set()  # chunks the player has
+        self.rules = None  # a course world's limits for students (None: no limits)
+        self.warned = set()  # end-of-session warnings already given
 
     def ref(self):
         return PlayerRef(self)
@@ -67,38 +93,44 @@ class Player:
 
 class PlayerRef:
     """What mods see of a player."""
+
     def __init__(self, p):
         self.id, self.name, self.pos, self.yaw, self.pitch = p.id, p.name, p.pos, p.yaw, p.pitch
-        self.staff = getattr(p, 'rules', None) is None   # course staff, or anyone outside a course: not limited by the world's rules
-    def __repr__(self): return f'<player {self.id} {self.name}>'
+        # course staff, or anyone outside a course: not limited by the world's rules
+        self.staff = getattr(p, 'rules', None) is None
+
+    def __repr__(self):
+        return f'<player {self.id} {self.name}>'
 
 
 class Room:
     def __init__(self, worlds_dir, mods_dir, *, single=False, motd='', mod_ids=None, log=print):
         self.worlds_dir, self.mods_dir = Path(worlds_dir), Path(mods_dir)
         self.single, self.motd, self.log = single, motd, log
-        self.allowed_mods = mod_ids          # None: every mod in mods/
+        self.allowed_mods = mod_ids  # None: every mod in mods/
         self.available_mods = {}
         self.players = {}
         self.next_id = 1
         self.world = None
         self.name = None
         self.placing = None
-        self.box_notes = {}         # (x, y, z) -> what the window of a machine with slots says (api.boxes.note)
+        self.box_notes = {}  # (x, y, z) -> what the window of a machine with slots says (api.boxes.note)
         self.books = Books(self)
         self.kitchen, self.plates, self.wildlife = Kitchen(self), Plates(self), Wildlife(self)
-        self.fires = Fires(self); self.veins = Veins(self); self.maps = Maps(self)
-        self.group = None           # whose copy of a course's world this is (None: the template, or no course)
-        self.world_rules = None     # a course world's settings, the same for every group's copy (None outside a course)
-        self.tz = None              # a course world's time zone (None outside a course: this machine's)
-        self.events_done = []       # ids of the scheduled changes and template commands already made in this world
+        self.fires = Fires(self)
+        self.veins = Veins(self)
+        self.maps = Maps(self)
+        self.group = None  # whose copy of a course's world this is (None: the template, or no course)
+        self.tz = None  # a course world's time zone (None outside a course: this machine's)
+        self.events_done = []  # ids of the scheduled changes and template commands already made in this world
 
     # ----- worlds -----
     def mods_on_disk(self):
         found = find_mods(self.mods_dir)
         if self.allowed_mods is not None:
             missing = [m for m in self.allowed_mods if m not in found]
-            if missing: raise ModError(f'No mod {", ".join(missing)} in {self.mods_dir}')
+            if missing:
+                raise ModError(f'No mod {", ".join(missing)} in {self.mods_dir}')
             found = {k: v for k, v in found.items() if k in self.allowed_mods}
         self.available_mods = found
         return found
@@ -109,43 +141,66 @@ class Room:
     def list_worlds(self):
         out = []
         for f in sorted(self.worlds_dir.glob('*.json'), key=lambda f: -f.stat().st_mtime):
-            try: d = json.loads(f.read_text(encoding='utf-8'))
-            except ValueError: continue
-            out.append({'name': f.stem, 'seed': d.get('seed'), 'mode': d.get('mode', 'survival'), 'worldType': d.get('settings', {}).get('worldType', 'normal'),
-                        'mods': [m['id'] for m in d.get('mods', [])], 'modified': f.stat().st_mtime})
+            try:
+                d = json.loads(f.read_text(encoding='utf-8'))
+            except ValueError:
+                continue
+            out.append(
+                {
+                    'name': f.stem,
+                    'seed': d.get('seed'),
+                    'mode': d.get('mode', 'survival'),
+                    'worldType': d.get('settings', {}).get('worldType', 'normal'),
+                    'mods': [m['id'] for m in d.get('mods', [])],
+                    'modified': f.stat().st_mtime,
+                }
+            )
         return out
 
     def open(self, name, *, create=None):
         """Open the world called `name`, making it first if `create` is given: {seed, mode, settings, mods}."""
-        if self.world is not None: self.save()
+        if self.world is not None:
+            self.save()
         self.worlds_dir.mkdir(parents=True, exist_ok=True)
         f = self.world_file(name)
         d = json.loads(f.read_text(encoding='utf-8')) if f.exists() and not create else None
-        if d is None and create is None: create = {}
+        if d is None and create is None:
+            create = {}
         available = self.mods_on_disk()
         if create is not None:
             wanted = create.get('mods')
-            mod_ids = [m for m, (_, man) in available.items() if not man.get('trial')] if wanted is None else [m for m in wanted if m in available]
+            mod_ids = (
+                [m for m, (_, man) in available.items() if not man.get('trial')]
+                if wanted is None
+                else [m for m in wanted if m in available]
+            )
         else:
             mod_ids = [m['id'] for m in d.get('mods', [])]
             missing = [m for m in mod_ids if m not in available]
-            if missing: self.log(f'World "{name}" was saved with mods that are not here: {", ".join(missing)}. Their blocks become air.')
+            if missing:
+                self.log(
+                    f'World "{name}" was saved with mods that are not here: {", ".join(missing)}. Their blocks become air.'
+                )
             mod_ids = [m for m in mod_ids if m in available]
 
-        for m in list(mod_ids):                    # a mod that others build on is loaded before them
+        for m in list(mod_ids):  # a mod that others build on is loaded before them
             first = min((mod_ids.index(o) for o in available[m][1].get('before', ()) if o in mod_ids), default=None)
-            if first is not None and first < mod_ids.index(m): mod_ids.remove(m); mod_ids.insert(first, m)
+            if first is not None and first < mod_ids.index(m):
+                mod_ids.remove(m)
+                mod_ids.insert(first, m)
         self.registry = Registry.load()
         rules.install(self.registry)
         self.books.define(self.registry)
-        self.mods = ModHost(self); self.cold = None
-        self.world = None; self.wildlife.clear()
-        for mid in mod_ids:   # mods first: saved blocks are translated by name, so mod blocks must exist
+        self.mods = ModHost(self)
+        self.cold = None
+        self.world = None
+        self.wildlife.clear()
+        for mid in mod_ids:  # mods first: saved blocks are translated by name, so mod blocks must exist
             folder, manifest = available[mid]
             self.mods.load(mid, folder, manifest)
         if create is not None:
             seed = create.get('seed')
-            seed = int(seed) if seed not in (None, '') else random.randrange(2 ** 31)
+            seed = int(seed) if seed not in (None, '') else random.randrange(2**31)
             settings = {**DEFAULT_SETTINGS, **(create.get('settings') or {})}
             self.world = World(self.registry, seed, settings)
             self.mode = create.get('mode', 'survival')
@@ -159,45 +214,73 @@ class Room:
             self.players_saved = d.get('players', {})
             self.mods.data = d.get('modData', {})
             self.events_done = list(d.get('eventsDone', []))
-        self.name = name; self.maps.clear()
-        self.world.listeners.append(self._on_block); self.world.on_conduit = self._on_conduit
+        self.name = name
+        self.maps.clear()
+        self.world.listeners.append(self._on_block)
+        self.world.on_conduit = self._on_conduit
         self.world.on_error = lambda m: self.log_error(f'rule {m}')
         self.weather_left = 300
         self.pending, self.dirty = [], create is not None
         self.mod_ids = mod_ids
         self.books.load((d or {}).get('books'), ((d or {}).get('modData', {}).get('outpost') or {}).get('booksGiven'))
-        self.log(f'World "{name}" seed {self.world.seed} ({"new" if create is not None else "loaded"}){", mods: " + ", ".join(mod_ids) if mod_ids else ""}')
+        self.log(
+            f'World "{name}" seed {self.world.seed} ({"new" if create is not None else "loaded"}){", mods: " + ", ".join(mod_ids) if mod_ids else ""}'
+        )
         self.mods.emit('world_start')
-        if create is not None: self.save()
-        for p in self.players.values(): self.welcome(p)
+        if create is not None:
+            self.save()
+        for p in self.players.values():
+            self.welcome(p)
 
     def close(self):
         """Save and close the open world (playing alone: back to the title screen)."""
-        if self.world is None: return
-        self.save(); self.world = None; self.name = None
+        if self.world is None:
+            return
+        self.save()
+        self.world = None
+        self.name = None
 
     def to_json(self):
         d = self.world.to_json()
-        d.update({'dayTime': self.day_time, 'weather': self.weather, 'mode': self.mode, 'players': self.players_saved,
-                  'mods': [{'id': m, 'version': self.available_mods[m][1]['version']} for m in self.mod_ids if m in self.available_mods],
-                  'modData': self.mods.data, 'books': self.books.data, 'eventsDone': self.events_done[-500:]})
+        d.update(
+            {
+                'dayTime': self.day_time,
+                'weather': self.weather,
+                'mode': self.mode,
+                'players': self.players_saved,
+                'mods': [
+                    {'id': m, 'version': self.available_mods[m][1]['version']}
+                    for m in self.mod_ids
+                    if m in self.available_mods
+                ],
+                'modData': self.mods.data,
+                'books': self.books.data,
+                'eventsDone': self.events_done[-500:],
+            }
+        )
         return d
 
     def save(self):
-        if self.world is None: return
+        if self.world is None:
+            return
         self.worlds_dir.mkdir(parents=True, exist_ok=True)
-        f = self.world_file(self.name); tmp = f.with_suffix('.tmp')
+        f = self.world_file(self.name)
+        tmp = f.with_suffix('.tmp')
         tmp.write_text(json.dumps(self.to_json(), separators=(',', ':')), encoding='utf-8')
         os.replace(tmp, f)
         self.dirty = False
 
     # ----- players -----
     def join(self, name, send, local=False, welcome=True, rules=None, key=None):
-        """A player arrives. With welcome=False (playing alone, before a world is chosen) they wait in the lobby. key is what their
-        things are saved under in this world: their name, unless the server knows better (a course's accounts)."""
-        pid = self.next_id; self.next_id += 1
+        """A player arrives. With welcome=False (playing alone, before a world is chosen) they wait in the lobby. key
+        is what their things are saved under in this world: their name, unless the server knows better (a course's
+        accounts).
+        """
+        pid = self.next_id
+        self.next_id += 1
         name = NAME_RE.sub('', str(name or '')).strip()[:24] or f'Player {pid}'
-        if any(p.name == name for p in self.players.values()): name = f'{name} {pid}'
+        if any(p.name == name for p in self.players.values()):
+            name = f'{name} {pid}'
         p = Player(pid, name, send, local)
         p.key = NAME_RE.sub('', key).strip()[:16] if key else name[:16]
         p.rules = rules
@@ -216,32 +299,76 @@ class Room:
         x, y, z = saved['pos'] if saved and 'pos' in saved else self.world.spawn_point()
         p.pos, p.wanted, p.sent = (x, y, z), [], set()
         info = self.world_info()
-        if p.rules and p.rules.get('mode'): info['mode'] = p.rules['mode']   # students play in the mode staff chose
+        # students play in the mode staff chose
+        if p.rules and p.rules.get('mode'):
+            info['mode'] = p.rules['mode']
         reg = self.registry.to_client()
-        if self.world.settings.get('torchMinutes'):      # light is something you carry here: no lamps that burn for ever
+        if self.world.settings.get('torchMinutes'):  # light is something you carry here: no lamps that burn for ever
             reg = {**reg, 'recipes': [r for r in reg['recipes'] if not r['out'][0].endswith('lantern')]}
-        p.send({'t': 'welcome', 'id': p.id, 'name': p.name, 'single': self.single, 'world': info, 'rules': p.rules,
-                'signs': self.world.signs, 'conduits': {','.join(map(str, at)): self.world.conduit_json(v) for at, v in self.world.conduits.items()}, 'lit': [list(at) for at in self.world.lit], 'registry': reg, 'players': [self.info(q) for q in self.players.values() if q is not p],
-                'motd': self.motd or (f'Welcome to {self.name}' if not self.single else ''), 'spawn': [x, y, z], 'you': saved,
-                # someone new to this world, or to what it was reset to, is shown the basics; not staff who drop in on a group
-                'mods': [{'id': m, 'name': self.available_mods[m][1]['name'], 'version': self.available_mods[m][1]['version'],
-                          'client': f'mods/{m}/client.js' if self.available_mods[m][1]['hasClient'] else None} for m in self.mod_ids]})
-        p.send({'t': 'shown', 'all': {k: self.glimpse(s) for k, s in self.world.boxes.items() if len(s) <= 14 and any(s)}, 'lids': [list(q.box) for q in self.players.values() if q.box and q is not p]})
-        if self.wildlife.all: p.send({'t': 'wild', 'list': [self.wildlife.entry(c) for c in self.wildlife.all.values()], 'gone': []})
+        p.send(
+            {
+                't': 'welcome',
+                'id': p.id,
+                'name': p.name,
+                'single': self.single,
+                'world': info,
+                'rules': p.rules,
+                'signs': self.world.signs,
+                'conduits': {
+                    ','.join(map(str, at)): self.world.conduit_json(v) for at, v in self.world.conduits.items()
+                },
+                'lit': [list(at) for at in self.world.lit],
+                'registry': reg,
+                'players': [self.info(q) for q in self.players.values() if q is not p],
+                'motd': self.motd or (f'Welcome to {self.name}' if not self.single else ''),
+                'spawn': [x, y, z],
+                'you': saved,
+                # someone new to this world, or to what it was reset to, is shown the basics; not staff who drop in on
+                # a group
+                'mods': [
+                    {
+                        'id': m,
+                        'name': self.available_mods[m][1]['name'],
+                        'version': self.available_mods[m][1]['version'],
+                        'client': f'mods/{m}/client.js' if self.available_mods[m][1]['hasClient'] else None,
+                    }
+                    for m in self.mod_ids
+                ],
+            }
+        )
+        p.send(
+            {
+                't': 'shown',
+                'all': {k: self.glimpse(s) for k, s in self.world.boxes.items() if len(s) <= 14 and any(s)},
+                'lids': [list(q.box) for q in self.players.values() if q.box and q is not p],
+            }
+        )
+        if self.wildlife.all:
+            p.send({'t': 'wild', 'list': [self.wildlife.entry(c) for c in self.wildlife.all.values()], 'gone': []})
 
     def world_info(self):
         w = self.world
-        return {'name': self.name, 'seed': w.seed, 'settings': w.settings, 'tick': w.tick_count, 'dayTime': self.day_time,
-                'weather': self.weather, 'cold': self.is_cold(), 'mode': self.mode}
+        return {
+            'name': self.name,
+            'seed': w.seed,
+            'settings': w.settings,
+            'tick': w.tick_count,
+            'dayTime': self.day_time,
+            'weather': self.weather,
+            'cold': self.is_cold(),
+            'mode': self.mode,
+        }
 
     def leave(self, p):
-        if self.players.pop(p.id, None) is None: return
+        if self.players.pop(p.id, None) is None:
+            return
         if self.world is not None:
             self.look_in(p, None)
             self.broadcast({'t': 'leave', 'id': p.id})
             self.system_chat(f'{p.name} left')
             self.mods.emit('player_leave', p.ref())
-            if not self.players: self.plates.release()
+            if not self.players:
+                self.plates.release()
         self.log(f'- {p.name} ({len(self.players)} here)')
 
     def info(self, p):
@@ -256,11 +383,20 @@ class Room:
     # ----- messages from a player -----
     def handle(self, p, msg):
         t = msg.get('t')
-        if self.world is None: return
+        if self.world is None:
+            return
         if t == 'move':
             v = msg.get('p', [])
-            if len(v) == 3 and all(isinstance(a, (int, float)) and math.isfinite(a) for a in (*v, msg.get('yaw', 0), msg.get('pitch', 0))):
-                p.pos, p.yaw, p.pitch, p.torch, p.moved = tuple(v), msg.get('yaw', 0), msg.get('pitch', 0), msg.get('torch') is True, True
+            if len(v) == 3 and all(
+                isinstance(a, (int, float)) and math.isfinite(a) for a in (*v, msg.get('yaw', 0), msg.get('pitch', 0))
+            ):
+                p.pos, p.yaw, p.pitch, p.torch, p.moved = (
+                    tuple(v),
+                    msg.get('yaw', 0),
+                    msg.get('pitch', 0),
+                    msg.get('torch') is True,
+                    True,
+                )
                 p.held = msg['held'] if isinstance(msg.get('held'), str) and msg['held'] in self.registry.items else ''
         elif t == 'chunks':
             want = [(int(c[0]), int(c[1])) for c in msg.get('want', [])[:400] if isinstance(c, list) and len(c) == 2]
@@ -268,21 +404,32 @@ class Room:
             for c in msg.get('drop', []):
                 p.sent.discard((int(c[0]), int(c[1])))
         elif t == 'set':
-            if p.rules and not p.rules.get('build', True): return   # building is turned off for students here
+            # building is turned off for students here
+            if p.rules and not p.rules.get('build', True):
+                return
             for c in msg.get('list', [])[:512]:
-                if p.set_budget <= 0 and not self.single: break   # a simple flood limit, refilled every tick
-                try: x, y, z, name, meta, *via = c
-                except (TypeError, ValueError): continue
+                # a simple flood limit, refilled every tick
+                if p.set_budget <= 0 and not self.single:
+                    break
+                try:
+                    x, y, z, name, meta, *via = c
+                except (TypeError, ValueError):
+                    continue
                 bid = self.registry.B.get(name)
-                if bid is None or not all(isinstance(a, int) for a in (x, y, z)) or not 0 <= y < HEIGHT: continue
+                if bid is None or not all(isinstance(a, int) for a in (x, y, z)) or not 0 <= y < HEIGHT:
+                    continue
                 self.world.chunk(x >> 4, z >> 4)
                 old = self.registry.blocks[self.world.get_block(x, y, z)]
-                if old.extra.get('container') and self.registry.blocks[bid].name != old.name:   # breaking a chest spills what's in it
+                # breaking a chest spills what's in it
+                if old.extra.get('container') and self.registry.blocks[bid].name != old.name:
                     slots = [s for s in self.world.boxes.pop(f'{x},{y},{z}', None) or [] if s]
-                    if slots: p.send({'t': 'spill', 'at': [x, y, z], 'slots': slots})
+                    if slots:
+                        p.send({'t': 'spill', 'at': [x, y, z], 'slots': slots})
                 self.world.cause, self.world.actor = 'player', p.ref()
-                self.placing = via[0] if via and isinstance(via[0], str) else None      # the item it was placed from, when that isn't the block itself
-                self.world.set_block(x, y, z, bid, int(meta or 0) & 255); self.placing = None
+                # the item it was placed from, when that isn't the block itself
+                self.placing = via[0] if via and isinstance(via[0], str) else None
+                self.world.set_block(x, y, z, bid, int(meta or 0) & 255)
+                self.placing = None
                 self.world.cause, self.world.actor = 'script', None
                 p.set_budget -= 1
         elif t == 'use':
@@ -290,110 +437,181 @@ class Room:
             b = self.registry.blocks[self.world.get_block(x, y, z)]
             if b.on_use:
                 self.world.cause, self.world.actor = 'player', p.ref()
-                try: b.on_use(self.world, x, y, z)
-                except Exception as e: self.log_error(f'{b.name}.on_use: {e!r}')
+                try:
+                    b.on_use(self.world, x, y, z)
+                except Exception as e:
+                    self.log_error(f'{b.name}.on_use: {e!r}')
                 self.world.cause, self.world.actor = 'script', None
-        elif t == 'map?': self.maps.ask(p, tuple(int(v) for v in msg.get('at', (0, -1, 0))))
-        elif t == 'book?': self.books.send(p, msg.get('book'), msg.get('chapter'), bool(msg.get('key')))
-        elif t == 'sleep':     # one player slept: the night is over for everyone
+        elif t == 'map?':
+            self.maps.ask(p, tuple(int(v) for v in msg.get('at', (0, -1, 0))))
+        elif t == 'book?':
+            self.books.send(p, msg.get('book'), msg.get('chapter'), bool(msg.get('key')))
+        elif t == 'sleep':  # one player slept: the night is over for everyone
             if self.day_time > 0.5:
-                self.day_time = 0.02; self.dirty = True; self.clock()
-                if len(self.players) > 1: self.system_chat(f'{p.name} slept through the night')
+                self.day_time = 0.02
+                self.dirty = True
+                self.clock()
+                if len(self.players) > 1:
+                    self.system_chat(f'{p.name} slept through the night')
         elif t in ('stationGet', 'stationStart', 'stationTake'):
             self.station_msg(p, t, msg)
-        elif t == 'sign':      # someone wrote on a sign
-            if p.rules and not p.rules.get('build', True): return
-            try: x, y, z = (int(v) for v in msg.get('at'))
-            except (TypeError, ValueError): return
-            if not 0 <= y < HEIGHT or abs(x) > 1e6 or abs(z) > 1e6: return
+        elif t == 'sign':  # someone wrote on a sign
+            if p.rules and not p.rules.get('build', True):
+                return
+            try:
+                x, y, z = (int(v) for v in msg.get('at'))
+            except (TypeError, ValueError):
+                return
+            if not 0 <= y < HEIGHT or abs(x) > 1e6 or abs(z) > 1e6:
+                return
             self.world.chunk(x >> 4, z >> 4)
-            if self.registry.blocks[self.world.get_block(x, y, z)].extra.get('sign') not in (None, 'meter'): self.write_sign(x, y, z, msg.get('text'))
-        elif t == 'fit':       # a conduit through a block, or a cover plate on one of its sides
-            if p.rules and not p.rules.get('build', True): return
-            try: at = tuple(int(v) for v in msg.get('at')); side, turn = int(msg.get('side')), int(msg.get('turn') or 0)
-            except (TypeError, ValueError): return
-            if len(at) != 3 or not 0 <= side < 6 or not 0 < at[1] < HEIGHT or abs(at[0]) > 1e6 or abs(at[2]) > 1e6: return
+            if self.registry.blocks[self.world.get_block(x, y, z)].extra.get('sign') not in (None, 'meter'):
+                self.write_sign(x, y, z, msg.get('text'))
+        elif t == 'fit':  # a conduit through a block, or a cover plate on one of its sides
+            if p.rules and not p.rules.get('build', True):
+                return
+            try:
+                at = tuple(int(v) for v in msg.get('at'))
+                side, turn = int(msg.get('side')), int(msg.get('turn') or 0)
+            except (TypeError, ValueError):
+                return
+            if len(at) != 3 or not 0 <= side < 6 or not 0 < at[1] < HEIGHT or abs(at[0]) > 1e6 or abs(at[2]) > 1e6:
+                return
             self.world.chunk(at[0] >> 4, at[2] >> 4)
-            if self.world.takes_conduit(self.world.get_block(*at)): self.world.fit(at, side, msg.get('op'), msg.get('name') or '', turn)
+            if self.world.takes_conduit(self.world.get_block(*at)):
+                self.world.fit(at, side, msg.get('op'), msg.get('name') or '', turn)
         elif t in ('boxGet', 'boxSet', 'boxTurn', 'boxShut'):
             self.box_msg(p, t, msg)
         elif t == 'chat':
             text = str(msg.get('text', '')).strip()[:240]
-            if not text: return
-            if text.startswith('/'): self.command(p, text)
-            elif p.rules and not p.rules.get('chat', True): p.send({'t': 'chat', 'from': '', 'text': 'Chat is turned off in this world.'})
+            if not text:
+                return
+            if text.startswith('/'):
+                self.command(p, text)
+            elif p.rules and not p.rules.get('chat', True):
+                p.send({'t': 'chat', 'from': '', 'text': 'Chat is turned off in this world.'})
             elif not self.mods.emit('chat', p.ref(), text):
                 self.broadcast({'t': 'chat', 'from': p.name, 'text': text, 'color': p.color})
         elif t == 'mod':
             if isinstance(msg.get('mod'), str) and isinstance(msg.get('type'), str):
                 self.world.actor = p.ref()
-                try: self.mods.deliver(msg['mod'], msg['type'], msg.get('data'), p.ref())
-                finally: self.world.actor = None
+                try:
+                    self.mods.deliver(msg['mod'], msg['type'], msg.get('data'), p.ref())
+                finally:
+                    self.world.actor = None
                 self.dirty = True
-        elif t == 'state':   # the player's own things (inventory, health, where they are), kept with the world
+        elif t == 'state':  # the player's own things (inventory, health, where they are), kept with the world
             if isinstance(msg.get('data'), dict) and len(json.dumps(msg['data'])) < 200_000:
-                self.players_saved[p.key] = msg['data']; self.dirty = True
-        elif t == 'wild': self.wildlife.message(p, msg)
-        elif t == 'fire': self.fires.message(p, msg)
+                self.players_saved[p.key] = msg['data']
+                self.dirty = True
+        elif t == 'wild':
+            self.wildlife.message(p, msg)
+        elif t == 'fire':
+            self.fires.message(p, msg)
         elif t == 'admin' and (self.single or p.local):
             op, v = msg.get('op'), msg.get('value')
-            if op == 'time' and isinstance(v, (int, float)): self.day_time = float(v) % 1; self.clock()
-            elif op == 'weather' and v in WEATHER_TIMES: self.set_weather(v)
-            elif op == 'mode' and v in ('survival', 'creative'): self.mode = v; self.dirty = True
-            elif op == 'settings' and isinstance(v, dict): self.world.settings.update(v); self.dirty = True; self.clock()
-            elif op == 'find':   # find a biome: answer with a place
+            if op == 'time' and isinstance(v, (int, float)):
+                self.day_time = float(v) % 1
+                self.clock()
+            elif op == 'weather' and v in WEATHER_TIMES:
+                self.set_weather(v)
+            elif op == 'mode' and v in ('survival', 'creative'):
+                self.mode = v
+                self.dirty = True
+            elif op == 'settings' and isinstance(v, dict):
+                self.world.settings.update(v)
+                self.dirty = True
+                self.clock()
+            elif op == 'find':  # find a biome: answer with a place
                 p.send({'t': 'found', 'id': msg.get('id'), 'at': self.find_biome(str(v), p.pos)})
 
     def command(self, p, text):
         cmd, *args = text[1:].split() or ['']
-        if cmd == 'givebook': cmd, args = 'book', ['open', *args]      # what opening a chapter was called before
+        # what opening a chapter was called before
+        if cmd == 'givebook':
+            cmd, args = 'book', ['open', *args]
         arg = args[0] if args else ''
         reply = lambda s: p.send({'t': 'chat', 'from': '', 'text': s})
         allowed = None if not p.rules else set(p.rules.get('commands') or [])
-        if allowed is not None and cmd and cmd not in allowed and (cmd in ('who', 'time', 'weather', 'mode') or cmd in self.mods.commands):
-            reply(f'/{cmd} is turned off in this world.'); return
-        if cmd == 'who': reply('Here: ' + ', '.join(q.name for q in self.players.values()))
+        if (
+            allowed is not None
+            and cmd
+            and cmd not in allowed
+            and (cmd in ('who', 'time', 'weather', 'mode') or cmd in self.mods.commands)
+        ):
+            reply(f'/{cmd} is turned off in this world.')
+            return
+        if cmd == 'who':
+            reply('Here: ' + ', '.join(q.name for q in self.players.values()))
         elif cmd == 'time' and arg in TIMES:
-            self.day_time = TIMES[arg]; self.clock()
-            if p.id: self.system_chat(f'{p.name} set the time to {arg}')
+            self.day_time = TIMES[arg]
+            self.clock()
+            if p.id:
+                self.system_chat(f'{p.name} set the time to {arg}')
         elif cmd == 'weather' and arg in WEATHER_TIMES:
             self.set_weather(arg)
-            if p.id: self.system_chat(f'{p.name} set the weather to {arg}')
-        elif cmd == 'say' and args and allowed is None: self.system_chat(text.split(None, 1)[1])   # staff only
-        elif cmd == 'book' and allowed is None: self.books.command(args, reply)
-        elif self.mods.run_command(text, p.ref(), reply): self.dirty = True
+            if p.id:
+                self.system_chat(f'{p.name} set the weather to {arg}')
+        elif cmd == 'say' and args and allowed is None:
+            self.system_chat(text.split(None, 1)[1])  # staff only
+        elif cmd == 'book' and allowed is None:
+            self.books.command(args, reply)
+        elif self.mods.run_command(text, p.ref(), reply):
+            self.dirty = True
         else:
-            builtin = {'who': '/who', 'time': '/time day|noon|sunset|night', 'weather': '/weather ' + '|'.join(WEATHER_TIMES), 'mode': '/mode survival|creative'}
-            if allowed is None: builtin['say'] = '/say MESSAGE'; builtin['book'] = '/book open|close|auto CHAPTER'
-            ok = lambda n: allowed is None or (n in allowed and not (n in self.mods.commands and self.mods.commands[n][4] is True))
+            builtin = {
+                'who': '/who',
+                'time': '/time day|noon|sunset|night',
+                'weather': '/weather ' + '|'.join(WEATHER_TIMES),
+                'mode': '/mode survival|creative',
+            }
+            if allowed is None:
+                builtin['say'] = '/say MESSAGE'
+                builtin['book'] = '/book open|close|auto CHAPTER'
+            ok = lambda n: (
+                allowed is None or (n in allowed and not (n in self.mods.commands and self.mods.commands[n][4] is True))
+            )
             shown = [v for k, v in builtin.items() if ok(k)]
             lines = ['Commands: ' + (', '.join(shown) if shown else 'none in this world')]
             lines += [f'/{n}: {c[1]}' for n, c in self.mods.commands.items() if ok(n)]
             reply('\n'.join(lines))
 
     def for_every_copy(self, text):
-        """Whether a command changes the world, so that running it in a course's template runs it in every group's copy too."""
+        """Whether a command changes the world, so that running it in a course's template runs it in every group's
+        copy too.
+        """
         cmd, *args = text[1:].split() or ['']
-        if cmd == 'time': return bool(args) and args[0] in TIMES
-        if cmd == 'weather': return bool(args) and args[0] in WEATHER_TIMES
-        if cmd == 'say': return bool(args)
-        if cmd in ('book', 'givebook'): return bool(args)
+        if cmd == 'time':
+            return bool(args) and args[0] in TIMES
+        if cmd == 'weather':
+            return bool(args) and args[0] in WEATHER_TIMES
+        if cmd == 'say':
+            return bool(args)
+        if cmd in ('book', 'givebook'):
+            return bool(args)
         return self.mods.is_shared(cmd, args)
 
     def run_scheduled(self, text, pos=None):
         """Run a chat command the way staff would, for a scheduled change or a template command: no one typed it here.
         pos is where the staff member stood, for commands that act around them. Returns what it replied."""
         said = []
-        p = Player(0, 'Schedule', lambda m: said.append(m.get('text', '')) if isinstance(m, dict) and m.get('t') == 'chat' else None)
-        try: p.pos = tuple(pos or self.world.spawn_point())
-        except Exception: pass
+        p = Player(
+            0,
+            'Schedule',
+            lambda m: said.append(m.get('text', '')) if isinstance(m, dict) and m.get('t') == 'chat' else None,
+        )
+        try:
+            p.pos = tuple(pos or self.world.spawn_point())
+        except Exception:
+            pass
         self.command(p, text)
         self.dirty = True
         return said
 
     def find_biome(self, key, near):
         g = self.world.gen
-        if key not in g.BI: return None
+        if key not in g.BI:
+            return None
         x0, z0 = int(near[0]), int(near[2])
         for r in range(0, 4000, 16):
             n = max(1, r // 8)
@@ -401,36 +619,52 @@ class Room:
                 a = k / n * math.pi * 2
                 x, z = x0 + int(math.cos(a) * r), z0 + int(math.sin(a) * r)
                 info = g.column_info(x, z)
-                if g.keys[info[7]] == key: return [x + 0.5, max(info[0], 40) + 2, z + 0.5]
+                if g.keys[info[7]] == key:
+                    return [x + 0.5, max(info[0], 40) + 2, z + 0.5]
         return None
 
     # ----- the world clock -----
     def tick(self):
         """20 times a second: chunks for players, block rules, time and weather, and sending changes."""
-        if self.world is None: return
+        if self.world is None:
+            return
         w = self.world
-        for p in self.players.values(): p.set_budget = min(400, p.set_budget + 40)
+        for p in self.players.values():
+            p.set_budget = min(400, p.set_budget + 40)
         self._stream_chunks()
         self.mods.emit('tick', w.tick_count)
-        w.tick(); self.kitchen.tick(); self.plates.tick(); self.wildlife.tick(); self.fires.tick(); self.veins.tick()
+        w.tick()
+        self.kitchen.tick()
+        self.plates.tick()
+        self.wildlife.tick()
+        self.fires.tick()
+        self.veins.tick()
         for p in self.players.values():
             cx, cz = int(p.pos[0]) >> 4, int(p.pos[2]) >> 4
             w.random_ticks(cx, cz, KEEP_RADIUS)
-        if w.settings.get('daylight', True): self.day_time = (self.day_time + TICK / (w.settings.get('dayLength') or DAY_LENGTH)) % 1
+        if w.settings.get('daylight', True):
+            self.day_time = (self.day_time + TICK / (w.settings.get('dayLength') or DAY_LENGTH)) % 1
         if w.settings.get('weather', True):
             self.weather_left -= TICK
-            if self.weather_left <= 0: n = WEATHER_NEXT.get(self.weather, {'clear': 1}); self.set_weather(random.choices(list(n), list(n.values()))[0])
+            if self.weather_left <= 0:
+                n = WEATHER_NEXT.get(self.weather, {'clear': 1})
+                self.set_weather(random.choices(list(n), list(n.values()))[0])
         if self.pending:
-            self.broadcast({'t': 'blocks', 'list': self.pending}); self.pending = []
+            self.broadcast({'t': 'blocks', 'list': self.pending})
+            self.pending = []
         if w.tick_count % 2 == 0:
             moved = [p for p in self.players.values() if p.moved]
             if moved:
                 self.broadcast({'t': 'poses', 'list': [self.pose(p) for p in moved]})
-                for p in moved: p.moved = False
-        if w.tick_count % 40 == 0: self.clock()
-        if w.tick_count % CHECK_TICKS == 0: self.books.check()
+                for p in moved:
+                    p.moved = False
+        if w.tick_count % 40 == 0:
+            self.clock()
+        if w.tick_count % CHECK_TICKS == 0:
+            self.books.check()
         self.maps.tick()
-        if w.tick_count % 200 == 0: self._unload_far()
+        if w.tick_count % 200 == 0:
+            self._unload_far()
 
     def _stream_chunks(self):
         """Send players the chunks they asked for, making new ones within a time budget."""
@@ -439,23 +673,28 @@ class Room:
             sent = 0
             while p.wanted and sent < 24:
                 c = p.wanted[0]
-                if c not in self.world.chunks and time.perf_counter() - t0 > CHUNK_BUDGET: break
+                if c not in self.world.chunks and time.perf_counter() - t0 > CHUNK_BUDGET:
+                    break
                 p.wanted.pop(0)
                 ch = self.world.chunk(*c)
-                p.send(encode_chunk(self.world, ch)); p.sent.add(c); sent += 1
+                p.send(encode_chunk(self.world, ch))
+                p.sent.add(c)
+                sent += 1
         # chunks right around each player stay loaded so rules (water, growth) run there
         for p in self.players.values():
             cx, cz = int(p.pos[0]) >> 4, int(p.pos[2]) >> 4
             for dz in range(-KEEP_RADIUS, KEEP_RADIUS + 1):
                 for dx in range(-KEEP_RADIUS, KEEP_RADIUS + 1):
                     if (cx + dx, cz + dz) not in self.world.chunks:
-                        if time.perf_counter() - t0 > CHUNK_BUDGET: return
+                        if time.perf_counter() - t0 > CHUNK_BUDGET:
+                            return
                         self.world.chunk(cx + dx, cz + dz)
 
     def _unload_far(self):
         near = [(int(p.pos[0]) >> 4, int(p.pos[2]) >> 4) for p in self.players.values()]
         for k in list(self.world.chunks):
-            if not any(abs(k[0] - cx) <= 12 and abs(k[1] - cz) <= 12 for cx, cz in near): del self.world.chunks[k]
+            if not any(abs(k[0] - cx) <= 12 and abs(k[1] - cz) <= 12 for cx, cz in near):
+                del self.world.chunks[k]
 
     def is_cold(self):
         """Whether it's snow that falls, wherever you are: a mod with temperatures of its own says so (room.cold)."""
@@ -468,84 +707,167 @@ class Room:
         self.clock()
 
     def clock(self):
-        self.broadcast({'t': 'clock', 'tick': self.world.tick_count, 'dayTime': self.day_time, 'weather': self.weather, 'cold': self.is_cold(), 'settings': self.world.settings})
+        self.broadcast(
+            {
+                't': 'clock',
+                'tick': self.world.tick_count,
+                'dayTime': self.day_time,
+                'weather': self.weather,
+                'cold': self.is_cold(),
+                'settings': self.world.settings,
+            }
+        )
 
     def write_sign(self, x, y, z, text):
-        lines = [' '.join(l.split()) for l in str(text or '').replace('\r', '').split('\n')][:6]; text = '\n'.join(lines).strip()[:120]
+        lines = [' '.join(l.split()) for l in str(text or '').replace('\r', '').split('\n')][:6]
+        text = '\n'.join(lines).strip()[:120]
         key = f'{x},{y},{z}'
-        if text: self.world.signs[key] = text
-        else: self.world.signs.pop(key, None)
-        self.dirty = True; self.broadcast({'t': 'sign', 'at': [x, y, z], 'text': text})
+        if text:
+            self.world.signs[key] = text
+        else:
+            self.world.signs.pop(key, None)
+        self.dirty = True
+        self.broadcast({'t': 'sign', 'at': [x, y, z], 'text': text})
 
     # ----- chests, barrels and shelves: what they hold is kept with the world -----
     def box_msg(self, p, t, msg):
-        try: x, y, z = (int(v) for v in msg.get('at'))
-        except (TypeError, ValueError): return
-        if not 0 <= y < HEIGHT: return
+        try:
+            x, y, z = (int(v) for v in msg.get('at'))
+        except (TypeError, ValueError):
+            return
+        if not 0 <= y < HEIGHT:
+            return
         w, key = self.world, f'{x},{y},{z}'
         w.chunk(x >> 4, z >> 4)
         size = self.registry.blocks[w.get_block(x, y, z)].extra.get('container')
-        if not size: return
-        if t == 'boxTurn': self.kitchen.turn(p, (x, y, z)); return
+        if not size:
+            return
+        if t == 'boxTurn':
+            self.kitchen.turn(p, (x, y, z))
+            return
         if t == 'boxSet':
             got = msg.get('slots')
-            if not isinstance(got, list) or len(got) > size: return
+            if not isinstance(got, list) or len(got) > size:
+                return
             slots = []
             for s in got:
-                ok = isinstance(s, dict) and s.get('item') in self.registry.items and isinstance(s.get('count'), int) and 0 < s['count'] <= 999
-                slots.append({'item': s['item'], 'count': s['count'], **{k: s[k] for k in ('dur', 'age', 'out') if isinstance(s.get(k), (int, float))}, **{k: s[k][:80] for k in ('book', 'title') if isinstance(s.get(k), str)}} if ok else None)
-            w.boxes[key] = slots + [None] * (size - len(slots)); self.dirty = True
-            self.broadcast({'t': 'box', 'at': [x, y, z], 'slots': w.boxes[key]}, except_=p); self.shown((x, y, z))
-            self.kitchen.changed((x, y, z)); self.mods.emit('box_change', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
-        elif t == 'boxShut': self.look_in(p, None)
+                ok = (
+                    isinstance(s, dict)
+                    and s.get('item') in self.registry.items
+                    and isinstance(s.get('count'), int)
+                    and 0 < s['count'] <= 999
+                )
+                slots.append(
+                    {
+                        'item': s['item'],
+                        'count': s['count'],
+                        **{k: s[k] for k in ('dur', 'age', 'out') if isinstance(s.get(k), (int, float))},
+                        **{k: s[k][:80] for k in ('book', 'title') if isinstance(s.get(k), str)},
+                    }
+                    if ok
+                    else None
+                )
+            w.boxes[key] = slots + [None] * (size - len(slots))
+            self.dirty = True
+            self.broadcast({'t': 'box', 'at': [x, y, z], 'slots': w.boxes[key]}, except_=p)
+            self.shown((x, y, z))
+            self.kitchen.changed((x, y, z))
+            self.mods.emit('box_change', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
+        elif t == 'boxShut':
+            self.look_in(p, None)
         else:
-            self.look_in(p, (x, y, z)); self.kitchen.changed((x, y, z)); self.mods.emit('box_open', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
-            p.send({'t': 'box', 'at': [x, y, z], 'slots': w.boxes.get(key) or [None] * size, 'note': self.box_notes.get((x, y, z))})
+            self.look_in(p, (x, y, z))
+            self.kitchen.changed((x, y, z))
+            self.mods.emit('box_open', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
+            p.send(
+                {
+                    't': 'box',
+                    'at': [x, y, z],
+                    'slots': w.boxes.get(key) or [None] * size,
+                    'note': self.box_notes.get((x, y, z)),
+                }
+            )
 
     def look_in(self, p, at):
-        """Somebody opens a box, or (None) closes the one they had open. A chest's lid is up for everybody while anybody's looking in it."""
+        """Somebody opens a box, or (None) closes the one they had open. A chest's lid is up for everybody while
+        anybody's looking in it.
+        """
         was, p.box = p.box, at
         for a in {was, at} - {None}:
-            if (self.registry.blocks[self.world.get_block(*a)].extra.get('model') or {}).get('lid'): self.broadcast({'t': 'lid', 'at': list(a), 'open': any(q.box == a for q in self.players.values())})
+            if (self.registry.blocks[self.world.get_block(*a)].extra.get('model') or {}).get('lid'):
+                self.broadcast({'t': 'lid', 'at': list(a), 'open': any(q.box == a for q in self.players.values())})
 
     def shown(self, at):
         """What's in a shelf or on a counter can be seen by everybody."""
-        self.world.chunk(at[0] >> 4, at[2] >> 4)      # (it may not have been needed yet: books are put on the shelves as the first player comes in)
-        if self.registry.blocks[self.world.get_block(*at)].extra.get('shows'): self.broadcast({'t': 'shown', 'at': list(at), 'has': self.glimpse(self.world.boxes[','.join(map(str, at))])})
+        # (it may not have been needed yet: books are put on the shelves as the first player comes in)
+        self.world.chunk(at[0] >> 4, at[2] >> 4)
+        if self.registry.blocks[self.world.get_block(*at)].extra.get('shows'):
+            self.broadcast(
+                {'t': 'shown', 'at': list(at), 'has': self.glimpse(self.world.boxes[','.join(map(str, at))])}
+            )
 
     @staticmethod
-    def glimpse(slots): return [[s['item'], s['count']] if s else 0 for s in slots]
+    def glimpse(slots):
+        return [[s['item'], s['count']] if s else 0 for s in slots]
 
     def set_box(self, at, slots=None, note=None):
         """A mod changes what's in a box, or what its window says under the slots."""
-        at = tuple(at); msg = {'t': 'box', 'at': list(at)}
-        if slots is not None: self.world.boxes[','.join(map(str, at))] = slots; self.dirty = True; msg['slots'] = slots; self.shown(at)
+        at = tuple(at)
+        msg = {'t': 'box', 'at': list(at)}
+        if slots is not None:
+            self.world.boxes[','.join(map(str, at))] = slots
+            self.dirty = True
+            msg['slots'] = slots
+            self.shown(at)
         if note is not None:
-            if self.box_notes.get(at) == note and slots is None: return
-            self.box_notes[at] = note; msg['note'] = note
+            if self.box_notes.get(at) == note and slots is None:
+                return
+            self.box_notes[at] = note
+            msg['note'] = note
         for p in self.players.values():
-            if p.box == at: p.send(msg)
+            if p.box == at:
+                p.send(msg)
 
     # ----- furnaces and kilns: jobs that take time and go on while nobody is watching -----
     def station_msg(self, p, t, msg):
-        try: x, y, z = (int(v) for v in msg.get('at'))
-        except (TypeError, ValueError): return
+        try:
+            x, y, z = (int(v) for v in msg.get('at'))
+        except (TypeError, ValueError):
+            return
         w, key = self.world, f'{x},{y},{z}'
-        if not 0 <= y < HEIGHT: return
+        if not 0 <= y < HEIGHT:
+            return
         w.chunk(x >> 4, z >> 4)
         station = self.registry.blocks[w.get_block(x, y, z)].station
-        if not station: return
+        if not station:
+            return
         job = w.jobs.get(key)
         if t == 'stationStart' and job is None:
             out, ins, n = msg.get('out'), msg.get('in'), msg.get('batches', 1)
-            if not isinstance(n, int) or not 1 <= n <= 64: return
-            rec = next((r for r in self.registry.recipes if r.get('station') == station and r.get('time')
-                        and r['out'][0] == out and [list(i) for i in r['in']] == ins), None)
-            if rec is None: return
-            job = w.jobs[key] = {'out': [rec['out'][0], rec['out'][1] * n], 'start': w.tick_count, 'dur': int(rec['time'] * 20 * n)}
+            if not isinstance(n, int) or not 1 <= n <= 64:
+                return
+            rec = next(
+                (
+                    r
+                    for r in self.registry.recipes
+                    if r.get('station') == station
+                    and r.get('time')
+                    and r['out'][0] == out
+                    and [list(i) for i in r['in']] == ins
+                ),
+                None,
+            )
+            if rec is None:
+                return
+            job = w.jobs[key] = {
+                'out': [rec['out'][0], rec['out'][1] * n],
+                'start': w.tick_count,
+                'dur': int(rec['time'] * 20 * n),
+            }
             self.dirty = True
         elif t == 'stationTake' and job and w.tick_count - job['start'] >= job['dur']:
-            del w.jobs[key]; self.dirty = True
+            del w.jobs[key]
+            self.dirty = True
             p.send({'t': 'stationTaken', 'at': [x, y, z], 'out': job['out']})
             job = None
         else:
@@ -557,43 +879,72 @@ class Room:
     def _on_block(self, x, y, z, old, new, meta, cause):
         reg = self.registry
         if self.world.jobs and reg.blocks[old].station and reg.blocks[new].station != reg.blocks[old].station:
-            self.world.jobs.pop(f'{x},{y},{z}', None)   # breaking a furnace loses what was in it
-        elif self.world.jobs and reg.blocks[old].extra.get('cooker') and reg.blocks[new].extra.get('cooker') != reg.blocks[old].extra['cooker']: self.world.jobs.pop(f'{x},{y},{z}', None)
-        if 'campfire' in reg.blocks[old].name or 'campfire' in reg.blocks[new].name: self.fires.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
+            self.world.jobs.pop(f'{x},{y},{z}', None)  # breaking a furnace loses what was in it
+        elif (
+            self.world.jobs
+            and reg.blocks[old].extra.get('cooker')
+            and reg.blocks[new].extra.get('cooker') != reg.blocks[old].extra['cooker']
+        ):
+            self.world.jobs.pop(f'{x},{y},{z}', None)
+        if 'campfire' in reg.blocks[old].name or 'campfire' in reg.blocks[new].name:
+            self.fires.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
         self.veins.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
-        if old != new and 'bookshelf' in (reg.blocks[old].name, reg.blocks[new].name): self.books.moved((x, y, z), reg.blocks[new].name == 'bookshelf')
-        self.pending.append([x, y, z, reg.blocks[new].name, meta]); self.dirty = True
+        if old != new and 'bookshelf' in (reg.blocks[old].name, reg.blocks[new].name):
+            self.books.moved((x, y, z), reg.blocks[new].name == 'bookshelf')
+        self.pending.append([x, y, z, reg.blocks[new].name, meta])
+        self.dirty = True
         if self.mods.events.get('block_change'):
-            self.mods.emit('block_change', {'x': x, 'y': y, 'z': z, 'from': reg.blocks[old].name, 'to': reg.blocks[new].name, 'meta': meta, 'cause': cause,
-                                            'player': self.world.actor})
+            self.mods.emit(
+                'block_change',
+                {
+                    'x': x,
+                    'y': y,
+                    'z': z,
+                    'from': reg.blocks[old].name,
+                    'to': reg.blocks[new].name,
+                    'meta': meta,
+                    'cause': cause,
+                    'player': self.world.actor,
+                },
+            )
 
     def _on_conduit(self, at, v):
-        self.dirty = True; self.broadcast({'t': 'conduit', 'at': list(at), 'v': self.world.conduit_json(v) if v else None})
+        self.dirty = True
+        self.broadcast({'t': 'conduit', 'at': list(at), 'v': self.world.conduit_json(v) if v else None})
         self.mods.emit('conduit_change', {'x': at[0], 'y': at[1], 'z': at[2]})
 
     def light_conduits(self, lit):
         """Which of the conduits that show carry a 1 now."""
-        lit = set(lit); on, off = lit - self.world.lit, self.world.lit - lit
-        if on or off: self.world.lit = lit; self.broadcast({'t': 'lit', 'on': [list(a) for a in on], 'off': [list(a) for a in off]})
+        lit = set(lit)
+        on, off = lit - self.world.lit, self.world.lit - lit
+        if on or off:
+            self.world.lit = lit
+            self.broadcast({'t': 'lit', 'on': [list(a) for a in on], 'off': [list(a) for a in off]})
 
     def new_item(self, name, **o):
         """Add an item to a world that's already open (a chip that was just designed), for everyone in it."""
-        if name in self.registry.items: return
+        if name in self.registry.items:
+            return
         self.broadcast({'t': 'items', 'items': [self.registry.define_item(name, **o)]})
 
     def broadcast(self, msg, except_=None):
         for p in self.players.values():
-            if p is not except_: p.send(msg)
+            if p is not except_:
+                p.send(msg)
 
     def system_chat(self, text, to=None):
         m = {'t': 'chat', 'from': '', 'text': text}
-        if to is None: self.broadcast(m)
-        elif to in self.players: self.players[to].send(m)
+        if to is None:
+            self.broadcast(m)
+        elif to in self.players:
+            self.players[to].send(m)
 
     def send_mod(self, mod, type, data, to=None):
         m = {'t': 'mod', 'mod': mod, 'type': type, 'data': data}
-        if to is None: self.broadcast(m)
-        elif to in self.players: self.players[to].send(m)
+        if to is None:
+            self.broadcast(m)
+        elif to in self.players:
+            self.players[to].send(m)
 
     def log_error(self, msg):
         self.log('[error]', msg)

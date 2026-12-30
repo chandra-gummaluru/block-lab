@@ -78,7 +78,7 @@ A texture can give colours that are different while the house has no power: `{'p
 a 1 on its pin, and a battery puts out how full it is (0 to 6, 3 bits).
 
 In those worlds copper wire (`power:wire`) joins only what it was laid or soldered to: see `mods/power/wires.py`. `"trial": true` in `mod.json` keeps a mod
-out of new worlds unless it's turned on, and `"before": [...]` loads it before others. `sites/power-test.json` (from `tools/build_power.py`) is a small world to try it all in.
+out of new worlds unless it's turned on, and `"before": [...]` loads it before others.
 
 Make one general thing, not one for each place. There's a single tank, valve, temperature sensor and dial: two tanks together are a bigger tank, a
 temperature sensor reads the place it's in, and pressing R names a part or changes its settings.

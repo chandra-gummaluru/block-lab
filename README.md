@@ -9,7 +9,7 @@ BlockLab has two halves:
 | --- | --- | --- |
 | `blocklab/` | **Python** | The server. It owns the world: terrain generation, block rules (water, falling sand, growth), time of day, weather, saving, multiplayer, chat commands and mods. |
 | `web/` | HTML, CSS, JavaScript | The game in the browser: drawing the world, walking, mining and placing, inventory and crafting, survival, menus. No build step: the browser loads these files as they are. |
-| `mods/` | Python (+ optional JavaScript) | Course-specific additions: blocks, rules, commands, panels. Two examples: `hello` and `switches` (levers, wire, lamps). See [docs/MODS.md](docs/MODS.md). |
+| `mods/` | Python (+ optional JavaScript) | Course-specific additions: blocks, rules, commands, panels. `hello` and `switches` (levers, wire, lamps) are small examples; `circuits`, `power`, `machines` and `outpost` are what the CSC258 world is made of. See [docs/MODS.md](docs/MODS.md). |
 
 Playing alone works the same way as multiplayer: the Python server runs on your computer, and your browser talks
 to it.
@@ -40,8 +40,8 @@ python -m blocklab --help                   every option
 Options for hosting: `--world NAME` (made if it doesn't exist), `--seed`, `--mode survival|creative`,
 `--motd "message"`, `--port 8787`, `--mods switches,hello` (which mods to allow; default: all in `mods/`).
 
-Worlds are saved as JSON files in `worlds/`. Playing alone, the title screen lists them, and you can make, open,
-delete, export and import worlds there.
+Worlds are saved as JSON files in `worlds/`. Playing alone, the title screen lists them, and you can make, open and
+delete worlds there, or open a world file from somewhere else.
 
 ## Running it for a course
 
@@ -82,12 +82,10 @@ python -m unittest discover tests
 The engine tests include fingerprints of chunks made by the original JavaScript version, so world generation
 stays exactly the same: a seed always makes the same world.
 
-## Textures
-
-Pause → Textures exports the current texture pack as a PNG, a labelled layout guide, and loads your own pack (a
-PNG 8 tiles wide of 16×16 tiles; see the guide for the order).
-
 ## More
 
 - [docs/MODS.md](docs/MODS.md): writing mods
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how the code fits together
+- [docs/CONTENT.md](docs/CONTENT.md): the blocks, items and what they do
+- [docs/MACHINES.md](docs/MACHINES.md): machines that turn and travel
+- [docs/COURSE.md](docs/COURSE.md), [docs/TEAMS.md](docs/TEAMS.md): running a course

@@ -4,6 +4,7 @@ Everything that changes the world goes through World.set_block, which records th
 queues updates for the block and its neighbours, and tells listeners (the server sends changes to players).
 The world advances in ticks (20 per second): world.tick() runs due scheduled ticks and queued updates.
 """
+
 from collections import deque
 from array import array
 
@@ -12,10 +13,25 @@ from .noise import Rng
 from .worldgen import Generator, CHUNK, HEIGHT, LAYER, SEA, FLAT_H
 from . import rules
 
-DEFAULT_SETTINGS = {'worldType': 'normal', 'weather': True, 'animals': True, 'predators': True, 'hunger': True, 'thirst': True,
-                    'temperature': True, 'fatigue': True, 'spoilage': True, 'injuries': True, 'durability': True, 'daylight': True,
-                    'fallDamage': True, 'geology': True, 'oreGrowth': True,
-                    'torchMinutes': 0}      # how long a torch burns in somebody's hand (0: for ever, and you can leave it standing)
+DEFAULT_SETTINGS = {
+    'worldType': 'normal',
+    'weather': True,
+    'animals': True,
+    'predators': True,
+    'hunger': True,
+    'thirst': True,
+    'temperature': True,
+    'fatigue': True,
+    'spoilage': True,
+    'injuries': True,
+    'durability': True,
+    'daylight': True,
+    'fallDamage': True,
+    'geology': True,
+    'oreGrowth': True,
+    # how long a torch burns in somebody's hand (0: for ever, and you can leave it standing)
+    'torchMinutes': 0,
+}
 MAX_UPDATES_PER_TICK = 4096
 DIRS6 = ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1))
 
@@ -25,12 +41,14 @@ class Chunk:
 
     def __init__(self, cx, cz, data, biome, tint, temp):
         self.cx, self.cz = cx, cz
-        self.data = array('H', np.ascontiguousarray(data, dtype='<u2').tobytes())   # block id per cell (x + z*16 + y*256), 16-bit
-        self.meta = bytearray(len(self.data))       # a 0-255 state number per cell (water level, custom state)
-        self.biome = bytes(biome.tobytes())         # biome index per column
-        self.tint = np.clip(np.round(tint * 255), 0, 255).astype(np.uint8).tobytes()   # sRGB grass/foliage/water per column
-        self.temp = np.clip(np.round(temp * 255), 0, 255).astype(np.uint8).tobytes()   # temperature per column, 0..255
-        self.top = bytearray(LAYER)                 # highest non-air y per column
+        # block id per cell (x + z*16 + y*256), 16-bit
+        self.data = array('H', np.ascontiguousarray(data, dtype='<u2').tobytes())
+        self.meta = bytearray(len(self.data))  # a 0-255 state number per cell (water level, custom state)
+        self.biome = bytes(biome.tobytes())  # biome index per column
+        # sRGB grass/foliage/water per column
+        self.tint = np.clip(np.round(tint * 255), 0, 255).astype(np.uint8).tobytes()
+        self.temp = np.clip(np.round(temp * 255), 0, 255).astype(np.uint8).tobytes()  # temperature per column, 0..255
+        self.top = bytearray(LAYER)  # highest non-air y per column
         self.max_y = 0
 
     def refresh_tops(self):
@@ -41,7 +59,7 @@ class Chunk:
         self.max_y = int(tops.max())
 
 
-RENAMED = {'outpost:book_stand': 'book_stand'}      # blocks that go by another name than in worlds saved before
+RENAMED = {'outpost:book_stand': 'book_stand'}  # blocks that go by another name than in worlds saved before
 
 
 class World:
@@ -50,22 +68,32 @@ class World:
         self.seed = int(seed)
         self.settings = {**DEFAULT_SETTINGS, **(settings or {})}
         self.signs = {}  # 'x,y,z' -> what's written on the sign there
-        self.conduits = {}  # (x, y, z) -> {'o': the sides of that block a wire comes out of, a bit for each of DIRS6, 'p': {side: [name, turn]}, its cover plates, 'w': True if it's power cable}
-        self.lit = set()    # the ones of those that carry a 1 now (see circuits)
+        # (x, y, z) -> {'o': the sides of that block a wire comes out of, a bit for each of DIRS6, 'p': {side: [name,
+        # turn]}, its cover plates, 'w': True if it's power cable}
+        self.conduits = {}
+        self.lit = set()  # the ones of those that carry a 1 now (see circuits)
         self.on_conduit = lambda at, v: None
-        self.boxes = {}  # 'x,y,z' -> what a chest, barrel or shelves there holds: a list of slots, None or {item, count}
-        self.jobs = {}   # 'x,y,z' -> what a furnace or kiln there is making: {out: [item, n], start: tick, dur: ticks}
-        self.mined = []  # ore that was mined, and when some comes up again nearby: [x, y, z, name, tick] (see veins.py)
-        self.gen = Generator(registry, self.seed, self.settings['worldType'], self.settings.get('geology', True), self.settings.get('land'))
-        self.chunks = {}                 # (cx, cz) -> Chunk
-        self.edits = {}                  # (cx, cz) -> {cell index: id | meta << 16}; the changes, saved with the world
+        # 'x,y,z' -> what a chest, barrel or shelves there holds: a list of slots, None or {item, count}
+        self.boxes = {}
+        self.jobs = {}  # 'x,y,z' -> what a furnace or kiln there is making: {out: [item, n], start: tick, dur: ticks}
+        # ore that was mined, and when some comes up again nearby: [x, y, z, name, tick] (see veins.py)
+        self.mined = []
+        self.gen = Generator(
+            registry,
+            self.seed,
+            self.settings['worldType'],
+            self.settings.get('geology', True),
+            self.settings.get('land'),
+        )
+        self.chunks = {}  # (cx, cz) -> Chunk
+        self.edits = {}  # (cx, cz) -> {cell index: id | meta << 16}; the changes, saved with the world
         self.tick_count = 0
-        self.rng = Rng(self.seed ^ 0x5bd1e995)
+        self.rng = Rng(self.seed ^ 0x5BD1E995)
         self.updates = deque()
-        self.scheduled = {}              # tick -> (set of positions, list of positions)
-        self.cause = 'script'            # who is changing blocks right now: 'player', 'update', 'script'
-        self.actor = None                # the player (a PlayerRef) whose action is being handled, if any
-        self.listeners = []              # fn(x, y, z, old_id, new_id, meta, cause)
+        self.scheduled = {}  # tick -> (set of positions, list of positions)
+        self.cause = 'script'  # who is changing blocks right now: 'player', 'update', 'script'
+        self.actor = None  # the player (a PlayerRef) whose action is being handled, if any
+        self.listeners = []  # fn(x, y, z, old_id, new_id, meta, cause)
         self.on_error = lambda msg: print('[rule]', msg)
 
     # ----- reading -----
@@ -79,19 +107,23 @@ class World:
             data, biome, tint, temp = self.gen.generate(cx, cz)
             ch = Chunk(cx, cz, data, biome, tint, temp)
             for i, v in self.edits.get((cx, cz), {}).items():
-                ch.data[i] = v & 0xFFFF; ch.meta[i] = v >> 16
+                ch.data[i] = v & 0xFFFF
+                ch.meta[i] = v >> 16
             ch.refresh_tops()
             self.chunks[(cx, cz)] = ch
         return ch
 
     def get_block(self, x, y, z):
-        if y < 0: return self.reg.B['bedrock']
-        if y >= HEIGHT: return 0
+        if y < 0:
+            return self.reg.B['bedrock']
+        if y >= HEIGHT:
+            return 0
         ch = self.chunks.get((x >> 4, z >> 4))
         return ch.data[(x & 15) + (z & 15) * CHUNK + y * LAYER] if ch else 0
 
     def get_meta(self, x, y, z):
-        if y < 0 or y >= HEIGHT: return 0
+        if y < 0 or y >= HEIGHT:
+            return 0
         ch = self.chunks.get((x >> 4, z >> 4))
         return ch.meta[(x & 15) + (z & 15) * CHUNK + y * LAYER] if ch else 0
 
@@ -108,66 +140,111 @@ class World:
     # ----- changing -----
     def set_block(self, x, y, z, id, meta=0):
         """Change a block. Returns False if it is outside the world or in a chunk that isn't loaded."""
-        if not (0 <= y < HEIGHT) or not (0 <= id < len(self.reg.blocks)): return False
+        if not (0 <= y < HEIGHT) or not (0 <= id < len(self.reg.blocks)):
+            return False
         x, y, z, meta = int(x), int(y), int(z), int(meta) & 255
         ch = self.chunks.get((x >> 4, z >> 4))
-        if ch is None: return False
+        if ch is None:
+            return False
         col = (x & 15) + (z & 15) * CHUNK
         i = col + y * LAYER
         old = ch.data[i]
-        if old == id and ch.meta[i] == meta: return True
-        ch.data[i] = id; ch.meta[i] = meta
-        if y > ch.max_y: ch.max_y = y
-        if id and y > ch.top[col]: ch.top[col] = y
+        if old == id and ch.meta[i] == meta:
+            return True
+        ch.data[i] = id
+        ch.meta[i] = meta
+        if y > ch.max_y:
+            ch.max_y = y
+        if id and y > ch.top[col]:
+            ch.top[col] = y
         elif not id and y == ch.top[col]:
             t = y
-            while t > 0 and not ch.data[col + t * LAYER]: t -= 1
+            while t > 0 and not ch.data[col + t * LAYER]:
+                t -= 1
             ch.top[col] = t
         self.edits.setdefault((x >> 4, z >> 4), {})[i] = id | (meta << 16)
         self.updates.append((x, y, z))
-        for dx, dy, dz in DIRS6: self.updates.append((x + dx, y + dy, z + dz))
-        if self.signs and old != id: self.signs.pop(f'{x},{y},{z}', None)
-        if self.conduits and (x, y, z) in self.conduits and not self.takes_conduit(id): self.set_conduit((x, y, z), None)
-        for fn in self.listeners: fn(x, y, z, old, id, meta, self.cause)
+        for dx, dy, dz in DIRS6:
+            self.updates.append((x + dx, y + dy, z + dz))
+        if self.signs and old != id:
+            self.signs.pop(f'{x},{y},{z}', None)
+        if self.conduits and (x, y, z) in self.conduits and not self.takes_conduit(id):
+            self.set_conduit((x, y, z), None)
+        for fn in self.listeners:
+            fn(x, y, z, old, id, meta, self.cause)
         return True
 
-    # ----- conduits and cover plates: a wire through a block, and a named plug point on a side of it. The block itself stays what it is -----
+    # ----- conduits and cover plates: a wire through a block, and a named plug point on a side of it. The block
+    # itself stays what it is -----
     def takes_conduit(self, id):
         """Whether a wire can go through this kind of block: a full, solid one that does nothing of its own."""
         b = self.reg.blocks[id]
-        return bool(id and b.opaque and b.solid and not b.on_use and not b.station and not b.extra.get('container') and b.name not in ('crafting_table', 'bedrock'))
+        return bool(
+            id
+            and b.opaque
+            and b.solid
+            and not b.on_use
+            and not b.station
+            and not b.extra.get('container')
+            and b.name not in ('crafting_table', 'bedrock')
+        )
 
     def set_conduit(self, at, v):
         """v: {'o': open sides, 'p': plates}, or None. With nothing open and no plate there's nothing left of it."""
-        at = tuple(at); v = {'o': int(v.get('o', 0)) & 63, 'p': dict(v.get('p') or {}), **({'w': True} if v.get('w') else {})} if v and (v.get('o') or v.get('p')) else None
-        if v: self.conduits[at] = v
-        elif self.conduits.pop(at, None) is None: return
-        if not v: self.lit.discard(at)
+        at = tuple(at)
+        v = (
+            {'o': int(v.get('o', 0)) & 63, 'p': dict(v.get('p') or {}), **({'w': True} if v.get('w') else {})}
+            if v and (v.get('o') or v.get('p'))
+            else None
+        )
+        if v:
+            self.conduits[at] = v
+        elif self.conduits.pop(at, None) is None:
+            return
+        if not v:
+            self.lit.discard(at)
         self.on_conduit(at, v)
 
     def fit(self, at, side, op, name='', turn=0):
-        """What a player does to one side of a block: 'open' (with a conduit in hand: the side opens and so does the one across from it, or on one that
-        has a wire already the side opens or closes), 'plate', 'name' or 'out' (with pliers). As fitted() in web/js/engine.js."""
-        old = self.conduits.get(at); v = {**old, 'p': dict(old['p'])} if old else {'o': 0, 'p': {}}
-        if op == 'open': v['o'] = v['o'] ^ 1 << side if v['o'] else 1 << side | 1 << (side ^ 1)
-        elif op == 'plate': v['p'].setdefault(side, ['', turn & 3])
-        elif op == 'name' and side in v['p']: v['p'][side] = [' '.join(str(name).split())[:24], v['p'][side][1]]
+        """What a player does to one side of a block: 'open' (with a conduit in hand: the side opens and so does the
+        one across from it, or on one that has a wire already the side opens or closes), 'plate', 'name' or 'out'
+        (with pliers). As fitted() in web/js/engine.js.
+        """
+        old = self.conduits.get(at)
+        v = {**old, 'p': dict(old['p'])} if old else {'o': 0, 'p': {}}
+        if op == 'open':
+            v['o'] = v['o'] ^ 1 << side if v['o'] else 1 << side | 1 << (side ^ 1)
+        elif op == 'plate':
+            v['p'].setdefault(side, ['', turn & 3])
+        elif op == 'name' and side in v['p']:
+            v['p'][side] = [' '.join(str(name).split())[:24], v['p'][side][1]]
         elif op == 'out':
-            if side in v['p']: del v['p'][side]
-            elif v['o'] >> side & 1: v['o'] ^= 1 << side
-            else: v['o'] = 0
+            if side in v['p']:
+                del v['p'][side]
+            elif v['o'] >> side & 1:
+                v['o'] ^= 1 << side
+            else:
+                v['o'] = 0
         self.set_conduit(at, v)
 
     @staticmethod
-    def conduit_json(v): return [v['o'], *([{str(k): p for k, p in v['p'].items()}] if v['p'] or v.get('w') else []), *([1] if v.get('w') else [])]
+    def conduit_json(v):
+        return [
+            v['o'],
+            *([{str(k): p for k, p in v['p'].items()}] if v['p'] or v.get('w') else []),
+            *([1] if v.get('w') else []),
+        ]
 
     def schedule_tick(self, x, y, z, delay=1):
         t = self.tick_count + max(1, int(delay))
         seen, lst = self.scheduled.setdefault(t, (set(), []))
-        if (x, y, z) not in seen: seen.add((x, y, z)); lst.append((x, y, z))
+        if (x, y, z) not in seen:
+            seen.add((x, y, z))
+            lst.append((x, y, z))
 
     def clear_updates(self):
-        self.updates.clear(); self.scheduled.clear()
+        self.updates.clear()
+        self.scheduled.clear()
 
     # ----- time -----
     def _run(self, b, hook, x, y, z):
@@ -176,7 +253,9 @@ class World:
             fn(self, x, y, z)
         except Exception as e:
             self.on_error(f'{b.name}.{hook} at {x} {y} {z}: {e!r}')
-            if b.mod: setattr(b, hook, None)   # a broken mod rule is switched off rather than failing every tick
+            # a broken mod rule is switched off rather than failing every tick
+            if b.mod:
+                setattr(b, hook, None)
 
     def process_updates(self):
         """Scheduled ticks that are due, then up to MAX_UPDATES_PER_TICK queued updates."""
@@ -185,13 +264,15 @@ class World:
         if due:
             for x, y, z in due[1]:
                 b = self.reg.blocks[self.get_block(x, y, z)]
-                if b.on_tick: self._run(b, 'on_tick', x, y, z)
+                if b.on_tick:
+                    self._run(b, 'on_tick', x, y, z)
         budget = MAX_UPDATES_PER_TICK
         while self.updates and budget > 0:
             budget -= 1
             x, y, z = self.updates.popleft()
             b = self.reg.blocks[self.get_block(x, y, z)]
-            if b.on_update: self._run(b, 'on_update', x, y, z)
+            if b.on_update:
+                self._run(b, 'on_update', x, y, z)
         self.cause = prev
 
     def random_ticks(self, cx, cz, radius):
@@ -200,13 +281,17 @@ class World:
         for dz in range(-radius, radius + 1):
             for dx in range(-radius, radius + 1):
                 ch = self.chunks.get((cx + dx, cz + dz))
-                if ch is None: continue
+                if ch is None:
+                    continue
                 n = LAYER * (ch.max_y + 1)
                 for _ in range(12):
-                    i = int(self.rng() * n); id = ch.data[i]
-                    if not id: continue
+                    i = int(self.rng() * n)
+                    id = ch.data[i]
+                    if not id:
+                        continue
                     b = self.reg.blocks[id]
-                    if not b.on_random_tick: continue
+                    if not b.on_random_tick:
+                        continue
                     col = i % LAYER
                     self._run(b, 'on_random_tick', ch.cx * CHUNK + (col & 15), i // LAYER, ch.cz * CHUNK + (col >> 4))
         self.cause = prev
@@ -232,44 +317,74 @@ class World:
             m = {}
             for i, v in lst:
                 bid, meta = v & mask, v >> shift
-                if mp: bid = mp[bid] if bid < len(mp) else 0
+                if mp:
+                    bid = mp[bid] if bid < len(mp) else 0
                 m[int(i)] = bid | (meta << 16)
             self.edits[(cx, cz)] = m
 
     def to_json(self):
-        return {'format': 'blocklab-world', 'version': 4, 'seed': self.seed, 'settings': self.settings, 'tick': self.tick_count,
-                'rng': self.rng.get_state(), 'edits': self.edits_to_json(), 'blockNames': self.reg.names(), 'jobs': self.jobs, 'boxes': self.boxes, 'signs': self.signs, 'mined': self.mined,
-                'conduits': {','.join(map(str, at)): self.conduit_json(v) for at, v in self.conduits.items()}}
+        return {
+            'format': 'blocklab-world',
+            'version': 4,
+            'seed': self.seed,
+            'settings': self.settings,
+            'tick': self.tick_count,
+            'rng': self.rng.get_state(),
+            'edits': self.edits_to_json(),
+            'blockNames': self.reg.names(),
+            'jobs': self.jobs,
+            'boxes': self.boxes,
+            'signs': self.signs,
+            'mined': self.mined,
+            'conduits': {','.join(map(str, at)): self.conduit_json(v) for at, v in self.conduits.items()},
+        }
 
     @classmethod
     def from_json(cls, registry, d):
         settings = dict(d.get('settings') or {})
-        settings.setdefault('geology', False)   # worlds saved before real rock existed keep their plain stone
+        settings.setdefault('geology', False)  # worlds saved before real rock existed keep their plain stone
         w = cls(registry, d.get('seed', 1337), settings)
         w.tick_count = int(d.get('tick', 0))
-        if 'rng' in d: w.rng.set_state(d['rng'])
+        if 'rng' in d:
+            w.rng.set_state(d['rng'])
         w.edits_from_json(d.get('edits'), d.get('blockNames'), int(d.get('version', 3)))
         w.boxes = {k: v for k, v in (d.get('boxes') or {}).items() if isinstance(v, list)}
         w.signs = {k: v for k, v in (d.get('signs') or {}).items() if isinstance(v, str)}
         for k, v in (d.get('conduits') or {}).items():
-            w.conduits[tuple(map(int, k.split(',')))] = {'o': int(v[0]), 'p': {int(s): [str(p[0]), int(p[1])] for s, p in (v[1] if len(v) > 1 else {}).items()}, **({'w': True} if len(v) > 2 else {})}
-        w.jobs = {k: j for k, j in (d.get('jobs') or {}).items() if isinstance(j, dict) and ('out' in j or 'done' in j or 'wood' in j)}
-        w.mined = [[int(m[0]), int(m[1]), int(m[2]), str(m[3]), int(m[4])] for m in d.get('mined') or [] if isinstance(m, list) and len(m) == 5]
+            w.conduits[tuple(map(int, k.split(',')))] = {
+                'o': int(v[0]),
+                'p': {int(s): [str(p[0]), int(p[1])] for s, p in (v[1] if len(v) > 1 else {}).items()},
+                **({'w': True} if len(v) > 2 else {}),
+            }
+        w.jobs = {
+            k: j
+            for k, j in (d.get('jobs') or {}).items()
+            if isinstance(j, dict) and ('out' in j or 'done' in j or 'wood' in j)
+        }
+        w.mined = [
+            [int(m[0]), int(m[1]), int(m[2]), str(m[3]), int(m[4])]
+            for m in d.get('mined') or []
+            if isinstance(m, list) and len(m) == 5
+        ]
         return w
 
     # ----- finding places -----
     def spawn_point(self):
         """Where to start: the world's own spot (the setting 'spawn'), or a dry place near the middle."""
         at = self.settings.get('spawn')
-        if isinstance(at, (list, tuple)) and len(at) == 3: return tuple(float(v) for v in at)
-        if self.settings['worldType'] != 'normal': return (0.5, FLAT_H + 1, 0.5)
+        if isinstance(at, (list, tuple)) and len(at) == 3:
+            return tuple(float(v) for v in at)
+        if self.settings['worldType'] != 'normal':
+            return (0.5, FLAT_H + 1, 0.5)
         for r in range(0, 400, 8):
             for k in range(max(1, r // 4)):
                 import math
+
                 a = k / max(1, r // 4) * math.pi * 2
                 x, z = round(math.cos(a) * r), round(math.sin(a) * r)
                 h = self.gen.column_info(x, z)[0]
-                if h > SEA + 1: return (x + 0.5, h + 1, z + 0.5)
+                if h > SEA + 1:
+                    return (x + 0.5, h + 1, z + 0.5)
         return (0.5, SEA + 2, 0.5)
 
 

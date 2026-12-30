@@ -1,13 +1,44 @@
-// Meshing: turns chunks into triangles (hidden faces skipped, corner shading, sky light, biome tint), and loads/unloads chunks around the player.
+// Meshing: turns chunks into triangles (hidden faces skipped, corner shading, sky light, biome tint), and
+// loads/unloads chunks around the player.
 import { G } from './state.js';
-import './icons.js';   // load order: the module before this one runs first
+import './icons.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
-import { MODEL, lidsUp, DIRS6 as SIDES, conduitsIn, mountOf as fixedTo, opens, plateAxes, doorJoins, B, BLOCKS, CHUNK, HEIGHT, LAYER, LEAFY, OPAQUE, SHAPE, SITS, SKY_PASS, sunk, chunks, getChunk, isHung, key, mountBack, mountOf, mountPoints, mountTurn, shapeBoxes } from './engine.js';
-import { R, S, px, tileUV } from './textures.js';
+
+import {
+  MODEL,
+  lidsUp,
+  DIRS6 as SIDES,
+  conduitsIn,
+  mountOf as fixedTo,
+  opens,
+  plateAxes,
+  doorJoins,
+  B,
+  BLOCKS,
+  CHUNK,
+  HEIGHT,
+  LAYER,
+  LEAFY,
+  OPAQUE,
+  SHAPE,
+  SITS,
+  SKY_PASS,
+  sunk,
+  chunks,
+  getChunk,
+  isHung,
+  key,
+  mountBack,
+  mountOf,
+  mountPoints,
+  mountTurn,
+  shapeBoxes,
+} from './engine.js';
+
+import { tileUV } from './textures.js';
 import { lights, scene, solidMat, waterMat } from './render.js';
 import { player } from './player.js';
-   // chunks
-export function setRenderDist(n        ) { G.RENDER_DIST = n; }
+
 // Each face: normal n, corner origin o, and edge vectors u, v (u x v = n, so triangles face outward).
 export const FACES = [
   { n: [1, 0, 0], o: [1, 0, 1], u: [0, 0, -1], v: [0, 1, 0], c: [0.9, 0.86, 0.82] },
@@ -17,203 +48,531 @@ export const FACES = [
   { n: [0, 0, 1], o: [0, 0, 1], u: [1, 0, 0], v: [0, 1, 0], c: [0.76, 0.76, 0.86] },
   { n: [0, 0, -1], o: [1, 0, 0], u: [-1, 0, 0], v: [0, 1, 0], c: [0.88, 0.85, 0.82] },
 ];
-export const CROSS_QUADS = [[[0.15, 0.15], [0.85, 0.85]], [[0.85, 0.85], [0.15, 0.15]], [[0.85, 0.15], [0.15, 0.85]], [[0.15, 0.85], [0.85, 0.15]]];
-export const CU = [0, 1, 1, 0], CV = [0, 0, 1, 1];
-export const AO = [0.56, 0.7, 0.85, 1.0];
-export const TINT_OFS = { grass: 0, foliage: 3, water: 6 };
 
-export const neighborsReady = ch => { for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) { const n = getChunk(ch.cx + dx, ch.cz + dz); if (!n || !n.generated) return false; } return true; };
+export const CROSS_QUADS = [
+  [
+    [0.15, 0.15],
+    [0.85, 0.85],
+  ],
+  [
+    [0.85, 0.85],
+    [0.15, 0.15],
+  ],
+  [
+    [0.85, 0.15],
+    [0.15, 0.85],
+  ],
+  [
+    [0.15, 0.85],
+    [0.85, 0.15],
+  ],
+];
 
-// Where a mesh is put together: a position, texture place, colour, sway and sky light for each corner. They grow to fit, and are kept.
-const parts = room => ({ n: 0, room, idx: [], pos: new Float32Array(room * 3), uv: new Float32Array(room * 2), col: new Float32Array(room * 3), sw: new Float32Array(room), sk: new Float32Array(room) });
-const SOLID = parts(60000), WATER = parts(4000);
-function grow(o) { const n = parts(o.room * 2); for (const k of ['pos', 'uv', 'col', 'sw', 'sk']) { n[k].set(o[k]); o[k] = n[k]; } o.room *= 2; }
-const PAD = { id: new Uint16Array(0) };        // working space, kept from one chunk to the next
-export function buildMesh(ch) {
+export const CU = [0, 1, 1, 0];
+export const CV = [0, 0, 1, 1];
+const AO = [0.56, 0.7, 0.85, 1.0];
+const TINT_OFS = { grass: 0, foliage: 3, water: 6 };
+
+const neighborsReady = ch => {
+  for (let dz = -1; dz <= 1; dz++)
+    for (let dx = -1; dx <= 1; dx++) {
+      const n = getChunk(ch.cx + dx, ch.cz + dz);
+      if (!n || !n.generated) return false;
+    }
+  return true;
+};
+
+// Where a mesh is put together: a position, texture place, colour, sway and sky light for each corner. They grow to
+// fit, and are kept.
+const parts = room => ({
+  n: 0,
+  room,
+  idx: [],
+  pos: new Float32Array(room * 3),
+  uv: new Float32Array(room * 2),
+  col: new Float32Array(room * 3),
+  sw: new Float32Array(room),
+  sk: new Float32Array(room),
+});
+
+const SOLID = parts(60000);
+const WATER = parts(4000);
+
+function grow(o) {
+  const n = parts(o.room * 2);
+  for (const k of ['pos', 'uv', 'col', 'sw', 'sk']) {
+    n[k].set(o[k]);
+    o[k] = n[k];
+  }
+  o.room *= 2;
+}
+
+const PAD = { id: new Uint16Array(0) }; // working space, kept from one chunk to the next
+
+function buildMesh(ch) {
   const nb = [];
   for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) nb.push(getChunk(ch.cx + dx, ch.cz + dz));
-  // This chunk's blocks with a margin of 3 around them, up to a little above the highest one: everything below looks blocks up
-  // many times over, and one flat array is much quicker than asking which chunk each one is in.
-  const M = 3, SW = CHUNK + 2 * M, SS = SW * SW, SH = Math.min(HEIGHT, nb.reduce((t, c) => Math.max(t, c ? c.maxY : 0), 0) + 3);
-  if (PAD.id.length < SS * HEIGHT) { PAD.id = new Uint16Array(SS * HEIGHT); PAD.sky0 = new Float32Array(SS * HEIGHT); PAD.sky1 = new Float32Array(SS * HEIGHT); PAD.sky2 = new Float32Array(SS * HEIGHT); }
-  const { id: P, sky0, sky1, sky2 } = PAD;
-  for (let oz = 0; oz < 3; oz++) for (let ox = 0; ox < 3; ox++) {
-    const c = nb[oz * 3 + ox], x0 = ox === 0 ? CHUNK - M : 0, z0 = oz === 0 ? CHUNK - M : 0, w = ox === 1 ? CHUNK : M, d = oz === 1 ? CHUNK : M;
-    const px = ox === 0 ? 0 : ox === 1 ? M : M + CHUNK, pz = oz === 0 ? 0 : oz === 1 ? M : M + CHUNK;
-    for (let y = 0; y < SH; y++) for (let z = 0; z < d; z++) {
-      let to = y * SS + (pz + z) * SW + px;
-      if (!c) { P.fill(0, to, to + w); continue; }
-      let from = y * LAYER + (z0 + z) * CHUNK + x0;
-      for (let k = 0; k < w; k++) P[to++] = c.data[from++];
-    }
+  // This chunk's blocks with a margin of 3 around them, up to a little above the highest one: everything below looks
+  // blocks up many times over, and one flat array is much quicker than asking which chunk each one is in.
+  const M = 3;
+  const SW = CHUNK + 2 * M;
+  const SS = SW * SW;
+  const SH = Math.min(HEIGHT, nb.reduce((t, c) => Math.max(t, c ? c.maxY : 0), 0) + 3);
+  if (PAD.id.length < SS * HEIGHT) {
+    PAD.id = new Uint16Array(SS * HEIGHT);
+    PAD.sky0 = new Float32Array(SS * HEIGHT);
+    PAD.sky1 = new Float32Array(SS * HEIGHT);
+    PAD.sky2 = new Float32Array(SS * HEIGHT);
   }
+  const { id: P, sky0, sky1, sky2 } = PAD;
+  for (let oz = 0; oz < 3; oz++)
+    for (let ox = 0; ox < 3; ox++) {
+      const c = nb[oz * 3 + ox];
+      const x0 = ox === 0 ? CHUNK - M : 0;
+      const z0 = oz === 0 ? CHUNK - M : 0;
+      const w = ox === 1 ? CHUNK : M;
+      const d = oz === 1 ? CHUNK : M;
+      const px = ox === 0 ? 0 : ox === 1 ? M : M + CHUNK;
+      const pz = oz === 0 ? 0 : oz === 1 ? M : M + CHUNK;
+      for (let y = 0; y < SH; y++)
+        for (let z = 0; z < d; z++) {
+          let to = y * SS + (pz + z) * SW + px;
+          if (!c) {
+            P.fill(0, to, to + w);
+            continue;
+          }
+          let from = y * LAYER + (z0 + z) * CHUNK + x0;
+          for (let k = 0; k < w; k++) P[to++] = c.data[from++];
+        }
+    }
   const get = (x, y, z) => (y < 0 ? B.bedrock : y >= SH ? 0 : P[y * SS + (z + M) * SW + x + M]);
   // a leaf block on the surface of a canopy: something see-through other than leaves (air, mostly) touches it
-  const canopyEdge = (x, y, z) => { for (const F of FACES) { const id = get(x + F.n[0], y + F.n[1], z + F.n[2]); if (!OPAQUE[id] && !LEAFY[id]) return true; } return false; };
+  const canopyEdge = (x, y, z) => {
+    for (const F of FACES) {
+      const id = get(x + F.n[0], y + F.n[1], z + F.n[2]);
+      if (!OPAQUE[id] && !LEAFY[id]) return true;
+    }
+    return false;
+  };
   const getM = (x, y, z) => {
-    let ox = 1, oz = 1;
-    if (x < 0) { ox = 0; x += 16; } else if (x > 15) { ox = 2; x -= 16; }
-    if (z < 0) { oz = 0; z += 16; } else if (z > 15) { oz = 2; z -= 16; }
+    let ox = 1;
+    let oz = 1;
+    if (x < 0) {
+      ox = 0;
+      x += 16;
+    } else if (x > 15) {
+      ox = 2;
+      x -= 16;
+    }
+    if (z < 0) {
+      oz = 0;
+      z += 16;
+    } else if (z > 15) {
+      oz = 2;
+      z -= 16;
+    }
     const c = nb[oz * 3 + ox];
     return c ? c.meta[x + z * CHUNK + y * LAYER] : 0;
   };
   // water surface height from its level (source/falling = full, flowing = lower the further it spreads)
-  const waterH = (x, y, z) => { if (get(x, y + 1, z) === B.water) return 1; const m = getM(x, y, z); return (m === 0 || m === 8) ? 0.88 : Math.max(0.12, 0.88 - m * 0.11); };
-  const S = SOLID, W = WATER; S.n = W.n = 0; S.idx = []; W.idx = [];
-  const maxY = Math.min(SH - 1, ch.maxY + 1), tint = ch.tint;
-  const ao = [0, 0, 0, 0], vsk = [1, 1, 1, 1];
+  const waterH = (x, y, z) => {
+    if (get(x, y + 1, z) === B.water) return 1;
+    const m = getM(x, y, z);
+    return m === 0 || m === 8 ? 0.88 : Math.max(0.12, 0.88 - m * 0.11);
+  };
+  const S = SOLID;
+  const W = WATER;
+  S.n = W.n = 0;
+  S.idx = [];
+  W.idx = [];
+  const maxY = Math.min(SH - 1, ch.maxY + 1);
+  const tint = ch.tint;
+  const ao = [0, 0, 0, 0];
+  const vsk = [1, 1, 1, 1];
   // Sky light: how much open sky each cell sees. Light falls straight down each column (stone stops it, leaves
   // and water let some through), then is softened sideways so shade under trees and overhangs has soft edges.
   for (let col = 0; col < SS; col++) {
     let t = 1;
     for (let y = SH - 1; y >= 0; y--) {
-      const i = y * SS + col, id = P[i]; sky0[i] = t;
+      const i = y * SS + col;
+      const id = P[i];
+      sky0[i] = t;
       if (id) t = OPAQUE[id] ? 0 : t * SKY_PASS[id];
     }
   }
   sky1.set(sky0.subarray(0, SS * SH));
-  const blur = (src, dst, x0, x1, z0, z1, step) => {   // one direction of a 5-wide blur, skipping cells inside solid blocks
-    for (let y = 0; y < SH; y++) for (let z = z0; z < z1; z++) for (let i = y * SS + z * SW + x0, end = i + x1 - x0; i < end; i++) {
-      const a = src[i - 2 * step], b = src[i - step], c = src[i], d = src[i + step], e = src[i + 2 * step];
-      if (a === 1 && b === 1 && c === 1 && d === 1 && e === 1) { dst[i] = 1; continue; }        // open sky all round, as most of it is
-      let s = 0, w = 0;
-      if (!OPAQUE[P[i - 2 * step]]) { s += a * 0.25; w += 0.25; } if (!OPAQUE[P[i - step]]) { s += b * 0.6; w += 0.6; } if (!OPAQUE[P[i]]) { s += c; w += 1; }
-      if (!OPAQUE[P[i + step]]) { s += d * 0.6; w += 0.6; } if (!OPAQUE[P[i + 2 * step]]) { s += e * 0.25; w += 0.25; }
-      dst[i] = w ? s / w : c;
-    }
+  // one direction of a 5-wide blur, skipping cells inside solid blocks
+  const blur = (src, dst, x0, x1, z0, z1, step) => {
+    for (let y = 0; y < SH; y++)
+      for (let z = z0; z < z1; z++)
+        for (let i = y * SS + z * SW + x0, end = i + x1 - x0; i < end; i++) {
+          const a = src[i - 2 * step];
+          const b = src[i - step];
+          const c = src[i];
+          const d = src[i + step];
+          const e = src[i + 2 * step];
+          // open sky all round, as most of it is
+          if (a === 1 && b === 1 && c === 1 && d === 1 && e === 1) {
+            dst[i] = 1;
+            continue;
+          }
+          let s = 0;
+          let w = 0;
+          if (!OPAQUE[P[i - 2 * step]]) {
+            s += a * 0.25;
+            w += 0.25;
+          }
+          if (!OPAQUE[P[i - step]]) {
+            s += b * 0.6;
+            w += 0.6;
+          }
+          if (!OPAQUE[P[i]]) {
+            s += c;
+            w += 1;
+          }
+          if (!OPAQUE[P[i + step]]) {
+            s += d * 0.6;
+            w += 0.6;
+          }
+          if (!OPAQUE[P[i + 2 * step]]) {
+            s += e * 0.25;
+            w += 0.25;
+          }
+          dst[i] = w ? s / w : c;
+        }
   };
-  blur(sky0, sky1, 2, SW - 2, 0, SW, 1); sky2.set(sky1.subarray(0, SS * SH)); blur(sky1, sky2, 0, SW, 2, SW - 2, SW);
-  const skyAt = (x, y, z) => { if (y >= SH) return 1; if (y < 0) return 0; const i = y * SS + (z + M) * SW + x + M; return Math.max(sky0[i], sky2[i] * 0.9); };
-  const X0 = ch.cx * CHUNK, Z0 = ch.cz * CHUNK;
+  blur(sky0, sky1, 2, SW - 2, 0, SW, 1);
+  sky2.set(sky1.subarray(0, SS * SH));
+  blur(sky1, sky2, 0, SW, 2, SW - 2, SW);
+  const skyAt = (x, y, z) => {
+    if (y >= SH) return 1;
+    if (y < 0) return 0;
+    const i = y * SS + (z + M) * SW + x + M;
+    return Math.max(sky0[i], sky2[i] * 0.9);
+  };
+  const X0 = ch.cx * CHUNK;
+  const Z0 = ch.cz * CHUNK;
   const push = (out, x, y, z, u, v, b, tr, tg, tb, sw = 0, sk = 1) => {
     if (out.n === out.room) grow(out);
-    const n = out.n++, p = n * 3, t = n * 2;
-    out.pos[p] = x; out.pos[p + 1] = y; out.pos[p + 2] = z; out.uv[t] = u; out.uv[t + 1] = v;
-    out.col[p] = b * tr; out.col[p + 1] = b * tg; out.col[p + 2] = b * tb; out.sw[n] = sw; out.sk[n] = sk;
+    const n = out.n++;
+    const p = n * 3;
+    const t = n * 2;
+    out.pos[p] = x;
+    out.pos[p + 1] = y;
+    out.pos[p + 2] = z;
+    out.uv[t] = u;
+    out.uv[t + 1] = v;
+    out.col[p] = b * tr;
+    out.col[p + 1] = b * tg;
+    out.col[p + 2] = b * tb;
+    out.sw[n] = sw;
+    out.sk[n] = sk;
   };
   // Mod blocks that aren't cubes. A plate is a low box; a wire is a thin strip that reaches toward its neighbours.
-  const quad = (out, pts, uvs, b, sk) => {   // four corners and their uvs, wound to face outward
+  // four corners and their uvs, wound to face outward
+  const quad = (out, pts, uvs, b, sk) => {
     const base = out.n;
     for (let i = 0; i < 4; i++) push(out, pts[i][0], pts[i][1], pts[i][2], uvs[i][0], uvs[i][1], b, 1, 1, 1, 0, sk);
     out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
-  // a box from (x0, y0, z0) to (x1, y1, z1) inside the block at (x, y, z), each face showing the matching part of its tile
+  // a box from (x0, y0, z0) to (x1, y1, z1) inside the block at (x, y, z), each face showing the matching part of its
+  // tile
   const box = (x, y, z, x0, y0, z0, x1, y1, z1, tiles, rot, sk, fit = false) => {
-    const sub = (t, a0, a1, b0, b1) => { const [u0, v0, u1, v1] = tileUV(t); return [u0 + (u1 - u0) * a0, v0 + (v1 - v0) * b0, u0 + (u1 - u0) * a1, v0 + (v1 - v0) * b1]; };
+    const sub = (t, a0, a1, b0, b1) => {
+      const [u0, v0, u1, v1] = tileUV(t);
+      return [u0 + (u1 - u0) * a0, v0 + (v1 - v0) * b0, u0 + (u1 - u0) * a1, v0 + (v1 - v0) * b1];
+    };
     const P = (a, b, c) => [x + a, y + b, z + c];
     const sides = [
-      [0, P(x1, y0, z1), P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), 1 - z1, 1 - z0, y0, y1, 0.86],   // +x
-      [1, P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0), z0, z1, y0, y1, 0.8],             // -x
-      [4, P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1), x0, x1, y0, y1, 0.78],            // +z
-      [5, P(x1, y0, z0), P(x0, y0, z0), P(x0, y1, z0), P(x1, y1, z0), 1 - x1, 1 - x0, y0, y1, 0.84],    // -z
+      [0, P(x1, y0, z1), P(x1, y0, z0), P(x1, y1, z0), P(x1, y1, z1), 1 - z1, 1 - z0, y0, y1, 0.86], // +x
+      [1, P(x0, y0, z0), P(x0, y0, z1), P(x0, y1, z1), P(x0, y1, z0), z0, z1, y0, y1, 0.8], // -x
+      [4, P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1), x0, x1, y0, y1, 0.78], // +z
+      [5, P(x1, y0, z0), P(x0, y0, z0), P(x0, y1, z0), P(x1, y1, z0), 1 - x1, 1 - x0, y0, y1, 0.84], // -z
     ];
     for (const [f, a, b, c, d, s0, s1, t0, t1, br] of sides) {
       const [u0, v0, u1, v1] = fit ? sub(tiles[f], 0, s1 - s0, 0, t1 - t0) : sub(tiles[f], s0, s1, t0, t1);
-      quad(S, [a, b, c, d], [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], br, sk);
+      quad(
+        S,
+        [a, b, c, d],
+        [
+          [u0, v0],
+          [u1, v0],
+          [u1, v1],
+          [u0, v1],
+        ],
+        br,
+        sk,
+      );
     }
     // the top, turned with a facing block; its texture follows x and z so the pieces of one wire line up
     const [tu0, tv0, tu1, tv1] = tileUV(tiles[2]);
     const uvAt = (px, pz) => {
-      let a = fit ? (px - x0) / (x1 - x0) : px, b = 1 - (fit ? (pz - z0) / (z1 - z0) : pz);   // north (-z) at the top
-      for (let r = 0; r < rot; r++) [a, b] = [1 - b, a];        // a block facing east, south or west: turn its top with it
-      if (fit) { a *= rot & 1 ? z1 - z0 : x1 - x0; b *= rot & 1 ? x1 - x0 : z1 - z0; }      // drawn at the face's own size, in its tile's corner (see mods.py)
+      let a = fit ? (px - x0) / (x1 - x0) : px;
+      let b = 1 - (fit ? (pz - z0) / (z1 - z0) : pz); // north (-z) at the top
+      for (let r = 0; r < rot; r++) [a, b] = [1 - b, a]; // a block facing east, south or west: turn its top with it
+      // drawn at the face's own size, in its tile's corner (see mods.py)
+      if (fit) {
+        a *= rot & 1 ? z1 - z0 : x1 - x0;
+        b *= rot & 1 ? x1 - x0 : z1 - z0;
+      }
       return [tu0 + (tu1 - tu0) * a, tv0 + (tv1 - tv0) * b];
     };
-    quad(S, [P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0)], [uvAt(x0, z1), uvAt(x1, z1), uvAt(x1, z0), uvAt(x0, z0)], 1.0, sk);
-    if (y0 > 0.001) quad(S, [P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1)], [uvAt(x0, z0), uvAt(x1, z0), uvAt(x1, z1), uvAt(x0, z1)], 0.55, sk);
+    quad(
+      S,
+      [P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0)],
+      [uvAt(x0, z1), uvAt(x1, z1), uvAt(x1, z0), uvAt(x0, z0)],
+      1.0,
+      sk,
+    );
+    if (y0 > 0.001)
+      quad(
+        S,
+        [P(x0, y0, z0), P(x1, y0, z0), P(x1, y0, z1), P(x0, y0, z1)],
+        [uvAt(x0, z0), uvAt(x1, z0), uvAt(x1, z1), uvAt(x0, z1)],
+        0.55,
+        sk,
+      );
   };
   // a wire joins wires of its own colour, and parts with a port on the side it touches: connects is true (every
   // side) or a list of the part's own sides ('front', 'back', 'left', 'right', 'up', 'down')
-  const D4 = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+  const D4 = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ];
   // which of its own sides a block at (x, y, z) shows toward the direction (dx, dy, dz)
   const sideOf = (b, x, y, z, dx, dy, dz) => {
-    const m = b.mount ? mountOf(b, getM(x, y, z)) : 0; if (m) [dx, dy, dz] = mountBack(m, [dx, dy, dz]);
+    const m = b.mount ? mountOf(b, getM(x, y, z)) : 0;
+    if (m) [dx, dy, dz] = mountBack(m, [dx, dy, dz]);
     if (dy) return dy > 0 ? 'up' : 'down';
-    const f = b.facing ? getM(x, y, z) & 3 : 0, [fx, fz] = D4[f], [rx, rz] = D4[(f + 1) & 3];
-    return (dx === fx && dz === fz) ? 'front' : (-dx === fx && -dz === fz) ? 'back' : (dx === rx && dz === rz) ? 'right' : 'left';
+    const f = b.facing ? getM(x, y, z) & 3 : 0;
+    const [fx, fz] = D4[f];
+    const [rx, rz] = D4[(f + 1) & 3];
+    return dx === fx && dz === fz
+      ? 'front'
+      : -dx === fx && -dz === fz
+        ? 'back'
+        : dx === rx && dz === rz
+          ? 'right'
+          : 'left';
   };
-  // laid wire: which bit of its meta says it's joined on each of SIDES, as it would lie on the floor (LAID in mods/circuits/board.py)
-  const LAID = SIDES.map(([a, b, c]) => c < 0 ? 1 : a > 0 ? 2 : c > 0 ? 32 : a < 0 ? 64 : b > 0 ? 128 : 0);
+  // laid wire: which bit of its meta says it's joined on each of SIDES, as it would lie on the floor (LAID in
+  // mods/circuits/board.py)
+  const LAID = SIDES.map(([a, b, c]) => (c < 0 ? 1 : a > 0 ? 2 : c > 0 ? 32 : a < 0 ? 64 : b > 0 ? 128 : 0));
   const allows = (v, side) => v === true || (Array.isArray(v) && v.includes(side));
   const joins = (def, x, y, z, dx, dy, dz, attr = 'connects') => {
-    const nx = x + dx, ny = y + dy, nz = z + dz, n = BLOCKS[get(nx, ny, nz)];
+    const nx = x + dx;
+    const ny = y + dy;
+    const nz = z + dz;
+    const n = BLOCKS[get(nx, ny, nz)];
     if (!n || !n.id) return false;
-    if (attr !== 'plumb' && n.opaque) return opens(nx + X0, ny, nz + Z0, SIDES.findIndex(d => d[0] === -dx && d[1] === -dy && d[2] === -dz));      // the end of a conduit
-    if (def.laid && (n.laid || n.over)) return !!(getM(x, y, z) & LAID[SIDES.findIndex((v, i) => { const t = mountTurn(mountOf(def, getM(x, y, z)), v); return t[0] === dx && t[1] === dy && t[2] === dz; })]);
+    // the end of a conduit
+    if (attr !== 'plumb' && n.opaque)
+      return opens(
+        nx + X0,
+        ny,
+        nz + Z0,
+        SIDES.findIndex(d => d[0] === -dx && d[1] === -dy && d[2] === -dz),
+      );
+    if (def.laid && (n.laid || n.over))
+      return !!(
+        getM(x, y, z) &
+        LAID[
+          SIDES.findIndex(v => {
+            const t = mountTurn(mountOf(def, getM(x, y, z)), v);
+            return t[0] === dx && t[1] === dy && t[2] === dz;
+          })
+        ]
+      );
     if (def.group && n.group === def.group) return true;
     if (attr === 'plumb' && def.plumb && !allows(def.plumb, sideOf(def, x, y, z, dx, dy, dz))) return false;
     if (attr === 'plumb' && n.group === 'pipe') return true;
     return allows(n[attr], sideOf(n, nx, ny, nz, -dx, -dy, -dz));
   };
-  const DIRS6 = [[0, 0, -1], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 1, 0], [0, -1, 0]];
+  const DIRS6 = [
+    [0, 0, -1],
+    [1, 0, 0],
+    [0, 0, 1],
+    [-1, 0, 0],
+    [0, 1, 0],
+    [0, -1, 0],
+  ];
   // pipe arms from the middle of the block out to each joined neighbour, with a flange where they meet
   const pipeArms = (def, x, y, z, t, sk, r0, r1, body) => {
-    const fl = [r0 - 1 / 32, r1 + 1 / 32], fw = 1 / 16;
+    const fl = [r0 - 1 / 32, r1 + 1 / 32];
+    const fw = 1 / 16;
     for (const [dx, dy, dz] of DIRS6) {
       if (!joins(def, x, y, z, dx, dy, dz, 'plumb')) continue;
-      const lo = [r0, r0, r0], hi = [r1, r1, r1], k = dx ? 0 : dy ? 1 : 2, d = dx || dy || dz;
-      if (d < 0) { lo[k] = 0; hi[k] = body ? 0.5 : r0; } else { lo[k] = body ? 0.5 : r1; hi[k] = 1; }
+      const lo = [r0, r0, r0];
+      const hi = [r1, r1, r1];
+      const k = dx ? 0 : dy ? 1 : 2;
+      const d = dx || dy || dz;
+      if (d < 0) {
+        lo[k] = 0;
+        hi[k] = body ? 0.5 : r0;
+      } else {
+        lo[k] = body ? 0.5 : r1;
+        hi[k] = 1;
+      }
       box(x, y, z, lo[0], lo[1], lo[2], hi[0], hi[1], hi[2], t, 0, sk);
-      const flo = [fl[0], fl[0], fl[0]], fhi = [fl[1], fl[1], fl[1]];
-      if (d < 0) { flo[k] = 0; fhi[k] = fw; } else { flo[k] = 1 - fw; fhi[k] = 1; }
+      const flo = [fl[0], fl[0], fl[0]];
+      const fhi = [fl[1], fl[1], fl[1]];
+      if (d < 0) {
+        flo[k] = 0;
+        fhi[k] = fw;
+      } else {
+        flo[k] = 1 - fw;
+        fhi[k] = 1;
+      }
       box(x, y, z, flo[0], flo[1], flo[2], fhi[0], fhi[1], fhi[2], t, 0, sk);
     }
   };
-  // One wall of a tube that runs along axis k from a to b: side s of the four round it, r0..r1 across. dir: which way the picture
-  // runs (and moves, if flow); the picture's rows are the ones across the tube.
+  // One wall of a tube that runs along axis k from a to b: side s of the four round it, r0..r1 across. dir: which way
+  // the picture runs (and moves, if flow); the picture's rows are the ones across the tube.
   const tubeWall = (x, y, z, k, a, b, r0, r1, s, tile, dir, flow, sk) => {
-    const [i, j] = k === 0 ? [1, 2] : k === 1 ? [2, 0] : [0, 1];       // the other two axes, so that k, i, j turn the right way
-    const at = (l, p, q) => { const v = [x, y, z]; v[k] += l; v[i] += p; v[j] += q; return v; };
-    const [p0, q0, p1, q1] = [[r1, r0, r1, r1], [r1, r1, r0, r1], [r0, r1, r0, r0], [r0, r0, r1, r0]][s];
-    const [u0, v0, u1, v1] = tileUV(tile), U = l => u0 + (u1 - u0) * (dir > 0 ? l : 1 - l), V = c => v0 + (v1 - v0) * c;
-    const br = [k === 1 ? .86 : 1, k === 0 ? .8 : .86, k === 1 ? .8 : .6, k === 0 ? .78 : .84][s], base = S.n;
-    for (const [l, p, q, c] of [[a, p0, q0, r0], [b, p0, q0, r0], [b, p1, q1, r1], [a, p1, q1, r1]]) push(S, ...at(l, p, q), U(l), V(c), br, 1, 1, 1, flow ? -1 : 0, sk);
+    // the other two axes, so that k, i, j turn the right way
+    const [i, j] = k === 0 ? [1, 2] : k === 1 ? [2, 0] : [0, 1];
+    const at = (l, p, q) => {
+      const v = [x, y, z];
+      v[k] += l;
+      v[i] += p;
+      v[j] += q;
+      return v;
+    };
+    const [p0, q0, p1, q1] = [
+      [r1, r0, r1, r1],
+      [r1, r1, r0, r1],
+      [r0, r1, r0, r0],
+      [r0, r0, r1, r0],
+    ][s];
+    const [u0, v0, u1, v1] = tileUV(tile);
+    const U = l => u0 + (u1 - u0) * (dir > 0 ? l : 1 - l);
+    const V = c => v0 + (v1 - v0) * c;
+    const br = [k === 1 ? 0.86 : 1, k === 0 ? 0.8 : 0.86, k === 1 ? 0.8 : 0.6, k === 0 ? 0.78 : 0.84][s];
+    const base = S.n;
+    for (const [l, p, q, c] of [
+      [a, p0, q0, r0],
+      [b, p0, q0, r0],
+      [b, p1, q1, r1],
+      [a, p1, q1, r1],
+    ])
+      push(S, ...at(l, p, q), U(l), V(c), br, 1, 1, 1, flow ? -1 : 0, sk);
     S.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   };
-  // A pipe is glass between steel collars, so you can see the water in it. When water runs through it, its meta says from which side to which.
+  // A pipe is glass between steel collars, so you can see the water in it. When water runs through it, its meta says
+  // from which side to which.
   const glassPipe = (def, x, y, z, sk) => {
-    const glass = def.tiles[0], steel = Array(6).fill(def.tiles[3]), r0 = 5 / 16, r1 = 11 / 16, f = 1 / 16;
+    const glass = def.tiles[0];
+    const steel = Array(6).fill(def.tiles[3]);
+    const r0 = 5 / 16;
+    const r1 = 11 / 16;
+    const f = 1 / 16;
     const open = DIRS6.map(([dx, dy, dz]) => joins(def, x, y, z, dx, dy, dz, 'plumb'));
-    if (!open.some(Boolean)) open[1] = open[3] = true;                   // on its own: a short straight piece
+    if (!open.some(Boolean)) open[1] = open[3] = true; // on its own: a short straight piece
     DIRS6.forEach((d, n) => {
-      const k = d[0] ? 0 : d[1] ? 1 : 2, up = d[k] > 0;
-      if (!open[n]) {                                                   // a wall of the middle piece
-        const lo = [r0, r0, r0], hi = [r1, r1, r1], along = [0, 1, 2].find(a => a !== k && (open[DIRS6.findIndex(e => e[a] > 0)] || open[DIRS6.findIndex(e => e[a] < 0)])) ?? (k + 1) % 3;
-        const [i, j] = along === 0 ? [1, 2] : along === 1 ? [2, 0] : [0, 1], s = k === i ? (up ? 0 : 2) : (up ? 1 : 3);
-        tubeWall(x, y, z, along, lo[along], hi[along], r0, r1, s, glass, 1, false, sk); return;
+      const k = d[0] ? 0 : d[1] ? 1 : 2;
+      const up = d[k] > 0;
+      if (!open[n]) {
+        // a wall of the middle piece
+        const lo = [r0, r0, r0];
+        const hi = [r1, r1, r1];
+        const along =
+          [0, 1, 2].find(
+            a => a !== k && (open[DIRS6.findIndex(e => e[a] > 0)] || open[DIRS6.findIndex(e => e[a] < 0)]),
+          ) ?? (k + 1) % 3;
+        const i = [1, 2, 0][along];
+        const s = k === i ? (up ? 0 : 2) : up ? 1 : 3;
+        tubeWall(x, y, z, along, lo[along], hi[along], r0, r1, s, glass, 1, false, sk);
+        return;
       }
       for (let s = 0; s < 4; s++) tubeWall(x, y, z, k, up ? r1 : 0, up ? 1 : r0, r0, r1, s, glass, 1, false, sk);
-      const lo = [r0 - f, r0 - f, r0 - f], hi = [r1 + f, r1 + f, r1 + f];
-      if (up) { lo[k] = 1 - f; hi[k] = 1; } else { lo[k] = 0; hi[k] = f; }
-      for (const [a, b] of [[r0 - f, r0], [r1, r1 + f]]) for (const m of [0, 1, 2]) {      // the collar: a square ring, open in the middle
-        if (m === k) continue;
-        const l2 = [...lo], h2 = [...hi], o = 3 - k - m; l2[m] = a; h2[m] = b; if (m > o) { l2[o] = r0; h2[o] = r1; }
-        box(x, y, z, ...l2, ...h2, steel, 0, sk);
+      const lo = [r0 - f, r0 - f, r0 - f];
+      const hi = [r1 + f, r1 + f, r1 + f];
+      if (up) {
+        lo[k] = 1 - f;
+        hi[k] = 1;
+      } else {
+        lo[k] = 0;
+        hi[k] = f;
       }
+      // the collar: a square ring, open in the middle
+      for (const [a, b] of [
+        [r0 - f, r0],
+        [r1, r1 + f],
+      ])
+        for (const m of [0, 1, 2]) {
+          if (m === k) continue;
+          const l2 = [...lo];
+          const h2 = [...hi];
+          const o = 3 - k - m;
+          l2[m] = a;
+          h2[m] = b;
+          if (m > o) {
+            l2[o] = r0;
+            h2[o] = r1;
+          }
+          box(x, y, z, ...l2, ...h2, steel, 0, sk);
+        }
     });
     if (!def.waterTiles) return;
-    const m = getM(x, y, z), from = Math.floor(m / 6) % 6, to = m % 6, w0 = 6 / 16, w1 = 10 / 16;
-    [[from, false], [to, true]].forEach(([n, out]) => {
-      const d = DIRS6[n], k = d[0] ? 0 : d[1] ? 1 : 2, up = d[k] > 0, dir = up === out ? 1 : -1;
-      for (let s = 0; s < 4; s++) tubeWall(x, y, z, k, up ? w0 : 0, up ? 1 : w1, w0, w1, s, def.waterTiles[0], dir, true, sk);
+    const m = getM(x, y, z);
+    const from = Math.floor(m / 6) % 6;
+    const to = m % 6;
+    const w0 = 6 / 16;
+    const w1 = 10 / 16;
+    [
+      [from, false],
+      [to, true],
+    ].forEach(([n, out]) => {
+      const d = DIRS6[n];
+      const k = d[0] ? 0 : d[1] ? 1 : 2;
+      const up = d[k] > 0;
+      const dir = up === out ? 1 : -1;
+      for (let s = 0; s < 4; s++)
+        tubeWall(x, y, z, k, up ? w0 : 0, up ? 1 : w1, w0, w1, s, def.waterTiles[0], dir, true, sk);
     });
   };
   // per quarter turn, which of the model's faces (+x, -x, +y, -y, +z, -z) ends up on each face
-  const TURN_FACES = [[0, 1, 2, 3, 4, 5], [5, 4, 2, 3, 0, 1], [1, 0, 2, 3, 5, 4], [4, 5, 2, 3, 1, 0]];
+  const TURN_FACES = [
+    [0, 1, 2, 3, 4, 5],
+    [5, 4, 2, 3, 0, 1],
+    [1, 0, 2, 3, 5, 4],
+    [4, 5, 2, 3, 1, 0],
+  ];
   // a model's box turned with its block: f quarter turns clockwise seen from above (north -> east)
   const turnBox = (bx, f) => {
-    let [x0, y0, z0, x1, y1, z1] = bx;
+    const [, y0, , , y1] = bx;
+    let [x0, , z0, x1, , z1] = bx;
     for (let i = 0; i < f; i++) [x0, z0, x1, z1] = [16 - z1, x0, 16 - z0, x1];
     return [x0, y0, z0, x1, y1, z1];
   };
   const meshShape = (def, x, y, z) => {
     const sk = skyAt(x, y, z);
     if (def.form === 'parts') {
-      const f = def.facing ? getM(x, y, z) & 3 : 0, hung = def.hung && isHung(def, getM(x, y, z)), tiles = hung ? def.htiles : def.ptiles;
+      const f = def.facing ? getM(x, y, z) & 3 : 0;
+      const hung = def.hung && isHung(def, getM(x, y, z));
+      const tiles = hung ? def.htiles : def.ptiles;
       (hung ? def.hung : def.parts).forEach((p, i) => {
-        if (p.only && get(x, y + (p.only === 'top' ? 1 : -1), z) === def.id) return;   // a lid or a foot, in the middle of a stack
-        const [a0, b0, c0, a1, b1, c1] = turnBox(p.box, f).map(v => v / 16), t = tiles[i];
-        box(x, y, z, a0, b0, c0, a1, b1, c1, TURN_FACES[f].map(k => t[k]), f, sk, !!p.fit);
+        // a lid or a foot, in the middle of a stack
+        if (p.only && get(x, y + (p.only === 'top' ? 1 : -1), z) === def.id) return;
+        const [a0, b0, c0, a1, b1, c1] = turnBox(p.box, f).map(v => v / 16);
+        const t = tiles[i];
+        box(
+          x,
+          y,
+          z,
+          a0,
+          b0,
+          c0,
+          a1,
+          b1,
+          c1,
+          TURN_FACES[f].map(k => t[k]),
+          f,
+          sk,
+          !!p.fit,
+        );
       });
       if (def.plumb && def.pipeTiles) pipeArms(def, x, y, z, def.pipeTiles, sk, 5.5 / 16, 10.5 / 16, true);
       return;
@@ -222,248 +581,589 @@ export function buildMesh(ch) {
       glassPipe(def, x, y, z, sk);
       return;
     }
-    if (def.form === 'spill') {   // out of the pipe, over the edge and down, and a puddle where it lands. meta: which way it goes, as DIRS6
-      const d = DIRS6[getM(x, y, z) % 6], k = d[0] ? 0 : d[1] ? 1 : 2, up = d[k] > 0, t = def.waterTiles[0], a = 6 / 16, b = 10 / 16, c = 1 / 16;
-      if (k !== 1) for (let s = 0; s < 4; s++) tubeWall(x, y, z, k, up ? 0 : a, up ? b : 1, a, b, s, t, up ? 1 : -1, true, sk);
+    // out of the pipe, over the edge and down, and a puddle where it lands. meta: which way it goes, as DIRS6
+    if (def.form === 'spill') {
+      const d = DIRS6[getM(x, y, z) % 6];
+      const k = d[0] ? 0 : d[1] ? 1 : 2;
+      const up = d[k] > 0;
+      const t = def.waterTiles[0];
+      const a = 6 / 16;
+      const b = 10 / 16;
+      const c = 1 / 16;
+      if (k !== 1)
+        for (let s = 0; s < 4; s++) tubeWall(x, y, z, k, up ? 0 : a, up ? b : 1, a, b, s, t, up ? 1 : -1, true, sk);
       for (let s = 0; s < 4; s++) tubeWall(x, y, z, 1, 0, k === 1 ? 1 : a, a, b, s, t, -1, true, sk);
-      box(x, y, z, 2 * c, 0, 3 * c, 14 * c, c / 2, 13 * c, def.waterTiles, 0, sk); box(x, y, z, 4 * c, 0, c, 11 * c, c / 2, 15 * c, def.waterTiles, 0, sk);
+      box(x, y, z, 2 * c, 0, 3 * c, 14 * c, c / 2, 13 * c, def.waterTiles, 0, sk);
+      box(x, y, z, 4 * c, 0, c, 11 * c, c / 2, 15 * c, def.waterTiles, 0, sk);
       return;
     }
-    if (def.form === 'trough') {   // a floor, a wall on each side that isn't joined, and the water in it, running down to a lower one
-      const t = def.tiles, w = 2 / 16, h = 9 / 16, wt = def.waterTiles, top = 6.5 / 16;
+    // a floor, a wall on each side that isn't joined, and the water in it, running down to a lower one
+    if (def.form === 'trough') {
+      const t = def.tiles;
+      const w = 2 / 16;
+      const h = 9 / 16;
+      const wt = def.waterTiles;
+      const top = 6.5 / 16;
       box(x, y, z, 0, 0, 0, 1, w, 1, t, 0, sk);
       const low = [];
       const open = D4.map(([dx, dz]) => {
-        const n = BLOCKS[get(x + dx, y, z + dz)], d = BLOCKS[get(x + dx, y - 1, z + dz)];
+        const n = BLOCKS[get(x + dx, y, z + dz)];
+        const d = BLOCKS[get(x + dx, y - 1, z + dz)];
         if (n && n.group === def.group && n.form === 'trough') return true;
-        if (n && !n.id && d && ((d.group === def.group && d.form === 'trough') || d.fills || d.empties)) { low.push([dx, dz]); return true; }
+        if (n && !n.id && d && ((d.group === def.group && d.form === 'trough') || d.fills || d.empties)) {
+          low.push([dx, dz]);
+          return true;
+        }
         return false;
       });
       if (!open[0]) box(x, y, z, 0, w, 0, 1, h, w, t, 0, sk);
       if (!open[2]) box(x, y, z, 0, w, 1 - w, 1, h, 1, t, 0, sk);
       if (!open[3]) box(x, y, z, 0, w, open[0] ? 0 : w, w, h, open[2] ? 1 : 1 - w, t, 1, sk);
       if (!open[1]) box(x, y, z, 1 - w, w, open[0] ? 0 : w, 1, h, open[2] ? 1 : 1 - w, t, 1, sk);
-      for (const [a, c] of [[0, 3], [0, 1], [2, 3], [2, 1]])                 // corner posts where two open sides meet
-        if (open[a] && open[c]) box(x, y, z, c === 1 ? 1 - w : 0, w, a === 2 ? 1 - w : 0, c === 1 ? 1 : w, h, a === 2 ? 1 : w, t, 0, sk);
+      for (const [a, c] of [
+        [0, 3],
+        [0, 1],
+        [2, 3],
+        [2, 1],
+      ])
+        // corner posts where two open sides meet
+        if (open[a] && open[c])
+          box(x, y, z, c === 1 ? 1 - w : 0, w, a === 2 ? 1 - w : 0, c === 1 ? 1 : w, h, a === 2 ? 1 : w, t, 0, sk);
       if (wt) {
         box(x, y, z, open[3] ? 0 : w, w, open[0] ? 0 : w, open[1] ? 1 : 1 - w, top, open[2] ? 1 : 1 - w, wt, 0, sk);
         for (const [dx, dz] of low) {
-          const c = 0.03, a0 = dx > 0 ? 1 : dx < 0 ? -c : w * 1.5, a1 = dx > 0 ? 1 + c : dx < 0 ? 0 : 1 - w * 1.5, b0 = dz > 0 ? 1 : dz < 0 ? -c : w * 1.5, b1 = dz > 0 ? 1 + c : dz < 0 ? 0 : 1 - w * 1.5;
+          const c = 0.03;
+          const a0 = dx > 0 ? 1 : dx < 0 ? -c : w * 1.5;
+          const a1 = dx > 0 ? 1 + c : dx < 0 ? 0 : 1 - w * 1.5;
+          const b0 = dz > 0 ? 1 : dz < 0 ? -c : w * 1.5;
+          const b1 = dz > 0 ? 1 + c : dz < 0 ? 0 : 1 - w * 1.5;
           box(x, y, z, a0, -0.62, b0, a1, top, b1, wt, 0, sk);
         }
       }
       return;
     }
     if (def.form === 'plate') {
-      const m = getM(x, y, z) & 3, h = (def.height || 3) / 16;
+      const m = getM(x, y, z) & 3;
+      const h = (def.height || 3) / 16;
       box(x, y, z, 0, 0, 0, 1, h, 1, def.rtiles ? def.rtiles[m] : def.tiles, def.rtiles ? m : 0, sk);
       return;
     }
-    const t = def.tiles, a = 6 / 16, b = 10 / 16, h = 1 / 16;
-    // drawn as if it lay on the floor, then turned to the wall it's on: J asks about the neighbour on one of its own sides
-    const mt = mountOf(def, getM(x, y, z)), J = (...d) => joins(def, x, y, z, ...mountTurn(mt, d), def.group === 'power' ? 'feeds' : 'connects');
-    let n = J(0, 0, -1), e = J(1, 0, 0), s = J(0, 0, 1), w = J(-1, 0, 0), up = J(0, 1, 0); const down = J(0, -1, 0);
-    let climb = null;                    // the wire above lies on a wall beside this one: go over to that wall and up it
+    const t = def.tiles;
+    const a = 6 / 16;
+    const b = 10 / 16;
+    const h = 1 / 16;
+    // drawn as if it lay on the floor, then turned to the wall it's on: J asks about the neighbour on one of its own
+    // sides
+    const mt = mountOf(def, getM(x, y, z));
+    const J = (...d) => joins(def, x, y, z, ...mountTurn(mt, d), def.group === 'power' ? 'feeds' : 'connects');
+    let n = J(0, 0, -1);
+    let e = J(1, 0, 0);
+    let s = J(0, 0, 1);
+    let w = J(-1, 0, 0);
+    let up = J(0, 1, 0);
+    const down = J(0, -1, 0);
+    let climb = null; // the wire above lies on a wall beside this one: go over to that wall and up it
     if (up) {
-      const [ux, uy, uz] = mountTurn(mt, [0, 1, 0]), nd = BLOCKS[get(x + ux, y + uy, z + uz)];
-      if (nd.form === 'wire' && nd.mount) { const t2 = mountBack(mt, mountTurn(mountOf(nd, getM(x + ux, y + uy, z + uz)), [0, -1, 0])); if (!t2[1]) { climb = t2; up = false; if (t2[2] < 0) n = true; else if (t2[2] > 0) s = true; else if (t2[0] > 0) e = true; else w = true; } }
+      const [ux, uy, uz] = mountTurn(mt, [0, 1, 0]);
+      const nd = BLOCKS[get(x + ux, y + uy, z + uz)];
+      if (nd.form === 'wire' && nd.mount) {
+        const t2 = mountBack(mt, mountTurn(mountOf(nd, getM(x + ux, y + uy, z + uz)), [0, -1, 0]));
+        if (!t2[1]) {
+          climb = t2;
+          up = false;
+          if (t2[2] < 0) n = true;
+          else if (t2[2] > 0) s = true;
+          else if (t2[0] > 0) e = true;
+          else w = true;
+        }
+      }
     }
-    const rise = [];                     // power cable goes up and down steps in the ground: over to the face of the step, and up it
+    const rise = []; // power cable goes up and down steps in the ground: over to the face of the step, and up it
     if (def.group === 'power') {
-      const cable = (a, b, c) => BLOCKS[get(a, b, c)]?.group === 'power', on = (a, b, c) => mountOf(BLOCKS[get(a, b, c)], getM(a, b, c)), arm = ([a, , c]) => { if (c < 0) n = true; else if (c > 0) s = true; else if (a > 0) e = true; else w = true; };
+      const cable = (a, b, c) => BLOCKS[get(a, b, c)]?.group === 'power';
+      const on = (a, b, c) => mountOf(BLOCKS[get(a, b, c)], getM(a, b, c));
+      const arm = ([a, , c]) => {
+        if (c < 0) n = true;
+        else if (c > 0) s = true;
+        else if (a > 0) e = true;
+        else w = true;
+      };
       D4.forEach(([dx, dz], k) => {
-        const u = [x + dx, y + 1, z + dz], l = [x + dx, y - 1, z + dz];
-        if (cable(...u) && !on(...u) && OPAQUE[get(x + dx, y, z + dz)] && !OPAQUE[get(x, y + 1, z)]) { if (!mt) { arm([dx, 0, dz]); rise.push([dx, 0, dz]); } else if (mt === k + 1) arm(mountBack(mt, [0, 1, 0])); }
-        if (!mt && y && cable(...l) && [0, (k + 2) % 4 + 1].includes(on(...l)) && OPAQUE[get(x, y - 1, z)] && !OPAQUE[get(x + dx, y, z + dz)]) arm([dx, 0, dz]);
+        const u = [x + dx, y + 1, z + dz];
+        const l = [x + dx, y - 1, z + dz];
+        if (cable(...u) && !on(...u) && OPAQUE[get(x + dx, y, z + dz)] && !OPAQUE[get(x, y + 1, z)]) {
+          if (!mt) {
+            arm([dx, 0, dz]);
+            rise.push([dx, 0, dz]);
+          } else if (mt === k + 1) arm(mountBack(mt, [0, 1, 0]));
+        }
+        if (
+          !mt &&
+          y &&
+          cable(...l) &&
+          [0, ((k + 2) % 4) + 1].includes(on(...l)) &&
+          OPAQUE[get(x, y - 1, z)] &&
+          !OPAQUE[get(x + dx, y, z + dz)]
+        )
+          arm([dx, 0, dz]);
       });
     }
     // the texture's top is a stripe running east-west, turned a quarter for arms that run north-south; where
     // the wire turns or branches, the middle shows the bottom tile instead (a plus)
-    const ew = e || w, ns = n || s, mid = ew && ns ? [t[0], t[1], t[3], t[3], t[4], t[5]] : t;
+    const ew = e || w;
+    const ns = n || s;
+    const mid = ew && ns ? [t[0], t[1], t[3], t[3], t[4], t[5]] : t;
     box(x, y, z, a, 0, a, b, h, b, mid, ew && ns ? 0 : ew ? 0 : 1, sk);
     if (n) box(x, y, z, a, 0, 0, b, h, a, t, 1, sk);
     if (s) box(x, y, z, a, 0, b, b, h, 1, t, 1, sk);
     if (e) box(x, y, z, b, 0, a, 1, h, b, t, 0, sk);
     if (w) box(x, y, z, 0, 0, a, a, h, b, t, 0, sk);
-    if (!n && !s && !e && !w && !up && !down) {   // on its own: a short line, so it's easy to see
-      box(x, y, z, a, 0, 2 / 16, b, h, a, t, 1, sk); box(x, y, z, a, 0, b, b, h, 14 / 16, t, 1, sk);
+    if (!n && !s && !e && !w && !up && !down) {
+      // on its own: a short line, so it's easy to see
+      box(x, y, z, a, 0, 2 / 16, b, h, a, t, 1, sk);
+      box(x, y, z, a, 0, b, b, h, 14 / 16, t, 1, sk);
     }
-    if (def.laid && n + e + s + w + up > 2) box(x, y, z, 5 / 16, 0, 5 / 16, 11 / 16, 2 / 16, 11 / 16, def.waterTiles, 0, sk);      // solder, where lines meet
+    // solder, where lines meet
+    if (def.laid && n + e + s + w + up > 2)
+      box(x, y, z, 5 / 16, 0, 5 / 16, 11 / 16, 2 / 16, 11 / 16, def.waterTiles, 0, sk);
     if (up) box(x, y, z, 7 / 16, h, 7 / 16, 9 / 16, 1, 9 / 16, t, 0, sk);
-    for (const [cx, , cz] of climb ? [climb, ...rise] : rise) { box(x, y, z, cx ? (cx > 0 ? 1 - h : 0) : a, h, cz ? (cz > 0 ? 1 - h : 0) : a, cx ? (cx > 0 ? 1 : h) : b, 1, cz ? (cz > 0 ? 1 : h) : b, t, 0, sk); }
+    for (const [cx, , cz] of climb ? [climb, ...rise] : rise) {
+      box(
+        x,
+        y,
+        z,
+        cx ? (cx > 0 ? 1 - h : 0) : a,
+        h,
+        cz ? (cz > 0 ? 1 - h : 0) : a,
+        cx ? (cx > 0 ? 1 : h) : b,
+        1,
+        cz ? (cz > 0 ? 1 : h) : b,
+        t,
+        0,
+        sk,
+      );
+    }
   };
-  const settle = (from, down) => { if (down) for (let i = from * 3 + 1; i < S.n * 3; i += 3) S.pos[i] -= down; };
-  for (let y = 0; y <= maxY; y++) for (let z = 0; z < CHUNK; z++) for (let x = 0; x < CHUNK; x++) {
-    const at = y * SS + (z + M) * SW + x + M, id = P[at]; if (!id) continue;
-    // buried: nothing of it shows (blocks deep in the ground, which is most of them)
-    if (OPAQUE[P[at + 1]] && OPAQUE[P[at - 1]] && OPAQUE[P[at + SW]] && OPAQUE[P[at - SW]] && y && y + 1 < SH && OPAQUE[P[at + SS]] && OPAQUE[P[at - SS]] && OPAQUE[id]) continue;
-    const def = BLOCKS[id], out = def.liquid ? W : S, col9 = (x + z * CHUNK) * 9;
-    if (def.flat) {   // a flat pad lying just above the block below (lily pads)
-      const [u0, v0, u1, v1] = tileUV(def.tiles[0]), sk = skyAt(x, y, z), h = 0.03, r = (x * 7 + z * 13) & 3;
-      const c = [[0, 0], [1, 0], [1, 1], [0, 1]], uvs = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]];
-      const base = out.n;
-      for (let i = 0; i < 4; i++) { const [a, b] = c[i], [u, v] = uvs[(i + r) & 3]; push(out, x + a, y + h, z + b, u, v, 1, 1, 1, 1, 0.3, sk); }
-      out.idx.push(base, base + 2, base + 1, base, base + 3, base + 2, base, base + 1, base + 2, base, base + 2, base + 3);
-      continue;
-    }
-    const down = SITS[id] ? sunk(x, y, z, get, getM) : 0, was = S.n;      // on a half slab
-    if (def.form) { const from = S.n * 3; meshShape(def, x, y, z); if (def.mount) mountPoints(mountOf(def, getM(x, y, z)), S.pos, from, x, y, z, S.n * 3); settle(was, down); continue; }
-    if (def.cross) {
-      const [u0, v0, u1, v1] = tileUV(def.tiles[0]);
-      const to = def.tint[0] ? col9 + TINT_OFS[def.tint[0]] : -1;
-      const tr = to < 0 ? 1 : tint[to], tg = to < 0 ? 1 : tint[to + 1], tb = to < 0 ? 1 : tint[to + 2];
-      const sk = skyAt(x, y, z), skTop = skyAt(x, y + 1, z) * 0.5 + sk * 0.5;
-      for (const [a, b] of CROSS_QUADS) {
-        const base = out.n;
-        push(out, x + a[0], y, z + a[1], u0, v0, 0.8, tr, tg, tb, 0, sk);
-        push(out, x + b[0], y, z + b[1], u1, v0, 0.8, tr, tg, tb, 0, sk);
-        push(out, x + b[0], y + 1, z + b[1], u1, v1, 1.0, tr, tg, tb, 1, skTop);
-        push(out, x + a[0], y + 1, z + a[1], u0, v1, 1.0, tr, tg, tb, 1, skTop);
-        out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-      }
-      settle(was, down); continue;
-    }
-    if (SHAPE[id]) {   // slabs, stairs, walls, panes, carpets: each box's faces, with the texture cut to fit
-      const up = lidsUp.size && MODEL[id]?.lid && lidsUp.has(`${ch.cx * CHUNK + x},${y},${ch.cz * CHUNK + z}`) ? 4 : 0;      // a chest that's open
-      const boxes = shapeBoxes(id, getM(x, y, z) | up, x, y, z, get), lo = [0, 0, 0], hi = [0, 0, 0], paint = def.paint?.[getM(x, y, z) & 8 && !MODEL[id]?.stages ? 1 : 0];
-      const joins = def.joined ? doorJoins(id, getM(x, y, z), x, y, z, get, getM) : 0, along = getM(x, y, z) & 1 ? 2 : 0;      // a trapdoor that's part of a wider door
-      let nth = -1;
-      for (const bx of boxes) {
-        nth++;
-        lo[0] = bx[0]; lo[1] = bx[1]; lo[2] = bx[2]; hi[0] = bx[3]; hi[1] = bx[4]; hi[2] = bx[5];
-        for (let f = 0; f < 6; f++) {
-          const F = FACES[f], n = F.n, ax = n[0] ? 0 : n[1] ? 1 : 2, pos = n[ax] > 0;
-          const onEdge = pos ? hi[ax] === 1 : lo[ax] === 0;
-          let fs;
-          if (onEdge) {
-            const nid = get(x + n[0], y + n[1], z + n[2]);
-            if (joins && ax === along && joins & (pos ? 2 : 1)) continue;
-            if (OPAQUE[nid] || (nid === id && SHAPE[id] === 1 && getM(x + n[0], y + n[1], z + n[2]) === 2)) continue;
-            fs = skyAt(x + n[0], y + n[1], z + n[2]);
-          } else fs = skyAt(x, y, z);
-          let ua = F.u[0] ? 0 : F.u[1] ? 1 : 2, us = F.u[ua], va = F.v[0] ? 0 : F.v[1] ? 1 : 2, vs = F.v[va], tile = paint ? paint[nth] : def.tiles[f];
-          if (joins && ax !== along) {      // its boards run across the hinge, and the frame goes round the whole door
-            if (ua !== along) [ua, us, va, vs] = [va, vs, ua, us];
-            tile = def.joined[us > 0 ? joins : (joins & 1 ? 2 : 0) | (joins & 2 ? 1 : 0)];
-          }
-          const [u0, v0, u1, v1] = tileUV(tile), to = def.tint[f] ? col9 + TINT_OFS[def.tint[f]] : -1, fc = to < 0 ? F.c : [F.c[0] * tint[to], F.c[1] * tint[to + 1], F.c[2] * tint[to + 2]];
+  const settle = (from, down) => {
+    if (down) for (let i = from * 3 + 1; i < S.n * 3; i += 3) S.pos[i] -= down;
+  };
+  for (let y = 0; y <= maxY; y++)
+    for (let z = 0; z < CHUNK; z++)
+      for (let x = 0; x < CHUNK; x++) {
+        const at = y * SS + (z + M) * SW + x + M;
+        const id = P[at];
+        if (!id) continue;
+        // buried: nothing of it shows (blocks deep in the ground, which is most of them)
+        if (
+          OPAQUE[P[at + 1]] &&
+          OPAQUE[P[at - 1]] &&
+          OPAQUE[P[at + SW]] &&
+          OPAQUE[P[at - SW]] &&
+          y &&
+          y + 1 < SH &&
+          OPAQUE[P[at + SS]] &&
+          OPAQUE[P[at - SS]] &&
+          OPAQUE[id]
+        )
+          continue;
+        const def = BLOCKS[id];
+        const out = def.liquid ? W : S;
+        const col9 = (x + z * CHUNK) * 9;
+        if (def.flat) {
+          // a flat pad lying just above the block below (lily pads)
+          const [u0, v0, u1, v1] = tileUV(def.tiles[0]);
+          const sk = skyAt(x, y, z);
+          const h = 0.03;
+          const r = (x * 7 + z * 13) & 3;
+          const c = [
+            [0, 0],
+            [1, 0],
+            [1, 1],
+            [0, 1],
+          ];
+          const uvs = [
+            [u0, v0],
+            [u1, v0],
+            [u1, v1],
+            [u0, v1],
+          ];
           const base = out.n;
           for (let i = 0; i < 4; i++) {
-            const c = [0, 0, 0];
-            for (let k = 0; k < 3; k++) { const unit = F.o[k] + F.u[k] * CU[i] + F.v[k] * CV[i]; c[k] = unit ? hi[k] : lo[k]; }
-            const fu = us > 0 ? c[ua] : 1 - c[ua], fv = vs > 0 ? c[va] : 1 - c[va];
-            push(out, x + c[0], y + c[1], z + c[2], u0 + (u1 - u0) * fu, v0 + (v1 - v0) * fv, AO[3] * (onEdge ? 1 : 0.92), fc[0], fc[1], fc[2], 0, fs);
+            const [a, b] = c[i];
+            const [u, v] = uvs[(i + r) & 3];
+            push(out, x + a, y + h, z + b, u, v, 1, 1, 1, 1, 0.3, sk);
           }
-          out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          out.idx.push(
+            base,
+            base + 2,
+            base + 1,
+            base,
+            base + 3,
+            base + 2,
+            base,
+            base + 1,
+            base + 2,
+            base,
+            base + 2,
+            base + 3,
+          );
+          continue;
+        }
+        const down = SITS[id] ? sunk(x, y, z, get, getM) : 0;
+        const was = S.n; // on a half slab
+        if (def.form) {
+          const from = S.n * 3;
+          meshShape(def, x, y, z);
+          if (def.mount) mountPoints(mountOf(def, getM(x, y, z)), S.pos, from, x, y, z, S.n * 3);
+          settle(was, down);
+          continue;
+        }
+        if (def.cross) {
+          const [u0, v0, u1, v1] = tileUV(def.tiles[0]);
+          const to = def.tint[0] ? col9 + TINT_OFS[def.tint[0]] : -1;
+          const tr = to < 0 ? 1 : tint[to];
+          const tg = to < 0 ? 1 : tint[to + 1];
+          const tb = to < 0 ? 1 : tint[to + 2];
+          const sk = skyAt(x, y, z);
+          const skTop = skyAt(x, y + 1, z) * 0.5 + sk * 0.5;
+          for (const [a, b] of CROSS_QUADS) {
+            const base = out.n;
+            push(out, x + a[0], y, z + a[1], u0, v0, 0.8, tr, tg, tb, 0, sk);
+            push(out, x + b[0], y, z + b[1], u1, v0, 0.8, tr, tg, tb, 0, sk);
+            push(out, x + b[0], y + 1, z + b[1], u1, v1, 1.0, tr, tg, tb, 1, skTop);
+            push(out, x + a[0], y + 1, z + a[1], u0, v1, 1.0, tr, tg, tb, 1, skTop);
+            out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+          }
+          settle(was, down);
+          continue;
+        }
+        if (SHAPE[id]) {
+          // slabs, stairs, walls, panes, carpets: each box's faces, with the texture cut to fit
+          // a chest that's open
+          const up =
+            lidsUp.size && MODEL[id]?.lid && lidsUp.has(`${ch.cx * CHUNK + x},${y},${ch.cz * CHUNK + z}`) ? 4 : 0;
+          const boxes = shapeBoxes(id, getM(x, y, z) | up, x, y, z, get);
+          const lo = [0, 0, 0];
+          const hi = [0, 0, 0];
+          const paint = def.paint?.[getM(x, y, z) & 8 && !MODEL[id]?.stages ? 1 : 0];
+          // a trapdoor that's part of a wider door
+          const joins = def.joined ? doorJoins(id, getM(x, y, z), x, y, z, get, getM) : 0;
+          const along = getM(x, y, z) & 1 ? 2 : 0;
+          let nth = -1;
+          for (const bx of boxes) {
+            nth++;
+            lo[0] = bx[0];
+            lo[1] = bx[1];
+            lo[2] = bx[2];
+            hi[0] = bx[3];
+            hi[1] = bx[4];
+            hi[2] = bx[5];
+            for (let f = 0; f < 6; f++) {
+              const F = FACES[f];
+              const n = F.n;
+              const ax = n[0] ? 0 : n[1] ? 1 : 2;
+              const pos = n[ax] > 0;
+              const onEdge = pos ? hi[ax] === 1 : lo[ax] === 0;
+              let fs;
+              if (onEdge) {
+                const nid = get(x + n[0], y + n[1], z + n[2]);
+                if (joins && ax === along && joins & (pos ? 2 : 1)) continue;
+                if (OPAQUE[nid] || (nid === id && SHAPE[id] === 1 && getM(x + n[0], y + n[1], z + n[2]) === 2))
+                  continue;
+                fs = skyAt(x + n[0], y + n[1], z + n[2]);
+              } else fs = skyAt(x, y, z);
+              let ua = F.u[0] ? 0 : F.u[1] ? 1 : 2;
+              let us = F.u[ua];
+              let va = F.v[0] ? 0 : F.v[1] ? 1 : 2;
+              let vs = F.v[va];
+              let tile = paint ? paint[nth] : def.tiles[f];
+              if (joins && ax !== along) {
+                // its boards run across the hinge, and the frame goes round the whole door
+                if (ua !== along) [ua, us, va, vs] = [va, vs, ua, us];
+                tile = def.joined[us > 0 ? joins : (joins & 1 ? 2 : 0) | (joins & 2 ? 1 : 0)];
+              }
+              const [u0, v0, u1, v1] = tileUV(tile);
+              const to = def.tint[f] ? col9 + TINT_OFS[def.tint[f]] : -1;
+              const fc = to < 0 ? F.c : [F.c[0] * tint[to], F.c[1] * tint[to + 1], F.c[2] * tint[to + 2]];
+              const base = out.n;
+              for (let i = 0; i < 4; i++) {
+                const c = [0, 0, 0];
+                for (let k = 0; k < 3; k++) {
+                  const unit = F.o[k] + F.u[k] * CU[i] + F.v[k] * CV[i];
+                  c[k] = unit ? hi[k] : lo[k];
+                }
+                const fu = us > 0 ? c[ua] : 1 - c[ua];
+                const fv = vs > 0 ? c[va] : 1 - c[va];
+                push(
+                  out,
+                  x + c[0],
+                  y + c[1],
+                  z + c[2],
+                  u0 + (u1 - u0) * fu,
+                  v0 + (v1 - v0) * fv,
+                  AO[3] * (onEdge ? 1 : 0.92),
+                  fc[0],
+                  fc[1],
+                  fc[2],
+                  0,
+                  fs,
+                );
+              }
+              out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+            }
+          }
+          settle(was, down);
+          continue;
+        }
+        for (let f = 0; f < 6; f++) {
+          const F = FACES[f];
+          const n = F.n;
+          const nid = get(x + n[0], y + n[1], z + n[2]);
+          if (nid) {
+            if (OPAQUE[nid]) continue;
+            if (nid === id && def.liquid) {
+              if (n[1] !== 0 || waterH(x + n[0], y, z + n[2]) >= waterH(x, y, z)) continue;
+            } else if (nid === id && def.transparent && !LEAFY[id])
+              continue; // glass hides its inner faces
+            // leaves have gaps, so a face between two leaf blocks shows, but only one layer in: when the neighbour is on
+            // the canopy's surface you can see this face through its gaps; deeper inside a tree nothing can, so it is
+            // skipped
+            else if (LEAFY[id] && LEAFY[nid] && !canopyEdge(x + n[0], y + n[1], z + n[2])) continue;
+            else if (def.liquid && !BLOCKS[nid].transparent) continue;
+          }
+          const fm = def.rtiles ? getM(x, y, z) & 3 : 0;
+          // a log on its side: 1 east and west, 2 north and south; 3: bark all round
+          const lies = def.log ? (getM(x, y, z) >> 2) & 3 : 0;
+          const along = lies === 1 ? 0 : 2;
+          const tid = def.rtiles ? def.rtiles[fm][f] : lies ? def.tiles[lies < 3 && n[along] ? 2 : 0] : def.tiles[f];
+          const [u0, v0, u1, v1] = tileUV(tid);
+          const fc = F.c;
+          // the grain of a log runs along it; a facing block's top turns so its upper edge points to the front
+          const rot =
+            def.rtiles && f === 2 ? fm : def.rtiles && f === 3 ? (4 - fm) & 3 : lies && lies < 3 && F.u[along] ? 1 : 0;
+          const px = x + n[0];
+          const py = y + n[1];
+          const pz = z + n[2];
+          const fs = skyAt(px, py, pz);
+          for (let i = 0; i < 4; i++) {
+            if (def.liquid) {
+              ao[i] = 3;
+              vsk[i] = fs;
+              continue;
+            }
+            const du = CU[i] ? 1 : -1;
+            const dv = CV[i] ? 1 : -1;
+            const ax = px + F.u[0] * du;
+            const ay = py + F.u[1] * du;
+            const az = pz + F.u[2] * du;
+            const bx = px + F.v[0] * dv;
+            const by = py + F.v[1] * dv;
+            const bz = pz + F.v[2] * dv;
+            const cx2 = ax + F.v[0] * dv;
+            const cy2 = ay + F.v[1] * dv;
+            const cz2 = az + F.v[2] * dv;
+            const s1 = OPAQUE[get(ax, ay, az)];
+            const s2 = OPAQUE[get(bx, by, bz)];
+            const cc = OPAQUE[get(cx2, cy2, cz2)];
+            ao[i] = s1 && s2 ? 0 : 3 - (s1 + s2 + cc);
+            let s = fs;
+            let n2 = 1; // average the sky of the open cells around this corner
+            if (!s1) {
+              s += skyAt(ax, ay, az);
+              n2++;
+            }
+            if (!s2) {
+              s += skyAt(bx, by, bz);
+              n2++;
+            }
+            if (!cc && !(s1 && s2)) {
+              s += skyAt(cx2, cy2, cz2);
+              n2++;
+            }
+            vsk[i] = s / n2;
+          }
+          const to = def.tint[f] ? col9 + TINT_OFS[def.tint[f]] : -1;
+          const tr = to < 0 ? 1 : tint[to];
+          const tg = to < 0 ? 1 : tint[to + 1];
+          const tb = to < 0 ? 1 : tint[to + 2];
+          const base = out.n;
+          const wh = def.liquid ? waterH(x, y, z) : 1;
+          const leafSway = LEAFY[id] ? 0.35 : 0;
+          for (let i = 0; i < 4; i++) {
+            const vx = F.o[0] + F.u[0] * CU[i] + F.v[0] * CV[i];
+            let vy = F.o[1] + F.u[1] * CU[i] + F.v[1] * CV[i];
+            const vz = F.o[2] + F.u[2] * CU[i] + F.v[2] * CV[i];
+            let sw = leafSway;
+            if (wh < 1 && vy === 1) {
+              vy = wh;
+              sw = 1;
+            }
+            const k = (i + rot) & 3;
+            push(
+              out,
+              x + vx,
+              y + vy,
+              z + vz,
+              CU[k] ? u1 : u0,
+              CV[k] ? v1 : v0,
+              AO[ao[i]],
+              tr * fc[0],
+              tg * fc[1],
+              tb * fc[2],
+              sw,
+              vsk[i],
+            );
+          }
+          if (ao[0] + ao[2] < ao[1] + ao[3]) out.idx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
+          else out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
         }
       }
-      settle(was, down); continue;
-    }
-    for (let f = 0; f < 6; f++) {
-      const F = FACES[f], n = F.n;
-      const nid = get(x + n[0], y + n[1], z + n[2]);
-      if (nid) {
-        if (OPAQUE[nid]) continue;
-        if (nid === id && def.liquid) { if (n[1] !== 0 || waterH(x + n[0], y, z + n[2]) >= waterH(x, y, z)) continue; }
-        else if (nid === id && def.transparent && !LEAFY[id]) continue;   // glass hides its inner faces
-        // leaves have gaps, so a face between two leaf blocks shows, but only one layer in: when the neighbour is on the
-        // canopy's surface you can see this face through its gaps; deeper inside a tree nothing can, so it is skipped
-        else if (LEAFY[id] && LEAFY[nid] && !canopyEdge(x + n[0], y + n[1], z + n[2])) continue;
-        else if (def.liquid && !BLOCKS[nid].transparent) continue;
-      }
-      const fm = def.rtiles ? getM(x, y, z) & 3 : 0;
-      const lies = def.log ? getM(x, y, z) >> 2 & 3 : 0, along = lies === 1 ? 0 : 2;      // a log on its side: 1 east and west, 2 north and south; 3: bark all round
-      const tid = def.rtiles ? def.rtiles[fm][f] : lies ? def.tiles[lies < 3 && n[along] ? 2 : 0] : def.tiles[f];
-      const [u0, v0, u1, v1] = tileUV(tid), fc = F.c;
-      const rot = def.rtiles && f === 2 ? fm : def.rtiles && f === 3 ? (4 - fm) & 3 : lies && lies < 3 && F.u[along] ? 1 : 0;   // the grain of a log runs along it; a facing block's top turns so its upper edge points to the front
-      const px = x + n[0], py = y + n[1], pz = z + n[2];
-      const fs = skyAt(px, py, pz);
-      for (let i = 0; i < 4; i++) {
-        if (def.liquid) { ao[i] = 3; vsk[i] = fs; continue; }
-        const du = CU[i] ? 1 : -1, dv = CV[i] ? 1 : -1;
-        const ax = px + F.u[0] * du, ay = py + F.u[1] * du, az = pz + F.u[2] * du;
-        const bx = px + F.v[0] * dv, by = py + F.v[1] * dv, bz = pz + F.v[2] * dv;
-        const cx2 = ax + F.v[0] * dv, cy2 = ay + F.v[1] * dv, cz2 = az + F.v[2] * dv;
-        const s1 = OPAQUE[get(ax, ay, az)], s2 = OPAQUE[get(bx, by, bz)], cc = OPAQUE[get(cx2, cy2, cz2)];
-        ao[i] = (s1 && s2) ? 0 : 3 - (s1 + s2 + cc);
-        let s = fs, n2 = 1;   // average the sky of the open cells around this corner
-        if (!s1) { s += skyAt(ax, ay, az); n2++; } if (!s2) { s += skyAt(bx, by, bz); n2++; } if (!cc && !(s1 && s2)) { s += skyAt(cx2, cy2, cz2); n2++; }
-        vsk[i] = s / n2;
-      }
-      const to = def.tint[f] ? col9 + TINT_OFS[def.tint[f]] : -1;
-      const tr = to < 0 ? 1 : tint[to], tg = to < 0 ? 1 : tint[to + 1], tb = to < 0 ? 1 : tint[to + 2];
-      const base = out.n;
-      const wh = def.liquid ? waterH(x, y, z) : 1, leafSway = LEAFY[id] ? 0.35 : 0;
-      for (let i = 0; i < 4; i++) {
-        const vx = F.o[0] + F.u[0] * CU[i] + F.v[0] * CV[i];
-        let vy = F.o[1] + F.u[1] * CU[i] + F.v[1] * CV[i];
-        const vz = F.o[2] + F.u[2] * CU[i] + F.v[2] * CV[i];
-        let sw = leafSway;
-        if (wh < 1 && vy === 1) { vy = wh; sw = 1; }
-        const k = (i + rot) & 3;
-        push(out, x + vx, y + vy, z + vz, CU[k] ? u1 : u0, CV[k] ? v1 : v0, AO[ao[i]], tr * fc[0], tg * fc[1], tb * fc[2], sw, vsk[i]);
-      }
-      if (ao[0] + ao[2] < ao[1] + ao[3]) out.idx.push(base + 1, base + 2, base + 3, base + 1, base + 3, base);
-      else out.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
-    }
-  }
   // cover plates, and the bare holes of conduits: laid on the sides of the blocks they're in
-  const own = [BLOCKS[B['circuits:fittings']]?.tiles, BLOCKS[B['power:fittings']]?.tiles], lines = [['circuits:wire', 'circuits:wire_on'], ['power:cable', 'power:cable_on']].map(l => l.map(i => BLOCKS[B[i]]?.tiles[2]));
-  if (own[0]) for (const c of conduitsIn.get(key(ch.cx, ch.cz)) || []) {
-    const looks = own[c.w && own[1] ? 1 : 0], copper = lines[c.w ? 1 : 0];
-    const x = c.x - X0, y = c.y, z = c.z - Z0;
-    for (let f = 0; f < 6; f++) {
-      const plate = c.p[f], open = c.o >> f & 1; if (!plate && !open) continue;
-      const [dx, dy, dz] = SIDES[f], fx = x + dx, fy = y + dy, fz = z + dz, front = get(fx, fy, fz); if (OPAQUE[front]) continue;
-      const { n, r, u } = plateAxes(f, plate?.[1]), sk = skyAt(fx, fy, fz), b = [0.86, 0.8, 1, 0.55, 0.78, 0.84][f], P = 1 / 16;
-      const at = (a, v, o) => [0, 1, 2].map(k => [x, y, z][k] + 0.5 + n[k] * (0.5 + o * P) + r[k] * a * P + u[k] * v * P);
-      const lay = (tile, a0, v0, a1, v1, o, turn = false) => {      // a rectangle on that side, in sixteenths from its middle, showing that part of the tile
-        const [p0, q0, p1, q1] = tileUV(tile), uv = (a, v) => { if (turn) [a, v] = [v, a]; return [p0 + (p1 - p0) * (a + 8) * P, q0 + (q1 - q0) * (v + 8) * P]; };
-        quad(S, [at(a0, v0, o), at(a1, v0, o), at(a1, v1, o), at(a0, v1, o)], [uv(a0, v0), uv(a1, v0), uv(a1, v1), uv(a0, v1)], b, sk);
-      };
-      if (plate) {
-        lay(looks[open ? (c.lit ? 3 : 2) : 4], -8, -8, 8, 8, 0.5);
-        const [p0, q0, p1, q1] = tileUV(looks[5]), e = [[p0, q0], [p1, q0], [p1, q1], [p0, q1]];
-        for (const [a0, v0, a1, v1] of [[-8, 8, 8, 8], [8, 8, 8, -8], [8, -8, -8, -8], [-8, -8, -8, 8]]) quad(S, [at(a0, v0, 0.5), at(a1, v1, 0.5), at(a1, v1, 0), at(a0, v0, 0)], e, b * 0.8, sk);
-      } else lay(looks[c.lit ? 0 : 1], -3, -3, 3, 3, 0.1);
-      // what's in front is on the floor, or on another wall: a bit of wire down to it
-      const def = BLOCKS[front]; if (!open || !def?.connects && def?.form !== 'wire') continue;
-      const to = mountTurn(def.mount ? fixedTo(def, getM(fx, fy, fz)) : 0, [0, -1, 0]), a = r[0] * to[0] + r[1] * to[1] + r[2] * to[2], v = u[0] * to[0] + u[1] * to[1] + u[2] * to[2];
-      if (!a && !v || copper[0] === undefined) continue;
-      const [e0, w0, e1, w1] = a ? [Math.min(0, 8 * a), -2, Math.max(0, 8 * a), 2] : [-2, Math.min(0, 8 * v), 2, Math.max(0, 8 * v)];
-      lay(copper[c.lit ? 1 : 0], e0, w0, e1, w1, 1, !a);
+  const own = [BLOCKS[B['circuits:fittings']]?.tiles, BLOCKS[B['power:fittings']]?.tiles];
+  const lines = [
+    ['circuits:wire', 'circuits:wire_on'],
+    ['power:cable', 'power:cable_on'],
+  ].map(l => l.map(i => BLOCKS[B[i]]?.tiles[2]));
+  if (own[0])
+    for (const c of conduitsIn.get(key(ch.cx, ch.cz)) || []) {
+      const looks = own[c.w && own[1] ? 1 : 0];
+      const copper = lines[c.w ? 1 : 0];
+      const x = c.x - X0;
+      const y = c.y;
+      const z = c.z - Z0;
+      for (let f = 0; f < 6; f++) {
+        const plate = c.p[f];
+        const open = (c.o >> f) & 1;
+        if (!plate && !open) continue;
+        const [dx, dy, dz] = SIDES[f];
+        const fx = x + dx;
+        const fy = y + dy;
+        const fz = z + dz;
+        const front = get(fx, fy, fz);
+        if (OPAQUE[front]) continue;
+        const { n, r, u } = plateAxes(f, plate?.[1]);
+        const sk = skyAt(fx, fy, fz);
+        const b = [0.86, 0.8, 1, 0.55, 0.78, 0.84][f];
+        const P = 1 / 16;
+        const at = (a, v, o) =>
+          [0, 1, 2].map(k => [x, y, z][k] + 0.5 + n[k] * (0.5 + o * P) + r[k] * a * P + u[k] * v * P);
+        // a rectangle on that side, in sixteenths from its middle, showing that part of the tile
+        const lay = (tile, a0, v0, a1, v1, o, turn = false) => {
+          const [p0, q0, p1, q1] = tileUV(tile);
+          const uv = (a, v) => {
+            if (turn) [a, v] = [v, a];
+            return [p0 + (p1 - p0) * (a + 8) * P, q0 + (q1 - q0) * (v + 8) * P];
+          };
+          quad(
+            S,
+            [at(a0, v0, o), at(a1, v0, o), at(a1, v1, o), at(a0, v1, o)],
+            [uv(a0, v0), uv(a1, v0), uv(a1, v1), uv(a0, v1)],
+            b,
+            sk,
+          );
+        };
+        if (plate) {
+          lay(looks[open ? (c.lit ? 3 : 2) : 4], -8, -8, 8, 8, 0.5);
+          const [p0, q0, p1, q1] = tileUV(looks[5]);
+          const e = [
+            [p0, q0],
+            [p1, q0],
+            [p1, q1],
+            [p0, q1],
+          ];
+          for (const [a0, v0, a1, v1] of [
+            [-8, 8, 8, 8],
+            [8, 8, 8, -8],
+            [8, -8, -8, -8],
+            [-8, -8, -8, 8],
+          ])
+            quad(S, [at(a0, v0, 0.5), at(a1, v1, 0.5), at(a1, v1, 0), at(a0, v0, 0)], e, b * 0.8, sk);
+        } else lay(looks[c.lit ? 0 : 1], -3, -3, 3, 3, 0.1);
+        // what's in front is on the floor, or on another wall: a bit of wire down to it
+        const def = BLOCKS[front];
+        if (!open || (!def?.connects && def?.form !== 'wire')) continue;
+        const to = mountTurn(def.mount ? fixedTo(def, getM(fx, fy, fz)) : 0, [0, -1, 0]);
+        const a = r[0] * to[0] + r[1] * to[1] + r[2] * to[2];
+        const v = u[0] * to[0] + u[1] * to[1] + u[2] * to[2];
+        if ((!a && !v) || copper[0] === undefined) continue;
+        const [e0, w0, e1, w1] = a
+          ? [Math.min(0, 8 * a), -2, Math.max(0, 8 * a), 2]
+          : [-2, Math.min(0, 8 * v), 2, Math.max(0, 8 * v)];
+        lay(copper[c.lit ? 1 : 0], e0, w0, e1, w1, 1, !a);
+      }
     }
-  }
-  for (const k of ['mesh', 'water']) if (ch[k]) { scene.remove(ch[k]); ch[k].geometry.dispose(); ch[k] = null; }
+  for (const k of ['mesh', 'water'])
+    if (ch[k]) {
+      scene.remove(ch[k]);
+      ch[k].geometry.dispose();
+      ch[k] = null;
+    }
   const make = (o, mat) => {
     if (!o.idx.length) return null;
     const g = new THREE.BufferGeometry();
-    for (const [name, from, size] of [['position', o.pos, 3], ['uv', o.uv, 2], ['color', o.col, 3], ['sway', o.sw, 1], ['sky', o.sk, 1]]) g.setAttribute(name, new THREE.BufferAttribute(from.slice(0, o.n * size), size));
-    g.setIndex(o.idx); g.computeBoundingSphere();
-    const m = new THREE.Mesh(g, mat); m.position.set(ch.cx * CHUNK, 0, ch.cz * CHUNK); m.matrixAutoUpdate = false; m.updateMatrix();
-    scene.add(m); return m;
+    for (const [name, from, size] of [
+      ['position', o.pos, 3],
+      ['uv', o.uv, 2],
+      ['color', o.col, 3],
+      ['sway', o.sw, 1],
+      ['sky', o.sk, 1],
+    ])
+      g.setAttribute(name, new THREE.BufferAttribute(from.slice(0, o.n * size), size));
+    g.setIndex(o.idx);
+    g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, mat);
+    m.position.set(ch.cx * CHUNK, 0, ch.cz * CHUNK);
+    m.matrixAutoUpdate = false;
+    m.updateMatrix();
+    scene.add(m);
+    return m;
   };
-  ch.mesh = make(S, solidMat); ch.water = make(W, waterMat);
+  ch.mesh = make(S, solidMat);
+  ch.water = make(W, waterMat);
   ch.dirty = false;
 }
-export function disposeChunk(ch) {
-  for (const [k, l] of lights) if (Math.floor(l[0]) >> 4 === ch.cx && Math.floor(l[2]) >> 4 === ch.cz) lights.delete(k); for (const k of ['mesh', 'water']) if (ch[k]) { scene.remove(ch[k]); ch[k].geometry.dispose(); } chunks.delete(key(ch.cx, ch.cz)); }
 
-export const dirtyQueue = new Set     ();
-export function flushDirty() { for (const ch of dirtyQueue) { if (chunks.get(key(ch.cx, ch.cz)) === ch && neighborsReady(ch)) buildMesh(ch); } dirtyQueue.clear(); }
+export function disposeChunk(ch) {
+  for (const [k, l] of lights) if (Math.floor(l[0]) >> 4 === ch.cx && Math.floor(l[2]) >> 4 === ch.cz) lights.delete(k);
+  for (const k of ['mesh', 'water'])
+    if (ch[k]) {
+      scene.remove(ch[k]);
+      ch[k].geometry.dispose();
+    }
+  chunks.delete(key(ch.cx, ch.cz));
+}
+
+export const dirtyQueue = new Set();
+
+export function flushDirty() {
+  for (const ch of dirtyQueue) {
+    if (chunks.get(key(ch.cx, ch.cz)) === ch && neighborsReady(ch)) buildMesh(ch);
+  }
+  dirtyQueue.clear();
+}
 
 // Filled in by net.js (which loads later): asking the server for chunks, and telling it when we drop one.
 export const chunkHooks = { want: (_list, _preview) => {}, dropped: (_cx, _cz) => {} };
 export let spiral = [];
+
 export function buildSpiral() {
-  spiral = []; const R = G.RENDER_DIST + 1;
-  for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) { const d2 = dx * dx + dz * dz; if (d2 <= R * R + 1) spiral.push([dx, dz, d2]); }
+  spiral = [];
+  const R = G.RENDER_DIST + 1;
+  for (let dz = -R; dz <= R; dz++)
+    for (let dx = -R; dx <= R; dx++) {
+      const d2 = dx * dx + dz * dz;
+      if (d2 <= R * R + 1) spiral.push([dx, dz, d2]);
+    }
   spiral.sort((a, b) => a[2] - b[2]);
 }
-export let unloadTick = 0;
+
+let unloadTick = 0;
+
 export function updateChunks() {
-  const pcx = Math.floor(player.pos.x / CHUNK), pcz = Math.floor(player.pos.z / CHUNK);
-  const t0 = performance.now(), mr = G.RENDER_DIST * G.RENDER_DIST + 1;
+  const pcx = Math.floor(player.pos.x / CHUNK);
+  const pcz = Math.floor(player.pos.z / CHUNK);
+  const t0 = performance.now();
+  const mr = G.RENDER_DIST * G.RENDER_DIST + 1;
   // ask the server for the chunks we don't have yet, nearest first (it sends them as it makes them)
   const missing = [];
   for (const [dx, dz] of spiral) if (!getChunk(pcx + dx, pcz + dz)) missing.push([pcx + dx, pcz + dz]);
@@ -471,11 +1171,19 @@ export function updateChunks() {
   for (const [dx, dz, d2] of spiral) {
     if (d2 > mr) continue;
     const ch = getChunk(pcx + dx, pcz + dz);
-    if (ch && ch.dirty && neighborsReady(ch)) { buildMesh(ch); if (performance.now() - t0 > 6) break; }   // at most ~6 ms a frame, so walking stays smooth
+    // at most ~6 ms a frame, so walking stays smooth
+    if (ch && ch.dirty && neighborsReady(ch)) {
+      buildMesh(ch);
+      if (performance.now() - t0 > 6) break;
+    }
   }
   if (++unloadTick % 60 === 0) {
     const lim = G.RENDER_DIST + 3;
-    for (const ch of [...chunks.values()]) if (Math.abs(ch.cx - pcx) > lim || Math.abs(ch.cz - pcz) > lim) { disposeChunk(ch); chunks.delete(key(ch.cx, ch.cz)); chunkHooks.dropped(ch.cx, ch.cz); }
+    for (const ch of [...chunks.values()])
+      if (Math.abs(ch.cx - pcx) > lim || Math.abs(ch.cz - pcz) > lim) {
+        disposeChunk(ch);
+        chunks.delete(key(ch.cx, ch.cz));
+        chunkHooks.dropped(ch.cx, ch.cz);
+      }
   }
 }
-

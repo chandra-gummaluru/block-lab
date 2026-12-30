@@ -1,4 +1,7 @@
-"""The tutorial's meadow (web/js/meadow.js) is a piece of the country behind the title screen: the ground there has to stay as the tutorial says it is."""
+"""The tutorial's meadow (web/js/meadow.js) is a piece of the country behind the title screen: the ground there has to
+stay as the tutorial says it is.
+"""
+
 import json, re, subprocess, shutil, unittest
 from pathlib import Path
 
@@ -12,53 +15,120 @@ ROOT = Path(__file__).resolve().parent.parent
 class MeadowTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        js = "import('%s').then(m => console.log(JSON.stringify({ START: m.START, SPOTS: m.SPOTS, CAMP: m.CAMP, AREAS: m.AREAS, out: m.within(m.AREAS.walk, 270, 50), in: m.within(m.AREAS.walk, 250.5, 50) })))" % (ROOT / 'web/js/meadow.js').as_uri()
-        cls.m = json.loads(subprocess.run(['node', '--input-type=module', '-e', js], capture_output=True, text=True, check=True).stdout)
-        text = (ROOT / 'blocklab/server.py').read_text(encoding='utf-8'); seed = int(re.search(r'preview_gen = Generator\(self\.preview_reg, (\d+), geology=True\)', text).group(1))
-        cls.reg = Registry.load(); cls.gen = Generator(cls.reg, seed, geology=True); cls.put = {tuple(c[:3]): c[3] for c in cls.m['CAMP']}
+        js = (
+            "import('%s').then(m => console.log(JSON.stringify({ START: m.START, SPOTS: m.SPOTS, CAMP: m.CAMP, AREAS: m.AREAS, out: m.within(m.AREAS.walk, 270, 50), in: m.within(m.AREAS.walk, 250.5, 50) })))"
+            % (ROOT / 'web/js/meadow.js').as_uri()
+        )
+        cls.m = json.loads(
+            subprocess.run(['node', '--input-type=module', '-e', js], capture_output=True, text=True, check=True).stdout
+        )
+        text = (ROOT / 'blocklab/server.py').read_text(encoding='utf-8')
+        seed = int(re.search(r'preview_gen = Generator\(self\.preview_reg, (\d+), geology=True\)', text).group(1))
+        cls.reg = Registry.load()
+        cls.gen = Generator(cls.reg, seed, geology=True)
+        cls.put = {tuple(c[:3]): c[3] for c in cls.m['CAMP']}
 
     def at(self, x, y, z):
-        if (x, y, z) in self.put: return self.put[x, y, z]
-        data = self.gen.generate(x >> 4, z >> 4)[0]; return self.reg.blocks[int(data[(x & 15) + (z & 15) * 16 + y * 256])].name
-    def open(self, x, y, z): b = self.reg.B[self.at(x, y, z)]; return not self.reg.solid[b] and self.at(x, y, z) != 'water'
-    def stand(self, x, y, z): return not self.open(x, y - 1, z) and self.open(x, y, z) and self.open(x, y + 1, z)
+        if (x, y, z) in self.put:
+            return self.put[x, y, z]
+        data = self.gen.generate(x >> 4, z >> 4)[0]
+        return self.reg.blocks[int(data[(x & 15) + (z & 15) * 16 + y * 256])].name
+
+    def open(self, x, y, z):
+        b = self.reg.B[self.at(x, y, z)]
+        return not self.reg.solid[b] and self.at(x, y, z) != 'water'
+
+    def stand(self, x, y, z):
+        return not self.open(x, y - 1, z) and self.open(x, y, z) and self.open(x, y + 1, z)
 
     def test_the_places(self):
-        s = self.m['SPOTS']; x, y, z = self.m['START']; self.assertTrue(self.stand(int(x), int(y), int(z)))
-        for z_ in range(47, 57): self.assertTrue(self.stand(250, 51, z_), z_)                       # level all the way to the first arrow: they can't jump yet
-        up = lambda p: (p[0], p[1] + 1, p[2]); self.assertTrue(self.stand(*up(s['walk']))); self.assertTrue(self.stand(*up(s['step']))); self.assertEqual(s['step'][1], s['walk'][1] + 1)
-        for p in s['run']: self.assertTrue(self.stand(*up(p)), p)
-        self.assertEqual(self.at(*s['dirt']), 'grass'); self.assertTrue(self.stand(*up(s['dirt']))); self.assertTrue(self.stand(*s['put'])); self.assertEqual(self.at(*up(s['put'])), 'air'); self.assertEqual(self.at(*s['put']), 'air')
-        for k in range(4): self.assertEqual(self.at(s['tree'][0], s['tree'][1] + k, s['tree'][2]), 'log')
-        for x, y, z in s['rock']: self.assertIn(self.at(x, y, z), ('stone', 'diorite')); self.assertTrue(self.open(x, y, z + 1), 'it shows')
-        self.assertEqual(self.at(s['table'][0], s['table'][1], s['table'][2]), 'crafting_table'); self.assertFalse(self.open(s['table'][0], s['table'][1] - 1, s['table'][2]))
+        s = self.m['SPOTS']
+        x, y, z = self.m['START']
+        self.assertTrue(self.stand(int(x), int(y), int(z)))
+        # level all the way to the first arrow: they can't jump yet
+        for z_ in range(47, 57):
+            self.assertTrue(self.stand(250, 51, z_), z_)
+        up = lambda p: (p[0], p[1] + 1, p[2])
+        self.assertTrue(self.stand(*up(s['walk'])))
+        self.assertTrue(self.stand(*up(s['step'])))
+        self.assertEqual(s['step'][1], s['walk'][1] + 1)
+        for p in s['run']:
+            self.assertTrue(self.stand(*up(p)), p)
+        self.assertEqual(self.at(*s['dirt']), 'grass')
+        self.assertTrue(self.stand(*up(s['dirt'])))
+        self.assertTrue(self.stand(*s['put']))
+        self.assertEqual(self.at(*up(s['put'])), 'air')
+        self.assertEqual(self.at(*s['put']), 'air')
+        for k in range(4):
+            self.assertEqual(self.at(s['tree'][0], s['tree'][1] + k, s['tree'][2]), 'log')
+        for x, y, z in s['rock']:
+            self.assertIn(self.at(x, y, z), ('stone', 'diorite'))
+            self.assertTrue(self.open(x, y, z + 1), 'it shows')
+        self.assertEqual(self.at(s['table'][0], s['table'][1], s['table'][2]), 'crafting_table')
+        self.assertFalse(self.open(s['table'][0], s['table'][1] - 1, s['table'][2]))
 
     def test_every_place_is_within_where_they_can_go(self):
         s, a = self.m['SPOTS'], self.m['AREAS']
+
         def near(area, p, reach=0):
-            r = area[-1]; pts = area[:-1]; best = 99
+            r = area[-1]
+            pts = area[:-1]
+            best = 99
             for (ax, az), (bx, bz) in zip(pts, pts[1:]):
-                for i in range(41): best = min(best, ((ax + (bx - ax) * i / 40 - p[0]) ** 2 + (az + (bz - az) * i / 40 - p[2]) ** 2) ** .5)
+                for i in range(41):
+                    best = min(
+                        best, ((ax + (bx - ax) * i / 40 - p[0]) ** 2 + (az + (bz - az) * i / 40 - p[2]) ** 2) ** 0.5
+                    )
             return best <= r + reach
-        for area, p, reach in (('walk', s['walk'], 0), ('step', s['step'], 0), ('run', s['run'][0], 0), ('run', s['run'][1], 0), ('build', s['dirt'], 1), ('build', s['put'], 1), ('camp', s['tree'], 1), ('camp', s['table'], 1), ('rock', s['rock'][0], 1)): self.assertTrue(near(a[area], p, reach), area)
-        x, z = self.m['out']; self.assertAlmostEqual(x, 254); self.assertEqual(self.m['in'], [250.5, 50])
+
+        for area, p, reach in (
+            ('walk', s['walk'], 0),
+            ('step', s['step'], 0),
+            ('run', s['run'][0], 0),
+            ('run', s['run'][1], 0),
+            ('build', s['dirt'], 1),
+            ('build', s['put'], 1),
+            ('camp', s['tree'], 1),
+            ('camp', s['table'], 1),
+            ('rock', s['rock'][0], 1),
+        ):
+            self.assertTrue(near(a[area], p, reach), area)
+        x, z = self.m['out']
+        self.assertAlmostEqual(x, 254)
+        self.assertEqual(self.m['in'], [250.5, 50])
 
     def test_they_can_walk_it(self):
         """From each place to the next on foot, a block up at a time, without leaving where they can go."""
         a, s = self.m['AREAS'], self.m['SPOTS']
+
         def go(start, goal, *areas):
-            pts = [((ax + (bx - ax) * i / 20, az + (bz - az) * i / 20), ar[-1]) for ar in areas for (ax, az), (bx, bz) in zip(ar[:-1], ar[1:-1]) for i in range(21)]
-            ok = lambda x, z: any((x - p) ** 2 + (z - q) ** 2 < (r - .4) ** 2 for (p, q), r in pts); todo, seen = [start], {start}
+            pts = [
+                ((ax + (bx - ax) * i / 20, az + (bz - az) * i / 20), ar[-1])
+                for ar in areas
+                for (ax, az), (bx, bz) in zip(ar[:-1], ar[1:-1])
+                for i in range(21)
+            ]
+            ok = lambda x, z: any((x - p) ** 2 + (z - q) ** 2 < (r - 0.4) ** 2 for (p, q), r in pts)
+            todo, seen = [start], {start}
             while todo:
                 x, y, z = todo.pop()
-                if abs(x - goal[0]) + abs(z - goal[2]) <= goal[3]: return True
+                if abs(x - goal[0]) + abs(z - goal[2]) <= goal[3]:
+                    return True
                 for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
                     for dy in (1, 0, -1, -2, -3):
                         q = (x + dx, y + dy, z + dz)
-                        if q not in seen and ok(q[0], q[2]) and self.stand(*q): seen.add(q); todo.append(q); break
+                        if q not in seen and ok(q[0], q[2]) and self.stand(*q):
+                            seen.add(q)
+                            todo.append(q)
+                            break
             return False
-        self.assertTrue(go((250, 51, 48), (253, 0, 44, 0), a['step'])); self.assertTrue(go((253, 52, 44), (244, 0, 25, 0), a['run'])); self.assertTrue(go((244, 51, 25), (244, 0, 21, 0), a['run'], a['build']))
-        self.assertTrue(go((244, 52, 21), (s['tree'][0], 0, s['tree'][2], 1), a['camp'])); self.assertTrue(go((237, 52, 23), (s['rock'][0][0], 0, s['rock'][0][2] + 1, 0), a['camp'], a['rock']))
+
+        self.assertTrue(go((250, 51, 48), (253, 0, 44, 0), a['step']))
+        self.assertTrue(go((253, 52, 44), (244, 0, 25, 0), a['run']))
+        self.assertTrue(go((244, 51, 25), (244, 0, 21, 0), a['run'], a['build']))
+        self.assertTrue(go((244, 52, 21), (s['tree'][0], 0, s['tree'][2], 1), a['camp']))
+        self.assertTrue(go((237, 52, 23), (s['rock'][0][0], 0, s['rock'][0][2] + 1, 0), a['camp'], a['rock']))
 
 
-if __name__ == '__main__': unittest.main()
+if __name__ == '__main__':
+    unittest.main()
