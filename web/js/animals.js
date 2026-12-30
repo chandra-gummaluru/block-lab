@@ -28,7 +28,7 @@ import {
 } from './engine.js';
 
 import { FAVORITE, SPECIES } from './species.js';
-import { about } from './seasons.js';
+import { about, change, season } from './seasons.js';
 import { ICONS } from './icons.js';
 
 import { lightAt, scene } from './render.js';
@@ -225,6 +225,10 @@ export function spawnAnimalsFor(ch, heights) {
 /** Now and then one more turns up out of sight, as long as there are only a few around, so that a walk in the woods always meets someone. */
 // awake: also after dark, when the others are asleep somewhere
 const WANT = 14;
+const NO_YOUNG = /^(fish|crab|lizard|frog|snake|turtle|meerkat)$/;
+/** In spring many of them have young ones with them. */
+const young = (kind, t) => season.on && G.year < 0.28 && change(t) > 0.4 && !NO_YOUNG.test(kind) && rand() < 0.4;
+
 const AWAKE = new Set(['fox', 'hedgehog', 'frog', 'raccoon', 'arctic_fox', 'beaver']);
 const HERDS = new Set([
   'deer',
@@ -283,6 +287,9 @@ export function moreAnimals(dt) {
   if (rand() > about(kind, columnInfo(x, z).t)) return;
   for (let i = HERDS.has(kind) && rand() < 0.6 ? 2 : 1; i--;)
     spawnAnimal(kind, x + 0.5 + i * 0.3, y + 1, z + 0.5, bio.key);
+  if (young(kind, columnInfo(x, z).t))
+    for (let i = 1 + ((rand() * 2) | 0); i--;)
+      spawnAnimal(kind, x + 0.3 + i * 0.4, y + 1, z + 0.3, bio.key, { baby: true });
 }
 
 const NATURAL = /^(grass|dirt|coarse_dirt|podzol|mud|snow|snow_block|sand|red_sand|gravel|terracotta.*|ice)$/;

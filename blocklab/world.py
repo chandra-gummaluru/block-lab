@@ -90,6 +90,7 @@ class World:
         self.chunks = {}  # (cx, cz) -> Chunk
         self.edits = {}  # (cx, cz) -> {cell index: id | meta << 16}; the changes, saved with the world
         self.tick_count = 0
+        self.damp = False  # it's raining, or has just rained (the room says so)
         self.rng = Rng(self.seed ^ 0x5BD1E995)
         self.updates = deque()
         self.scheduled = {}  # tick -> (set of positions, list of positions)

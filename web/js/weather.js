@@ -506,6 +506,12 @@ export function initAudio() {
   }
 }
 
+/** What the other sounds are made with (sounds.js), or null while there's nothing to be heard. */
+export const sound = () =>
+  audio && audio.state === 'running' && G.soundOn && G.state !== 'title' && G.state !== 'paused'
+    ? { audio, noise: noiseBuf }
+    : null;
+
 function updateSound(rainOn, windOn) {
   if (!audio || !rainGain) return;
   const live = G.soundOn && G.state !== 'title' && G.state !== 'paused';

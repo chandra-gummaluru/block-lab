@@ -5,6 +5,7 @@ Each rule is a function rule(world, x, y, z), attached to a block in install(). 
 
 FLAT4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
 WATER_DELAY = 5  # ticks between steps of flowing water
+SPROUTED = 1  # the meta of a mushroom that came up after rain, and will go again
 
 
 def fill_rule(reg, full):
@@ -138,6 +139,14 @@ def install(reg):
         if opaque[above]:
             w.set_block(x, y, z, B['dirt'])
             return
+        if above == 0 and w.damp and w.random() < 0.004:  # mushrooms come up after rain, in twos and threes
+            k = w.biome_at(x, z)['key']
+            if any(s in k for s in ('forest', 'taiga', 'swamp', 'jungle')):
+                kind = B['mushroom_brown' if w.random() < 0.8 else 'mushroom_red']
+                for dx, dz in ((0, 0), (int(w.random() * 3) - 1, 1), (1, int(w.random() * 3) - 1)):
+                    if w.get_block(x + dx, y, z + dz) == B['grass'] and w.get_block(x + dx, y + 1, z + dz) == 0:
+                        w.set_block(x + dx, y + 1, z + dz, kind, SPROUTED)
+                return
         if above != 0 or w.random() > 0.0015:
             return
         k, r = w.biome_at(x, z)['key'], w.random()
@@ -168,6 +177,13 @@ def install(reg):
         w.set_block(x, y + 1, z, B[pick])
 
     blocks[B['grass']].on_random_tick = grass
+
+    def mushroom(w, x, y, z):  # the ones that came up in the rain don't last once it's dry
+        if w.get_meta(x, y, z) == SPROUTED and not w.damp and w.random() < 0.2:
+            w.set_block(x, y, z, 0)
+
+    for n in ('mushroom_brown', 'mushroom_red'):
+        blocks[B[n]].on_random_tick = mushroom
 
     # Farming. Tilled soil is wet when there's water within 4 blocks (at its level or one below); crops grow on it,
     # much faster when it's wet. Bare dry soil goes back to dirt after a while.

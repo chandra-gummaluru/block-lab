@@ -11,6 +11,8 @@ the predators.
 import math
 import random
 
+from . import seasons
+
 TICK = 0.05
 #         speed, health, height in blocks, shy of people, what it drops
 LAND = {
@@ -107,6 +109,7 @@ RING = {
     'butterfly': (7, 22),
 }
 FAR, NEAR = 72, 48  # blocks: farther than this from everybody, it goes; closer, it counts as being around someone
+NO_YOUNG = {'crab', 'lizard', 'frog', 'snake', 'turtle', 'meerkat'}
 LOVE, REST, GROW = 30, 300, 600  # seconds: in love, until the next time, and until a baby is grown
 GROUND = {
     'grass',
@@ -530,6 +533,21 @@ class Wildlife:
         self.go(c, 'rest', [(x, y, z)], 0, stay=self.rng.uniform(0.2, 5))
         return c
 
+    def add_young(self, kind, x, y, z):
+        c = self.add(kind, x, y, z)
+        c.born = self.now - self.rng.uniform(0, 0.4) * GROW
+        return c
+
+    def young(self, kind, x, z):
+        """Whether one that turns up has young ones with it: many do in spring."""
+        s = self.room.seasons
+        return (
+            s.name == 'spring'
+            and seasons.change(self.climate(x, z)) > 0.4
+            and kind not in NO_YOUNG
+            and self.rng.random() < 0.4
+        )
+
     def remove(self, c):
         self.all.pop(c.id, None)
         self.news.discard(c.id)
@@ -566,6 +584,9 @@ class Wildlife:
                     ny = self.step(cx + k, y, cz, LAND[kind][2])
                     if ny is not None:
                         self.add(kind, cx + k + 0.5, ny, cz + 0.5)
+                if group == 'land' and self.young(kind, cx, cz):
+                    for _ in range(r.randint(1, 2)):
+                        self.add_young(kind, cx + 0.5 + r.uniform(-0.3, 0.3), y, cz + 0.5)
         elif group == 'fish':
             y = self.top(cx, cz) - r.randint(1, 3)
             if y > 1 and self.wet(cx, y, cz) and self.wet(cx, y + 1, cz):
@@ -574,6 +595,9 @@ class Wildlife:
             y = self.floats(cx, cz)
             if y is not None and all(self.floats(cx + i, cz + j) == y for i, j in ((1, 0), (-1, 0), (0, 1), (0, -1))):
                 self.add('duck', cx + 0.5, y, cz + 0.5)
+                if self.young('duck', cx, cz):
+                    for _ in range(r.randint(2, 4)):
+                        self.add_young('duck', cx + 0.5 + r.uniform(-0.8, 0.8), y, cz + 0.5 + r.uniform(-0.8, 0.8))
         else:
             at = self.perch(x, z, 3) if group == 'bird' else self.flower(x, z, 5)
             if at and self.closest(at[0], at[2])[0] > 5:

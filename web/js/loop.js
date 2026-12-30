@@ -25,6 +25,9 @@ import { updateWeather, weatherLabel } from './weather.js';
 import { EYE, keys, player, readInput, updatePlayer } from './player.js';
 import { updateEffects } from './effects.js';
 import { updateCritters } from './critters.js';
+import { updateGeese } from './geese.js';
+import { updateSounds } from './sounds.js';
+import { updateTracks } from './tracks.js';
 import { animals, moreAnimals, nightSpawns, renderAnimals, updateAnimals, updateFloaters } from './animals.js';
 import { renderFishing, updateDrops, updateInteraction } from './interaction.js';
 import { updateSurvival } from './survival.js';
@@ -79,6 +82,7 @@ export function tick() {
   if (settings.daylight) G.dayTime = (G.dayTime + TICK / (settings.dayLength || DAY_LENGTH)) % 1;
   tickYear();
   if (tickCount % 10 === 0) updateSeason();
+  updateTracks(TICK);
   netTick(tickCount);
   emit('tick', tickCount);
 }
@@ -148,6 +152,10 @@ export function frame(now) {
   updateWeather(G.state === 'paused' ? 0 : dt);
   updateEffects(G.state === 'paused' ? 0 : dt);
   updateCritters(G.state === 'paused' ? 0 : dt);
+  if (G.state !== 'paused') {
+    updateGeese(dt);
+    updateSounds(dt);
+  } else updateSounds(0);
   updateSky(dt);
   updateLightUniforms();
   $('waterTint').classList.toggle('hidden', !player.headInWater || G.state === 'title');

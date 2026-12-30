@@ -142,6 +142,20 @@ on its climate: forests the most, deserts and jungles hardly at all, and where i
 A season lasts 6 days of the game (about an hour), or as many as the world's `seasonDays` says (Wired to Survive: 24, and it starts late
 in the fall). The setting `season` is `cycle`, one season it stays at, or `none`. `/season winter` jumps to one.
 
+Smaller things that come with it:
+
+- **Ice** grows out from the shore in winter. It's only drawn on: the water under it is still water, so you fall through, and labs that
+  use the lake work as before.
+- **Geese** fly south in the fall and north in early spring. Everyone in a world sees the same flock.
+- **Northern lights** on clear winter nights, and all year where it's always cold. Look north.
+- **Mist** lies over the water in the morning, most of it in spring and fall.
+- **Footprints** in snow, sand and mud, of people and animals. They fade in about three minutes, sooner when it snows, and aren't saved.
+- **Mushrooms** come up in the woods while the ground is damp (`DAMP` in `blocklab/room.py`) and go again when it's dry. The ones that
+  were there before, or that somebody planted, stay.
+- **Young animals** come along with many of the grown ones in spring, ducklings too.
+- **Sounds:** birdsong (most of it early in the morning), ducks, geese, crickets and frogs on warm nights, an owl, a wolf far off, water at
+  the shore, a crackling fire. **Sound** in the pause menu turns them off along with the rest.
+
 ## Adding a material
 
 Metals are one line in `METALS` (and `ALLOYS` for an alloy's recipe). Ore depths there decide where veins form.

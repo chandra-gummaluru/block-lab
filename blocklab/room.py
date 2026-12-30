@@ -63,6 +63,7 @@ TIMES = {
     'night': 0.75,
     'midnight': 0.75,
 }
+DAMP = 240  # seconds the ground stays damp after rain
 SEASON_WORDS = {**{n: n for n in seasons.NAMES}, 'autumn': 'fall'}
 CHUNK_BUDGET = 0.030  # seconds per tick spent making chunks for players
 KEEP_RADIUS = 3  # chunks around each player kept loaded so block rules run there
@@ -225,6 +226,7 @@ class Room:
         self.world.on_conduit = self._on_conduit
         self.world.on_error = lambda m: self.log_error(f'rule {m}')
         self.weather_left = 300
+        self.damp = 0
         self.pending, self.dirty = [], create is not None
         self.mod_ids = mod_ids
         self.books.load((d or {}).get('books'), ((d or {}).get('modData', {}).get('outpost') or {}).get('booksGiven'))
@@ -661,6 +663,10 @@ class Room:
         if w.settings.get('daylight', True):
             self.day_time = (self.day_time + TICK / (w.settings.get('dayLength') or DAY_LENGTH)) % 1
         self.seasons.tick(TICK)
+        # it stays damp for a few minutes after rain, but not when it's snow that falls
+        falls = self.weather in ('drizzle', 'rain', 'storm') and not self.is_cold() and self.seasons.name != 'winter'
+        self.damp = DAMP if falls else max(0, self.damp - TICK)
+        w.damp = self.damp > 0
         if w.settings.get('weather', True):
             self.weather_left -= TICK
             if self.weather_left <= 0:

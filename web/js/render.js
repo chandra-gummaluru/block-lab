@@ -3,9 +3,19 @@
 import { G } from './state.js';
 import './meshing.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
-import { BLOCKS, CHUNK, HEIGHT, chunks, mulberry32, smooth } from './engine.js';
+import { BLOCKS, CHUNK, HEIGHT, chunks, columnInfo, mulberry32, smooth } from './engine.js';
 import { CELL, COLS, GUT, atlas, atlasCanvas } from './textures.js';
-import { SEASON_COLOURS, SEASON_MOVE, SEASON_PAINT, SEASON_VERTEX, seasonU } from './seasons.js';
+import {
+  ICE_MOVE,
+  ICE_PAINT,
+  SEASON_COLOURS,
+  SEASON_MOVE,
+  SEASON_PAINT,
+  SEASON_VERTEX,
+  change,
+  season,
+  seasonU,
+} from './seasons.js';
 
 import { weather } from './weather.js';
 import { player } from './player.js';
@@ -59,22 +69,20 @@ export function addSway(mat, body, lamps = true) {
     sh.uniforms.uLights = lightU;
     sh.uniforms.uLightCount = lightCountU;
     sh.uniforms.uDay = dayU;
-    if (body === 'wind')
+    const wind = body === 'wind';
+    Object.assign(sh.uniforms, { uSeasonOn: seasonU.on, uLeaves: seasonU.leaves, uGround: seasonU.ground });
+    if (!wind) sh.uniforms.uHole = seasonU.hole;
+    if (wind)
       Object.assign(sh.uniforms, {
-        uSeasonOn: seasonU.on,
-        uLeaves: seasonU.leaves,
-        uGround: seasonU.ground,
         uTiles: { value: [COLS, atlasCanvas.height / CELL] },
         uCell: { value: [CELL, GUT] },
       });
     sh.fragmentShader =
       `uniform vec4 uLights[${MAX_LIGHTS}];\nuniform int uLightCount;\nuniform float uDay;\nvarying vec3 vWorld;\nvarying float vSky;\n` +
-      (body === 'wind' ? SEASON_COLOURS : '') +
+      SEASON_COLOURS +
+      (wind ? '' : 'uniform vec3 uHole;\n') +
       sh.fragmentShader
-        .replace(
-          '#include <alphatest_fragment>',
-          `${body === 'wind' ? SEASON_PAINT : ''}\n#include <alphatest_fragment>`,
-        )
+        .replace('#include <alphatest_fragment>', `${wind ? SEASON_PAINT : ICE_PAINT}\n#include <alphatest_fragment>`)
         .replace(
           '#include <opaque_fragment>',
           `
@@ -97,17 +105,17 @@ export function addSway(mat, body, lamps = true) {
         '#include <project_vertex>\n      vWorld = (modelMatrix * vec4(transformed, 1.0)).xyz; vSky = sky;',
       );
     sh.vertexShader =
-      `attribute float sway;\nuniform float uTime;\nuniform float uAmp;\n${body === 'wind' ? `${SEASON_VERTEX}varying float vBright;\n` : ''}` +
+      `attribute float sway;\nuniform float uTime;\nuniform float uAmp;\n${SEASON_VERTEX}varying float vBright;\n` +
       sh.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
-      ${body === 'wind' ? `${SEASON_MOVE} vBright = look.w;` : ''}
+      ${wind ? SEASON_MOVE : ICE_MOVE} vBright = look.w;
       if (sway < 0.0) vMapUv.x -= fract(uTime * 1.1) * ${FLOW};   // water running through a pipe: its picture repeats every half tile, and moves along
       if (sway > 0.0) {
         vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;
         ${
           body === 'wave'
-            ? 'transformed.y += (sin(uTime * 1.7 + wp.x * 0.8 + wp.z * 0.55) + sin(uTime * 2.3 - wp.x * 0.45 + wp.z * 0.9)) * 0.5 * sway * uAmp;'
+            ? 'transformed.y += (sin(uTime * 1.7 + wp.x * 0.8 + wp.z * 0.55) + sin(uTime * 2.3 - wp.x * 0.45 + wp.z * 0.9)) * 0.5 * sway * uAmp * still;'
             : 'float ph = uTime * 2.2 + wp.x * 0.37 + wp.z * 0.23 + wp.y * 0.1; transformed.x += (sin(ph) + 0.4 * sin(ph * 2.7)) * sway * uAmp; transformed.z += cos(ph * 0.83) * sway * uAmp * 0.6;'
         }
       }`,
@@ -195,6 +203,8 @@ const skyU = {
   ground: { value: new THREE.Color() },
   sunDir: { value: new THREE.Vector3(0, 1, 0) },
   glow: { value: new THREE.Color() },
+  aurora: { value: 0 },
+  uTime: shaderTime,
 };
 
 const skyDome = new THREE.Mesh(
@@ -206,12 +216,26 @@ const skyDome = new THREE.Mesh(
     fog: false,
     vertexShader:
       'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 ground; uniform vec3 sunDir; uniform vec3 glow; varying vec3 vDir;
+    fragmentShader: `uniform vec3 top; uniform vec3 horizon; uniform vec3 ground; uniform vec3 sunDir; uniform vec3 glow; uniform float aurora; uniform float uTime; varying vec3 vDir;
+    float rnd1(float x) { return fract(sin(x * 127.1) * 43758.5); }
+    float soft(float x) { float i = floor(x), f = fract(x); return mix(rnd1(i), rnd1(i + 1.0), f * f * (3.0 - 2.0 * f)); }
     void main() {
       float h = vDir.y;
       vec3 c = h > 0.0 ? mix(horizon, top, pow(h, 0.55)) : mix(horizon, ground, clamp(-h * 4.0, 0.0, 1.0));
       float s = max(dot(normalize(vDir), sunDir), 0.0);
       c += glow * (pow(s, 6.0) * 0.35 + pow(s, 60.0) * 0.6);
+      if (aurora > 0.01 && h > 0.0) {      // the northern lights: curtains hanging over the north, in the moon's pixels
+        float az = floor(atan(vDir.x, -vDir.z) * 70.0) / 70.0, up = floor(asin(h) * 70.0) / 70.0;
+        float north = smoothstep(1.7, 0.5, abs(az));
+        for (int k = 0; k < 3; k++) {
+          float n = float(k), low = 0.2 + 0.17 * n + 0.07 * sin(az * 2.6 + uTime * 0.05 + n * 2.1) + 0.03 * sin(az * 7.0 - uTime * 0.09 + n);
+          float t = (up - low) / (0.3 + 0.12 * soft(az * 3.0 + uTime * 0.07 + n * 9.0));
+          if (t < 0.0 || t > 1.0) continue;
+          float ray = 0.35 + 0.65 * soft(az * 26.0 + n * 31.0 + uTime * 0.35) * soft(az * 5.0 - uTime * 0.11 + n * 17.0) * 1.6;
+          float glows = pow(1.0 - t, 1.6) * smoothstep(0.0, 0.1, t) * ray * north;
+          c += mix(vec3(0.1, 0.85, 0.42), vec3(0.45, 0.18, 0.75), smoothstep(0.15, 0.75, t)) * floor(glows * 7.0 + 0.5) / 7.0 * aurora * (0.5 - 0.1 * n);
+        }
+      }
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
     }`,
@@ -429,14 +453,20 @@ const skyHorizon = new THREE.Color();
 export const sky = new THREE.Color();
 export const tmp = new THREE.Vector3();
 
+/** How far into the misty part of the morning it is: 1 just after the sun is up, 0 the rest of the day. */
+export const morning = () =>
+  Math.max(0, 1 - Math.abs(((G.dayTime + 0.5) % 1) - 0.53) / 0.07) *
+  (1 - weather.gust) *
+  (1 - Math.max(weather.grey, weather.intensity));
+
 export function updateSky(dt) {
   const a = G.dayTime * Math.PI * 2;
   const elev = Math.sin(a);
   const wet = weather.intensity;
   const wI = Math.max(weather.grey, wet);
   const storm = weather.storminess;
-  // a little mist most mornings
-  const dawn = Math.max(0, 1 - Math.abs(((G.dayTime + 0.5) % 1) - 0.53) / 0.07) * 0.32 * (1 - weather.gust) * (1 - wI);
+  // a little mist most mornings, and more of it in spring and fall, when the nights are cold and the water isn't
+  const dawn = morning() * (season.on ? 0.24 + 0.2 * season.fresh + 0.3 * season.turned * (1 - season.snow) : 0.32);
   const mist = Math.min(1, weather.mist + dawn);
   let light = (0.1 + 0.9 * smooth(-0.12, 0.3, elev)) * (1 - 0.3 * wI - 0.2 * storm); // nights are dark: bring a torch
   sky.copy(NIGHT).lerp(DAY, smooth(-0.2, 0.3, elev));
@@ -458,6 +488,15 @@ export function updateSky(dt) {
   skyDome.position.copy(camera.position);
   stars.position.copy(camera.position);
   stars.material.opacity = (1 - smooth(-0.3, 0.1, elev)) * (1 - wI);
+  // on clear nights in winter, and any time of year where it's always cold; they come and go
+  const { t } = columnInfo(Math.floor(camera.position.x), Math.floor(camera.position.z));
+  const north = Math.max(t < 0.25 ? 1 : 0, season.on ? season.snow * smooth(0.12, 0.8, change(t)) : 0);
+  skyU.aurora.value =
+    north *
+    (1 - smooth(-0.35, -0.12, elev)) *
+    (1 - wI) *
+    (1 - mist) *
+    (0.55 + 0.45 * Math.sin(shaderTime.value * 0.021));
   cloudDrift += dt * (1.5 + Math.abs(weather.wind) * 1.5);
   clouds.position.set(camera.position.x, CLOUD_Y, camera.position.z);
   cloudTex.offset.set((camera.position.x + cloudDrift) / CLOUD_TILE, -camera.position.z / CLOUD_TILE);

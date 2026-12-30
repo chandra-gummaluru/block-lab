@@ -292,6 +292,25 @@ function buildMesh(ch) {
     look[1] = !open || f === 3 ? 0 : f === 2 ? 255 : whole ? 128 : 0;
     look[2] = open && f === 2 && kind !== LOOK.leaves ? fallen[c] : 0;
   };
+  // how close the shore is to a corner of the water's surface: 1 right at it, 0 three blocks off
+  const near = new Float32Array(17 * 17);
+  let nearY = -1;
+  const shore = (x, y, z) => {
+    if (y !== nearY) {
+      near.fill(-1);
+      nearY = y;
+    }
+    const i = x + z * 17;
+    if (near[i] >= 0) return near[i];
+    let d = 3;
+    for (let dz = -3; dz < 3; dz++)
+      for (let dx = -3; dx < 3; dx++) {
+        const id = get(x + dx, y, z + dz);
+        if (!id || id === B.water || BLOCKS[id].cross) continue;
+        d = Math.min(d, Math.hypot(dx < 0 ? -dx - 1 : dx, dz < 0 ? -dz - 1 : dz));
+      }
+    return (near[i] = 1 - d / 3);
+  };
   const plain = () => {
     look[0] = look[1] = look[2] = 0;
   };
@@ -1040,6 +1059,7 @@ function buildMesh(ch) {
           const base = out.n;
           const wh = def.liquid ? waterH(x, y, z) : 1;
           const leafSway = LEAFY[id] ? 0.35 : 0;
+          const lake = def.liquid && f === 2 && y === roof[(z + M) * SW + x + M];
           if (LEAFY[id]) {
             dress(id === B.leaves ? LOOK.leaves : LOOK.needles, x, y, z, f, !get(x, y + 1, z));
             if (f === 2 && nid) look[1] = 0;
@@ -1049,6 +1069,10 @@ function buildMesh(ch) {
             let vy = F.o[1] + F.u[1] * CU[i] + F.v[1] * CV[i];
             const vz = F.o[2] + F.u[2] * CU[i] + F.v[2] * CV[i];
             let sw = leafSway;
+            if (lake) {
+              look[0] = LOOK.water * 16 + much[x + z * CHUNK];
+              look[1] = Math.max(1, shore(x + vx, y, z + vz) * 255);
+            }
             if (wh < 1 && vy === 1) {
               vy = wh;
               sw = 1;

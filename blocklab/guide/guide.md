@@ -313,12 +313,17 @@ The year goes round as you play. You see it most in forests. Deserts and jungles
 
 | Season | What changes |
 |---|---|
-| Spring | It rains a lot. Leaves grow back, and flowers come up. |
+| Spring | It rains a lot. Leaves grow back, flowers come up, and many animals have young ones with them. |
 | Summer | Warm, with clear days and some thunderstorms. This is when you see the most animals. |
-| Fall | Leaves turn and drop. It's windy, and often foggy. |
+| Fall | Leaves turn and drop, and geese fly south. It's windy, and often foggy. |
 | Winter | Rain falls as snow, and the trees are bare. Few animals are about: bears, snakes, hedgehogs and frogs sleep until spring. |
 
 Winter is much colder than summer, so make warm clothes before the snow comes.
+
+- **Look for tracks.** Snow, sand and mud show who has walked there in the last few minutes.
+- **Stay off the ice** at the edge of a lake. It's thin, and you'll fall through.
+- **Pick mushrooms after rain.** They come up in the woods, and most are gone again soon after it dries.
+- **Look north on a clear winter night.** You may see the northern lights.
 
 ## Weather
 

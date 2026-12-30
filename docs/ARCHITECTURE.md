@@ -68,7 +68,9 @@ js/meshing.js     chunks into triangles, sky light, which chunks to ask the serv
 js/render.js      scene, materials, sky, lights
 js/seasons.js     leaves, grass, flowers and snow through the year (the graphics card does the colouring)
 js/weather.js     clear, cloudy, windy, fog, drizzle, rain, storm (as the server says)
-js/effects.js     flames, smoke, leaves, fireflies
+js/effects.js     flames, smoke, leaves, fireflies, mist over the water
+js/sounds.js      birds, crickets, frogs, an owl, water, a fire: all made from tones and noise, no sound files
+js/geese.js       flocks passing over                 js/tracks.js     footprints, and the hole you make in thin ice
 js/species.js     what each animal is and looks like: lists of boxes
 js/animals.js     how animals move; playing alone, they live here       js/critters.js   the server's animals
 js/bodies.js      machines that turn or travel, for mods

@@ -182,7 +182,7 @@ export function wildMessage(m) {
     let c = wild.get(id);
     const old = c && { x: c.x, y: c.y, z: c.z };
     if (!c) {
-      c = { id, kind, yaw, age: seed % 97, off: [0, 0, 0] };
+      c = { id, kind, seed, yaw, age: seed % 97, off: [0, 0, 0] };
       const [x, y, z] = flat;
       if (LOOKS[kind]) Object.assign(c, build(kind, seed));
       else {
@@ -195,7 +195,7 @@ export function wildMessage(m) {
     }
     const path = [];
     for (let i = 0; i < flat.length; i += 3) path.push(flat.slice(i, i + 3));
-    Object.assign(c, { mode, pace, t, long, rise, path, want: yaw });
+    Object.assign(c, { mode, pace, t, long, rise, path, grown, want: yaw });
     place(c);
     // what's left of where we thought it was fades out
     if (old) {
@@ -282,6 +282,7 @@ export function updateCritters(dt) {
     } else y += Math.sin(s * 1.8) * 0.025;
     c.g.position.set(x + c.off[0], y + c.off[1], z + c.off[2]);
     c.g.rotation.y = c.yaw;
+    c.g.scale.setScalar(0.45 + 0.55 * (c.grown ?? 1));
     for (const w of c.wings) w.rotation.z = c.kind === 'duck' ? 0 : flap === null ? -w.side * 1.35 : w.side * flap;
   }
 }

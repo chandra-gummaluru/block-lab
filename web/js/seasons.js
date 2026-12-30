@@ -7,7 +7,7 @@ import { G } from './state.js';
 
 export const SEASONS = ['Spring', 'Summer', 'Fall', 'Winter'];
 /** What a corner belongs to: leaves that fall, anything with grass on it, flowers that only come up in spring, leaves that stay, and wild plants. */
-export const LOOK = { leaves: 1, grass: 2, flower: 3, needles: 4, plant: 5 };
+export const LOOK = { leaves: 1, grass: 2, flower: 3, needles: 4, plant: 5, water: 6 };
 
 /** Between points of the year, [when, how much]: from one to the next in a straight line, and round from the last to the first. */
 const curve =
@@ -46,6 +46,7 @@ export const seasonU = {
   on: { value: 0 },
   leaves: { value: [1, 0, 0, 0] }, // out, turned, on the ground, blossom
   ground: { value: [0, 0, 0, 0] }, // snow, brown, flowers, light green
+  hole: { value: [0, 0, 0] }, // where you're in the water, and have broken the ice: x, z, how wide
 };
 
 /** How much a place changes with the season, from its climate (0 the coldest, 1 the hottest). As in seasons.py. */
@@ -158,6 +159,33 @@ if (uSeasonOn > 0.0 && (vLook2.x > 0.5 || vLook2.z > 0.0)) {
     float deep = hills(vRest.xz * 0.45) * 0.55 + hills(vRest.xz * 1.7) * 0.25 + h * 0.2;
     bool white = vLook2.z > 0.75 ? deep < snow * 1.1 : fract(vRest.y - 0.002) * 16.0 > 16.0 - (snow * 1.25 - 0.25) * (2.0 + 2.6 * hash3(vec3(dot3.xz, 3.0)));
     if (white) diffuseColor = vec4(vec3(0.78, 0.84, 0.92) * vBright * (0.95 + 0.09 * h), 1.0);
+  }
+}
+`;
+
+// ----- lakes and rivers -----
+// the second number of look is how close the shore is here (1: right there, 0: three blocks or more)
+export const ICE_MOVE = `
+vRest = (modelMatrix * vec4(position, 1.0)).xyz;
+vLook2 = vec4(lookKind(), look.x * 255.0 / 15.0 - lookKind() * 16.0 / 15.0, look.y, look.w);
+float still = abs(vLook2.x - 6.0) < 0.5 ? 1.0 - uSeasonOn * clamp(uGround.x * smoothstep(0.12, 0.9, vLook2.y) * look.y * 1.8, 0.0, 1.0) : 1.0;
+`;
+
+// thin ice along the edges: it grows out from the shore as it gets colder, with snow lying on the oldest of it
+export const ICE_PAINT = `
+if (uSeasonOn > 0.0 && abs(vLook2.x - 6.0) < 0.5 && uGround.x > 0.0) {
+  vec3 dot3 = floor(vRest * 16.0 + 0.02);
+  vec2 at = (dot3.xz + 0.5) / 16.0;
+  float h = hash3(vec3(dot3.x, 1.0, dot3.z)), cold = uGround.x * smoothstep(0.12, 0.9, vLook2.y);
+  float edge = vLook2.z + (hills(at * 0.7) - 0.5) * 0.55 + (hills(at * 2.3) - 0.5) * 0.22;
+  float want = 1.12 - 0.72 * cold;
+  bool broken = distance(at, uHole.xy) < uHole.z * (0.8 + 0.4 * hash3(vec3(floor(dot3.xz / 3.0), 7.0)));
+  if (vLook2.z > 0.02 && edge > want && !broken) {
+    float rim = edge - want;
+    vec3 ice = mix(vec3(0.36, 0.55, 0.74), vec3(0.5, 0.68, 0.84), smoothstep(0.0, 0.3, rim)) * (0.96 + 0.08 * h);
+    if (abs(hills(at * 1.1 + 40.0) - 0.5) < 0.018) ice *= 1.14;            // cracks
+    if (rim > 0.34 + 0.3 * hills(at * 1.7 + 9.0)) ice = vec3(0.78, 0.84, 0.92) * (0.95 + 0.09 * h);
+    diffuseColor = vec4(ice * vLook2.w, rim < 0.07 ? 0.8 : 0.95);
   }
 }
 `;

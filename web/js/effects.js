@@ -6,13 +6,14 @@ import { season, warmth } from './seasons.js';
 import './weather.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
 import { B, BLOCKS, LEAFY, biomeAtPos, getBlock, getMeta, topAt } from './engine.js';
-import { camera, dayU, lights, renderer, scene } from './render.js';
+import { camera, dayU, lights, morning, renderer, scene } from './render.js';
 import { weather } from './weather.js';
 
 const N = 900;
 const SQUARE = 0;
 const LEAF = 1;
 const GLOW = 2;
+const PUFF = 3;
 // look: size (in blocks), turn, kind
 const pos = new Float32Array(N * 3);
 const col = new Float32Array(N * 4);
@@ -33,7 +34,10 @@ const mat = new THREE.ShaderMaterial({
   fragmentShader: `varying vec4 vCol; varying vec2 vLook;
     void main() {
       vec2 p = gl_PointCoord - 0.5; float a = vCol.a; vec3 c = vCol.rgb;
-      if (vLook.y > 1.5) { float d = max(abs(p.x), abs(p.y)); a *= d < 0.17 ? 1.0 : 0.22 * smoothstep(0.5, 0.17, d); }
+      if (vLook.y > 2.5) {      // a wisp of mist: a flat puff, thicker in the middle, in a few steps
+        p = (floor(p * 14.0) + 0.5) / 14.0; float d = length(vec2(p.x, p.y * 2.3 + 0.25 * sin(p.x * 11.0 + vLook.x) * 0.3));
+        a *= floor(smoothstep(0.5, 0.05, d) * 5.0 + 0.4) / 5.0; if (a <= 0.0) discard;
+      } else if (vLook.y > 1.5) { float d = max(abs(p.x), abs(p.y)); a *= d < 0.17 ? 1.0 : 0.22 * smoothstep(0.5, 0.17, d); }
       else if (vLook.y > 0.5) {      // a leaf of a few pixels, turning over as it falls
         float s = sin(vLook.x), k = cos(vLook.x); p = mat2(k, -s, s, k) * p; p.y /= 0.35 + 0.65 * abs(cos(vLook.x * 1.7));
         p = (floor(p * 7.0) + 0.5) / 7.0; if (abs(p.y) > 0.34 - abs(p.x) * 0.55 || abs(p.x) > 0.5) discard; if (abs(p.y) < 0.08) c *= 0.8;
@@ -56,6 +60,7 @@ const lin = h => {
 const FLAME = ['#fff3b0', '#ffd23f', '#ff9a24', '#f2621c', '#c23616'].map(lin);
 const SMOKE = ['#5b5a60', '#77767c'].map(lin);
 const STEAM = lin('#e8ecf0');
+const MIST = lin('#e4eaee');
 const POLLEN = lin('#fff6d0');
 const FLY = lin('#d8ff6a');
 const LEAVES = ['#5f8f3a', '#74a043', '#8fae45'].map(lin);
@@ -203,7 +208,7 @@ function burn(dt) {
 }
 
 // Outdoors: leaves that let go of their tree, pollen in the light, fireflies after dark
-const count = { leaf: 0, mote: 0, fly: 0 };
+const count = { leaf: 0, mote: 0, fly: 0, mist: 0 };
 const outside = c => topAt(Math.floor(c.x), Math.floor(c.z)) < c.y + 14;
 
 function leaf(c) {
@@ -314,6 +319,34 @@ function firefly(c) {
   });
 }
 
+/** A wisp of mist lying over the water in the early morning. */
+function wisp(c) {
+  const x = c.x + rnd(-34, 34);
+  const z = c.z + rnd(-34, 34);
+  const y = topAt(Math.floor(x), Math.floor(z));
+  if (Math.abs(y - c.y) > 24 || getBlock(Math.floor(x), y, Math.floor(z)) !== B.water) return;
+  count.mist++;
+  const day = 0.25 + 0.75 * Math.min(1, dayU.value);
+  add({
+    x,
+    y: y + rnd(1.0, 1.7),
+    z,
+    vx: rnd(-0.15, 0.15) + wind() * 0.2,
+    vz: rnd(-0.15, 0.15),
+    vy: 0.02,
+    life: rnd(9, 16),
+    size: rnd(3, 6.5),
+    turn: rnd(0, 6),
+    kind: PUFF,
+    c: MIST.map(v => v * day),
+    end: () => count.mist--,
+    step: (p, dt, t) => {
+      const far = Math.hypot(p.x - camera.position.x, p.z - camera.position.z);
+      p.a = 0.24 * Math.min(1, t * 4, (1 - t) * 4) * Math.min(1, Math.max(0, far - 5) / 6);
+    },
+  });
+}
+
 /** Most of them come out in summer. */
 const fireflies = () => (season.on ? Math.max(0.15, warmth()) : 1);
 
@@ -329,6 +362,8 @@ export function updateEffects(dt) {
       const gust = 1 + (2 * Math.abs(weather.wind)) / 6;
       for (let k = Math.min(90 + 90 * fall, 260 * dt * gust * (1 + 2 * weather.gust) * (1 + 2 * fall)); k > 0; k--)
         if (count.leaf < 70 + 130 * fall + 110 * weather.gust && Math.random() < k) leaf(c);
+      const misty = morning() * (season.on ? 1 - 0.7 * season.snow : 1);
+      for (let k = 60 * dt * misty; k > 0; k--) if (count.mist < 90 * misty && Math.random() < k) wisp(c);
       if (!cold && dayU.value > 0.6 && wet < 0.3 && count.mote < 26 && Math.random() < dt * 9) mote(c);
       if (
         !cold &&

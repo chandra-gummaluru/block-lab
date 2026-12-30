@@ -89,6 +89,58 @@ class SeasonsTest(unittest.TestCase):
             o = self.s.weather(odds)
             self.assertEqual(max(o, key=o.get), most)
 
+    def test_young_ones_in_spring(self):
+        self.r.world.settings.update(daylight=False, weather=False)
+        self.r.day_time = 0.2
+        self.r.handle(self.p, {'t': 'move', 'p': [-20, 60, 12], 'yaw': 0, 'pitch': 0})
+        self.r.wildlife.rng.seed(3)
+        for season, some in (('spring', True), ('summer', False)):
+            self.s.go_to(season)
+            self.r.wildlife.clear()
+            for _ in range(1200):
+                self.r.tick()
+            born = [c.kind for c in self.r.wildlife.all.values() if c.born is not None]
+            self.assertEqual(bool(born), some, (season, born))
+
+    def test_mushrooms_come_up_after_rain_and_go_again(self):
+        w = self.r.world
+        w.settings.update(weather=False, animals=False)
+        B = w.reg.B
+        self.r.handle(self.p, {'t': 'move', 'p': [-20, 60, 12], 'yaw': 0, 'pitch': 0})
+        for _ in range(100):
+            self.r.tick()
+        spots = [
+            (x, y, z)
+            for x in range(-60, 20)
+            for z in range(-50, 30)
+            if (y := w.top_at(x, z)) and w.get_block(x, y, z) == B['grass'] and 'forest' in w.biome_at(x, z)['key']
+        ]
+        self.assertGreater(len(spots), 50)
+        up = lambda: sum(
+            w.get_block(x, y + 1, z) in (B['mushroom_brown'], B['mushroom_red']) and w.get_meta(x, y + 1, z) == 1
+            for x, y, z in spots
+        )
+        grass, mushroom = w.reg.blocks[B['grass']], w.reg.blocks[B['mushroom_brown']]
+        self.r.set_weather('rain')
+        self.r.tick()
+        self.assertTrue(w.damp)
+        for _ in range(20):
+            for at in spots:
+                grass.on_random_tick(w, *at)
+        self.assertGreater(up(), 0)
+        x, y, z = spots[0]
+        w.set_block(x, y + 1, z, B['mushroom_brown'])  # one somebody put there stays
+        self.r.set_weather('clear')
+        self.r.damp = 0
+        self.r.tick()
+        self.assertFalse(w.damp)
+        for _ in range(60):
+            for a, b, c in spots:
+                if w.get_block(a, b + 1, c) in (B['mushroom_brown'], B['mushroom_red']):
+                    mushroom.on_random_tick(w, a, b + 1, c)
+        self.assertEqual(up(), 0)
+        self.assertEqual(w.get_block(x, y + 1, z), B['mushroom_brown'])
+
     def test_outside_it_is_colder_in_winter(self):
         temp = self.r.mods.mods['outpost'].outpost['temp']
         self.r.day_time, self.r.weather = 0.25, 'clear'
