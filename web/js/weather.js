@@ -34,6 +34,8 @@ export const weather = {
   precip: 'none',
   cold: false,
   rained: 0,
+  dark: 0, // the same, but only well down, where there's no sky to see
+  deep: 0, // how far underground you are, 0 to 1 (sounds.js)
 };
 
 const WEATHER_NAMES = {
@@ -525,12 +527,13 @@ function updateSound(rainOn, windOn) {
   if (!audio || !rainGain) return;
   const live = G.state !== 'title' && G.state !== 'paused';
   windGain.gain.setTargetAtTime(
-    live ? windOn * 0.22 * (0.8 + 0.2 * Math.sin(shaderTime.value * 0.7)) : 0,
+    live ? windOn * (1 - weather.deep) * 0.22 * (0.8 + 0.2 * Math.sin(shaderTime.value * 0.7)) : 0,
     audio.currentTime,
     0.6,
   );
   const sheltering = topAt(Math.floor(camera.position.x), Math.floor(camera.position.z)) > camera.position.y;
-  const target = G.state !== 'title' && G.state !== 'paused' ? rainOn * (sheltering ? 0.05 : 0.14) : 0;
+  const target =
+    G.state !== 'title' && G.state !== 'paused' ? rainOn * (1 - weather.deep) * (sheltering ? 0.05 : 0.14) : 0;
   rainGain.gain.setTargetAtTime(target, audio.currentTime, 0.4);
 }
 
@@ -558,10 +561,11 @@ function thunder(delay, vol) {
   src.loop = true;
   const lp = audio.createBiquadFilter();
   lp.type = 'lowpass';
-  lp.frequency.value = 220;
+  lp.frequency.value = weather.deep > 0.5 ? 90 : 220;
+  vol *= 1 - 0.75 * weather.deep;
   const g = audio.createGain();
   g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(0.9 * Math.max(0.2, vol), t + 0.06);
+  g.gain.linearRampToValueAtTime(0.9 * Math.max(weather.deep > 0.5 ? 0.04 : 0.2, vol), t + 0.06);
   g.gain.exponentialRampToValueAtTime(0.001, t + 3.5);
   src.connect(lp).connect(g).connect(master);
   src.start(t);

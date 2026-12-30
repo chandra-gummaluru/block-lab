@@ -5,7 +5,7 @@ looking at (a pin's name and width, a constant's value...), G opens the chips me
 at as a chip, choose a chip to place, delete one). Right-click a switch or a 1-bit input pin to flip it, and a chip
 tester to test the chip sitting on it.
 
-How it works: board.py turns the blocks into a circuit, sim.py runs it, testbenches.py checks chips.
+How it works: board.py turns the blocks into a circuit, sim.py runs it, testbenches.py checks chips (with the benches mods bring).
 """
 
 import re
@@ -22,6 +22,8 @@ NAME_RE = re.compile(r'^[a-z][a-z0-9_]{0,31}$')
 ROWS = {'splitter': 'split', 'combiner': 'merge'}
 MAX_BITS = 16
 CONFIGURABLE = ('pin_in', 'pin_out', 'const', 'tap', 'clock', 'transmitter', 'receiver')
+
+NO_BENCHES = 'This world has no test benches: they come with a mod, like CSC258.'
 
 
 def setup(api):
@@ -1010,7 +1012,10 @@ def setup(api):
         if not name:
             tell(player, 'Chip tester', ['Put a chip in the tester first.'])
             return
-        benches = sorted(testbenches.BENCHES)
+        benches = sorted(board.benches)
+        if not benches:
+            tell(player, 'Chip tester', [NO_BENCHES])
+            return
         guess = next((b for b in benches if b.endswith('_' + name) or b.split('_', 1)[-1] == name), benches[0])
         ask(
             player,
@@ -1026,7 +1031,7 @@ def setup(api):
 
     def bench(player, pos, chip, bname):
         """Run a test bench on a chip, and show the answer on the tester. Returns (passed, lines)."""
-        b, rec = testbenches.BENCHES[bname], library(chip)
+        b, rec = board.benches[bname], library(chip)
         lib = lambda n: (library(n) or {}).get('netlist')
         try:
             ok, lines = testbenches.run(b, lambda: ChipInstance(rec['netlist'], lib))
@@ -1041,10 +1046,10 @@ def setup(api):
         return ok, lines
 
     # for a computer the tester is plugged into (outpost)
-    board.tested, board.bench, board.benches = tested, bench, testbenches.BENCHES
+    board.tested, board.bench, board.benches = tested, bench, api._host.benches
 
     def run_bench(player, pos, chip, bname):
-        b = testbenches.BENCHES.get(bname)
+        b = board.benches.get(bname)
         if not b or not library(chip):
             return
         ok, lines = bench(player, pos, chip, bname)
@@ -1066,4 +1071,4 @@ def setup(api):
 
     @api.command('benches', 'List the chip tester\'s test benches')
     def list_benches(args, ctx):
-        return '\n'.join(f'{n}: {b["about"]}' for n, b in sorted(testbenches.BENCHES.items()))
+        return '\n'.join(f'{n}: {b["about"]}' for n, b in sorted(board.benches.items())) or NO_BENCHES

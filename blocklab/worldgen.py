@@ -31,6 +31,7 @@ from .noise import (
     js_round,
 )
 
+from . import caves, forest, homes
 from .land import make_land
 from .trees import REACH, grow
 
@@ -546,6 +547,8 @@ class Generator:
         data[:] = out
         flat = data.reshape(-1)
 
+        if self.natural and self.geology or self.land and self.natural:
+            caves.drips(flat, x0, z0, S, B, h - 6)
         lying = self._grow(flat, x0, z0) if self.natural else self._trees(flat, x0, z0)
         # the ground under a trunk is dirt: grass there would die a block at a time as you walk about, each one a
         # change to send, draw and save (Worlds from before there was geology keep exactly the ground they had.)
@@ -553,6 +556,9 @@ class Generator:
             grass = np.flatnonzero(flat[:-LAYER] == B['grass'])
             flat[grass[np.asarray(self.reg.opaque, dtype=bool)[flat[grass + LAYER]]]] = B['dirt']
         self._plants(flat, x0, z0, h, bio, keys)
+        if self.natural:
+            homes.build(self, flat, lying, x0, z0, h, keys)
+            forest.strew(self, flat, lying, x0, z0, h, keys)
         return flat, bio.astype(np.uint8), tint, info['t'], lying
 
     def _trees(self, data, x0, z0):

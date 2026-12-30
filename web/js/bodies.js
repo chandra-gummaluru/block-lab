@@ -26,7 +26,7 @@ import { player } from './player.js';
 import { logError } from './scripting.js';
 import { net } from './net.js';
 
-const bodies = new Set();
+export const bodies = new Set();
 const ticks = [];
 const frames = []; // mods' functions run every tick and every frame
 let useFn = null;

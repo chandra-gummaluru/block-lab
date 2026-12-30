@@ -21,6 +21,7 @@ import {
   getBlock,
   getChunk,
   hash,
+  hooks,
   makeRng,
   rand,
   settings,
@@ -32,6 +33,7 @@ import { about, change, season } from './seasons.js';
 import { ICONS } from './icons.js';
 
 import { lightAt, scene } from './render.js';
+import { weather } from './weather.js';
 import { moveEntity } from './physics.js';
 import { player } from './player.js';
 import { consumeSelected } from './inventory.js';
@@ -265,7 +267,9 @@ export function moreAnimals(dt) {
   const x = Math.floor(player.pos.x + Math.cos(t) * d);
   const z = Math.floor(player.pos.z + Math.sin(t) * d);
   const bio = biomeAtPos(x, z);
-  const kinds = bio.animals.filter(k => !SPECIES[k]?.aquatic && (AWAKE.has(k) || !isNight()));
+  const kinds = bio.animals.filter(
+    k => !SPECIES[k]?.aquatic && (AWAKE.has(k) || !isNight()) && (WET_ONES.has(k) || !FOUL.has(weather.type)),
+  );
   // not right in front of you
   const fx = -Math.sin(player.yaw);
   const fz = -Math.cos(player.yaw);
@@ -344,6 +348,54 @@ export function removeAnimal(a) {
   animals.splice(animals.indexOf(a), 1);
 }
 
+// ----- bad weather: home, or under a tree (the server's animals do the same: wildlife.py, homes.py) -----
+const FOUL = new Set(['rain', 'storm']);
+const WET_ONES = new Set(['frog', 'turtle', 'crab', 'capybara', 'seal', 'penguin', 'flamingo']);
+const HOMES = {
+  burrow: ['rabbit', 'fox', 'arctic_fox', 'hedgehog', 'meerkat', 'lizard'],
+  hollow_log: ['raccoon', 'squirrel', 'hedgehog'],
+  den: ['fox', 'wolf', 'bear', 'boar'],
+  beaver_door: ['beaver'],
+};
+
+/** Where it goes when it rains: { x, y, z, home } or null. */
+function shelterFor(a) {
+  const homes = Object.keys(HOMES)
+    .filter(k => HOMES[k].includes(a.type))
+    .map(k => B[k]);
+  const [px, py, pz] = [a.pos.x, a.pos.y, a.pos.z].map(Math.floor);
+  let best = null;
+  let near = 1e9;
+  for (let dx = -14; dx <= 14; dx++)
+    for (let dz = -14; dz <= 14; dz++) {
+      const x = px + dx;
+      const z = pz + dz;
+      const d = Math.hypot(dx, dz);
+      if (d >= near && best?.home) continue;
+      for (let y = py - 2; y <= py + 3; y++) {
+        const home = homes.includes(getBlock(x, y, z));
+        const dry =
+          !home && !best?.home && d < near && SOLID[getBlock(x, y - 1, z)] && !getBlock(x, y, z) && topAt(x, z) > y + 1;
+        if (!home && !dry) continue;
+        if (home && best?.home && d >= near) continue;
+        best = { x: x + 0.5, y, z: z + 0.5, home };
+        near = d;
+        break;
+      }
+    }
+  return best;
+}
+
+/** In bad weather: where it's walking to, or null when it does as it likes. */
+function shelterThink(a) {
+  if (!FOUL.has(weather.type) || a.sp.aquatic || WET_ONES.has(a.type)) return void (a.dry = null);
+  if (!a.dry || (a.dryT -= TICK) <= 0) {
+    a.dry = shelterFor(a) || { none: true };
+    a.dryT = 12;
+  }
+  return a.dry.none ? null : a.dry;
+}
+
 const isWater = (x, y, z) => blockAtPos(x, y, z) === B.water;
 
 function updateAnimal(a, dt) {
@@ -384,7 +436,16 @@ function updateAnimal(a, dt) {
     a.targetYaw = Math.atan2(-(p.x - f.x), -(p.z - f.z));
     a.moving = true;
   } // face away from the threat
-  else if (a.timer <= 0) {
+  else if (!sp.predator && !(a.love > 0) && shelterThink(a)) {
+    const { x, z, home } = a.dry;
+    const d = Math.hypot(x - p.x, z - p.z);
+    if (home && d < 1.5) {
+      a.gone = true; // in it goes
+      return;
+    }
+    a.targetYaw = Math.atan2(-(x - p.x), -(z - p.z));
+    a.moving = d > 0.7;
+  } else if (a.timer <= 0) {
     if (a.moving) {
       a.moving = false;
       a.timer = 2 + a.rng() * 5;
@@ -512,6 +573,10 @@ export function updateAnimals(dt) {
     a.group.visible = !far;
     if (far) continue;
     updateAnimal(a, dt);
+    if (a.gone) {
+      removeAnimal(a);
+      continue;
+    }
     if (a.sp.eggs && !a.baby) {
       // hens lay an egg every few minutes
       a.eggT = (a.eggT ?? 120 + a.rng() * 240) - dt;
@@ -765,6 +830,7 @@ export function rayBox(o, d, a) {
 }
 
 export function attackAnimal(a) {
+  hooks.hear('dig', a.pos, 'cloth');
   const tool = heldTool();
   const dmg = !tool ? 1 : tool.type === 'axe' ? 3 + tool.tier : tool.type === 'pickaxe' ? 2 + tool.tier : 1 + tool.tier;
   // the server's: it says what comes of it

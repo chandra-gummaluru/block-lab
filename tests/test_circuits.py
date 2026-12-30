@@ -17,7 +17,7 @@ import sim as csim  # noqa: E402
 import board as cboard  # noqa: E402
 
 sys.path.insert(0, str(BUILTIN / 'outpost'))
-sys.path.insert(0, str(MODS / 'assembly'))
+sys.path.insert(0, str(MODS / 'csc258'))
 
 # what worlds had from before all of it was part of the game: they tell the labs' story, and need no electricity
 OLD = ['circuits', 'machines', 'outpost']

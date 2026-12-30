@@ -205,10 +205,10 @@ export const bookChanged = () => {
 
 /** A book to keep, put in the first slot that's free. (Without one, the B key still reads it.) */
 export function takeBook(d) {
-  if (!ITEMS.book || G.inv.some(s => s?.book === d.book)) return;
+  if (!ITEMS[d.item] || G.inv.some(s => s?.item === d.item)) return;
   const i = usableSlots().find(k => !G.inv[k]);
   if (i === undefined) return;
-  G.inv[i] = { item: 'book', count: 1, book: d.book, title: d.title };
+  G.inv[i] = { item: d.item, count: 1 };
   G.invDirty = true;
 }
 

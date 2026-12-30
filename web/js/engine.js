@@ -43,6 +43,7 @@ export const DEFAULT_SETTINGS = {
   daylight: true,
   fallDamage: true,
   oreGrowth: true,
+  treesFall: true,
   season: 'cycle',
   torchMinutes: 0,
   uncraftable: [],
@@ -129,6 +130,8 @@ export const SOLID = new Uint8Array(MAX_BLOCKS);
 export const CROSS = new Uint8Array(MAX_BLOCKS);
 export const SKY_PASS = new Float32Array(MAX_BLOCKS).fill(1);
 export const LEAFY = new Uint8Array(MAX_BLOCKS);
+/** Rock and earth, that keep the sounds of outside out of a cave. */
+export const EARTHY = new Uint8Array(MAX_BLOCKS);
 
 const air = () => ({
   id: 0,
@@ -194,6 +197,7 @@ export function loadRegistry(reg) {
     CROSS[id] = b.cross ? 1 : 0;
     SKY_PASS[id] = b.opaque ? 0 : b.liquid ? 0.8 : /leaves|bush|vine/.test(b.name) ? 0.45 : b.cross ? 0.95 : 1;
     LEAFY[id] = /leaves/.test(b.name) ? 1 : 0;
+    EARTHY[id] = b.opaque && !/log|leaves|planks|wood|brick|glass|wool|concrete/.test(b.name) ? 1 : 0;
     SHAPE[id] = SHAPE_CODE[o.shape] || 0;
     if (SHAPE[id]) SKY_PASS[id] = SHAPE[id] === 5 || SHAPE[id] >= 6 ? 1 : SHAPE[id] === 4 ? 0.85 : 0.5;
     // slabs and stairs shade what's under them a little
@@ -563,6 +567,8 @@ export const hooks = {
   conduit(_x, _y, _z) {}, // a conduit or a cover plate changed
   light(_x, _y, _z, _id) {}, // a light-giving block appeared or disappeared
   blockChange(_x, _y, _z, _from, _to, _meta, _cause) {}, // cause: 'player' | 'script' | 'net'
+  changed(_x, _y, _z, _from, _to, _meta, _cause) {}, // the same, to be heard (doings.js)
+  hear(_kind, _at, _what) {}, // something was done: at a place, or by you (doings.js)
   chunkReady(_ch) {}, // a chunk arrived from the server
   chunkReplaced(_old) {}, // a chunk was replaced by a newer copy
   error(msg) {

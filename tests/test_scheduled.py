@@ -109,7 +109,7 @@ class ScheduledTest(unittest.TestCase):
         room = ann['room']
         self.assertEqual(room.weather, 'storm')
         self.assertEqual(len(room.events_done), 1)
-        self.assertIn({'t': 'bookGive', 'book': 'outpost:manual', 'title': 'Lab Manual'}, ann['out'])
+        self.assertIn('Lab 2: Collecting Water', [m['title'] for m in ann['out'] if m['t'] == 'bookGive'])
         # /givebook, from before books had dates of their own
         self.assertEqual(room.books.data['open'], {'outpost:manual': ['lab2']})
         # some commands stay with staff, whatever students are allowed
@@ -185,16 +185,16 @@ class ScheduledTest(unittest.TestCase):
         self.msg(owner, t='worldSet', world=wid, hidden=False)
         self.msg(owner, t='groupsUpload', world=wid, data={'g01': ['ann.lee@mail.utoronto.ca']})
         ann = self.student('ann.lee@mail.utoronto.ca')
-        self.assertIsInstance(self.msg(ann, t='worldMods', world=wid, mods=['assembly']), str)  # the owner's to do
+        self.assertIsInstance(self.msg(ann, t='worldMods', world=wid, mods=['csc258']), str)  # the owner's to do
         self.msg(ann, t='join', world=wid)
         ann['room'].world.chunk(0, 0)
         ann['room'].world.set_block(1, 41, 1, ann['room'].registry.B['planks'])
-        self.assertIn('Someone is in', self.msg(owner, t='worldMods', world=wid, mods=['assembly']))
+        self.assertIn('Someone is in', self.msg(owner, t='worldMods', world=wid, mods=['csc258']))
         self.msg(ann, t='leave')
-        out = self.msg(owner, t='worldMods', world=wid, mods=['outpost', 'assembly', 'nonsense'])
+        out = self.msg(owner, t='worldMods', world=wid, mods=['outpost', 'csc258', 'nonsense'])
         self.assertIn('Turned on', out[0]['message'])
-        self.assertEqual(c.world_mods(wid), ['assembly'], 'the outpost is in every world')
-        self.assertIn('already on', self.msg(owner, t='worldMods', world=wid, mods=['assembly']))
+        self.assertEqual(c.world_mods(wid), ['csc258'], 'the outpost is in every world')
+        self.assertIn('already on', self.msg(owner, t='worldMods', world=wid, mods=['csc258']))
         self.msg(ann, t='join', world=wid)
         r = ann['room']
         r.world.chunk(0, 0)

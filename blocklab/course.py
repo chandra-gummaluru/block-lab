@@ -254,6 +254,7 @@ def clean_books(new):
         if not isinstance(b, dict) or not isinstance(b.get('chapters') or {}, dict):
             raise CourseError('Bad books.')
         chapters = {}
+        ways = lambda x: {'give': x['give']} if isinstance(x, dict) and x.get('give') in ('shelf', 'hand') else {}
         for k, c in list((b.get('chapters') or {}).items())[:200]:
             how = c.get('how') if isinstance(c, dict) else None
             name = str(c.get('title') or k)[:80] if isinstance(c, dict) else k
@@ -272,7 +273,9 @@ def clean_books(new):
                 chapters[str(k)] = {'how': 'closed'}  # (a book that's open to everybody can be closed)
             elif how is not None:
                 raise CourseError('Bad books.')
-        out[str(bid)] = {'chapters': chapters, **({'off': True} if b.get('off') else {})}
+            if str(k) in chapters:
+                chapters[str(k)].update(ways(c))
+        out[str(bid)] = {'chapters': chapters, **ways(b), **({'off': True} if b.get('off') else {})}
     return out
 
 
@@ -965,13 +968,17 @@ class Course:
         """What a world itself says can't be crafted in it."""
         return self._template_facts(wid)[4]
 
+    def world_shelves(self, wid):
+        """Whether there's a bookshelf in a world."""
+        return self._template_facts(wid)[5]
+
     def _template_facts(self, wid):
-        """(when its template changed, its mods, its land, its story, what can't be crafted). Read again only when the file changes."""
+        """(when its template changed, its mods, its land, its story, what can't be crafted, any bookshelves?). Read again only when the file changes."""
         f = self.world_dir(wid) / 'template.json'
         try:
             when = f.stat().st_mtime
         except OSError:
-            return (0, [], None, None, [])
+            return (0, [], None, None, [], False)
         got = self._mods.get(wid)
         if not got or got[0] != when:
             data = read_json(f, {})
@@ -982,6 +989,7 @@ class Course:
                 settings.get('land'),
                 settings.get('story'),
                 settings.get('uncraftable') or [],
+                bool((data.get('books') or {}).get('cases')),
             )
         return got
 
@@ -1170,6 +1178,14 @@ class Course:
                     out[b.id][k] = (how == 'open', '')
         return out
 
+    def book_ways(self, wid):
+        """How students get each book, where staff have said (see Books.by_hand)."""
+        out = {}
+        for bid, b in self.book_settings(wid).items():
+            out[bid] = b.get('give')
+            out.update({(bid, k): c.get('give') for k, c in (b.get('chapters') or {}).items()})
+        return {k: v for k, v in out.items() if v}
+
     def book_list(self, wid, mods):
         """Everything about a world's books, for staff."""
         cfg, out = self.book_settings(wid), []
@@ -1183,6 +1199,8 @@ class Course:
                     'color': b.color,
                     'own': b.own,
                     'off': bool(c.get('off')),
+                    'volumes': b.volumes,
+                    'give': c.get('give'),
                     'chapters': [
                         {**x, 'how': 'open' if b.always else 'closed', **how.get(x['id'], {})} for x in b.chapters()
                     ],

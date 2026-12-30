@@ -126,6 +126,10 @@ them sleep, and the predators come out (the `predators` setting); they stay away
 A **campfire** burns wood (`blocklab/fires.py`): a log lasts 2 minutes, planks 40 seconds, a stick 15 and coal 3 minutes, up to 10 in all. An empty hand
 puts it out, and flint and steel (an iron ingot and a flint, which gravel sometimes has in it) lights it. Turn them off with the world's `animals` setting.
 
+**Homes** (`blocklab/homes.py`): burrows (rabbits, foxes, hedgehogs, meerkats), hollow logs (raccoons, squirrels), dens (bears, wolves), beaver
+lodges with a dam in shallow water, nests and wild hives. When it rains or storms, animals with a home near go in, and others wait under a
+tree. They come out again when it's over. **Bats** live in caves.
+
 Animals: hens (plains, savanna, jungle) lay eggs every few minutes; right-click a grown cow or goat with an empty
 wooden pail to milk it (once every two minutes). A pail also fills from any water, by hand or placed beside it. Hens like seeds, cows and sheep like grain.
 
@@ -161,12 +165,17 @@ Smaller things that come with it:
 - **Mushrooms** come up in the woods while the ground is damp (`DAMP` in `blocklab/room.py`) and go again when it's dry. The ones that
   were there before, or that somebody planted, stay.
 - **Young animals** come along with many of the grown ones in spring, ducklings too.
-- **Sounds:** birdsong (most of it early in the morning), ducks, geese, crickets and frogs on warm nights, an owl, a wolf far off, water at
-  the shore, a crackling fire. The **Sound** slider in the pause menu sets how loud they are, along with the rest.
+- **The woods** (`blocklab/forest.py`): in wind and storms a wild tree falls now and then, away from people and never onto anything they built. Its
+  leaves go in a day of the game, then moss and mushrooms come and the wood rots, and after about two weeks a tree stands there again. Saplings,
+  which leaves sometimes drop, grow where they're planted. Some trunks have **sap**: its resin makes torches. The setting `treesFall` turns the
+  falling off.
+- **Sounds:** birdsong (most of it early in the morning), ducks, geese, crickets and frogs on warm nights, an owl, a wolf far off, running
+  water, a crackling fire; steps, digging, doors and chests; and machines, quietly and only from close by. In a cave there's none of what's
+  outside, only drips, bats and echoes. The **Sound** slider in the pause menu sets how loud they are, along with the rest.
 
 ## What can't be crafted
 
-A world's setting `uncraftable` is a list of items that no crafting table or workstation makes there. Playing alone, choose them when you make
+A world's setting `uncraftable` is a list of items that no crafting table or workstation makes there. Playing alone, click their pictures when you make
 the world (**More settings**); in a course, under the world's **Permissions**. Wired to Survive comes with one: what the plane brought, and
 lanterns.
 

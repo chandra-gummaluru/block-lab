@@ -102,6 +102,31 @@ def install(reg):
 
     blocks[B['vine']].on_update = vine
 
+    def hangs(w, x, y, z):  # from whatever is over it
+        if w.get_block(x, y + 1, z) in (0, water):
+            w.set_block(x, y, z, 0)
+
+    def on_bark(w, x, y, z):  # sap
+        a, b = ((0, -1), (1, 0), (0, 1), (-1, 0))[w.get_meta(x, y, z) & 3]
+        if not w.block_name(x + a, y, z + b).endswith('log'):
+            w.set_block(x, y, z, 0)
+
+    def stands(w, x, y, z):
+        if w.get_block(x, y - 1, z) in (0, water):
+            w.set_block(x, y, z, 0)
+
+    for n, rule in (
+        ('sapling', stands),
+        ('sap', on_bark),
+        ('stalactite', hangs),
+        ('wild_hive', hangs),
+        ('stalagmite', stands),
+        ('burrow', stands),
+        ('den', stands),
+    ):
+        if n in B:
+            blocks[B[n]].on_update = rule
+
     def lily(w, x, y, z):  # floats on water
         if w.get_block(x, y - 1, z) != water:
             w.set_block(x, y, z, 0)

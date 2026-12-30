@@ -203,7 +203,7 @@ const PAGES = [
 ];
 
 // the order you see them in
-const TABS = [
+export const TABS = [
   'Building',
   'Slabs and stairs',
   'Colours',
@@ -220,7 +220,8 @@ const TABS = [
 
 let page = 'Building';
 
-const pageOf = n => {
+/** Which page of the items a thing is on. */
+export const pageOf = n => {
   const it = { name: n, ...ITEMS[n] };
   const b = it.block !== undefined ? BLOCKS[it.block] : null;
   return PAGES.find(p => p[1](it, b))[0];
@@ -558,6 +559,7 @@ function renderInv() {
 }
 
 function takeCraft(shift) {
+  let made = false;
   for (let n = 0; n < (shift ? 64 : 1); n++) {
     const r = G.craftSize ? matchRecipe(G.craft, G.craftSize) : null;
     if (!r) break;
@@ -571,7 +573,9 @@ function takeCraft(shift) {
     if (shift) addItem(item, count);
     else if (G.cursor) G.cursor.count += count;
     else G.cursor = { item, count };
+    made = true;
   }
+  if (made) hooks.hear('place', null, 'wood');
 }
 
 function clickSlot(arr, i, button, shift) {
@@ -1248,6 +1252,7 @@ $('stationList').addEventListener('click', e => {
     made += r.out[1];
     if (r.back && G.mode !== 'creative') addItem(r.back[0], r.back[1]);
   }
+  if (made) hooks.hear('place', null, /anvil/.test(station) ? 'metal' : 'wood');
   if (made) toast(`Made ${made} ${itemName(r.out[0])}`);
   renderStation();
 });

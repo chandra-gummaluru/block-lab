@@ -2,7 +2,18 @@
 // browser saves only its player's own things there: where you are, your inventory and how you're doing.
 import { G, emptyEquip } from './state.js';
 import './ui.js'; // load order: the module before this one runs first
-import { DEFAULT_SETTINGS, HEIGHT, SOLID, blockAtPos, cap, chunks, hooks, limitRecipes, settings } from './engine.js';
+import {
+  DEFAULT_SETTINGS,
+  HEIGHT,
+  ITEMS,
+  SOLID,
+  blockAtPos,
+  cap,
+  chunks,
+  hooks,
+  limitRecipes,
+  settings,
+} from './engine.js';
 import { buildSpiral, dirtyQueue, disposeChunk } from './meshing.js';
 import { lights } from './render.js';
 import { initAudio } from './weather.js';
@@ -10,9 +21,10 @@ import { FRESH_STATS, player } from './player.js';
 import { animals, removeAnimal } from './animals.js';
 import { clearWild } from './critters.js';
 import { clearBoxes } from './boxes.js';
+import { icon } from './icons.js';
 import { clearMaps } from './maps.js';
 import { endFishing, fishing, mouse } from './interaction.js';
-import { $, forceWeather, lockPointer, showScreen, toast } from './ui.js';
+import { $, TABS, forceWeather, lockPointer, pageOf, showScreen, toast } from './ui.js';
 import { consoleOpen } from './scripting.js';
 // net.js loads after this module; its exports are used only inside functions here
 import { freshTitle, joinShared, net, send } from './net.js';
@@ -32,6 +44,7 @@ export const SETTING_LABELS = {
   daylight: 'Day/night cycle',
   fallDamage: 'Fall damage',
   oreGrowth: 'Ore grows back',
+  treesFall: 'Storms fell trees',
 };
 
 const SEASONS = {
@@ -568,52 +581,109 @@ export function craftsArrived(items) {
   waiting.splice(0).forEach(f => f());
 }
 
-/** What can't be crafted, each with a cross to take it off, and a box to find more. list: item names. set(list) when it changes. */
+/** Everything there's a recipe for, as pictures: click one to say it can't be crafted, and again to let it be. list: the names of
+ *  those that can't. set(list) when it changes. */
 export function craftPicker(list, set) {
-  const chips = el('div', { className: 'chips' });
-  const found = el('div', { className: 'chips' });
-  const find = el('input', { type: 'search', placeholder: 'Find something to add', autocomplete: 'off' });
-  find.setAttribute('aria-label', 'Find something to add');
+  const not = new Set(list);
+  const tabs = el('div', { className: 'guide-tabs craftTabs' });
+  const grid = el('div', { className: 'craftGrid' });
+  const say = el('span', { className: 'craftSay' });
+  const find = el('input', { type: 'search', placeholder: 'Search', autocomplete: 'off' });
+  find.setAttribute('aria-label', 'Search everything that can be crafted');
+  const NOT = "Can't be crafted";
+  let tab = not.size ? NOT : null;
+  let shown = [];
   const nameOf = k => crafts?.find(([i]) => i === k)?.[1] || cap(k.replace(/^.*:/, '').replace(/_/g, ' '));
-  const chip = (k, sign, say, next) => {
-    const b = button(`${nameOf(k)} ${sign}`, 'chip', () => {
-      list = next;
-      set(list);
-      draw();
-    });
-    b.title = say;
-    b.setAttribute('aria-label', `${say}: ${nameOf(k)}`);
-    return b;
+  const about = k => {
+    say.textContent = k ? `${nameOf(k)}: ${not.has(k) ? "can't be crafted" : 'can be crafted'}` : '';
+  };
+  const drawTabs = () => {
+    const pages = new Set((crafts || []).filter(([k]) => ITEMS[k]).map(([k]) => pageOf(k)));
+    tabs.replaceChildren(
+      ...[NOT, ...TABS.filter(t => pages.has(t))].map(t => {
+        const b = button(t === NOT ? `${NOT} (${not.size})` : t, 'gtab', () => {
+          tab = t;
+          find.value = '';
+          draw();
+          grid.scrollTop = 0;
+        });
+        b.setAttribute('aria-pressed', String(!find.value.trim() && t === tab));
+        return b;
+      }),
+    );
+  };
+  const mark = b => {
+    const off = not.has(b.dataset.n);
+    b.classList.toggle('not', off);
+    b.setAttribute('aria-pressed', String(off));
+  };
+  const change = (ks, off) => {
+    for (const k of ks) not[off ? 'add' : 'delete'](k);
+    set([...not]);
+    grid.querySelectorAll('button').forEach(mark);
+    drawTabs();
   };
   const draw = () => {
-    chips.replaceChildren(
-      ...[...list]
-        .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
-        .map(k =>
-          chip(
-            k,
-            '×',
-            'Let it be crafted',
-            list.filter(x => x !== k),
-          ),
-        ),
-    );
-    if (!list.length) chips.append(el('span', { className: 'small', textContent: 'Everything can be crafted.' }));
+    tab ||= TABS[0];
     const q = find.value.trim().toLowerCase();
-    const hits = q ? (crafts || []).filter(([k, n]) => n.toLowerCase().includes(q) && !list.includes(k)) : [];
-    found.replaceChildren(...hits.slice(0, 12).map(([k]) => chip(k, '+', "Don't let it be crafted", [...list, k])));
-    if (q && !hits.length)
-      found.append(el('span', { className: 'small', textContent: crafts ? 'Nothing else by that name.' : 'Loading…' }));
-    else if (hits.length > 12)
-      found.append(el('span', { className: 'small', textContent: `and ${hits.length - 12} more` }));
+    drawTabs();
+    // (one that isn't in any mod here any more stays on the list, by its name)
+    const all = [
+      ...(crafts || []),
+      ...[...not].filter(k => crafts && !crafts.some(([i]) => i === k)).map(k => [k, nameOf(k)]),
+    ];
+    shown = all
+      .filter(([k, n]) => (q ? n.toLowerCase().includes(q) : tab === NOT ? not.has(k) : ITEMS[k] && pageOf(k) === tab))
+      .map(([k]) => k);
+    grid.replaceChildren(
+      ...shown.map(k => {
+        const b = button('', 'slot craftItem', () => {
+          change([k], !not.has(k));
+          about(k);
+        });
+        b.dataset.n = k;
+        b.title = nameOf(k);
+        b.setAttribute('aria-label', nameOf(k));
+        b.append(ITEMS[k] ? el('img', { src: icon(k), alt: '' }) : el('small', { textContent: nameOf(k) }));
+        b.onpointerenter = b.onfocus = () => about(k);
+        mark(b);
+        return b;
+      }),
+    );
+    if (!shown.length)
+      grid.append(
+        el('p', {
+          className: 'small',
+          textContent: !crafts
+            ? 'Loading…'
+            : q
+              ? 'Nothing by that name.'
+              : 'Nothing yet. Pick a page, then click what to turn off.',
+        }),
+      );
+    about();
   };
   find.oninput = draw;
-  if (!crafts) {
+  // (its pictures may have come while something else was open)
+  if (!crafts || crafts.some(([k]) => !ITEMS[k])) {
     waiting.push(draw);
     send({ t: 'crafts' });
   }
   draw();
-  return el('div', { className: 'crafts' }, chips, find, found);
+  return el(
+    'div',
+    { className: 'crafts' },
+    find,
+    tabs,
+    grid,
+    el(
+      'div',
+      { className: 'craftFoot' },
+      say,
+      button('Block all of these', '', () => change(shown, true)),
+      button('Allow all of these', '', () => change(shown, false)),
+    ),
+  );
 }
 
 // ----- a course server: sign in, then your worlds (students) or every group's copy (staff) -----

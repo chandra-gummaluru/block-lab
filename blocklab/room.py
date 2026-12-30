@@ -21,6 +21,7 @@ from .kitchen import Kitchen
 from .plates import Plates
 from .wildlife import Wildlife
 from .fires import Fires
+from .forest import Forest
 from .veins import Veins
 from .maps import Maps
 from .world import World, DEFAULT_SETTINGS
@@ -125,6 +126,7 @@ class Room:
         self.kitchen, self.plates, self.wildlife = Kitchen(self), Plates(self), Wildlife(self)
         self.fires = Fires(self)
         self.veins = Veins(self)
+        self.forest = Forest(self)
         self.maps = Maps(self)
         self.seasons = seasons.Seasons(self)
         self.group = None  # whose copy of a course's world this is (None: the template, or no course)
@@ -309,6 +311,7 @@ class Room:
             self.broadcast({'t': 'join', 'player': self.info(p)}, p)
             self.system_chat(f'{name} joined the world')
             self.mods.emit('player_join', p.ref())
+            self.books.joined(p)
             self.books.check()
         self.log(f'+ {name} ({len(self.players)} here)')
         return p
@@ -677,6 +680,7 @@ class Room:
         self.wildlife.tick()
         self.fires.tick()
         self.veins.tick()
+        self.forest.tick()
         for p in self.players.values():
             cx, cz = int(p.pos[0]) >> 4, int(p.pos[2]) >> 4
             w.random_ticks(cx, cz, KEEP_RADIUS)
@@ -948,6 +952,7 @@ class Room:
         if 'campfire' in reg.blocks[old].name or 'campfire' in reg.blocks[new].name:
             self.fires.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
         self.veins.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
+        self.forest.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name, meta)
         if old != new and 'bookshelf' in (reg.blocks[old].name, reg.blocks[new].name):
             self.books.moved((x, y, z), reg.blocks[new].name == 'bookshelf')
         self.pending.append([x, y, z, reg.blocks[new].name, meta])
@@ -997,6 +1002,12 @@ class Room:
             self.broadcast(m)
         elif to in self.players:
             self.players[to].send(m)
+
+    def sound(self, kind, x, y, z, far=24):
+        """Something to hear at a place, for whoever is near enough (the kinds are in web/js/doings.js)."""
+        for p in self.players.values():
+            if abs(p.pos[0] - x) + abs(p.pos[2] - z) < far:
+                p.send({'t': 'sound', 'kind': kind, 'at': [x, y, z]})
 
     def send_mod(self, mod, type, data, to=None):
         m = {'t': 'mod', 'mod': mod, 'type': type, 'data': data}

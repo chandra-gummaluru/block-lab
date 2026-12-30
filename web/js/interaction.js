@@ -662,6 +662,7 @@ export function milk(a) {
 const salty = () => /ocean|beach/.test(biomeAtPos(player.pos.x, player.pos.z).key);
 
 function useWater(held) {
+  hooks.hear(held ? 'pour' : 'drink');
   if (held) {
     held.item = salty() ? 'flask_salt' : 'flask_dirty';
     G.invDirty = true;
@@ -692,6 +693,7 @@ function consume(s, it) {
     toast(f.drink ? 'You are not thirsty' : 'You are not hungry');
     return;
   }
+  hooks.hear(f.drink && !f.food ? 'drink' : 'eat');
   if (f.food && settings.hunger) p.hunger = Math.min(20, p.hunger + f.food);
   if (f.drink && settings.thirst) p.thirst = Math.max(0, Math.min(20, p.thirst + f.drink));
   // a stack brought from creative
@@ -735,6 +737,7 @@ function tend(name, at) {
 hooks.fire = m => {
   if (!m.ok || G.mode !== 'survival') return;
   const s = G.inv[G.selected];
+  hooks.hear(m.op === 'light' ? 'strike' : m.op === 'out' ? 'hiss' : 'place', null, 'wood');
   if (m.op === 'light') wearTool();
   else if (m.op === 'add' && s?.item === m.item) consumeSelected();
 };
@@ -1338,6 +1341,7 @@ export function updateDrops(dt) {
     if (room && dist < PICKUP_DIST) {
       const left = addItem(d.item, d.count, d.out);
       hooks.did?.('pickup');
+      hooks.hear('pop');
       if (!left) {
         removeDrop(d);
         continue;

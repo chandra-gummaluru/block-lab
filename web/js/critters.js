@@ -1,6 +1,6 @@
 // The animals that the server moves (blocklab/wildlife.py), the same ones for everybody in the world. It says where
 // each one is going, a stretch at a time, and here it's worked out where along it they are. Bees, butterflies,
-// songbirds and ducks have their looks in this file; the bigger ones are drawn and hit like those of a world you play
+// songbirds, ducks and bats have their looks in this file; the bigger ones are drawn and hit like those of a world you play
 // alone (animals.js).
 import { G } from './state.js';
 import './effects.js'; // load order: the module before this one runs first
@@ -55,6 +55,21 @@ const LOOKS = {
     ],
     wing: [[0.2, 0.025, 0.16, 0.1, 0, 0, a]],
     hinge: [0.08, 0.18, 0],
+  })),
+  bat: [0x3b2f2a, 0x4a3a30].map(c => ({
+    body: [
+      [0.11, 0.11, 0.2, 0, 0.1, 0, c],
+      [0.12, 0.11, 0.1, 0, 0.13, -0.13, c],
+      [0.035, 0.08, 0.02, -0.04, 0.21, -0.12, 0x6a5148],
+      [0.035, 0.08, 0.02, 0.04, 0.21, -0.12, 0x6a5148],
+      [0.08, 0.015, 0.01, 0, 0.15, -0.183, 0x0c0a09],
+    ],
+    wing: [
+      [0.16, 0.015, 0.17, 0.08, 0, 0, 0x2a211e],
+      [0.14, 0.015, 0.12, 0.23, 0, -0.02, 0x2a211e],
+      [0.3, 0.02, 0.02, 0.15, 0.005, -0.085, c],
+    ],
+    hinge: [0.05, 0.12, 0],
   })),
   duck: [
     {
@@ -279,10 +294,19 @@ export function updateCritters(dt) {
         const h = s % 2.9;
         if (h < 0.22) y += Math.sin((h / 0.22) * Math.PI) * 0.12;
       }
+    } else if (c.kind === 'bat') {
+      // hangs by its feet with its wings round it, and flies in jerks
+      if (c.going) {
+        flap = Math.sin(s * 34) * 1.05;
+        y += Math.sin(s * 9.1) * 0.12;
+        x += Math.sin(s * 6.3) * 0.1;
+      }
+      c.g.rotation.x = c.going ? 0 : Math.PI;
     } else y += Math.sin(s * 1.8) * 0.025;
     c.g.position.set(x + c.off[0], y + c.off[1], z + c.off[2]);
     c.g.rotation.y = c.yaw;
     c.g.scale.setScalar(0.45 + 0.55 * (c.grown ?? 1));
-    for (const w of c.wings) w.rotation.z = c.kind === 'duck' ? 0 : flap === null ? -w.side * 1.35 : w.side * flap;
+    for (const w of c.wings)
+      w.rotation.z = c.kind === 'duck' ? 0 : flap === null ? -w.side * (c.kind === 'bat' ? 1.5 : 1.35) : w.side * flap;
   }
 }

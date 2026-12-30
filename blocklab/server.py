@@ -477,6 +477,7 @@ class Server:
                         'noSection': sum(not g['section'] for g in gl),
                         'events': w.get('events') or [],
                         'books': c.book_list(w['id'], found),
+                        'shelves': c.world_shelves(w['id']),
                     }
                 )
         m['course']['worlds'] = worlds
@@ -538,7 +539,26 @@ class Server:
     def crafts(self):
         """Everything there's a recipe for, by name: to choose what can't be crafted in a world."""
         self.mod_commands()
-        return {'t': 'crafts', 'items': sorted(self.known_crafts.items(), key=lambda x: x[1])}
+        # the title screen's registry has none of the mods' things, and staff choose by their pictures
+        all_ = sorted(k for k, m in self.room.mods_on_disk().items() if not m[1].get('builtin'))
+        if getattr(self, 'craft_reg', (None,))[0] != all_:
+            reg = None
+            for some in (all_, []):
+                try:
+                    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+                        r = Room(Path(d), self.mods_dir, log=lambda *a: None)
+                        settings = {'worldType': 'empty', 'story': mods.STORY}
+                        r.open('ask', create={'seed': 1, 'settings': settings, 'mods': some})
+                        reg, r.world = r.registry.to_client(), None
+                    break
+                except Exception as e:
+                    self.log(f'[mods] could not show what {some} add: {e!r}')
+            self.craft_reg = (all_, reg)
+        return {
+            't': 'crafts',
+            'items': sorted(self.known_crafts.items(), key=lambda x: x[1]),
+            'registry': self.craft_reg[1],
+        }
 
     def kick(self, r, p, message):
         """Send a student back to the title screen (their group's copy stays saved)."""
@@ -576,6 +596,7 @@ class Server:
         """Which books a copy has, and what its students can read of them now."""
         c = self.course
         r.books.own = c.own_books(wid)
+        r.books.ways = lambda: c.book_ways(wid)
         r.uncraftable_here = c.rules(wid)['uncraftable']
         r.books.rules = lambda: c.book_rules(wid, c.sections(wid).get(r.group, '') if r.group else '', r.available_mods)
         r.group = group

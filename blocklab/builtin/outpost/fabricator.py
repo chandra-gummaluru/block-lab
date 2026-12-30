@@ -432,6 +432,8 @@ def setup_fabricator(api, board, S, tx, room):
                     continue
                 board.mains.use(('fabricator', at), 5)
             job['t'] += 1
+            if job['t'] == 1:
+                api.sound('print', *at)
             if job['t'] % 4 == 0:
                 show(at)
             if job['t'] < PRINT_TICKS:
@@ -476,6 +478,7 @@ def setup_fabricator(api, board, S, tx, room):
                 del jobs[at]
                 api.boxes.set(at, have)
                 tell(at, job, DONE)
+                api.sound('ding', *at)
             show(at, have)
 
     board.devices.append(tick)

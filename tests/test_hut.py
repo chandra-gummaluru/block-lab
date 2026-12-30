@@ -314,7 +314,7 @@ class HutTest(unittest.TestCase):
         }
         tb = sys.modules['blocklab_mod_circuits.testbenches']
         ok, said = tb.run(
-            tb.BENCHES['lab2_power'], lambda: sys.modules['blocklab_mod_circuits.sim'].ChipInstance(net, None)
+            self.r.mods.benches['lab2_power'], lambda: sys.modules['blocklab_mod_circuits.sim'].ChipInstance(net, None)
         )
         self.assertTrue(ok, said)
         ins, outs = ROWS['waterctl'][4].split(), ROWS['waterctl'][5].split()

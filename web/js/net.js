@@ -163,7 +163,16 @@ async function handle(data) {
     case 'items':
       addItems(msg.items);
       break;
+    case 'sound':
+      hooks.hear(msg.kind, msg.at && { x: msg.at[0] + 0.5, y: msg.at[1] + 0.5, z: msg.at[2] + 0.5 });
+      break;
     case 'crafts':
+      // the things there are pictures of now: those of every mod too
+      if (msg.registry && G.state === 'title' && !G.online) {
+        net.lobby.registry = msg.registry;
+        loadRegistry(msg.registry);
+        applyTextures();
+      }
       craftsArrived(msg.items);
       break;
     case 'lobby':
@@ -442,6 +451,7 @@ async function onWelcome(msg) {
 
 // ----- sending: block changes this player makes (batched once per tick), where the player is, chunks we need -----
 hooks.blockChange = (x, y, z, from, to, meta, cause) => {
+  hooks.changed(x, y, z, from, to, meta, cause);
   if (from !== to) {
     signChanged(x, y, z);
     boxGone(x, y, z);

@@ -1,4 +1,4 @@
-"""What's part of every world though it's built like a mod, and the one real mod: assembly language for the computer."""
+"""What's part of every world though it's built like a mod, and the one real mod: what CSC258's labs add."""
 
 import json
 import shutil
@@ -29,7 +29,7 @@ class BuiltIn(unittest.TestCase):
         return json.loads((self.dir / f'{name}.json').read_text())
 
     def test_every_world_has_it(self):
-        self.assertEqual(sorted(mods.find_mods(ROOT / 'mods')), ['assembly'])
+        self.assertEqual(sorted(mods.find_mods(ROOT / 'mods')), ['csc258'])
         r = self.new(mods=[])
         for b in ('circuits:lamp', 'power:generator', 'outpost:pump', 'outpost:computer', 'machines:water_wheel'):
             self.assertIn(b, r.registry.B)
@@ -102,15 +102,15 @@ class BuiltIn(unittest.TestCase):
         self.r = Room(self.dir, ROOT / 'mods', log=lambda *a: None)
         self.r.open('w')
         self.assertEqual((self.r.story, self.r.electric), (mods.STORY, False))
-        self.assertEqual(self.r.added_mods(), ['assembly'])
+        self.assertEqual(self.r.added_mods(), ['csc258'])
         d = self.saved()
-        self.assertEqual([m['id'] for m in d['mods']], ['assembly'])
+        self.assertEqual([m['id'] for m in d['mods']], ['csc258'])
         # and it stays that way once it's saved the new way
         self.r.open('w')
         self.assertEqual((self.r.story, self.r.electric), (mods.STORY, False))
 
     def test_the_computer_without_a_language(self):
-        for has, want in (([], 'needs a mod'), (['assembly'], 'no label "main"')):
+        for has, want in (([], 'needs a mod'), (['csc258'], 'no label "main"')):
             r = self.new(mode='creative', mods=has)
             got = []
             p = r.join('Ada', got.append)
@@ -139,8 +139,18 @@ class BuiltIn(unittest.TestCase):
             self.assertEqual('run it (Ctrl+C' in said, bool(has))
             self.assertEqual('lab7_colour' in said, bool(has))
 
+    def test_benches_come_with_the_mod(self):
+        for has, n in ((['csc258'], 30), ([], 0)):
+            r = self.new(mods=has)
+            self.assertGreaterEqual(len(r.mods.benches), n)
+            said = r.mods.commands['benches'][2]([], None)
+            self.assertIn('lab2_mux' if n else 'no test benches', said)
+        # a world saved while the mod was called something else
+        for had in (['assembly'], ['circuits'], ['csc258']):
+            self.assertEqual(mods.settle(had, {})[0], ['csc258'])
+
     def test_programs(self):
-        start = self.new(mods=['assembly']).mods.language['start']
+        start = self.new(mods=['csc258']).mods.language['start']
         cpu = start('main: li $t0, 5\n li $v0, 10\n syscall', Devices())
         cpu.run(10)
         self.assertTrue(cpu.halted)

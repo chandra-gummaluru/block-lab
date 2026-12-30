@@ -541,7 +541,7 @@ class Power(unittest.TestCase):
             )
 
         run = lambda net: tb.run(
-            tb.BENCHES['lab2_mux'], lambda: sys.modules['blocklab_mod_circuits.sim'].ChipInstance(net, None)
+            self.r.mods.benches['lab2_mux'], lambda: sys.modules['blocklab_mod_circuits.sim'].ChipInstance(net, None)
         )
         self.run_(5)
         self.assertFalse(run(chip()[0])[0], 's does not reach the second gate yet')

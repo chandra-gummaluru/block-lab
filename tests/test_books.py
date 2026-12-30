@@ -107,8 +107,11 @@ class BooksTest(unittest.TestCase):
             lab1={'how': 'open'}, lab2={'how': 'date', 'at': self.at(-1)}, lab3={'how': 'date', 'at': self.at(90)}
         )
         ann = self.student('ann')
-        self.assertIn('Lab 1 and Lab 2 are open in the Lab Manual. Press B to read them.', self.chats(ann))
-        self.assertEqual([m['title'] for m in ann['out'] if m.get('t') == 'bookGive'], ['Lab Manual'])
+        self.assertIn('The books for Lab 1 and Lab 2 are in your inventory. Press B to read them.', self.chats(ann))
+        self.assertEqual(
+            [m['title'] for m in ann['out'] if m.get('t') == 'bookGive'],
+            ['Lab 1: Off Course', 'Lab 2: Collecting Water'],
+        )
         got = self.read(ann)
         self.assertEqual(
             (got['chapter'], got['text'][:7], [c['open'] for c in got['chapters']]),
@@ -157,7 +160,7 @@ class BooksTest(unittest.TestCase):
         bob['out'].clear()
         self.opens(lab1={'how': 'open'})
         self.assertEqual({m['t'] for m in bob['out']} & {'bookGive', 'bookChanged'}, {'bookGive', 'bookChanged'})
-        self.assertIn('Lab 1 is open in the Lab Manual. Press B to read it.', self.chats(bob))
+        self.assertIn('The book for Lab 1 is in your inventory. Press B to read it.', self.chats(bob))
         self.assertEqual(self.read(bob)['text'][:7], '# Lab 1')
         # said once, given once
         ann['out'].clear()
@@ -188,7 +191,10 @@ class BooksTest(unittest.TestCase):
         self.assertIn('text', self.read(ann, book=MANUAL, chapter='lab4'))
         room.handle(ann['player'], {'t': 'chat', 'text': '/book open 7'})
         self.assertNotIn('text', self.read(ann, book=MANUAL, chapter='lab7'))
-        self.assertEqual(json.loads(json.dumps(room.to_json()))['books']['given'], {ann['player'].key: [MANUAL]})
+        self.assertEqual(
+            json.loads(json.dumps(room.to_json()))['books']['given'],
+            {ann['player'].key: [f'book.{MANUAL}.lab4', f'book.{MANUAL}.lab1']},
+        )
 
     def test_staff_write_their_own(self):
         self.msg(self.prof, t='bookSave', world='lab', title='Course Syllabus')
@@ -212,9 +218,9 @@ class BooksTest(unittest.TestCase):
         self.assertEqual(
             [(b['title'], [c['short'] for c in b['chapters']][:2]) for b in books],
             [
+                ('Survival Guide', ['Survival Guide']),
                 ('Lab Manual', ['Lab 1', 'Lab 2']),
                 ('Course Syllabus', ['Week 1', 'Week 2']),
-                ('Survival Guide', ['Survival Guide']),
             ],
         )
         self.opens(bid, **{'week-1-hello': {'how': 'open'}})
@@ -335,6 +341,40 @@ class BooksTest(unittest.TestCase):
         again.join('Bob', out.append)
         seen = {tuple(m['at']): [s and s[0] for s in m['has']] for m in out if m.get('t') == 'shown' and 'at' in m}
         self.assertEqual([v or None for v in seen[A]], full(3))
+
+    def test_by_hand_or_from_the_shelf(self):
+        L = 'book.outpost:manual.lab%d'
+        self.opens(lab1={'how': 'open'}, lab2={'how': 'open', 'give': 'hand'})
+        ann = self.student('ann')
+        room = ann['room']
+        A = (1, 41, 1)
+        self.shelves(room, A)
+        self.assertEqual([s for s in self.on(room, A) if s], [L % 1])
+        # theirs is read wherever it is
+        got = self.read(ann, key=True)
+        self.assertEqual((got['book'], got['chapter']), (MANUAL, 'lab2'))
+        # one they've lost they have again when they come back; one they've put in a chest they haven't
+        gave = lambda: [m['item'] for m in ann['out'] if m.get('t') == 'bookGive']
+        self.assertNotIn(L % 1, gave()[2:])
+        p = ann['player']
+        room.players_saved[p.key] = {'inv': [None]}
+        ann['out'].clear()
+        room.books.joined(p)
+        room.books.check()
+        self.assertIn(L % 2, gave())
+        room.world.boxes['5,41,5'] = [{'item': L % 2, 'count': 1}]
+        ann['out'].clear()
+        room.books.joined(p)
+        room.books.check()
+        self.assertNotIn(L % 2, gave())
+        # staff change their minds
+        self.opens(lab1={'how': 'open'}, lab2={'how': 'open', 'give': 'shelf'})
+        room.world.boxes.pop('5,41,5')
+        room.world.tick_count += 10**6
+        room.books.check()
+        room.world.tick_count += 10**6
+        room.books.check()
+        self.assertEqual([s for s in self.on(room, A) if s], [L % 1, L % 2])
 
     def test_the_guide_is_open_from_the_start(self):
         self.msg(self.prof, t='worldSet', world='lab', books={'game:guide': {}})

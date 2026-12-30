@@ -22,6 +22,9 @@ room.py        one open world and its players: chunk streaming, block changes, c
 world.py       chunks, saved changes (edits), set_block, update queue, scheduled and random ticks
 worldgen.py    terrain, biomes, caves, ores, plants (numpy for whole chunks at once); ChunkMaker makes chunks ahead on a thread
 trees.py       how each kind of tree grows: trunk, limbs, leaves
+forest.py      trees that fall in a storm, rot and grow back; saplings, sap, and trees that fell long ago
+caves.py       the maze of passages under a landscape, and stalactites and stalagmites
+homes.py       burrows, hollow logs, dens, beaver lodges, nests and hives, and who lives in them
 noise.py       seeded noise and random numbers
 land.py        landscapes laid over the ordinary terrain (the world setting 'land')
 rules.py       built-in block rules: water, falling sand, plants needing ground, grass spreading, berries
@@ -78,7 +81,8 @@ js/render.js      scene, materials, sky, lights
 js/seasons.js     leaves, grass, flowers and snow through the year (the graphics card does the colouring)
 js/weather.js     clear, cloudy, windy, fog, drizzle, rain, storm (as the server says)
 js/effects.js     flames, smoke, leaves, fireflies, mist over the water
-js/sounds.js      birds, crickets, frogs, an owl, water, a fire: all made from tones and noise, no sound files
+js/sounds.js      birds, crickets, frogs, an owl, a fire, and echoes underground: all made from tones and noise, no sound files
+js/doings.js      steps, doors, digging, machines that run, what drips
 js/geese.js       flocks passing over                 js/tracks.js     footprints, and the hole you make in thin ice
 js/species.js     what each animal is and looks like: lists of boxes
 js/animals.js     how animals move; playing alone, they live here       js/critters.js   the server's animals

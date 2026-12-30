@@ -5,7 +5,7 @@ Memory-mapped I/O (the addresses in Lab 7's book):
     KBREADY 0xFFFF0010  KBDATA 0xFFFF0014  SCREEN 0xFFFF8000 (64 x 64 words, 0x00RRGGBB, row by row)
 
 The computer that runs the program is in builtin/outpost/computer.py. The language it's written in comes from a mod
-(mods/assembly; see ModAPI.language).
+(mods/csc258; see ModAPI.language).
 """
 
 import random

@@ -103,12 +103,12 @@ class GuideTest(unittest.TestCase):
                     'bandage',
                 )
             ],
-            [1] * 11,
+            [1, 2, *[1] * 9],
         )
         for what in ('pickaxe', 'axe', 'shovel', 'hoe'):
             self.assertTrue(self.makes('stone_' + what))
             self.assertTrue(self.makes('iron_' + what, 'anvil'))
-        self.assertEqual(self.makes('torch')[0]['out'][1], 4)
+        self.assertEqual([r['out'][1] for r in self.makes('torch')], [4, 4])
         self.assertEqual(self.makes('bandage')[0]['shapeless'], ['plant_fiber'] * 3)
         self.assertEqual([r['in'][0] for r in self.makes('iron_ingot', 'furnace')], [['raw_iron', 1], ['raw_iron', 8]])
         self.assertEqual(self.makes('charcoal', 'kiln')[0]['in'][0], ['log', 2])

@@ -86,7 +86,7 @@ Flint and steel takes an iron ingot and a piece of flint. Flint turns up now and
 
 ## Torches
 
-1 coal and 1 stick make 4 torches. Never go underground without them.
+1 coal and 1 stick make 4 torches, and so do 2 sticks and 1 resin, the amber sap on some tree trunks. Never go underground without them.
 
 - **Hold one** to light the way, for you and everyone near you.
 - **Put one down** to light a place: right-click the ground with it.
@@ -251,6 +251,8 @@ Every use wears a tool down a little. The bar under it shows how much is left, a
 
 Look for ore in the walls of caves, or dig down into the rock. When you mine some out, new ore slowly grows in the rock nearby. It takes about half an hour, and longer for silver and gold.
 
+**It's easy to get lost.** The deeper passages wind, split and meet again. Put your torches on the right-hand wall on your way in, and keep them on your left on your way out.
+
 **Never dig straight down.** You can't see what's under you, and you can't climb back out. A fall of more than 3 blocks hurts, and a long one can kill you. Cut stairs instead:
 
 ![Stairs down to the ore, with torches on the way](stairs.png)
@@ -322,6 +324,7 @@ Winter is much colder than summer, so make warm clothes before the snow comes.
 
 - **Look for tracks.** Snow, sand and mud show who has walked there in the last few minutes.
 - **Stay off the ice** at the edge of a lake. It's thin, and you'll fall through.
+- **Watch the animals when it rains.** Many run for home: burrows, hollow logs, dens, and lodges of sticks at the water's edge.
 - **Pick mushrooms after rain.** They come up in the woods, and most are gone again soon after it dries.
 - **Look north on a clear winter night.** You may see the northern lights.
 
@@ -333,9 +336,9 @@ It's warmest at noon and coldest in the middle of the night, and colder the high
 |---|---|---|
 | ![Clear](w-sun.png) | Clear | Good for work outside. |
 | ![Cloudy](w-cloud.png) | Cloudy | It may rain soon. |
-| ![Windy](w-wind.png) | Windy | Nothing to worry about. |
+| ![Windy](w-wind.png) | Windy | In the woods a tree may come down now and then. |
 | ![Fog](w-fog.png) | Fog | You can't see far, so it's easy to get lost. |
 | ![Drizzle and rain](w-rain.png) | Drizzle and rain | You get cold outside. Up high, and in cold places, it falls as snow. |
-| ![Storm](w-storm.png) | Storm | Heavy rain, thunder and lightning. It gets dark, so stay in if you can. |
+| ![Storm](w-storm.png) | Storm | Heavy rain, thunder and lightning. It gets dark and trees can fall, so stay in if you can. |
 
 To keep warm, get under a roof, stand close to a fire, or wear wool: a cloak is the warmest, and there are a hat, trousers and boots too. Press E to put them on.

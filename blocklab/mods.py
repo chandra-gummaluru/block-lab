@@ -47,17 +47,17 @@ def builtin():
 
 def settle(ids, settings):
     """The mods a world asks for, and its settings, from what's saved with it. Worlds from before had to ask for what's
-    built in now: the outpost was the labs' story, and the computer's language came with it; and circuits needed no electricity until a world
-    asked for it.
+    built in now: the outpost was the labs' story, the labs' test benches and the computer's language came with the rest,
+    and circuits needed no electricity until a world asked for it.
     """
     ids = list(ids)
     if 'circuits' in ids and 'power' not in ids:
         settings = {'electricity': False, **settings}
     if 'outpost' in ids:
         settings = {**settings, 'story': settings.get('story') or STORY}
-        if 'assembly' not in ids:
-            ids.append('assembly')
-    return [m for m in ids if m not in ORDER], settings
+    if {'circuits', 'outpost', 'assembly'} & {*ids} and 'csc258' not in ids:
+        ids.append('csc258')
+    return [m for m in ids if m not in (*ORDER, 'assembly')], settings
 
 
 def find_mods(mods_dir):
@@ -128,6 +128,7 @@ class ModHost:
         self.commands = {}  # name -> (mod id, help, fn, shared, staff)
         self.handlers = {}  # (mod id, type) -> fn
         self.data = {}  # mod id -> dict, saved with the world
+        self.benches = {}  # name -> a test bench for chips (ModAPI.bench)
         self.language = None  # what programs on the computer are written in (ModAPI.language)
 
     def load(self, mod_id, folder, manifest):
@@ -624,6 +625,21 @@ class ModAPI:
         """
         return lambda f: (self.commands.add(name, help, f, shared, staff), f)[1]
 
+    def bench(self, name, inputs, outputs, model=None, steps=None, about='', extra=()):
+        """A test bench for the chip tester. inputs and outputs: {pin: how many bits}. model(values) -> what the outputs
+        should be, for a chip with no memory; one it leaves out doesn't matter. steps, for one with a clock: a list of
+        {'set': {input: value}, 'clock': pulses, 'expect': {output: value}, 'say': what this step is}. about: a line
+        that says what the chip should do. extra: inputs to try whatever else is tried.
+        """
+        self._host.benches[name] = {
+            'in': inputs,
+            'out': outputs,
+            'model': model,
+            'steps': steps,
+            'about': about,
+            'extra': list(extra),
+        }
+
     def language(self, name, start, tests=None, test=None):
         """What programs on the computer are written in. start(source, devices) -> a CPU about to run the program, or
         raises hardware.Fault to say why it can't: run(n) runs up to n instructions and says how many it ran, count is
@@ -640,6 +656,10 @@ class ModAPI:
         """The player whose action is being handled right now (placing or breaking a block, right-clicking, sending a
         message), or None when the world changes by itself."""
         return getattr(self._host.room.world, 'actor', None)
+
+    def sound(self, kind, x, y, z):
+        """Something to hear at a place: 'click', 'ding', 'print', 'open', 'close', 'splash'... (web/js/doings.js)."""
+        self._host.room.sound(kind, x, y, z)
 
     def chat(self, text, to=None):
         self._host.room.system_chat(str(text), getattr(to, 'id', to))

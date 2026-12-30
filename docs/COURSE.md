@@ -164,8 +164,8 @@ These are on a world's other tabs. A bar along the bottom shows when something i
   minute before a session ends they're warned; when it ends they're sent back to the title screen, and their group's
   work is saved. Times are in the **Time zone** chosen here. A new world starts with `"timezone"` in `course.json` if it's
   set, otherwise the time zone of the computer it was made on.
-- **Things that happen on their own**, at a date and time (in the world's time zone): open the world to students, close
-  it, or run commands. Give each one a name, like *Winter starts*. Commands run in the template and in every group's
+- **Things that happen on their own**, at a date and time (in the world's time zone): give students a book, open the world
+  to them, close it, or run commands. The books are the same ones, with the same dates, as on the **Books** tab. Give each one a name, like *Winter starts*. Commands run in the template and in every group's
   copy, as if staff typed them (`/weather storm`, `/time night`, `/season winter`, `/outpost force otemp -10`,
   `/say` and a message). A copy that isn't open at that moment gets them when it's next opened (a `/say` more than
   half an hour late is skipped). A change whose time has passed happens as soon as you save. Each runs once; change
@@ -176,8 +176,8 @@ script console, and which chat commands they can use: the general ones (`/who`, 
 ones each of the world's mods adds. Commands that are only for staff (`/book`, `/ores`, and `/outpost` with anything
 after it) aren't in the list, and students can't use them.
 
-**Can't be crafted**, also under Permissions, lists what no crafting table or workstation makes in this world. Click one to take it off, or find
-something to add. It counts for staff too, and reaches every group when you save. **Back to the list it came with** undoes your changes.
+**Can't be crafted**, also under Permissions, shows everything there's a recipe for, as pictures. The ones with a red cross can't be made at a
+crafting table or workstation in this world: click one to cross it out, and again to allow it. It counts for staff too, and reaches every group when you save. **Back to the list it came with** undoes your changes.
 
 **World**: its name and **Students can see this world** (new worlds start hidden). **Template** has **Edit template**.
 For owners, a world that comes with BlockLab (one named *Wired to Survive*) also gets **Update template** when BlockLab
@@ -223,14 +223,14 @@ is kept in the copies folder as a `.bak` file. Changes to the template only affe
 
 ## Adding mods to a world that already exists
 
-A world keeps the mods it was made with. To turn more on later (for example Assembly Language, for the
-computer in CSC258's Lab 7), the owner opens the **World** tab, switches them on under **Mods** and presses **Turn on**. It adds them to the
+A world keeps the mods it was made with. To turn more on later (for example CSC258, with the
+test benches for its labs and assembly for the computer), the owner opens the **World** tab, switches them on under **Mods** and presses **Turn on**. It adds them to the
 template and every group's copy straight away, when nobody is playing.
 
 Or, on the server, stop it and run:
 
 ```
-~/.blocklab-venv/bin/python -m blocklab --course ~/blocklab-csc258 --add-mods <world id> assembly
+~/.blocklab-venv/bin/python -m blocklab --course ~/blocklab-csc258 --add-mods <world id> csc258
 ```
 
 Circuits, electricity, the outpost's devices and machines are in every world.
@@ -246,31 +246,36 @@ of ore, including everything the Fabricator uses.
 
 - The ground in the middle keeps its shape (about 80 blocks north of the centre and 100 the other ways), and everything
   people built stays. Below about 42 blocks high, the rock is replaced by the caves and new ore.
+- Between the caverns is a maze (`blocklab/caves.py`): narrow passages on three levels that wind, split, climb and meet again, with
+  stalactites that drip. Bats live down there, and nothing is heard from outside.
 - It's part of the terrain, not of the saved changes, so it adds nothing to the size of the world files.
 - Caverns, tunnels, ore amounts and the biggest mountains are listed at the top of `blocklab/land.py`. Changing them
   changes the terrain under worlds that already use it.
 
 ## Books
 
-A world can have books: the ones its mods bring, the *Lab Manual* in *Wired to Survive* (a chapter for each lab), your
-own, and the *Survival Guide*, which every world has: how to mine, craft, cook and stay alive.
-Everything about them is on the world's **Books** tab, and any staff can change it.
+A world can have books: the *Survival Guide* (how to mine, craft, cook and stay alive), which every world starts with, the ones its mods bring,
+like the *Lab Manual* in *Wired to Survive* (a book for each lab), and your own. They're all on the world's **Books** tab, and any staff can
+change them.
 
-- **When a chapter opens**: *Closed*, *Open*, *On a date*, or *By section* (a date and time for each of the course's
-  sections, for the groups in it). Times are in the world's time zone. Set the first one and press **Open the rest a week
-  apart** to fill in the others. Chapters start closed, and an open one stays open. Only the Survival Guide starts open.
-- **Your own books**: give one a title under **Add a book**, then add chapters. They're written in Markdown, and you can
-  upload `.md` files and pictures. The first line of a chapter is its title. A chapter you remove is
-  kept in the world's `removed-chapters` folder.
-- **Deleting a book**: **Delete book** takes it away from everyone in this world, a mod's book too. It goes to **Deleted books** at
-  the bottom, where **Put back** returns it with its chapters and dates.
-- **In the game**: the books are on the world's **bookshelves**. Each bookshelf holds a full set, for one person: the Survival
-  Guide, and one book for each lab. The house has three. For a bigger group, put up another bookshelf, and it gets a set too. A lab's book appears when it opens, with a chat message, and is taken away if you close it. Students take one, and
-  read it with **B** or by right-clicking with it in their hand. A copy that gets lost is replaced after 5 minutes. Staff can
-  read everything with **B**, without a book.
-- **Worlds with no bookshelf**, such as groups that started before there were any: students get each book in their inventory
-  when its first chapter opens. A chapter that isn't open is a tab with a lock, and says when it opens. To change to shelves,
-  put a bookshelf anywhere in the world. It fills up by itself.
+- **Writing one**: give it a title under **Write a book**, then add chapters with **+ Chapter**. They're written in Markdown, and you can
+  upload `.md` files and pictures. The first line of a chapter is its title. A chapter you remove is kept in the world's
+  `removed-chapters` folder. **Edit** has its title, its cover and **Delete book**; a deleted one goes to **Deleted books**, where **Put back**
+  returns it.
+- **When students can read it**: *Hidden*, *Visible*, *From a date*, or *By section* (a date and time for each of the course's
+  sections, for the groups in it). Times are in the world's time zone. Set the first one and press **Space the rest a week
+  apart** to fill in the others. Books start hidden, except the Survival Guide.
+- **On a schedule**: the dates are also on the **Schedule** tab, under **Things that happen on their own**, as *Give students a book*.
+  Change them in either place.
+- **How they get it**, for each book:
+  - *On the bookshelf*: every bookshelf in the world holds one copy of each book, for one person. The house in *Wired to Survive* has
+    three; put up another and it fills up by itself. Students take one, and read it with **B** or by right-clicking with it in their hand.
+    A copy that gets lost is replaced after 5 minutes, and a book you hide is taken away.
+  - *In their inventory*: every student gets a copy of their own. If they lose it, they have it again when they next come in, and **B** reads it
+    wherever it is.
+
+  In a world with no bookshelf, it's always in their inventory. Either way there's a chat message when a book arrives.
+- A chapter that isn't open is a tab with a lock, and says when it opens. Staff can read everything with **B**, without a book.
 - **One group early or late**: in that group's world, `/book open 3` opens chapter 3 now, `/book close 3` keeps it closed, and
   `/book auto 3` goes back to the dates. With more than one book, add its title: `/book open 3 manual`.
 
@@ -343,5 +348,5 @@ Staff commands, to set up situations for a demo (`/outpost help` lists them):
 | `/outpost robot glitch` | cuts the robot's next picture short |
 | `/outpost robot fix` | resets the robot after it drove into water |
 
-The chip tester has every lab's test benches (`/benches` lists them). They run from the computer, or from the tester's own window. Lab 7's
+The `csc258` mod gives the chip tester every lab's test benches (`/benches` lists them). They run from the computer, or from the tester's own window. Lab 7's
 test benches run from the computer, on the program on the disk.

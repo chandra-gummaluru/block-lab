@@ -2146,7 +2146,71 @@ def build(site):
                     s.set(*c, *b)
     print(stand, 'of them still have room at the end')
     tidy(s)
+    homes(s, rnd, lake, lambda x, z: in_taken(x, z, 1) or (x, z) in s.open or (x, z) in bare or not on_grass(x, z))
     return {'laid': laid, 'robot': (rx, ry, rz), 'filter': (ix, f + 1, fz), 'intake': (ix, LAKE, iz)}
+
+
+def homes(s, rnd, lake, kept):
+    """Where the animals round the hut live, and sap on a few of the trees. kept(x, z): not there."""
+    from blocklab.homes import FACE, lodge
+
+    # the beavers' is across the water from the hut
+    near = [(x, z) for z in range(26, 12, -1) for x in range(-14, 12) if s.H(x, z) in (LAKE - 1, LAKE - 2)]
+    for x, z in sorted(near, key=lambda c: abs(c[0] + 6)):
+        if any(s.get(x + i, LAKE, z + j) != 'water' for i in (-1, 0, 1) for j in (-1, 0, 1)):
+            continue
+        faces = [
+            f for f, (a, b) in enumerate(FACE) if any(s.H(x + a * n, z + b * n) in (LAKE, LAKE + 1) for n in (2, 3))
+        ]
+        if faces:
+            lodge(
+                lambda i, q, j: s.get(x + i, LAKE + q, z + j),
+                lambda i, q, j, name, face=0: s.set(x + i, LAKE + q, z + j, name, face),
+                faces[0],
+                s.H(x, z) + 1 - LAKE,
+                lambda i, q, j: rnd.random(),
+            )
+            print('beavers at', x, z)
+            break
+    clear = lambda x, z: all(s.get(x, s.H(x, z) + k, z) in ('air', 'tall_grass', 'fern', 'shrub') for k in (1, 2))
+    x0, z0, x1, z1 = Wilds.PLANTED
+    left = {'burrow': 6, 'hollow_log': 4}
+    for _ in range(4000):
+        x, z, f = rnd.randrange(x0 + 2, x1 - 2), rnd.randrange(z0 + 2, z1 - 2), rnd.randrange(4)
+        what = next((k for k, n in left.items() if n), None)
+        if not what:
+            break
+        cells = [(x, z)] + ([(x + 1 - f % 2, z + f % 2)] if what == 'hollow_log' else [])
+        if any(kept(*c) or not clear(*c) or s.H(*c) != s.H(x, z) for c in cells):
+            continue
+        for a, b in cells:
+            s.set(a, s.H(a, b) + 1, b, what, f if what == 'burrow' else f % 2)
+        left[what] -= 1
+    # in the trees
+    left = {'wild_hive': 2, 'nest': 9, 'sap': 9}
+    for _ in range(30000):
+        if not any(left.values()):
+            break
+        x, z = rnd.randrange(x0 + 2, x1 - 2), rnd.randrange(z0 + 2, z1 - 2)
+        h = s.H(x, z)
+        y = h + rnd.randrange(2, 12)
+        if kept(x, z) or s.get(x, y, z) != 'air':
+            continue
+        if s.get(x, y + 1, z).endswith('leaves') and y - h > 3:
+            if left['wild_hive'] and 'spruce' not in s.get(x, y + 1, z):
+                s.set(x, y, z, 'wild_hive', rnd.randrange(4))
+                left['wild_hive'] -= 1
+            elif left['nest']:
+                s.set(x, y + 1, z, 'nest', rnd.randrange(4))
+                left['nest'] -= 1
+        elif left['sap'] and y - h < 6:
+            for f, (a, b) in enumerate(((0, -1), (1, 0), (0, 1), (-1, 0))):
+                if s.get(x + a, y, z + b) in ('spruce_log', 'pine_log', 'larch_log') and s.get(
+                    x + a, y - 1, z + b
+                ).endswith('log'):
+                    s.set(x, y, z, 'sap', f)
+                    left['sap'] -= 1
+                    break
 
 
 def tidy(s):
@@ -2236,7 +2300,7 @@ def main(out=ROOT / 'sites' / 'wired-to-survive-hut.json'):
         create={
             'seed': SEED,
             'mode': 'survival',
-            'mods': ['assembly'],
+            'mods': ['csc258'],
             'settings': {
                 'story': 'wired-to-survive',
                 'geology': False,

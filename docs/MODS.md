@@ -4,7 +4,7 @@ A mod adds things to BlockLab without changing BlockLab's own code: blocks, item
 commands, and panels on screen. Anything specific to one course (a robot for an AI course, a grading check) belongs in a mod,
 so the core stays the same for everyone.
 
-`mods/` has one: `assembly`, the language programs on the computer are written in (MIPS). Circuits, electricity, the outpost's water, sensors,
+`mods/` has one: `csc258`, with the language programs on the computer are written in (MIPS), and the test benches for CSC258's labs. Circuits, electricity, the outpost's water, sensors,
 computer and Fabricator, and machines are part of BlockLab. They're in `blocklab/builtin/`, written the way a mod is, and every world has them.
 
 Mods are written in **Python** and run on the server, where the world lives. A mod can also have a small
@@ -42,7 +42,7 @@ def setup(api):
 
 Then start BlockLab. Playing alone, new worlds get every mod in `mods/` (choose under **Mods** on the title
 screen); a saved world keeps the mods it was made with. Hosting, the server runs every mod in `mods/`, or only
-some: `python -m blocklab --host --mods beacon,assembly`. Restart BlockLab after changing a mod.
+some: `python -m blocklab --host --mods beacon,csc258`. Restart BlockLab after changing a mod.
 
 `docs/example-mods/switches` is a bigger worked example: levers, wire that carries a weakening signal, lamps, recipes, saved
 counts, a chat command, and a panel (in `client.js`) that asks the server for numbers.
@@ -186,6 +186,7 @@ def flood(args, ctx): ...
 api.players()                   # [player]: player.id, player.name, player.pos (x, y, z)
 api.chat('text', to=None)       # to everyone, or to one player
 api.log('debugging output')     # printed in the server window
+api.sound('ding', x, y, z)      # heard by whoever is near (the kinds are in web/js/doings.js)
 ```
 
 `/help` (or any unknown command) lists every command with its help text.
@@ -202,7 +203,18 @@ def start(source, devices):          # a program from the disk; devices: the rad
 api.language('MIPS assembly', start, tests={'bench': 'what it tests'}, test=lambda name, source: (passed, lines))
 ```
 
-Without a mod that does this the computer still works, but can't run programs. `mods/assembly` is the one to copy from.
+Without a mod that does this the computer still works, but can't run programs. `mods/csc258` is the one to copy from.
+
+### A test bench for the chip tester
+
+```python
+api.bench('adder', inputs={'a': 4, 'b': 4}, outputs={'sum': 5}, about='Adds a and b.',
+          model=lambda v: {'sum': v['a'] + v['b']})
+```
+
+`model` is for a chip with no memory. One with a clock has `steps`: a list of
+`{'set': {input: value}, 'clock': pulses, 'expect': {output: value}, 'say': 'what this step is'}`. Without a mod that adds some, the tester has
+no benches.
 
 ### Saved data
 

@@ -566,5 +566,16 @@ export function updateSky(dt) {
       (1 - 0.55 * blizz);
     scene.fog.near =
       scene.fog.far * Math.max(0.02, 0.55 - 0.1 * wI - 0.3 * wet - 0.5 * mist - 0.3 * dustI - 0.3 * blizz);
+    // deep in a cave the distance is black, not sky
+    if (weather.dark > 0.01) {
+      const k = 1 - 0.96 * weather.dark;
+      for (const c of [skyU.top.value, skyU.ground.value, skyU.glow.value, scene.fog.color, skyHorizon])
+        c.multiplyScalar(k);
+      skyU.horizon.value.copy(skyHorizon);
+      cloudMat.opacity *= 1 - weather.dark;
+      sun.material.opacity *= 1 - weather.dark;
+      moon.material.opacity *= 1 - weather.dark;
+      stars.material.opacity *= 1 - weather.dark;
+    }
   }
 }

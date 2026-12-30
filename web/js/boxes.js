@@ -406,6 +406,7 @@ const redraw = (x, z) => stale.add(`${x >> 4},${z >> 4}`);
 function lift(k, up) {
   const l = lids.get(k);
   if (l) {
+    if (l.to && !up) hooks.hear('shut', l.g.position);
     l.to = up ? 1 : 0;
     l.gone = 0;
     return;
@@ -415,6 +416,7 @@ function lift(k, up) {
   const id = getBlock(x, y, z);
   const M = MODEL[id];
   if (!M?.lid) return;
+  hooks.hear('lid', { x, y, z });
   const [, y0, z0] = M.lid;
   const geo = bodyGeometry([[0, 0, 0, BLOCKS[id].name, 0]], [M.lid]).translate(-0.5, -y0, -z0);
   const sky = skyOf(x, y, z) ?? 1;

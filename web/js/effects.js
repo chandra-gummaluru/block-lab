@@ -80,6 +80,21 @@ function add(o) {
   P[next] = { turn: 0, kind: SQUARE, a: 1, c: POLLEN, vx: 0, vy: 0, vz: 0, age: 0, ...o, full: o.life };
 }
 
+/** A drop falling: h is how far, colour what it looks like, slow how much slower than water. */
+export const drop = (x, y, z, h, colour, slow = 1) =>
+  add({
+    x,
+    y,
+    z,
+    life: Math.sqrt((2 * h) / 18) * slow,
+    size: 0.05,
+    a: 0.9,
+    c: lin(colour),
+    step: (p, dt) => {
+      p.vy -= (18 / slow ** 2) * dt;
+    },
+  });
+
 const wind = () => weather.wind * (0.25 + 0.5 * Math.max(weather.intensity, weather.gust));
 
 function flame(x, y, z, wide, high) {

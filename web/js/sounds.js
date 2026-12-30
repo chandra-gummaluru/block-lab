@@ -1,20 +1,20 @@
-// The sounds of a place: birdsong, crickets and frogs, an owl or a wolf far off at night, geese going over, water at the
-// shore and a crackling fire. All of it is made here out of tones and noise, so there are no sound files. (Rain, wind and
-// thunder are in weather.js.)
+// The sounds of a place: birdsong, crickets and frogs, an owl or a wolf far off at night, geese going over, a lake lapping
+// now and then and a crackling fire. All of it is made here out of tones and noise, so there are no sound files. (Rain, wind and
+// thunder are in weather.js, and what people and machines do is in doings.js.)
 import { G } from './state.js';
 import { change, season, warmth } from './seasons.js';
-import { B, BLOCKS, biomeAtPos, columnInfo, getBlock, settings, smooth, topAt } from './engine.js';
+import { B, BLOCKS, EARTHY, biomeAtPos, columnInfo, getBlock, settings, smooth, topAt } from './engine.js';
 import { camera } from './render.js';
 import { sound, weather } from './weather.js';
 import { effects } from './effects.js';
 import { animals } from './animals.js';
 import { wild } from './critters.js';
 
-const rnd = (a, b) => a + Math.random() * (b - a);
+export const rnd = (a, b) => a + Math.random() * (b - a);
 
 // ----- what each is made of: c is where sound is made, to is where it goes, t when, v how loud -----
 /** One note, gliding through the pitches in f, each [when, hertz]. */
-function note(c, to, t, long, f, v, type = 'sine', soft = 0.012) {
+export function note(c, to, t, long, f, v, type = 'sine', soft = 0.012) {
   const o = c.createOscillator();
   const g = c.createGain();
   o.type = type;
@@ -29,7 +29,7 @@ function note(c, to, t, long, f, v, type = 'sine', soft = 0.012) {
   o.stop(t + long + 0.02);
 }
 
-const through = (c, to, type, hz, q = 1) => {
+export const through = (c, to, type, hz, q = 1) => {
   const f = c.createBiquadFilter();
   f.type = type;
   f.frequency.value = hz;
@@ -38,7 +38,7 @@ const through = (c, to, type, hz, q = 1) => {
   return f;
 };
 
-const slide = (a, b) => [
+export const slide = (a, b) => [
   [0, a],
   [1, b],
 ];
@@ -185,6 +185,23 @@ const CALLS = {
       0.5,
     );
   },
+  // still water against the shore
+  lap: (c, to, t, v, seed, noise) => {
+    for (const [late, k] of [
+      [0, 1],
+      [rnd(0.5, 0.8), 0.6],
+    ]) {
+      const s = c.createBufferSource();
+      const g = c.createGain();
+      s.buffer = noise;
+      g.gain.setValueAtTime(0, t + late);
+      g.gain.linearRampToValueAtTime(v * k, t + late + 0.16);
+      g.gain.linearRampToValueAtTime(0, t + late + 0.55);
+      s.connect(through(c, g, 'lowpass', rnd(260, 380), 0.8));
+      g.connect(to);
+      s.start(t + late, Math.random(), 0.6);
+    }
+  },
   crackle: (c, to, t, v, seed, noise) => {
     const s = c.createBufferSource();
     const g = c.createGain();
@@ -199,8 +216,30 @@ const CALLS = {
 
 // ----- where they come from -----
 let out = null; // everything goes through here: quieter and duller when you're indoors
-let lap = null;
 let indoors = 0;
+let deep = 0; // how much rock is over you, 0 to 1: none of what's outside is heard from down there
+
+/** Rock and earth over a spot, in blocks: the least of a few places round it, so that a cave's mouth is still outside. */
+function rockOver(p) {
+  let least = 99;
+  for (const [dx, dz] of [
+    [0, 0],
+    [4, 0],
+    [-4, 0],
+    [0, 4],
+    [0, -4],
+  ]) {
+    const x = Math.floor(p.x + dx);
+    const z = Math.floor(p.z + dz);
+    let n = 0;
+    for (let y = Math.floor(p.y) + 1; y <= topAt(x, z) && n < 18; y++) {
+      const id = getBlock(x, y, z);
+      if (EARTHY[id]) n++;
+    }
+    least = Math.min(least, n);
+  }
+  return least;
+}
 
 function wire(s) {
   if (out?.c === s.audio) return out;
@@ -208,25 +247,46 @@ function wire(s) {
   const gain = c.createGain();
   gain.connect(s.out);
   const dull = through(c, gain, 'lowpass', 12000, 0.3);
-  out = { c, to: dull, dull, gain };
-  // water: noise that comes and goes
-  const src = c.createBufferSource();
-  src.buffer = s.noise;
-  src.loop = true;
-  src.playbackRate.value = 0.55;
-  lap = c.createGain();
-  lap.gain.value = 0;
-  src.connect(through(c, lap, 'bandpass', 520, 0.6));
-  lap.connect(dull);
-  src.start();
+  // what's done close by isn't muffled by the roof you're under
+  const close = c.createGain();
+  close.connect(s.out);
+  // the walls of a cave give it back, a little late
+  const echo = c.createConvolver();
+  const long = 1.9;
+  const buf = c.createBuffer(2, c.sampleRate * long, c.sampleRate);
+  for (let ch = 0; ch < 2; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < d.length; i++) {
+      const t = i / c.sampleRate;
+      d[i] = t < 0.02 ? 0 : (Math.random() * 2 - 1) * Math.exp(-t * 3.4) * 0.6;
+    }
+  }
+  echo.buffer = buf;
+  const back = c.createGain();
+  back.gain.value = 0;
+  close.connect(back);
+  back.connect(echo);
+  echo.connect(through(c, s.out, 'lowpass', 2400, 0.3));
+  // the air down there, hardly moving
+  const air = c.createGain();
+  air.gain.value = 0;
+  const hum = c.createBufferSource();
+  hum.buffer = s.noise;
+  hum.loop = true;
+  hum.playbackRate.value = 0.4;
+  hum.connect(through(c, air, 'lowpass', 130, 0.6));
+  air.connect(s.out);
+  hum.start();
+  out = { c, to: dull, dull, gain, close, back, air, noise: s.noise };
   return out;
 }
 
 /** Makes a sound at a place: v is how loud it is close by, and reach how far off it's still half as loud. */
-function at(kind, p, v, reach = 9, seed = 0) {
+function send(make, p, v, reach, bus) {
   const s = sound();
   if (!s) return;
-  const { c, to } = wire(s);
+  const o = wire(s);
+  const { c } = o;
   const dx = p.x - camera.position.x;
   const dz = p.z - camera.position.z;
   const d = Math.hypot(dx, dz, p.y - camera.position.y);
@@ -235,9 +295,18 @@ function at(kind, p, v, reach = 9, seed = 0) {
   const pan = c.createStereoPanner();
   const yaw = camera.rotation.y;
   pan.pan.value = d < 0.5 ? 0 : Math.max(-0.85, Math.min(0.85, (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / d));
-  pan.connect(to);
-  CALLS[kind](c, pan, c.currentTime + 0.02, loud, seed, s.noise);
+  pan.connect(o[bus]);
+  make(c, pan, c.currentTime + 0.02, loud, s.noise);
 }
+const at = (kind, p, v, reach = 9, seed = 0, bus = 'to') =>
+  send((c, to, t, loud, noise) => CALLS[kind](c, to, t, loud, seed, noise), p, v, reach, bus);
+
+/** For doings.js: make(c, to, t, how loud, noise) at a place, and what there is to make sound with (null: silence). */
+export const play = (make, p, v, reach) => send(make, p, v, reach, 'close');
+export const soundsNow = () => {
+  const s = sound();
+  return s && wire(s);
+};
 
 export const honk = p => at('goose', p, 0.1, 34);
 
@@ -247,7 +316,7 @@ const around = d => {
   return { x: camera.position.x + Math.cos(a) * d, y: camera.position.y + 4, z: camera.position.z + Math.sin(a) * d };
 };
 
-const due = { bird: 2, duck: 6, frog: 3, owl: 20, wolf: 60, look: 0 };
+const due = { lap: 5, bird: 2, duck: 6, frog: 3, owl: 20, wolf: 60, look: 0 };
 const crickets = Array.from({ length: 4 }, (_, i) => ({ t: i, seed: i, p: null }));
 let shore = 0; // how much water is near, 0 to 1
 let shoreAt = null;
@@ -281,13 +350,23 @@ const wait = (k, a, b) => {
   return true;
 };
 
+let rockIn = 0;
+let rock = 0;
+
 export function updateSounds(dt) {
+  if (dt && (rockIn -= dt) <= 0) {
+    rockIn = 0.5;
+    rock = rockOver(camera.position);
+    weather.deep = deep = smooth(2, 7, rock);
+  }
+  // far enough down that no daylight finds its way in
+  weather.dark += (smooth(8, 16, rock) - weather.dark) * Math.min(1, dt * 1.5);
   const s = sound();
   if (!s) {
-    if (out) out.gain.gain.setTargetAtTime(0, out.c.currentTime, 0.1);
+    for (const g of out ? [out.gain, out.close, out.air] : []) g.gain.setTargetAtTime(0, out.c.currentTime, 0.1);
     return;
   }
-  const { c, dull, gain } = wire(s);
+  const { c, dull, gain, close, back, air } = wire(s);
   for (const k in due) due[k] -= dt;
   const p = camera.position;
   if (due.look <= 0) {
@@ -296,7 +375,10 @@ export function updateSounds(dt) {
     indoors = topAt(Math.floor(p.x), Math.floor(p.z)) > p.y + 0.5 && !/leaves|log/.test(overhead(p)) ? 1 : 0;
   }
   const now = c.currentTime;
-  gain.gain.setTargetAtTime(indoors ? 0.4 : 1, now, 0.3);
+  gain.gain.setTargetAtTime((indoors ? 0.4 : 1) * (1 - deep) ** 2, now, 0.3);
+  back.gain.setTargetAtTime(deep * 0.5, now, 0.5);
+  air.gain.setTargetAtTime(deep * 0.07, now, 1);
+  close.gain.setTargetAtTime(1, now, 0.1);
   dull.frequency.setTargetAtTime(indoors ? 1600 : 12000, now, 0.3);
   const sun = Math.sin(G.dayTime * Math.PI * 2);
   const night = smooth(0.05, -0.2, sun);
@@ -304,15 +386,13 @@ export function updateSounds(dt) {
   const bio = biomeAtPos(p.x, p.z);
   const { t } = columnInfo(Math.floor(p.x), Math.floor(p.z));
   const frozen = season.on ? season.snow * smooth(0.12, 0.9, change(t)) : 0;
-  lap.gain.setTargetAtTime(
-    shore * 0.05 * (1 - 0.6 * frozen) * (0.6 + 0.4 * Math.sin(now * 1.1) * Math.sin(now * 0.43 + 1)),
-    now,
-    0.4,
-  );
+  // a lake is still: a soft wash against its edge now and then, none under ice
+  if (shoreAt && shore > 0.2 && frozen < 0.3 && wait('lap', 7, 20)) at('lap', shoreAt, 0.1 * shore, 6);
   for (const f of effects.fires) {
     const d = Math.hypot(f.x - p.x, f.y - p.y, f.z - p.z);
-    if (f.kind === 'camp' && d < 18 && Math.random() < dt * 9 * f.big) at('crackle', f, rnd(0.05, 0.22), 4);
+    if (f.kind === 'camp' && d < 18 && Math.random() < dt * 9 * f.big) at('crackle', f, rnd(0.05, 0.22), 4, 0, 'close');
   }
+  if (deep > 0.5) return;
   if (!settings.animals) return;
   // how warm it is, for what sings at night: summer, or anywhere hot
   const warm = t < 0.3 ? 0 : season.on ? smooth(-0.25, 0.6, warmth() * change(t) + (1 - change(t))) : 1;

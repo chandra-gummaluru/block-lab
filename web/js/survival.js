@@ -2,7 +2,7 @@
 import { G } from './state.js';
 import { change, warmth } from './seasons.js';
 import './interaction.js'; // load order: the module before this one runs first
-import { DAY_LENGTH, ITEMS, SEA, biomeAtPos, columnInfo, settings, tickCount, topAt } from './engine.js';
+import { DAY_LENGTH, ITEMS, SEA, biomeAtPos, columnInfo, hooks, settings, tickCount, topAt } from './engine.js';
 import { lightAt, lights } from './render.js';
 import { weather } from './weather.js';
 import { player } from './player.js';
@@ -141,6 +141,7 @@ const hurtEl = document.getElementById('hurt');
 export function hurt(n, why) {
   if (G.mode === 'creative' || G.state === 'dead') return;
   player.health -= n;
+  hooks.hear('hurt');
   hurtEl.style.opacity = 1;
   setTimeout(() => (hurtEl.style.opacity = 0), 150);
   if (player.health <= 0) {

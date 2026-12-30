@@ -7,7 +7,7 @@ device by its socket's number, counting from 0 at the computer: `dev` lists them
 to run. The disk drive, the Fabricator (fabricator.py), a chip tester (circuits) and a radio plug in.
 
 What's written in the shell's editor lives on a disk; every disk with a name is an item of its own. Running it takes a
-mod that brings a language (mods/assembly brings MIPS): about INSTR_PER_TICK instructions every game tick. What a
+mod that brings a language (mods/csc258 brings MIPS): about INSTR_PER_TICK instructions every game tick. What a
 program sees of the radio, keyboard and screen is in blocklab/hardware.py.
 
 The robot sits in the mine. When the computer's radio has the robot's link address, the robot sends a picture of
@@ -38,7 +38,7 @@ import appliances
 INSTR_PER_TICK = 10000
 DISK_NAME = re.compile(r'^[a-zA-Z0-9_-]{1,16}$')
 MAX_SOCKETS = 16
-NO_LANGUAGE = 'This computer can\'t run programs: it needs a mod that brings a language, like Assembly Language.'
+NO_LANGUAGE = 'This computer can\'t run programs: it needs a mod that brings a language, like CSC258.'
 FACING = ((0, -1), (1, 0), (0, 1), (-1, 0))  # meta & 3: north, east, south, west
 
 
@@ -680,7 +680,7 @@ def setup_computer(api, board, tx, ctx):
                         ],
                         'test': [
                             ('test', 'list the test benches for chips'),
-                            ('test lab2_mux', 'run one on the chip in the tester'),
+                            (f'test {next(iter(board.benches), "NAME")}', 'run one on the chip in the tester'),
                         ],
                         'radio': [
                             ('link 42', 'set its link address'),
@@ -858,6 +858,8 @@ def setup_computer(api, board, tx, ctx):
         if verb != 'test':
             return 'what?'
         names = sorted(board.benches)
+        if not names:
+            return err('This world has no test benches: they come with a mod, like CSC258.')
         if rest not in board.benches:
             some = [b for b in names if rest and b.startswith(rest)] or ([] if rest else names)
             return (

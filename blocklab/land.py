@@ -13,6 +13,7 @@ The ground around the middle of the valley (about 80 blocks north and 100 the ot
 
 import numpy as np
 
+from . import caves
 from .noise import fbm2_v, hash3_v, noise2_v, noise3_v, smooth_v
 
 LANDS = {'valley': 'Mountains and caves', 'wilds': 'Mountains, caves and thick forest'}
@@ -31,6 +32,16 @@ CAVERNS = {
     'pools': ((-34, 23, 76), (25, 9, 19), 'water'),
     'far': ((100, 20, -100), (27, 12, 22), None),
     'north': ((-112, 23, -108), (28, 14, 24), 'gold'),
+}
+# more of them, further out, in worlds with a warren (caves.py)
+OUTER = {
+    'hall': ((158, 21, 66), (30, 14, 26), None),
+    'hollow': ((-158, 20, 58), (29, 13, 26), 'iron'),
+    'geode': ((-166, 22, -52), (25, 13, 24), 'quartz'),
+    'mere': ((158, 17, -34), (30, 11, 27), 'water'),
+    'cellar': ((66, 15, 118), (31, 12, 25), 'gold'),
+    'drain': ((-96, 16, 134), (29, 11, 23), 'water'),
+    'shelf': ((-6, 24, 128), (27, 11, 21), 'copper'),
 }
 TUNNELS = [
     ('great', 'lake'),
@@ -53,6 +64,20 @@ TUNNELS = [
     ('west', 'pools'),
     ('deep', 'far'),
     ('deep', 'upper'),
+]
+OUTER_TUNNELS = [
+    ('east', 'hall'),
+    ('east', 'mere'),
+    ('far', 'mere'),
+    ('west', 'hollow'),
+    ('north', 'geode'),
+    ('lake', 'geode'),
+    ('south', 'cellar'),
+    ('hall', 'cellar'),
+    ('south', 'shelf'),
+    ('cellar', 'shelf'),
+    ('pools', 'drain'),
+    ('hollow', 'drain'),
 ]
 # ways in from outside, on foot: from a cavern up to the open air. (The mine's shaft is built by hand.)
 MOUTHS = [
@@ -97,10 +122,16 @@ class Valley:
         total = sum(w for _, w in self.ores)
         self.ore_ids = np.array([i for i, _ in self.ores])
         self.ore_at = np.cumsum([w / total for _, w in self.ores])
-        self.key = ('valley', tuple(i for i, _ in self.ores))  # what the terrain depends on, besides the seed
-        self.paths = [(self._wander(CAVERNS[a][0], CAVERNS[b][0], i), False) for i, (a, b) in enumerate(TUNNELS)] + [
-            ([np.array(p, float) for p in m], True) for m in MOUTHS
-        ]
+        self.caverns, tunnels = CAVERNS, TUNNELS
+        self.pieces = None  # of the warren
+        if gen.natural:
+            self.caverns, tunnels = {**CAVERNS, **OUTER}, TUNNELS + OUTER_TUNNELS
+            self.pieces = caves.warren(self.S, self.out, 1.95)
+        # what the terrain depends on, besides the seed
+        self.key = ('valley', tuple(i for i, _ in self.ores), gen.natural)
+        self.paths = [
+            (self._wander(self.caverns[a][0], self.caverns[b][0], i), False) for i, (a, b) in enumerate(tunnels)
+        ] + [([np.array(p, float) for p in m], True) for m in MOUTHS]
         self.segments = [(p[i], p[i + 1], mouth) for p, mouth in self.paths for i in range(len(p) - 1)]
 
     def _wander(self, a, b, k):
@@ -161,7 +192,7 @@ class Valley:
         gem = np.zeros(out.shape, np.int64)
         x0, x1, z0, z1 = X.min(), X.max(), Z.min(), Z.max()
         warp = None
-        for (cx, cy, cz), (a, b, c), kind in CAVERNS.values():
+        for (cx, cy, cz), (a, b, c), kind in self.caverns.values():
             if cx + a * 1.4 < x0 or cx - a * 1.4 > x1 or cz + c * 1.4 < z0 or cz - c * 1.4 > z1:
                 continue
             if warp is None:
@@ -204,6 +235,8 @@ class Valley:
             if mouth:
                 ok[ys] |= tube & (py > 3)
             air[ys] |= tube
+        if self.pieces:
+            air |= caves.dig_warren(self.pieces, X, Y, Z, S)
         cracks = (Y < 40) & (s[None, :] < 1.9) & ok
         if cracks.any():
             fx, fy, fz = X[cracks] / 26, Y[cracks] / 15, Z[cracks] / 26

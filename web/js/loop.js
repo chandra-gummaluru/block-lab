@@ -27,6 +27,7 @@ import { updateEffects } from './effects.js';
 import { updateCritters } from './critters.js';
 import { updateGeese } from './geese.js';
 import { updateSounds } from './sounds.js';
+import { updateDoings } from './doings.js';
 import { updateTracks } from './tracks.js';
 import { animals, moreAnimals, nightSpawns, renderAnimals, updateAnimals, updateFloaters } from './animals.js';
 import { renderFishing, updateDrops, updateInteraction } from './interaction.js';
@@ -158,6 +159,7 @@ export function frame(now) {
   if (G.state !== 'paused') {
     updateGeese(dt);
     updateSounds(dt);
+    updateDoings(dt);
   } else updateSounds(0);
   updateSky(dt);
   updateLightUniforms();

@@ -29,6 +29,7 @@ DEFAULT_SETTINGS = {
     'fallDamage': True,
     'geology': True,
     'oreGrowth': True,
+    'treesFall': True,
     'trees': 'natural',  # worlds made before there were any keep the ones they have
     'season': 'cycle',  # or one it stays at, or 'none' (seasons.py)
     # how long a torch burns in somebody's hand (0: for ever, and you can leave it standing)
@@ -87,6 +88,7 @@ class World:
         self.jobs = {}  # 'x,y,z' -> what a furnace or kiln there is making: {out: [item, n], start: tick, dur: ticks}
         # ore that was mined, and when some comes up again nearby: [x, y, z, name, tick] (see veins.py)
         self.mined = []
+        self.woods = []  # trees that are down, or growing (see forest.py)
         self.gen = Generator(
             registry,
             self.seed,
@@ -346,6 +348,7 @@ class World:
             'boxes': self.boxes,
             'signs': self.signs,
             'mined': self.mined,
+            'woods': self.woods,
             'conduits': {','.join(map(str, at)): self.conduit_json(v) for at, v in self.conduits.items()},
         }
 
@@ -372,6 +375,7 @@ class World:
             for k, j in (d.get('jobs') or {}).items()
             if isinstance(j, dict) and ('out' in j or 'done' in j or 'wood' in j)
         }
+        w.woods = [t for t in d.get('woods') or [] if isinstance(t, dict) and 'due' in t]
         w.mined = [
             [int(m[0]), int(m[1]), int(m[2]), str(m[3]), int(m[4])]
             for m in d.get('mined') or []
