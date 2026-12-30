@@ -2249,6 +2249,11 @@ def main(out=ROOT / 'sites' / 'wired-to-survive-hut.json'):
             },
         },
     )
+    # what the plane brought, and nobody can make more of; and light is something you carry here
+    import recipes
+
+    lanterns = {n for n in r.registry.items if n.endswith('lantern')}
+    r.world.settings['uncraftable'] = sorted({what for what, *_ in recipes.HOW} | lanterns)
     site = Site(r)
     info = build(site)
     # what the thermometers and the heating go by

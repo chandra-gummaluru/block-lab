@@ -19,6 +19,7 @@ import {
   addChunk,
   hooks,
   key,
+  limitRecipes,
   loadRegistry,
   receiveChunk,
   setBlock,
@@ -38,7 +39,16 @@ import { FRESH_STATS, player } from './player.js';
 import { $, resume, showScreen, toast } from './ui.js';
 import { animals, removeAnimal } from './animals.js';
 import { wildMessage } from './critters.js';
-import { clearWorld, courseEvent, courseHello, enterWorld, formError, renderTitle, savedSession } from './save.js';
+import {
+  clearWorld,
+  courseEvent,
+  courseHello,
+  craftsArrived,
+  enterWorld,
+  formError,
+  renderTitle,
+  savedSession,
+} from './save.js';
 import { emit } from './scripting.js';
 import { bookEvent } from './staff.js';
 import { setSign, setSigns, signChanged } from './signs.js';
@@ -152,6 +162,9 @@ async function handle(data) {
       break;
     case 'items':
       addItems(msg.items);
+      break;
+    case 'crafts':
+      craftsArrived(msg.items);
       break;
     case 'lobby':
       net.lobby = msg;
@@ -326,7 +339,8 @@ export function stepOut(put, spawn) {
     setSigns({});
     setConduits({}, []);
     for (const k of Object.keys(settings)) if (settings[k] === true) settings[k] = false;
-    Object.assign(settings, { animals: true, torchMinutes: 0, dayLength: 0, worldType: 'normal' });
+    Object.assign(settings, { animals: true, torchMinutes: 0, dayLength: 0, worldType: 'normal', uncraftable: [] });
+    limitRecipes();
     G.away = { settings: was, put };
     G.rules = null;
     G.mode = 'survival';
@@ -388,7 +402,12 @@ function applyTextures() {
 }
 
 function applyServerSettings(s) {
+  const was = String(settings.uncraftable);
   Object.assign(settings, s);
+  if (String(settings.uncraftable) !== was) {
+    limitRecipes();
+    recipesChanged();
+  }
   if (!settings.animals) for (const a of [...animals]) removeAnimal(a);
 }
 

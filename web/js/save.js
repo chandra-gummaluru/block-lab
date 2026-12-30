@@ -2,7 +2,7 @@
 // browser saves only its player's own things there: where you are, your inventory and how you're doing.
 import { G, emptyEquip } from './state.js';
 import './ui.js'; // load order: the module before this one runs first
-import { DEFAULT_SETTINGS, HEIGHT, SOLID, blockAtPos, cap, chunks, hooks, settings } from './engine.js';
+import { DEFAULT_SETTINGS, HEIGHT, SOLID, blockAtPos, cap, chunks, hooks, limitRecipes, settings } from './engine.js';
 import { buildSpiral, dirtyQueue, disposeChunk } from './meshing.js';
 import { lights } from './render.js';
 import { initAudio } from './weather.js';
@@ -125,6 +125,7 @@ export function seedFrom(str) {
 export function clearWorld() {
   if (G.away) {
     Object.assign(settings, G.away.settings);
+    limitRecipes();
     G.away = null;
   }
   clearWild();
@@ -435,6 +436,12 @@ document.querySelectorAll('[data-wt]').forEach(
 $('moreSettings').onclick = () => {
   const open = $('titleToggles').classList.toggle('hidden') === false;
   $('moreSettings').setAttribute('aria-expanded', String(open));
+  $('titleCrafts').classList.toggle('hidden', !open);
+  if (open)
+    $('titleCrafts').replaceChildren(
+      el('b', { textContent: "Can't be crafted" }),
+      craftPicker(newWorldSettings.uncraftable, v => (newWorldSettings.uncraftable = v)),
+    );
   $('moreSettings').textContent = open ? 'Fewer settings ▾' : 'More settings ▸';
 };
 
@@ -551,6 +558,63 @@ setInterval(() => {
 }, 15000);
 
 addEventListener('pagehide', save); // closing the tab keeps what you were carrying
+
+// ----- choosing what can't be crafted -----
+let crafts = null; // [item, name] of everything there's a recipe for, once the server has said
+const waiting = [];
+
+export function craftsArrived(items) {
+  crafts = items;
+  waiting.splice(0).forEach(f => f());
+}
+
+/** What can't be crafted, each with a cross to take it off, and a box to find more. list: item names. set(list) when it changes. */
+export function craftPicker(list, set) {
+  const chips = el('div', { className: 'chips' });
+  const found = el('div', { className: 'chips' });
+  const find = el('input', { type: 'search', placeholder: 'Find something to add', autocomplete: 'off' });
+  find.setAttribute('aria-label', 'Find something to add');
+  const nameOf = k => crafts?.find(([i]) => i === k)?.[1] || cap(k.replace(/^.*:/, '').replace(/_/g, ' '));
+  const chip = (k, sign, say, next) => {
+    const b = button(`${nameOf(k)} ${sign}`, 'chip', () => {
+      list = next;
+      set(list);
+      draw();
+    });
+    b.title = say;
+    b.setAttribute('aria-label', `${say}: ${nameOf(k)}`);
+    return b;
+  };
+  const draw = () => {
+    chips.replaceChildren(
+      ...[...list]
+        .sort((a, b) => nameOf(a).localeCompare(nameOf(b)))
+        .map(k =>
+          chip(
+            k,
+            '×',
+            'Let it be crafted',
+            list.filter(x => x !== k),
+          ),
+        ),
+    );
+    if (!list.length) chips.append(el('span', { className: 'small', textContent: 'Everything can be crafted.' }));
+    const q = find.value.trim().toLowerCase();
+    const hits = q ? (crafts || []).filter(([k, n]) => n.toLowerCase().includes(q) && !list.includes(k)) : [];
+    found.replaceChildren(...hits.slice(0, 12).map(([k]) => chip(k, '+', "Don't let it be crafted", [...list, k])));
+    if (q && !hits.length)
+      found.append(el('span', { className: 'small', textContent: crafts ? 'Nothing else by that name.' : 'Loading…' }));
+    else if (hits.length > 12)
+      found.append(el('span', { className: 'small', textContent: `and ${hits.length - 12} more` }));
+  };
+  find.oninput = draw;
+  if (!crafts) {
+    waiting.push(draw);
+    send({ t: 'crafts' });
+  }
+  draw();
+  return el('div', { className: 'crafts' }, chips, find, found);
+}
 
 // ----- a course server: sign in, then your worlds (students) or every group's copy (staff) -----
 export const el = (tag, props = {}, ...kids) => {

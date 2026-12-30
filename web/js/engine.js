@@ -42,8 +42,10 @@ export const DEFAULT_SETTINGS = {
   durability: true,
   daylight: true,
   fallDamage: true,
+  oreGrowth: true,
   season: 'cycle',
   torchMinutes: 0,
+  uncraftable: [],
 };
 
 export const settings = { ...DEFAULT_SETTINGS };
@@ -111,7 +113,8 @@ export const rand = () => worldRng();
 export const BLOCKS = [];
 export const B = {};
 export const ITEMS = {};
-export const RECIPES = [];
+export const RECIPES = []; // the ones that work in this world
+let allRecipes = [];
 export const BIOMES = [];
 const MAX_BLOCKS = 4096; // block ids are 16-bit; this sizes the lookup tables
 // Shapes other than a full cube: 1 slab, 2 stairs, 3 wall, 4 pane, 5 carpet (0: cube). See shapeBoxes.
@@ -208,10 +211,17 @@ export function loadRegistry(reg) {
   }
   for (const k of Object.keys(ITEMS)) delete ITEMS[k];
   addItems(reg.items);
-  RECIPES.length = 0;
-  RECIPES.push(...reg.recipes);
+  allRecipes = reg.recipes;
+  limitRecipes();
   BIOMES.length = 0;
   BIOMES.push(...reg.biomes);
+}
+
+/** Leave out what can't be crafted in this world (its setting uncraftable). */
+export function limitRecipes() {
+  const not = new Set(settings.uncraftable);
+  RECIPES.length = 0;
+  RECIPES.push(...allRecipes.filter(r => !not.has(r.out[0])));
 }
 
 /** Items: the ones a world comes with, and any it gets later (each chip that's designed is one). */

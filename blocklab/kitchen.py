@@ -72,6 +72,8 @@ class Kitchen:
 
     def recipe(self, slots, station):
         card = slots[CARD] and slots[CARD]['item']
+        if card and card.removeprefix('recipe_') in self.room.uncraftable():
+            return None
         return next(
             (r for r in self.room.registry.recipes if r.get('station') == station and f'recipe_{r["out"][0]}' == card),
             None,

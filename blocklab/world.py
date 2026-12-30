@@ -35,6 +35,7 @@ DEFAULT_SETTINGS = {
     'torchMinutes': 0,
     'dayLength': 0,  # how many seconds a day and a night take (0: as long as usual)
     'electricity': True,  # gates, chips and lights only work on a power cable (not in worlds from before there was one)
+    'uncraftable': [],  # what can't be crafted here, by name: for things there should be only so many of
     'story': None,  # which story its labs tell (mods.py: STORY)
 }
 MAX_UPDATES_PER_TICK = 4096

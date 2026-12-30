@@ -53,8 +53,33 @@ class BuiltIn(unittest.TestCase):
         r = self.new('s', settings={'worldType': 'flat', 'story': mods.STORY})
         self.assertIn('outpost', r.mods.commands)
         self.assertIn('outpost:manual', [b.id for b in r.books.shelf()])
-        made = {x['out'][0] for x in r.registry.recipes if isinstance(x.get('out'), list)}
-        self.assertNotIn('outpost:fabricator', made)
+
+    def test_what_cant_be_crafted_is_a_setting(self):
+        r = self.new()
+        got = []
+        p = r.join('Ada', got.append)
+        last = lambda t: [m for m in got if isinstance(m, dict) and m['t'] == t][-1]
+        self.assertEqual(last('welcome')['world']['settings']['uncraftable'], [])
+        r.single = True
+        r.handle(p, {'t': 'admin', 'op': 'settings', 'value': {'uncraftable': ['glass']}})
+        self.assertEqual(last('clock')['settings']['uncraftable'], ['glass'], 'everybody hears of it')
+        self.assertEqual(self.saved()['settings']['uncraftable'], ['glass'])
+        # a furnace is the server's
+        r.world.chunk(0, 0)
+        r.handle(p, {'t': 'set', 'list': [[2, 41, 2, 'furnace', 0]]})
+        rec = next(q for q in r.registry.recipes if q['out'][0] == 'glass' and q.get('time'))
+        ask = {'t': 'stationStart', 'at': [2, 41, 2], 'out': 'glass', 'in': rec['in'], 'batches': 1}
+        r.handle(p, ask)
+        self.assertEqual(r.world.jobs, {})
+        # staff's list for a course's world comes before the world's own
+        r.uncraftable_here = []
+        r.handle(p, ask)
+        self.assertEqual(len(r.world.jobs), 1)
+        # the world of the labs has one: what the plane brought
+        d = json.loads((ROOT / 'sites' / 'wired-to-survive-hut.json').read_text())
+        for item in ('outpost:fabricator', 'power:generator', 'lantern'):
+            self.assertIn(item, d['settings']['uncraftable'])
+            self.assertIn(item, r.registry.items)
 
     def test_every_recipe_can_be_made(self):
         reg = self.new().registry

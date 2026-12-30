@@ -268,7 +268,16 @@ class Server:
                     player = None
                     send(self.lobby())
                     continue
-                if self.single and msg.get('t') in ('worlds', 'create', 'open', 'delete', 'import', 'export', 'close'):
+                if self.single and msg.get('t') in (
+                    'worlds',
+                    'crafts',
+                    'create',
+                    'open',
+                    'delete',
+                    'import',
+                    'export',
+                    'close',
+                ):
                     self.lobby_message(msg, send)
                 else:
                     try:
@@ -343,6 +352,9 @@ class Server:
         try:
             if t == 'worlds':
                 send(self.lobby())
+                return
+            if t == 'crafts':
+                send(self.crafts())
                 return
             name = str(msg.get('name') or '').strip()
             if t == 'create':
@@ -453,6 +465,7 @@ class Server:
                         'started': sum(g['started'] for g in gl),
                         'online': sum(online.get(w['id'], {}).values()),
                         'rules': c.rules(w['id']),
+                        'uncraftable': c.world_uncraftable(w['id']),
                         'schedule': c.schedule_text(w['id']),
                         'when': c.access(w['id'])['text'],
                         'timezone': c.tz_name(w['id']),
@@ -488,10 +501,16 @@ class Server:
         """
         # remembered once any world with the mod has been loaded
         known = self.__dict__.setdefault('known_commands', {})
+        made = self.__dict__.setdefault('known_crafts', {})
 
         def note(r):
             for n, cm in (getattr(getattr(r, 'mods', None), 'commands', None) or {}).items():
                 known.setdefault(n, (cm[0], cm[1], cm[4]))
+            if r.world is not None:
+                reg = r.registry
+                for out in {rec['out'][0] for rec in reg.recipes} - made.keys():
+                    if out in reg.items and reg.items[out].get('listed', True):
+                        made[out] = reg.items[out].get('display', out).split(' (')[0]
 
         for r in [self.room, *self.rooms.values()]:
             note(r)
@@ -516,6 +535,11 @@ class Server:
             if n not in BUILTIN_COMMANDS and staff is not True
         ]
 
+    def crafts(self):
+        """Everything there's a recipe for, by name: to choose what can't be crafted in a world."""
+        self.mod_commands()
+        return {'t': 'crafts', 'items': sorted(self.known_crafts.items(), key=lambda x: x[1])}
+
     def kick(self, r, p, message):
         """Send a student back to the title screen (their group's copy stays saved)."""
         conn = getattr(p, 'conn', None)
@@ -532,6 +556,10 @@ class Server:
         for (rw, g), r in self.rooms.items():
             if rw != wid:
                 continue
+            if r.uncraftable_here != rules['uncraftable']:
+                r.uncraftable_here = rules['uncraftable']
+                if r.world is not None:
+                    r.clock()
             for p in r.players.values():
                 if p.rules is None:
                     continue
@@ -548,6 +576,7 @@ class Server:
         """Which books a copy has, and what its students can read of them now."""
         c = self.course
         r.books.own = c.own_books(wid)
+        r.uncraftable_here = c.rules(wid)['uncraftable']
         r.books.rules = lambda: c.book_rules(wid, c.sections(wid).get(r.group, '') if r.group else '', r.available_mods)
         r.group = group
         return r
@@ -840,6 +869,9 @@ class Server:
             return
         if not staff:
             raise CourseError('Only course staff can do that.')
+        if t == 'crafts':
+            send(self.crafts())
+            return
         if t in ('groupSet', 'groupRemove', 'groupsUpload', 'groupSection'):
             wid = str(msg.get('world', ''))
             c.world(wid)

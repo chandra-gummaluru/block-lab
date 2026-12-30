@@ -957,6 +957,10 @@ button.sideItem[aria-current] { background: #55556a var(--dsl) 0 0/48px 48px; bo
 .addLine > .cfield:first-child { flex: 1 1 260px; }
 .addLine > .cfield { flex: 0 0 220px; }
 .addLine > .cfield.field { margin-bottom: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; align-items: center; }
+.chips button.chip { width: auto; flex: none; min-height: 30px; padding: 2px 10px; margin: 0; font-size: 14px; }
+#titleCrafts { text-align: left; margin: 10px 0; }
+.crafts input { width: 100%; box-sizing: border-box; }
 .cform .addLine > button { flex: none; width: auto; margin: 3px; }
 
 /* figures people have to read off (a wire's value, a dial, the chat): in the game's own letters a 2 looks like an 8 and a 5 like an S */

@@ -59,7 +59,6 @@ class RoomTest(unittest.TestCase):
         a, b, c = Inbox(), Inbox(), Inbox()
         pa = r.join('Ada', a)
         r.join('Ben', b)
-        self.assertEqual([x for x in a.last('welcome')['registry']['recipes'] if x['out'][0].endswith('lantern')], [])
         r.handle(pa, {'t': 'move', 'p': [1, 41, 1], 'yaw': 0, 'pitch': 0, 'torch': True})
         self.settle(r, 2)
         self.assertEqual(b.last('poses')['list'][0][6], 1)

@@ -176,6 +176,9 @@ script console, and which chat commands they can use: the general ones (`/who`, 
 ones each of the world's mods adds. Commands that are only for staff (`/book`, `/ores`, and `/outpost` with anything
 after it) aren't in the list, and students can't use them.
 
+**Can't be crafted**, also under Permissions, lists what no crafting table or workstation makes in this world. Click one to take it off, or find
+something to add. It counts for staff too, and reaches every group when you save. **Back to the list it came with** undoes your changes.
+
 **World**: its name and **Students can see this world** (new worlds start hidden). **Template** has **Edit template**.
 For owners, a world that comes with BlockLab (one named *Wired to Survive*) also gets **Update template** when BlockLab
 has a newer version of it: that replaces the template and anything built in it, keeps the old one (**Undo update** puts it
@@ -296,8 +299,8 @@ An **irrigation channel** joined to a tank with water in it fills up, along with
 wet. The channels use up a cup of water every ten minutes. When the tank is empty they run dry. In *Wired to Survive* the garden tank feeds
 the ones in the greenhouse.
 
-The sols, the rations, the `/outpost` command and the *Lab Manual* are only in a world with the setting `story` at `wired-to-survive`. In other worlds
-players can craft the Fabricator, the computer, the generator and the sensors; here they can't.
+The sols, the rations, the `/outpost` command and the *Lab Manual* are only in a world with the setting `story` at `wired-to-survive`. What can't be crafted there (the Fabricator, the computer, the
+generator, the sensors, lanterns...) is a list you can change, under **Permissions**.
 
 When it's below zero outside at the outpost, it snows instead of raining. The rain sensor and the rain barrel take drizzle and snow as rain.
 A mod with temperatures of its own can do the same: set `room.cold` to a function that says whether it's cold enough.

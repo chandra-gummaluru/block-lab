@@ -128,6 +128,7 @@ class Room:
         self.maps = Maps(self)
         self.seasons = seasons.Seasons(self)
         self.group = None  # whose copy of a course's world this is (None: the template, or no course)
+        self.uncraftable_here = None  # what a course's staff say can't be crafted here (None: what the world says)
         self.tz = None  # a course world's time zone (None outside a course: this machine's)
         self.events_done = []  # ids of the scheduled changes and template commands already made in this world
 
@@ -321,8 +322,6 @@ class Room:
         if p.rules and p.rules.get('mode'):
             info['mode'] = p.rules['mode']
         reg = self.registry.to_client()
-        if self.world.settings.get('torchMinutes'):  # light is something you carry here: no lamps that burn for ever
-            reg = {**reg, 'recipes': [r for r in reg['recipes'] if not r['out'][0].endswith('lantern')]}
         p.send(
             {
                 't': 'welcome',
@@ -364,6 +363,15 @@ class Room:
         if self.wildlife.all:
             p.send({'t': 'wild', 'list': [self.wildlife.entry(c) for c in self.wildlife.all.values()], 'gone': []})
 
+    def uncraftable(self):
+        """What can't be crafted here: what staff chose for a course's world, or what the world itself says."""
+        if self.uncraftable_here is not None:
+            return self.uncraftable_here
+        return self.world.settings.get('uncraftable') or []
+
+    def settings_now(self):
+        return {**self.world.settings, 'uncraftable': self.uncraftable()}
+
     def world_info(self):
         w = self.world
         return {
@@ -371,7 +379,7 @@ class Room:
             'title': self.title or self.name,
             'group': self.group,
             'seed': w.seed,
-            'settings': w.settings,
+            'settings': self.settings_now(),
             'tick': w.tick_count,
             'dayTime': self.day_time,
             'weather': self.weather,
@@ -764,7 +772,7 @@ class Room:
                 'weather': self.weather,
                 'cold': self.is_cold(),
                 'year': self.seasons.now,
-                'settings': self.world.settings,
+                'settings': self.settings_now(),
             }
         )
 
@@ -904,6 +912,7 @@ class Room:
                     and r.get('time')
                     and r['out'][0] == out
                     and [list(i) for i in r['in']] == ins
+                    and out not in self.uncraftable()
                 ),
                 None,
             )

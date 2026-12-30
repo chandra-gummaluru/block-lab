@@ -1,4 +1,6 @@
-"""How to make the things here at a crafting table. In the labs' story the plane brought them, and nobody can make more."""
+"""How to make the things here at a crafting table. In the labs' story the plane brought them, and nobody can make more: they're
+in that world's setting `uncraftable`.
+"""
 
 HOW = [  # what, how many, the rows, what each letter is
     ('outpost:quartz', 1, ['ss', 'ss'], {'s': 'sand'}),  # most of what sand is

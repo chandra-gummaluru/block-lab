@@ -7,7 +7,7 @@ import { net, send } from './net.js';
 import { COVERS, chapterView, leather } from './books.js';
 import { makeBook } from './book.js';
 import { bigWindow } from './mods.js';
-import { button, el, enabledMods, field, newWorldSettings, pix, signOut } from './save.js';
+import { button, craftPicker, el, enabledMods, field, newWorldSettings, pix, signOut } from './save.js';
 
 const V = {
   page: null,
@@ -1254,6 +1254,30 @@ function permissionsTab(w, d) {
       r.mode === 'creative' ? 'They have every block, and can fly.' : 'They gather and make what they need.';
   };
   say();
+  // the world comes with a list of its own, and staff can choose another
+  const crafting = el('div');
+  const drawCrafting = () => {
+    const back = button('Back to the list it came with', '', () => {
+      set('uncraftable', null);
+      drawCrafting();
+    });
+    back.disabled = !r.uncraftable;
+    crafting.replaceChildren(
+      box(
+        "Can't be crafted",
+        note(
+          'At a crafting table or any workstation. Players can still find these, be given them, or print the ones the Fabricator makes. It counts for staff too, and changes in every group as soon as you save.',
+        ),
+        craftPicker(r.uncraftable || w.uncraftable, v => {
+          const same = v.length === w.uncraftable.length && v.every(k => w.uncraftable.includes(k));
+          set('uncraftable', same ? null : [...v].sort());
+          back.disabled = same;
+        }),
+        el('div', { className: 'btns' }, back),
+      ),
+    );
+  };
+  drawCrafting();
   return [
     el(
       'div',
@@ -1283,6 +1307,7 @@ function permissionsTab(w, d) {
           allowed('chat', 'Chat', 'With the others in their world'),
           allowed('console', 'Use the script console', 'Opened with the ` key'),
         ),
+        crafting,
       ),
       el(
         'div',

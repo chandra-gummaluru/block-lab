@@ -559,8 +559,7 @@ def setup(api):
     )
     pc = setup_computer(api, board, tx, {'note': lambda t: note(t), 'fab': fab})
     fab['no_drops']()  # now that every device exists
-    if not room.story:
-        setup_recipes(api)
+    setup_recipes(api)
 
     # ===================== what the players see =====================
     def status_lines():

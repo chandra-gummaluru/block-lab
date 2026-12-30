@@ -88,7 +88,7 @@ nearby, once nobody is close enough to see it. Silver and gold take an hour or m
 | Deer hide, sheepskin, straw mat, stepping stones | For looks: they lie on the ground. |
 | Tables, chairs, benches | Furniture. A chair faces you when you place it. |
 | Lanterns (iron, copper, brass) | Give light. |
-| Torch | Gives light where you put it down or carry it. In a world whose settings have `torchMinutes` (Wired to Survive: 5), torches are only carried: one burns while it's in your hand, that long in all, and lights the way for everyone near you, and lanterns cannot be made. |
+| Torch | Gives light where you put it down or carry it. In a world whose settings have `torchMinutes` (Wired to Survive: 5), torches are only carried: one burns while it's in your hand, that long in all, and lights the way for everyone near you. |
 
 Each is a few boxes (`model` in `content.py`, in sixteenths of a block); adding a new piece of furniture is a list of
 boxes and a recipe. The ones for looks are in `decor.py`: a picture of 16 by 16 squares, or a few boxes.
@@ -163,6 +163,12 @@ Smaller things that come with it:
 - **Young animals** come along with many of the grown ones in spring, ducklings too.
 - **Sounds:** birdsong (most of it early in the morning), ducks, geese, crickets and frogs on warm nights, an owl, a wolf far off, water at
   the shore, a crackling fire. The **Sound** slider in the pause menu sets how loud they are, along with the rest.
+
+## What can't be crafted
+
+A world's setting `uncraftable` is a list of items that no crafting table or workstation makes there. Playing alone, choose them when you make
+the world (**More settings**); in a course, under the world's **Permissions**. Wired to Survive comes with one: what the plane brought, and
+lanterns.
 
 ## Adding a material
 

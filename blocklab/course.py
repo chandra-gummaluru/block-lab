@@ -53,11 +53,13 @@ DEFAULT_RULES = {
     'console': False,
     'commands': ['who'],
     'schedule': {'limit': False, 'sessions': [], 'from': '', 'until': ''},
+    'uncraftable': None,  # what can't be crafted, by name (None: what the world itself says)
 }
 # What the whole server lets students do. Off here is off in every world, whatever the world's own rules say. (Making,
 # changing and deleting worlds isn't here: that's never for students.)
 STUDENTS = {'tutorial': True, 'chat': True, 'console': True, 'commands': True}
 DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+ITEM_RE = re.compile(r'^[a-z0-9_:-]{1,80}$')
 TIME_RE = re.compile(r'^([01]?\d|2[0-3]):([0-5]\d)$')
 COMMAND_RE = re.compile(r'^[a-z][a-z0-9_-]{0,30}$')
 SECTION_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$')
@@ -104,6 +106,11 @@ def clean_rules(new, old=None):
     for k in ('build', 'chat', 'console'):
         if k in new:
             r[k] = bool(new[k])
+    if 'uncraftable' in new:
+        items = new['uncraftable']
+        if items is not None:
+            items = sorted({str(i) for i in items if ITEM_RE.match(str(i))})[:2000]
+        r['uncraftable'] = items
     if 'commands' in new:
         cmds = [str(c).strip().lstrip('/').lower() for c in (new['commands'] or []) if str(c).strip()]
         bad = [c for c in cmds if not COMMAND_RE.match(c)]
@@ -954,18 +961,28 @@ class Course:
         """The landscape laid over a world's terrain (see land.py), or None."""
         return self._template_facts(wid)[2]
 
+    def world_uncraftable(self, wid):
+        """What a world itself says can't be crafted in it."""
+        return self._template_facts(wid)[4]
+
     def _template_facts(self, wid):
-        """(when its template changed, its mods, its land, its story). Read again only when the file changes."""
+        """(when its template changed, its mods, its land, its story, what can't be crafted). Read again only when the file changes."""
         f = self.world_dir(wid) / 'template.json'
         try:
             when = f.stat().st_mtime
         except OSError:
-            return (0, [], None, None)
+            return (0, [], None, None, [])
         got = self._mods.get(wid)
         if not got or got[0] != when:
             data = read_json(f, {})
             on, settings = mods.settle((m['id'] for m in data.get('mods', [])), data.get('settings') or {})
-            got = self._mods[wid] = (when, on, settings.get('land'), settings.get('story'))
+            got = self._mods[wid] = (
+                when,
+                on,
+                settings.get('land'),
+                settings.get('story'),
+                settings.get('uncraftable') or [],
+            )
         return got
 
     def turn_on_mods(self, wid, new_mods):
