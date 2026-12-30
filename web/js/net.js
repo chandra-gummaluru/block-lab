@@ -55,7 +55,7 @@ import { setSign, setSigns, signChanged } from './signs.js';
 import { boxGone, boxMessage } from './boxes.js';
 import { takeMap } from './maps.js';
 import { inTheirHand } from './hand.js';
-import { bookChanged, otherBooks, showBook, takeBook } from './books.js';
+import { bookChanged, otherBooks, receive, showBook } from './books.js';
 import { lockPointer, recipesChanged, setMode } from './ui.js';
 
 export const net = {
@@ -223,8 +223,8 @@ async function handle(data) {
     case 'bookChanged':
       bookChanged();
       break;
-    case 'bookGive':
-      takeBook(msg);
+    case 'give':
+      receive(msg);
       break;
     case 'station':
       hooks.stationJob?.(msg);
@@ -308,7 +308,8 @@ async function handle(data) {
       // a gentle change, not a jump
       weather.cold = !!msg.cold;
       setYear(msg.year);
-      if (msg.weather && msg.weather !== weather.type) setWeather(msg.weather);
+      if (msg.weather && msg.weather !== weather.type) setWeather(msg.weather, msg.force);
+      weather.force = msg.force ?? 0.5;
       break;
     case 'found': {
       const fn = net.pending.get(msg.id);
@@ -441,7 +442,7 @@ async function onWelcome(msg) {
   G.dayTime = w.dayTime;
   weather.cold = !!w.cold;
   setYear(w.year);
-  forceWeather(w.weather);
+  forceWeather(w.weather, w.force);
   G.rules = msg.rules || null; // a course world's limits for students; null for staff and playing alone
   for (const p of msg.players) addOther(p);
   await netModHooks.start(msg.mods || []);

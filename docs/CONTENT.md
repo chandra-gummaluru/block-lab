@@ -149,6 +149,10 @@ on its climate: forests the most, deserts and jungles hardly at all, and where i
 | Fall | leaves turn, fall and lie on the ground; the grass goes brown | wind and fog | fewer |
 | Winter | bare trees, snow on the ground, roofs and firs | snow | few; bears, snakes, hedgehogs, frogs, raccoons and turtles sleep |
 
+Rain, snow, storms, wind and fog come at any strength, and change as they go on: from a little snow to a severe blizzard. `/weather storm heavy`
+(or `light`) picks one. In snow it's freezing wherever there's no roof, and a blizzard's wind makes it far worse. Songbirds are quiet in winter
+and in bad weather, there's no lightning in snow, sap doesn't run, and fireflies are only out in the warm half of the year.
+
 A season lasts 6 days of the game (about an hour), or as many as the world's `seasonDays` says (Wired to Survive: 24, and it starts late
 in the fall). The setting `season` is `cycle`, one season it stays at, or `none`. `/season winter` jumps to one.
 

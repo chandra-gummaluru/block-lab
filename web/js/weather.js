@@ -4,26 +4,31 @@ import { snowsHere } from './seasons.js';
 import './render.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
 import { B, SEA, biomeAtPos, columnInfo, getBlock, lerp, rand, topAt } from './engine.js';
-import { CLOUD_Y, camera, scene, shaderTime, waveAmp, windAmp } from './render.js';
+import { CLOUD_Y, camera, dayU, renderer, scene, shaderTime, waveAmp, windAmp } from './render.js';
 
 import { toast } from './ui.js';
 
-// How each kind of weather looks: wet (how hard it rains), grey (how overcast it is), mist, gust (how much the wind
-// blows)
+// How each kind of weather looks: wet (how hard it rains), grey (how overcast it is), mist, storm, gust (how much the wind
+// blows). Two numbers are for when it's at its lightest and at its worst (weather.force)
 const KINDS = {
   clear: {},
-  cloudy: { grey: 0.75 },
-  windy: { grey: 0.15, gust: 1 },
-  fog: { grey: 0.5, mist: 1 },
-  drizzle: { wet: 0.35, grey: 0.8, mist: 0.2 },
-  rain: { wet: 1, grey: 1, gust: 0.1 },
-  storm: { wet: 1, grey: 1, storm: 1, gust: 0.5 },
+  cloudy: { grey: [0.6, 0.85] },
+  windy: { grey: 0.15, gust: [0.5, 1.2] },
+  fog: { grey: 0.5, mist: [0.5, 1] },
+  drizzle: { wet: [0.2, 0.42], grey: 0.8, mist: 0.2 },
+  rain: { wet: [0.55, 1], grey: [0.9, 1], gust: [0, 0.3] },
+  storm: { wet: [0.88, 1], grey: 1, storm: [0.35, 1], gust: [0.4, 1] },
+};
+const part = k => {
+  const v = KINDS[weather.type]?.[k] || 0;
+  return v.length ? lerp(v[0], v[1], weather.force) : v;
 };
 
 const PARTS = { wet: 'intensity', grey: 'grey', mist: 'mist', gust: 'gust', storm: 'storminess' };
 
 export const weather = {
   type: 'clear',
+  force: 0.5, // how hard, 0 to 1, for its kind (the server says)
   intensity: 0,
   grey: 0,
   mist: 0,
@@ -58,26 +63,41 @@ const SAYS = {
   storm: 'A thunderstorm is rolling in',
 };
 
+/** Which of three, for how hard it is. */
+const grade = (light, usual, heavy) => (weather.force < 0.33 ? light : weather.force > 0.75 ? heavy : usual);
+
 export function weatherLabel() {
-  if (weather.type === 'clear') return weather.intensity > 0.3 ? 'Clearing up' : 'Clear';
-  if (!KINDS[weather.type]?.wet) return WEATHER_NAMES[weather.type];
-  const storm = weather.type === 'storm';
-  const light = weather.type === 'drizzle';
+  const t = weather.type;
+  if (t === 'clear') return weather.intensity > 0.3 ? 'Clearing up' : 'Clear';
+  if (t === 'windy') return grade('Breezy', 'Windy', 'Gale');
+  if (t === 'fog') return grade('Mist', 'Fog', 'Thick fog');
+  if (!KINDS[t]?.wet) return WEATHER_NAMES[t];
   return {
-    rain: WEATHER_NAMES[weather.type],
-    snow: storm ? 'Blizzard' : light ? 'Light snow' : 'Snow',
-    dust: storm ? 'Severe sandstorm' : 'Sandstorm',
+    rain:
+      t === 'storm'
+        ? grade('Thunderstorm', 'Thunderstorm', 'Severe thunderstorm')
+        : t === 'rain'
+          ? grade('Light rain', 'Rain', 'Heavy rain')
+          : 'Drizzle',
+    snow:
+      t === 'storm'
+        ? grade('Snowstorm', 'Blizzard', 'Severe blizzard')
+        : t === 'rain'
+          ? grade('Snow', 'Snow', 'Heavy snow')
+          : 'Light snow',
+    dust: t === 'storm' ? 'Severe sandstorm' : 'Sandstorm',
     none: 'Overcast, dry',
   }[weather.precip];
 }
 
 /** Everything as it is once the weather has settled in, with nothing left of the weather before. */
 export function settle() {
-  for (const [k, p] of Object.entries(PARTS)) weather[p] = KINDS[weather.type]?.[k] || 0;
+  for (const [k, p] of Object.entries(PARTS)) weather[p] = part(k);
 }
 
-export function setWeather(type) {
+export function setWeather(type, force = 0.5) {
   if (!KINDS[type]) type = 'clear';
+  weather.force = force;
   weather.type = type;
   weather.wind =
     (rand() < 0.5 ? -1 : 1) *
@@ -87,14 +107,15 @@ export function setWeather(type) {
     toast(
       KINDS[type].wet && (weather.cold || weather.precip === 'snow')
         ? type === 'storm'
-          ? 'A blizzard is rolling in'
+          ? grade('A snowstorm is coming', 'A blizzard is rolling in', 'A severe blizzard is rolling in')
           : "It's starting to snow"
         : SAYS[type],
     );
 }
 
-const RAIN_N = 1400;
-const SNOW_N = 900;
+const RAIN_N = 24000;
+// flakes round you: a few when it snows a little, and a blizzard has all of them
+const SNOW_N = 42000;
 const DUST_N = 900;
 const SPLASH_N = 300;
 const BOX = 26;
@@ -146,33 +167,163 @@ export function splash(x, y, z) {
   }
 }
 
-const rainPos = new Float32Array(RAIN_N * 6);
-const snowPos = new Float32Array(SNOW_N * 3);
-const snowPhase = new Float32Array(SNOW_N);
-const rainGeo = new THREE.BufferGeometry();
-rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
-const snowGeo = new THREE.BufferGeometry();
-snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPos, 3));
+// The graphics card moves the rain and the snow: each drop and flake has a place in a box that repeats, and goes with the
+// wind (uGone is how far it has blown). What's under a roof, or in the ground, is left out: uTops is how high the land is
+// round you.
+const TOPS = 64;
+const BOX_GL = 'const vec3 box = vec3(40.0, 26.0, 40.0);';
+const TOP_GL = `float top = texture2D(uTops, (floor(p.xz) + 0.5) / ${TOPS.toFixed(1)}).r * 255.0;`;
+const tops = new Uint8Array(TOPS * TOPS);
+const topsTex = new THREE.DataTexture(tops, TOPS, TOPS, THREE.RedFormat, THREE.UnsignedByteType);
+topsTex.magFilter = topsTex.minFilter = THREE.NearestFilter;
+topsTex.wrapS = topsTex.wrapT = THREE.RepeatWrapping;
+topsTex.unpackAlignment = 1;
 
-export const rain = new THREE.LineSegments(
-  rainGeo,
-  new THREE.LineBasicMaterial({ color: 0xa9bfd6, transparent: true, opacity: 0, depthWrite: false }),
+// what the flakes look like from close by, in squares; farther off they're specks
+const FLAKES = [
+  ['...#...', '.#.#.#.', '..###..', '#######', '..###..', '.#.#.#.', '...#...'],
+  ['..#.#..', '...#...', '#..#..#', '.#####.', '#..#..#', '...#...', '..#.#..'],
+  ['.......', '..#.#..', '.##.##.', '...#...', '.##.##.', '..#.#..', '.......'],
+  ['...#...', '..#.#..', '.#.#.#.', '#.###.#', '.#.#.#.', '..#.#..', '...#...'],
+  ['.......', '...#...', '...#...', '.#####.', '...#...', '...#...', '.......'],
+  ['.......', '.......', '..#.#..', '...#...', '..#.#..', '.......', '.......'],
+];
+const flakeTex = new THREE.DataTexture(
+  Uint8Array.from({ length: 48 * 8 }, (_, i) => (FLAKES[(i % 48) >> 3][(i / 48) | 0]?.[i & 7] === '#' ? 255 : 0)),
+  48,
+  8,
+  THREE.RedFormat,
+  THREE.UnsignedByteType,
+);
+flakeTex.magFilter = flakeTex.minFilter = THREE.NearestFilter;
+flakeTex.unpackAlignment = 1;
+flakeTex.needsUpdate = true;
+
+const snowU = {
+  uGone: { value: new THREE.Vector3() },
+  uFlakes: { value: flakeTex },
+  uTime: shaderTime,
+  uTops: { value: topsTex },
+  uSize: { value: 400 },
+  uAlpha: { value: 0 },
+  uDay: dayU,
+};
+
+const snowGeo = new THREE.BufferGeometry();
+snowGeo.setAttribute(
+  'position',
+  new THREE.BufferAttribute(
+    Float32Array.from({ length: SNOW_N * 3 }, () => Math.random()),
+    3,
+  ),
 );
 
 export const snow = new THREE.Points(
   snowGeo,
-  new THREE.PointsMaterial({
-    color: 0xffffff,
-    size: 3,
-    sizeAttenuation: false,
+  new THREE.ShaderMaterial({
+    uniforms: snowU,
     transparent: true,
-    opacity: 0,
     depthWrite: false,
+    vertexShader: `uniform vec3 uGone; uniform float uTime, uSize; uniform sampler2D uTops;
+      varying float vFade, vKind, vWide;
+      void main() {
+        ${BOX_GL}
+        float own = fract(position.x * 91.7 + position.z * 37.3);
+        vec3 p = position * box + uGone * (0.75 + 0.5 * own);
+        p.x += sin(uTime * 1.3 + own * 40.0) * 0.5; p.z += cos(uTime + own * 60.0) * 0.45;      // they waver as they come down
+        p = mod(p - cameraPosition + box * 0.5, box) - box * 0.5 + cameraPosition;
+        ${TOP_GL}
+        vec4 at = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        gl_Position = p.y < top + 1.0 ? vec4(2.0, 2.0, 2.0, 1.0) : at;
+        // whole squares, so that every one of them keeps its shape
+        float across = uSize * (0.12 + 0.13 * fract(own * 7.0)) / max(1.2, at.w);
+        vWide = across < 5.5 ? 0.0 : 7.0 * max(1.0, floor(across / 7.0 + 0.5));
+        gl_PointSize = vWide > 0.0 ? vWide : clamp(across * 0.7, 2.0, 4.0);
+        vKind = floor(fract(own * 53.0) * ${FLAKES.length}.0);
+        vFade = smoothstep(0.7, 2.0, at.w) * (1.0 - smoothstep(box.x * 0.36, box.x * 0.5, length(p.xz - cameraPosition.xz)));
+      }`,
+    fragmentShader: `uniform float uAlpha, uDay; uniform sampler2D uFlakes; varying float vFade, vKind, vWide;
+      void main() {
+        if (vWide > 0.0) {
+          vec2 c = min(floor(gl_PointCoord * 7.0), 6.0);
+          if (texture2D(uFlakes, (vec2(vKind * 8.0, 0.0) + c + 0.5) / vec2(48.0, 8.0)).r < 0.5) discard;
+        }
+        gl_FragColor = vec4(vec3(0.96, 0.98, 1.0) * (0.22 + 0.78 * uDay), uAlpha * vFade * 0.95);
+        #include <colorspace_fragment>
+      }`,
+  }),
+);
+
+const rainU = {
+  uGone: { value: new THREE.Vector3() },
+  uBlows: { value: new THREE.Vector3() }, // how fast, for how a drop leans
+  uTops: snowU.uTops,
+  uSize: snowU.uSize,
+  uAlpha: { value: 0 },
+  uDay: dayU,
+};
+
+const rainGeo = new THREE.BufferGeometry();
+rainGeo.setAttribute(
+  'position',
+  new THREE.BufferAttribute(
+    Float32Array.from({ length: RAIN_N * 3 }, () => Math.random()),
+    3,
+  ),
+);
+
+export const rain = new THREE.Points(
+  rainGeo,
+  new THREE.ShaderMaterial({
+    uniforms: rainU,
+    transparent: true,
+    depthWrite: false,
+    vertexShader: `uniform vec3 uGone, uBlows; uniform float uSize; uniform sampler2D uTops;
+      varying vec2 vLine; varying float vFade, vWide;
+      void main() {
+        ${BOX_GL}
+        float own = fract(position.x * 91.7 + position.z * 37.3);
+        vec3 p = mod(position * box + uGone * (0.9 + 0.2 * own) - cameraPosition + box * 0.5, box) - box * 0.5 + cameraPosition;
+        ${TOP_GL}
+        vec4 at = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        vec4 was = projectionMatrix * viewMatrix * vec4(p - uBlows * (0.022 + 0.016 * own), 1.0);
+        gl_Position = p.y < top + 1.0 || was.w < 0.3 ? vec4(2.0, 2.0, 2.0, 1.0) : at;
+        // a streak from where it was to where it is, a square or two wide
+        float wide = clamp(uSize * 0.022 / max(1.0, at.w), 1.5, 5.0);
+        vec2 line = (at.xy / at.w - was.xy / was.w) * uSize * vec2(1.0 / projectionMatrix[0][0], 1.0 / projectionMatrix[1][1]);
+        gl_PointSize = min(200.0, wide + 2.0 * length(line));
+        vLine = line * 2.0 / gl_PointSize; vWide = wide / gl_PointSize;
+        vFade = smoothstep(1.0, 2.5, at.w) * (1.0 - smoothstep(box.x * 0.36, box.x * 0.5, length(p.xz - cameraPosition.xz)));
+      }`,
+    fragmentShader: `uniform float uAlpha, uDay; varying vec2 vLine; varying float vFade, vWide;
+      void main() {
+        vec2 q = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y);
+        float l = max(length(vLine), 0.001); vec2 n = vLine / l;
+        if (abs(dot(q, vec2(-n.y, n.x))) > vWide * 0.5 || abs(dot(q, n)) > l * 0.25 + vWide * 0.5) discard;
+        gl_FragColor = vec4(vec3(0.52, 0.64, 0.8) * (0.25 + 0.75 * uDay), uAlpha * vFade);
+        #include <colorspace_fragment>
+      }`,
   }),
 );
 
 rain.frustumCulled = snow.frustumCulled = false;
 scene.add(rain, snow);
+
+const blows = new THREE.Vector3(); // how fast the snow goes, and where to
+let topsAt = '';
+let topsIn = 0;
+/** The land's height round you, for the snow: each column at its place in a square that repeats. */
+function lookUp(dt, c) {
+  const x0 = Math.floor(c.x) - TOPS / 2;
+  const z0 = Math.floor(c.z) - TOPS / 2;
+  const here = `${x0 >> 2},${z0 >> 2}`;
+  if ((topsIn -= dt) > 0 && here === topsAt) return;
+  topsAt = here;
+  topsIn = 1;
+  for (let z = z0; z < z0 + TOPS; z++)
+    for (let x = x0; x < x0 + TOPS; x++) tops[(x & (TOPS - 1)) + (z & (TOPS - 1)) * TOPS] = topAt(x, z);
+  topsTex.needsUpdate = true;
+}
 
 export const bolt = new THREE.Line(
   new THREE.BufferGeometry(),
@@ -184,18 +335,10 @@ bolt.frustumCulled = false;
 scene.add(bolt);
 let boltLife = 0;
 
-function respawnDrop(arr, i, stride, c, top) {
-  arr[i * stride] = c.x + (Math.random() * 2 - 1) * BOX;
-  arr[i * stride + 2] = c.z + (Math.random() * 2 - 1) * BOX;
-  arr[i * stride + 1] = c.y + (top ? 18 + Math.random() * 4 : (Math.random() * 2 - 1) * 18);
-}
-
-const sheltered = (x, y, z) => topAt(Math.floor(x), Math.floor(z)) >= y;
-
 // runs every frame; only visuals and sound
 export function updateWeather(dt) {
   for (const [k, p] of Object.entries(PARTS))
-    weather[p] = lerp(weather[p], KINDS[weather.type]?.[k] || 0, Math.min(1, dt * (k === 'mist' ? 0.12 : 0.25)));
+    weather[p] = lerp(weather[p], part(k), Math.min(1, dt * (k === 'mist' ? 0.12 : 0.25)));
   const c = camera.position;
   const bio = biomeAtPos(c.x, c.z);
   weather.precip =
@@ -214,8 +357,8 @@ export function updateWeather(dt) {
   const rainOn = weather.precip === 'rain' ? wI : 0;
   const snowOn = weather.precip === 'snow' ? wI : 0;
   const dustOn = weather.precip === 'dust' ? wI : 0;
-  rain.material.opacity = 0.55 * rainOn;
-  snow.material.opacity = 0.95 * snowOn;
+  rainU.uAlpha.value = Math.min(0.6, 1.2 * rainOn);
+  snowU.uAlpha.value = Math.min(1, 1.6 * snowOn);
   dust.material.opacity = 0.75 * dustOn;
   rain.visible = rainOn > 0.02;
   snow.visible = snowOn > 0.02;
@@ -230,66 +373,35 @@ export function updateWeather(dt) {
       if (splashLife[i] <= 0) splashPos[i * 3 + 1] = -999;
     }
   if (anySplash || rain.visible) splashGeo.attributes.position.needsUpdate = true;
+  if (rain.visible || snow.visible) {
+    lookUp(dt, c);
+    snowU.uSize.value = renderer.domElement.height * 0.5 * camera.projectionMatrix.elements[5];
+  }
+  // it all comes in gusts when it storms
+  const t = shaderTime.value;
+  const gust = 1 + storm * (0.35 * Math.sin(t * 0.7) + 0.25 * Math.sin(t * 1.9 + 1));
   if (rain.visible) {
-    const n = Math.floor(RAIN_N * rainOn);
-    const w = weather.wind;
-    for (let i = 0; i < RAIN_N; i++) {
-      const o = i * 6;
-      if (i >= n) {
-        rainPos[o + 1] = rainPos[o + 4] = -999;
-        continue;
-      }
-      let x = rainPos[o];
-      let y = rainPos[o + 1];
-      let z = rainPos[o + 2];
-      y -= 22 * dt;
-      x += w * dt;
+    rainGeo.setDrawRange(0, Math.floor(RAIN_N * Math.min(1, rainOn ** 1.6 * (0.42 + 0.58 * storm))));
+    rainU.uBlows.value.set(weather.wind * (0.6 + 0.9 * storm) * gust, -21, weather.wind * 0.3 * storm);
+    rainU.uGone.value.addScaledVector(rainU.uBlows.value, dt);
+    // where they land
+    for (let k = 900 * dt * rainOn * (0.4 + 0.6 * storm); k > 0; k--) {
+      if (Math.random() > k) break;
+      const x = c.x + (Math.random() * 2 - 1) * 15;
+      const z = c.z + (Math.random() * 2 - 1) * 15;
       const tp = topAt(Math.floor(x), Math.floor(z));
-      if (y > -100 && y < tp + 1 && Math.abs(x - c.x) < 16 && Math.abs(z - c.z) < 16 && Math.random() < 0.5)
-        splash(x, tp + (getBlock(Math.floor(x), tp, Math.floor(z)) === B.water ? 0.9 : 1.02), z);
-      if (y < c.y - 18 || Math.abs(x - c.x) > BOX || Math.abs(z - c.z) > BOX || y < tp + 1 || y < -100) {
-        respawnDrop(rainPos, i, 6, c, y > -100 && Math.abs(x - c.x) <= BOX);
-        x = rainPos[o];
-        y = rainPos[o + 1];
-        z = rainPos[o + 2];
-        if (sheltered(x, y, z)) y = -999;
-      }
-      rainPos[o] = x;
-      rainPos[o + 1] = y;
-      rainPos[o + 2] = z;
-      rainPos[o + 3] = x - w * 0.04;
-      rainPos[o + 4] = y + 0.7;
-      rainPos[o + 5] = z;
+      splash(x, tp + (getBlock(Math.floor(x), tp, Math.floor(z)) === B.water ? 0.9 : 1.02), z);
     }
-    rainGeo.attributes.position.needsUpdate = true;
   }
   if (snow.visible) {
-    const n = Math.floor(SNOW_N * snowOn);
-    for (let i = 0; i < SNOW_N; i++) {
-      const o = i * 3;
-      if (i >= n) {
-        snowPos[o + 1] = -999;
-        continue;
-      }
-      snowPhase[i] += dt;
-      let x = snowPos[o];
-      let y = snowPos[o + 1];
-      let z = snowPos[o + 2];
-      y -= (2.2 + 4 * storm) * dt;
-      x += (Math.sin(snowPhase[i] * 1.3 + i) * 0.8 + weather.wind * (0.3 + 2.5 * storm)) * dt;
-      z += Math.cos(snowPhase[i] + i) * 0.6 * dt;
-      if (y < c.y - 18 || Math.abs(x - c.x) > BOX || Math.abs(z - c.z) > BOX || sheltered(x, y, z) || y < -100) {
-        respawnDrop(snowPos, i, 3, c, y > -100 && Math.abs(x - c.x) <= BOX);
-        x = snowPos[o];
-        y = snowPos[o + 1];
-        z = snowPos[o + 2];
-        if (sheltered(x, y, z)) y = -999;
-      }
-      snowPos[o] = x;
-      snowPos[o + 1] = y;
-      snowPos[o + 2] = z;
-    }
-    snowGeo.attributes.position.needsUpdate = true;
+    snowGeo.setDrawRange(0, Math.floor(SNOW_N * Math.min(1, snowOn ** 1.7 * (0.46 + 0.54 * storm))));
+    // a blizzard is nearly sideways
+    blows.set(
+      weather.wind * (0.3 + 2.6 * storm) * gust,
+      -(2.2 + 4.2 * storm),
+      weather.wind * 0.9 * storm * Math.sin(t * 0.13),
+    );
+    snowU.uGone.value.addScaledVector(blows, dt);
   }
   if (dust.visible) {
     // sand blows sideways with the wind
@@ -329,14 +441,19 @@ export function updateWeather(dt) {
   // lightning
   boltLife -= dt;
   bolt.visible = boltLife > 0;
-  if (weather.storminess > 0.6 && (G.state === 'playing' || G.state === 'inventory' || G.state === 'console')) {
+  // (no lightning in a blizzard or a sandstorm)
+  if (
+    weather.storminess > 0.25 &&
+    weather.precip === 'rain' &&
+    (G.state === 'playing' || G.state === 'inventory' || G.state === 'console')
+  ) {
     weather.boltT -= dt;
     if (weather.boltT <= 0) {
-      weather.boltT = 4 + Math.random() * 12;
+      weather.boltT = (4 + Math.random() * 12) / (0.35 + storm * 0.9);
       strike();
     }
   }
-  updateSound(rainOn, Math.max(dustOn, snowOn * storm, storm * 0.6, wI * 0.25, weather.gust * 0.75));
+  updateSound(rainOn, Math.max(dustOn, 1.5 * snowOn * storm, storm * 0.6, wI * 0.25, weather.gust * 0.75));
 }
 
 // A rainbow across from the sun when it comes out after rain, and now and then a shooting star on a clear night

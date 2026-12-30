@@ -321,7 +321,11 @@ class Forest:
         w = self.w
         if w.tick_count % EVERY or w.settings.get('worldType', 'normal') == 'empty':
             return
-        if self.on() and self.room.players and self.rng.random() < BLOWS.get(self.room.weather, 0):
+        if (
+            self.on()
+            and self.room.players
+            and self.rng.random() < BLOWS.get(self.room.weather, 0) * (0.3 + 1.4 * self.room.force)
+        ):
             self.quiet = True
             self.blow()
             self.quiet = False

@@ -563,9 +563,10 @@ export function updateSky(dt) {
       (1 - 0.15 * wI - 0.25 * wet) *
       (1 - 0.68 * mist) *
       (1 - 0.65 * dustI) *
-      (1 - 0.55 * blizz);
+      (1 - 0.68 * blizz);
     scene.fog.near =
       scene.fog.far * Math.max(0.02, 0.55 - 0.1 * wI - 0.3 * wet - 0.5 * mist - 0.3 * dustI - 0.3 * blizz);
+    cloudMat.opacity *= 1 - 0.95 * blizz;
     // deep in a cave the distance is black, not sky
     if (weather.dark > 0.01) {
       const k = 1 - 0.96 * weather.dark;

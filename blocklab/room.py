@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import seasons
 from .registry import Registry
-from .books import Books, CHECK_TICKS
+from .books import EVERYONE, Books
 from .kitchen import Kitchen
 from .plates import Plates
 from .wildlife import Wildlife
@@ -41,9 +41,10 @@ WEATHER_TIMES = {
     'windy': (80, 200),
     'fog': (90, 200),
     'drizzle': (60, 180),
-    'rain': (60, 180),
-    'storm': (40, 100),
+    'rain': (80, 240),
+    'storm': (90, 240),
 }
+FORCES = {'light': 0.1, 'normal': 0.5, 'heavy': 1.0}  # how hard it can blow, rain or snow: 0 to 1
 # what comes after it, and how likely
 WEATHER_NEXT = {
     'clear': {'cloudy': 5, 'windy': 3, 'fog': 2, 'drizzle': 1, 'rain': 3, 'storm': 1},
@@ -222,6 +223,7 @@ class Room:
             self.world = World(self.registry, seed, settings)
             self.mode = create.get('mode', 'survival')
             self.day_time, self.weather, self.players_saved = 0.05, 'clear', {}
+            force = FORCES['normal']
             self.seasons.load(create.get('year'))
             self.mods.data = {}
             self.events_done = []
@@ -229,6 +231,7 @@ class Room:
             self.world = World.from_json(self.registry, d)
             self.mode = d.get('mode', 'survival')
             self.day_time, self.weather = d.get('dayTime', 0.05), d.get('weather', 'clear')
+            force = d.get('force', FORCES['normal'])
             self.players_saved = d.get('players', {})
             self.seasons.load(d.get('year'))
             self.mods.data = d.get('modData', {})
@@ -239,10 +242,11 @@ class Room:
         self.world.on_conduit = self._on_conduit
         self.world.on_error = lambda m: self.log_error(f'rule {m}')
         self.weather_left = 300
+        self.force, self.force_next, self.force_kept = force, 30, False
         self.damp = 0
         self.pending, self.dirty = [], create is not None
         self.mod_ids = mod_ids
-        self.books.load((d or {}).get('books'), ((d or {}).get('modData', {}).get('outpost') or {}).get('booksGiven'))
+        self.books.load((d or {}).get('books'))
         self.log(
             f'World "{name}" seed {self.world.seed} ({"new" if create is not None else "loaded"}){", mods: " + ", ".join(self.added_mods()) if self.added_mods() else ""}'
         )
@@ -266,6 +270,7 @@ class Room:
             {
                 'dayTime': self.day_time,
                 'weather': self.weather,
+                'force': round(self.force, 2),
                 'year': round(self.seasons.year, 5),
                 'mode': self.mode,
                 'players': self.players_saved,
@@ -312,7 +317,6 @@ class Room:
             self.system_chat(f'{name} joined the world')
             self.mods.emit('player_join', p.ref())
             self.books.joined(p)
-            self.books.check()
         self.log(f'+ {name} ({len(self.players)} here)')
         return p
 
@@ -386,6 +390,7 @@ class Room:
             'tick': w.tick_count,
             'dayTime': self.day_time,
             'weather': self.weather,
+            'force': round(self.force, 2),
             'cold': self.is_cold(),
             'year': self.seasons.now,
             'mode': self.mode,
@@ -546,7 +551,7 @@ class Room:
                 self.day_time = float(v) % 1
                 self.clock()
             elif op == 'weather' and v in WEATHER_TIMES:
-                self.set_weather(v)
+                self.set_weather(v, FORCES.get(msg.get('force')))
             elif op == 'season' and v in seasons.NAMES:
                 self.set_season(v)
             elif op == 'mode' and v in ('survival', 'creative'):
@@ -561,9 +566,6 @@ class Room:
 
     def command(self, p, text):
         cmd, *args = text[1:].split() or ['']
-        # what opening a chapter was called before
-        if cmd == 'givebook':
-            cmd, args = 'book', ['open', *args]
         arg = args[0] if args else ''
         reply = lambda s: p.send({'t': 'chat', 'from': '', 'text': s})
         allowed = None if not p.rules else set(p.rules.get('commands') or [])
@@ -583,30 +585,31 @@ class Room:
             if p.id:
                 self.system_chat(f'{p.name} set the time to {arg}')
         elif cmd == 'weather' and arg in WEATHER_TIMES:
-            self.set_weather(arg)
+            how = args[1] if len(args) > 1 and args[1] in FORCES else ''
+            self.set_weather(arg, FORCES.get(how))
             if p.id:
-                self.system_chat(f'{p.name} set the weather to {arg}')
+                self.system_chat(f'{p.name} set the weather to {arg}{how and f" ({how})"}')
         elif cmd == 'season' and SEASON_WORDS.get(arg) and self.seasons.on:
             self.set_season(SEASON_WORDS[arg])
             if p.id:
                 self.system_chat(f'{p.name} set the season to {SEASON_WORDS[arg]}')
         elif cmd == 'say' and args and allowed is None:
             self.system_chat(text.split(None, 1)[1])  # staff only
-        elif cmd == 'book' and allowed is None:
-            self.books.command(args, reply)
+        elif cmd == 'give' and allowed is None:
+            self.books.give(args, reply, p)
         elif self.mods.run_command(text, p.ref(), reply):
             self.dirty = True
         else:
             builtin = {
                 'who': '/who',
                 'time': '/time day|noon|sunset|night',
-                'weather': '/weather ' + '|'.join(WEATHER_TIMES),
+                'weather': '/weather ' + '|'.join(WEATHER_TIMES) + ' [' + '|'.join(FORCES) + ']',
                 'season': '/season ' + '|'.join(seasons.NAMES),
                 'mode': '/mode survival|creative',
             }
             if allowed is None:
                 builtin['say'] = '/say MESSAGE'
-                builtin['book'] = '/book open|close|auto CHAPTER'
+                builtin['give'] = '/give everyone|NAME BOOK or THING [HOW MANY]'
             ok = lambda n: (
                 allowed is None or (n in allowed and not (n in self.mods.commands and self.mods.commands[n][4] is True))
             )
@@ -628,8 +631,8 @@ class Room:
             return bool(args) and args[0] in SEASON_WORDS
         if cmd == 'say':
             return bool(args)
-        if cmd in ('book', 'givebook'):
-            return bool(args)
+        if cmd == 'give':
+            return len(args) > 1 and args[0].lower() in EVERYONE
         return self.mods.is_shared(cmd, args)
 
     def run_scheduled(self, text, pos=None):
@@ -693,6 +696,11 @@ class Room:
         w.damp = self.damp > 0
         if w.settings.get('weather', True):
             self.weather_left -= TICK
+            self.force_next -= TICK
+            if self.force_next <= 0 and not self.force_kept:
+                # it lets up, or gets worse
+                self.force = min(1, max(0, self.force + random.uniform(-0.45, 0.45)))
+                self.force_next = random.uniform(25, 70)
             if self.weather_left <= 0:
                 n = self.seasons.weather(WEATHER_NEXT.get(self.weather, {'clear': 1}))
                 self.set_weather(random.choices(list(n), list(n.values()))[0])
@@ -707,8 +715,6 @@ class Room:
                     p.moved = False
         if w.tick_count % 40 == 0:
             self.clock()
-        if w.tick_count % CHECK_TICKS == 0:
-            self.books.check()
         self.maps.tick()
         if w.tick_count % 200 == 0:
             self._unload_far()
@@ -761,8 +767,12 @@ class Room:
         self.dirty = True
         self.clock()
 
-    def set_weather(self, w):
+    def set_weather(self, w, force=None):
+        """force: how hard, 0 to 1, and it stays so. None: any, and it changes as it goes on."""
         self.weather = w
+        self.force_kept = force is not None
+        self.force = random.random() if force is None else force
+        self.force_next = random.uniform(25, 70)
         a, b = WEATHER_TIMES[w]
         self.weather_left = a + random.random() * (b - a)
         self.clock()
@@ -774,6 +784,7 @@ class Room:
                 'tick': self.world.tick_count,
                 'dayTime': self.day_time,
                 'weather': self.weather,
+                'force': round(self.force, 2),
                 'cold': self.is_cold(),
                 'year': self.seasons.now,
                 'settings': self.settings_now(),
@@ -953,8 +964,6 @@ class Room:
             self.fires.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
         self.veins.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
         self.forest.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name, meta)
-        if old != new and 'bookshelf' in (reg.blocks[old].name, reg.blocks[new].name):
-            self.books.moved((x, y, z), reg.blocks[new].name == 'bookshelf')
         self.pending.append([x, y, z, reg.blocks[new].name, meta])
         self.dirty = True
         if self.mods.events.get('block_change'):

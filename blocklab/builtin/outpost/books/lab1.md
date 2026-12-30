@@ -44,7 +44,7 @@ Nights are dark, and so are the cellar and the cave. The house has no light yet,
 
 After dark the animals of the valley go to sleep, and the wolves and bears come out. They keep away from fire and torches, and they don't come indoors. The campfire in front of the house burns wood: right-click it with a log to add some, or with an empty hand to put it out. The flint and steel in the chest beside the front door lights it again.
 
-Each lab gets one part of the outpost ready for winter. The book for each lab is on the shelf over the stools from the day it starts. The Survival Guide is there already: it tells you how to mine, cook, stay warm and keep out of trouble.
+Each lab gets one part of the outpost ready for winter. You're each given the book for a lab on the day it starts, and you can put the ones you've finished on the shelves over the stools. You have the Survival Guide already: it tells you how to mine, cook, stay warm and keep out of trouble.
 
 ## Electricity
 

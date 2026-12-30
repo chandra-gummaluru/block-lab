@@ -25,7 +25,7 @@ from .worldgen import ChunkMaker, Generator
 from . import mods
 from .mods import ModError
 from .land import LANDS
-from .course import CourseError, BUILTIN_COMMANDS
+from .course import CourseError, BUILTIN_COMMANDS, same_section
 import base64
 import shutil
 import tempfile
@@ -79,6 +79,8 @@ class Server:
         self.preview_gen = Generator(self.preview_reg, 2024, geology=True, trees='natural')
         self.preview_cache = {}
         if course:
+            for w in course.worlds():
+                course.settle_books(w['id'], self.room.mods_on_disk())
             single = self.single = False
         elif not single:  # hosting: the world is open from the start
             exists = self.room.world_file(world).exists()
@@ -477,7 +479,6 @@ class Server:
                         'noSection': sum(not g['section'] for g in gl),
                         'events': w.get('events') or [],
                         'books': c.book_list(w['id'], found),
-                        'shelves': c.world_shelves(w['id']),
                     }
                 )
         m['course']['worlds'] = worlds
@@ -587,18 +588,17 @@ class Server:
                 p.send({'t': 'rules', 'rules': rules, 'mode': rules.get('mode') or r.mode})
 
     def books_changed(self, wid):
-        """A world's books, or when they open, changed: every open copy looks again now."""
+        """A world's books changed: whoever is reading sees it as it is now."""
         for (rw, g), r in self.rooms.items():
-            if rw == wid and r.world is not None and not r.books.check():
+            if rw == wid and r.world is not None:
                 r.broadcast({'t': 'bookChanged'})
 
     def with_books(self, r, wid, group):
-        """Which books a copy has, and what its students can read of them now."""
+        """What a copy has to know about its course: its books, and what can't be crafted."""
         c = self.course
         r.books.own = c.own_books(wid)
-        r.books.ways = lambda: c.book_ways(wid)
+        r.books.course, r.books.settings = True, lambda: c.book_settings(wid)
         r.uncraftable_here = c.rules(wid)['uncraftable']
-        r.books.rules = lambda: c.book_rules(wid, c.sections(wid).get(r.group, '') if r.group else '', r.available_mods)
         r.group = group
         return r
 
@@ -611,7 +611,7 @@ class Server:
                 r.group = ng
 
     def run_events(self, now=None):
-        """Make the scheduled changes whose time has come. Opening, closing and the lab book happen once, for the whole
+        """Make the scheduled changes whose time has come. Opening and closing happen once, for the whole
         world; commands run in every loaded copy now, and in the others when they're next loaded."""
         c = self.course
         now = time.time() if now is None else now
@@ -635,10 +635,6 @@ class Server:
                 elif ev['action'] == 'groups':
                     self.rekey_rooms(wid, c.switch_groups(wid, ev['groups'], ev.get('sections')))
                     self.log(f'[course] {wid}: switched to the teams for {ev.get("label") or ev["at"]}, as scheduled')
-                elif ev['action'] == 'lab':
-                    c.open_chapter(wid, f'lab{ev["lab"]}', self.room.mods_on_disk())
-                    self.books_changed(wid)
-                    self.log(f'[course] {wid}: chapter lab{ev["lab"]} opened, as scheduled for {ev["at"]}')
                 c.mark_done(wid, ev['id'], now)
             for (rw, g), r in list(self.rooms.items()):
                 if rw == wid:
@@ -654,10 +650,11 @@ class Server:
         now = time.time() if now is None else now
         if due is None:
             due = c.due_events(wid, now)
+        mine = c.sections(wid).get(r.group) if r.group else None
         todo = [
             (c.event_time(wid, ev), ev['id'], ev['commands'], None, f'the commands scheduled for {ev["at"]}')
             for ev in due
-            if ev['action'] == 'commands'
+            if ev['action'] == 'commands' and (not ev.get('section') or mine and same_section(mine, ev['section']))
         ]
         todo += [
             (tc['at'], tc['id'], [tc['command']], tc['pos'], f'{tc["command"]}, from the template')
@@ -1052,8 +1049,6 @@ class Server:
                 self.push_rules(wid, c.student_rules(wid))
             if isinstance(msg.get('books'), dict):
                 c.set_books(wid, msg['books'])
-            if 'books' in msg or 'timezone' in msg:
-                self.books_changed(wid)
             if isinstance(msg.get('events'), list):
                 c.set_events(wid, msg['events'])
                 self.run_events()

@@ -1339,8 +1339,8 @@ document.querySelectorAll('[data-weather]').forEach(
     }),
 );
 
-export function forceWeather(type) {
-  setWeather(type);
+export function forceWeather(type, force) {
+  setWeather(type, force);
   settle();
 }
 

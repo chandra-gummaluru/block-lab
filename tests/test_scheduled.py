@@ -70,9 +70,9 @@ class ScheduledTest(unittest.TestCase):
         with self.assertRaises(CourseError):
             clean_events([{'at': '2027-01-11T09:00', 'action': 'commands', 'commands': ['!!!']}])
         ev = clean_events(
-            [{'at': '2027-01-11T09:00', 'action': 'commands', 'commands': 'weather rain\n\n/givebook 2'}]
+            [{'at': '2027-01-11T09:00', 'action': 'commands', 'commands': 'weather rain\n\n/give everyone lab2'}]
         )[0]
-        self.assertEqual(ev['commands'], ['/weather rain', '/givebook 2'])
+        self.assertEqual(ev['commands'], ['/weather rain', '/give everyone lab2'])
         # the same change keeps whether it's done; a changed one is new, and runs again
         old = [{**ev, 'done': 123}]
         self.assertEqual(clean_events([ev], old)[0]['done'], 123)
@@ -93,14 +93,13 @@ class ScheduledTest(unittest.TestCase):
         )
         events = [
             {'at': self.at(-10), 'action': 'open'},
-            {'at': self.at(-5), 'action': 'commands', 'commands': ['/weather storm', '/givebook 2']},
+            {'at': self.at(-5), 'action': 'commands', 'commands': ['/weather storm']},
             {'at': self.at(-5), 'action': 'lab', 'lab': 2},
             {'at': self.at(120), 'action': 'close'},
         ]
         self.msg(owner, t='worldSet', world=wid, events=events)  # times already passed happen now
         w = c.world(wid)
         self.assertFalse(w.get('hidden'))
-        self.assertEqual(c.book_settings(wid), {'outpost:manual': {'chapters': {'lab2': {'how': 'open'}}}})
         self.assertEqual([bool(e.get('done')) for e in w['events']], [True, True, True, False])
         # a group's copy made later gets the commands when it's opened, once
         ann = self.student('ann.lee@mail.utoronto.ca')
@@ -108,12 +107,11 @@ class ScheduledTest(unittest.TestCase):
         self.assertEqual(out[0]['t'], 'welcome')
         room = ann['room']
         self.assertEqual(room.weather, 'storm')
-        self.assertEqual(len(room.events_done), 1)
-        self.assertIn('Lab 2: Collecting Water', [m['title'] for m in ann['out'] if m['t'] == 'bookGive'])
-        # /givebook, from before books had dates of their own
-        self.assertEqual(room.books.data['open'], {'outpost:manual': ['lab2']})
+        self.assertEqual(len(room.events_done), 2)
+        # (a lab's book, the way it was put on the Schedule before)
+        self.assertIn('book.outpost:manual.lab2', [m['item'] for m in ann['out'] if m['t'] == 'give'])
         # some commands stay with staff, whatever students are allowed
-        self.srv.push_rules(wid, c.set_rules(wid, {'commands': ['outpost', 'ores', 'givebook']}))
+        self.srv.push_rules(wid, c.set_rules(wid, {'commands': ['outpost', 'ores', 'give']}))
         for text, said in (
             ('/outpost', 'ol'),
             ('/outpost set house 16', 'Only course staff'),

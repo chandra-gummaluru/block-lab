@@ -183,6 +183,31 @@ class RoomTest(unittest.TestCase):
         with self.assertRaises(ModError):
             self.room(mod_ids=['nope']).open('x', create={})
 
+    def test_how_hard_it_rains(self):
+        r = self.room(single=True)
+        r.open('w', create={'seed': 1})
+        a = Inbox()
+        pa = r.join('You', a)
+        said = lambda: a.last('clock')
+        for how, force in (('light', 0.1), ('heavy', 1.0)):
+            r.handle(pa, {'t': 'chat', 'text': f'/weather storm {how}'})
+            self.assertEqual((said()['weather'], said()['force']), ('storm', force))
+        # as it was asked for, it stays so
+        r.force_next = 0
+        r.tick()
+        self.assertEqual(r.force, 1)
+        self.assertEqual(json.loads(json.dumps(r.to_json()))['force'], 1)
+        # and by itself it's any, and changes
+        r.world.settings['weather'] = True
+        seen = set()
+        for _ in range(20):
+            r.set_weather('rain')
+            r.weather_left, r.force_next, was = 99, 0, r.force
+            r.tick()
+            self.assertTrue(0 <= r.force <= 1 and r.force != was or was in (0, 1))
+            seen.add(round(was, 1))
+        self.assertGreater(len(seen), 4)
+
     def test_time_weather_and_admin(self):
         r = self.room(single=True)
         r.open('w', create={'seed': 1})

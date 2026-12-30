@@ -265,8 +265,8 @@ A mod can bring books. List them in its `mod.json`, and put a Markdown file for 
 ```
 
 Chapters go in the order of their file names, and the first line of each is its title. With `volumes`, each chapter is a book of
-its own on the bookshelves; without it, they're all one book. With `open`, it starts open in a course. With `story`, it's only in worlds whose `story` setting is that. In a course,
-staff choose when each chapter opens (the world's Books tab), and the server sends a chapter only to those who can read it. Don't put its pictures
+its own; without it, they're all one book. With `open`, everybody gets it when they first join. With `story`, it's only in worlds whose `story` setting is that. In a course,
+staff give books to students (`/give`, or on the Schedule), and the server sends one only to a group that has been given it. Don't put its pictures
 in `assets/`: anyone can fetch those.
 
 ## Good to know

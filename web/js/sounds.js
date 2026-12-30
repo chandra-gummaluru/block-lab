@@ -396,17 +396,20 @@ export function updateSounds(dt) {
   if (!settings.animals) return;
   // how warm it is, for what sings at night: summer, or anywhere hot
   const warm = t < 0.3 ? 0 : season.on ? smooth(-0.25, 0.6, warmth() * change(t) + (1 - change(t))) : 1;
-  if (sun > -0.05 && wet < 0.5) {
+  // songbirds sing in spring, less as the year goes on, and not at all in the snow, the rain or a strong wind
+  const year = season.on ? 1 + ([1, 0.75, 0.35, 0][Math.floor(G.year * 4) % 4] - 1) * change(t) : 1;
+  const sings = bio.precip === 'snow' || frozen > 0.3 || year < 0.25 ? 0 : year;
+  if (sun > -0.05 && wet < 0.15 && weather.gust < 0.7) {
     // the most of it is just after sunrise
     const early = Math.max(0, 1 - Math.abs(sun - 0.2) / 0.3) * (G.dayTime < 0.25 || G.dayTime > 0.9 ? 1 : 0);
-    if (wait('bird', 2.5 - early * 1.6, 9 - early * 5)) {
+    if (sings && wait('bird', (2.5 - early * 1.6) / sings, (9 - early * 5) / sings)) {
       const b = [...wild.values()].filter(o => o.kind === 'bird' && !o.going && Math.hypot(o.x - p.x, o.z - p.z) < 44);
       if (b.length) {
         const o = pick(b);
         at('bird', o, 0.055, 13, o.seed);
       }
     }
-    if (wait('duck', 6, 20)) {
+    if (frozen < 0.5 && wait('duck', 6, 20)) {
       const b = [...wild.values()].filter(o => o.kind === 'duck' && Math.hypot(o.x - p.x, o.z - p.z) < 36);
       if (b.length) at('duck', pick(b), 0.07, 10);
     }

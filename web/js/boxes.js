@@ -252,7 +252,8 @@ function volume(o, item, x, y, z, w, h, l) {
   );
 }
 
-/** How much of the sky the block gets: what its own part of the chunk was drawn with. */
+/** How much of the sky the block gets: what its own part of the chunk was drawn with. What's inside it counts first, since the
+ *  corners it shares with its neighbours can be out in the open on the other side of a wall. */
 export function skyOf(x, y, z) {
   const ch = getChunk(x >> 4, z >> 4);
   const g = ch?.mesh?.geometry;
@@ -264,19 +265,23 @@ export function skyOf(x, y, z) {
   const a = x - off.x;
   const b = y - off.y;
   const c = z - off.z;
+  const low = sunk(x, y, z);
+  const within = (v, from) => v > from + 0.01 && v < from + 0.99;
   let best = -1;
-  for (let i = 0, j = 0; j < s.length; i += 3, j++)
-    if (
-      p[i] > a - 0.01 &&
-      p[i] < a + 1.01 &&
-      p[i + 1] > b - 0.6 &&
-      p[i + 1] < b + 1.01 &&
-      p[i + 2] > c - 0.01 &&
-      p[i + 2] < c + 1.01 &&
-      s[j] > best
-    )
-      best = s[j];
-  return best < 0 ? 1 : best * k;
+  let sum = 0;
+  let n = 0;
+  for (let i = 0, j = 0; j < s.length; i += 3, j++) {
+    const u = p[i];
+    const v = p[i + 1];
+    const w = p[i + 2];
+    if (u < a - 0.01 || u > a + 1.01 || w < c - 0.01 || w > c + 1.01 || v < b - 0.6 || v > b + 1.01) continue;
+    if (within(u, a) && within(v, b - low) && within(w, c)) {
+      sum += s[j];
+      n++;
+    }
+    if (s[j] > best) best = s[j];
+  }
+  return n ? (sum / n) * k : best < 0 ? 1 : best * k;
 }
 
 function hide(k) {
@@ -378,7 +383,20 @@ function show(k) {
     scene.add(m);
     meshes.push(m);
   });
-  drawn.set(k, { meshes, meta, id: def.id });
+  drawn.set(k, { meshes, meta, id: def.id, sky, from: getChunk(x >> 4, z >> 4).mesh.geometry });
+}
+
+/** The chunk was drawn again: its light may be another. */
+function relight(d, x, y, z) {
+  const sky = skyOf(x, y, z);
+  if (sky === null) return;
+  d.from = getChunk(x >> 4, z >> 4).mesh.geometry;
+  if (Math.abs(sky - d.sky) < 0.01) return;
+  d.sky = sky;
+  for (const m of d.meshes) {
+    m.geometry.attributes.sky.array.fill(sky);
+    m.geometry.attributes.sky.needsUpdate = true;
+  }
 }
 
 function geometry(o, sky) {
@@ -520,6 +538,7 @@ export function updateBoxes(dt) {
       Math.abs(x - player.pos.x) < FAR && Math.abs(y - player.pos.y) < FAR && Math.abs(z - player.pos.z) < FAR;
     const d = drawn.get(k);
     if (d && (!near || d.meta !== getMeta(x, y, z))) hide(k);
+    else if (d && d.from !== getChunk(x >> 4, z >> 4)?.mesh?.geometry) relight(d, x, y, z);
     else if (near && !d && left && BLOCKS[getBlock(x, y, z)].shows) {
       left--;
       show(k);

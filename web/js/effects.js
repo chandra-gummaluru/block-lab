@@ -37,7 +37,11 @@ const mat = new THREE.ShaderMaterial({
       if (vLook.y > 2.5) {      // a wisp of mist: a flat puff, thicker in the middle, in a few steps
         p = (floor(p * 14.0) + 0.5) / 14.0; float d = length(vec2(p.x, p.y * 2.3 + 0.25 * sin(p.x * 11.0 + vLook.x) * 0.3));
         a *= floor(smoothstep(0.5, 0.05, d) * 5.0 + 0.4) / 5.0; if (a <= 0.0) discard;
-      } else if (vLook.y > 1.5) { float d = max(abs(p.x), abs(p.y)); a *= d < 0.17 ? 1.0 : 0.22 * smoothstep(0.5, 0.17, d); }
+      } else if (vLook.y > 1.5) {      // a firefly: a bright speck in a round glow that fades out in a few steps
+        p = (floor(p * 15.0) + 0.5) / 15.0; float d = length(p);
+        float glow = floor(pow(smoothstep(0.5, 0.0, d), 2.0) * 6.0 + 0.5) / 6.0;
+        c = mix(c, vec3(1.0, 1.0, 0.82), step(d, 0.09)); a *= d < 0.09 ? 1.0 : 0.5 * glow; if (a <= 0.004) discard;
+      }
       else if (vLook.y > 0.5) {      // a leaf of a few pixels, turning over as it falls
         float s = sin(vLook.x), k = cos(vLook.x); p = mat2(k, -s, s, k) * p; p.y /= 0.35 + 0.65 * abs(cos(vLook.x * 1.7));
         p = (floor(p * 7.0) + 0.5) / 7.0; if (abs(p.y) > 0.34 - abs(p.x) * 0.55 || abs(p.x) > 0.5) discard; if (abs(p.y) < 0.08) c *= 0.8;
@@ -321,7 +325,7 @@ function firefly(c) {
     y,
     z: at[2],
     life: rnd(7, 14),
-    size: 0.22,
+    size: rnd(0.45, 0.6),
     kind: GLOW,
     c: FLY,
     end: () => count.fly--,
@@ -362,8 +366,8 @@ function wisp(c) {
   });
 }
 
-/** Most of them come out in summer. */
-const fireflies = () => (season.on ? Math.max(0.15, warmth()) : 1);
+/** They're out from late spring to the end of summer. */
+const fireflies = () => (season.on ? Math.max(0, warmth()) : 1);
 
 export function updateEffects(dt) {
   const c = camera.position;

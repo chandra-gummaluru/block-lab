@@ -1,5 +1,5 @@
-"""Books: students get a chapter's text and pictures only once it's open to them, by date and by section; staff read
-and write them all.
+"""Books: students read the ones they've been given (/give, on the Schedule or typed by staff); staff read and write
+them all.
 """
 
 import base64
@@ -7,6 +7,7 @@ import json
 import re
 import shutil
 import tempfile
+import time
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -61,8 +62,8 @@ class BooksTest(unittest.TestCase):
                 'g03': ['cat.wu@mail.utoronto.ca'],
             },
         )
-        # (the guide, open to everybody, has tests of its own)
-        self.msg(self.prof, t='worldSet', world='lab', hidden=False, books={'game:guide': {'off': True}})
+        # (the guide, which everybody has from the start, has tests of its own)
+        self.msg(self.prof, t='worldSet', world='lab', hidden=False, books={'game:guide': {'first': False}})
 
     def tearDown(self):
         shutil.rmtree(self.tmp)
@@ -96,54 +97,47 @@ class BooksTest(unittest.TestCase):
     def at(self, minutes):
         return (datetime.now(self.c.tz('lab')) + timedelta(minutes=minutes)).strftime('%Y-%m-%dT%H:%M')
 
-    def opens(self, book=MANUAL, **chapters):
-        return self.msg(self.prof, t='worldSet', world='lab', books={book: {'chapters': chapters}})
+    def gives(self, *what):
+        """On the Schedule: (when, what[, section])."""
+        events = [
+            {'at': self.at(at), 'action': 'commands', 'commands': [f'/give everyone {b}'], 'section': ''.join(sec)}
+            for at, b, *sec in what
+        ]
+        return self.msg(self.prof, t='worldSet', world='lab', events=events)
 
     def chats(self, conn):
         return [m['text'] for m in conn['out'] if m.get('t') == 'chat']
 
-    def test_a_closed_chapter_is_never_sent(self):
-        self.opens(
-            lab1={'how': 'open'}, lab2={'how': 'date', 'at': self.at(-1)}, lab3={'how': 'date', 'at': self.at(90)}
-        )
+    def got(self, conn):
+        return [m['item'].removeprefix('book.').removeprefix(f'{MANUAL}.') for m in conn['out'] if m.get('t') == 'give']
+
+    def test_what_nobody_has_been_given_is_never_sent(self):
+        self.gives((-5, 'lab1'), (-1, 'lab2'), (90, 'lab3'))
         ann = self.student('ann')
-        self.assertIn('The books for Lab 1 and Lab 2 are in your inventory. Press B to read them.', self.chats(ann))
-        self.assertEqual(
-            [m['title'] for m in ann['out'] if m.get('t') == 'bookGive'],
-            ['Lab 1: Off Course', 'Lab 2: Collecting Water'],
-        )
-        got = self.read(ann)
-        self.assertEqual(
-            (got['chapter'], got['text'][:7], [c['open'] for c in got['chapters']]),
-            ('lab2', '# Lab 2', [True, True] + [False] * 5),
-        )
+        self.assertEqual(self.got(ann), ['lab1', 'lab2'])
+        self.assertIn('You have a new book, Lab 2: Collecting Water. Press B to read it.', self.chats(ann))
+        got = self.read(ann, book=MANUAL, chapter='lab2')
+        self.assertEqual((got['chapter'], got['text'][:7]), ('lab2', '# Lab 2'))
+        self.assertEqual([c['id'] for c in got['chapters']], ['lab2'])
         self.assertTrue(
             got['pictures'] and all(v.startswith('data:image/png;base64,') for v in got['pictures'].values())
         )
         for lab in ('lab3', 'lab7'):
-            got = self.read(ann, book=MANUAL, chapter=lab)
-            self.assertEqual(got['chapter'], lab)
-            self.assertNotIn('text', got)
-            self.assertNotIn('pictures', got)
-            self.assertNotIn('Monitoring', json.dumps(got))
-            self.assertNotIn('Robot', json.dumps(got))
-        when = {c['id']: c['when'] for c in got['chapters']}
-        self.assertRegex(when['lab3'], r'^\w+day, \w+ \d+ at \d+:\d\d [AP]M$')
-        self.assertEqual(when['lab7'], '')
+            got = json.dumps(self.read(ann, book=MANUAL, chapter=lab))
+            self.assertNotIn('Monitoring', got)
+            self.assertNotIn('Robot', got)
+        self.assertNotIn('Lab 3', json.dumps(ann['room'].registry.to_client()))
         # nor can it be had any other way
+        room, p = ann['room'], ann['player']
+        ann['out'].clear()
+        room.handle(p, {'t': 'chat', 'text': '/give everyone lab 7'})
+        self.assertFalse(self.got(ann))
         self.msg(ann, t='leave')
         ann['room'] = ann['player'] = None
         for t in ('chapterGet', 'chapterSave', 'bookSave', 'bookRemove', 'worldSet'):
             self.assertIn(
                 'Only course staff',
-                self.msg(
-                    ann,
-                    t=t,
-                    world='lab',
-                    book=MANUAL,
-                    chapter='lab7',
-                    books={MANUAL: {'chapters': {'lab7': {'how': 'open'}}}},
-                ),
+                self.msg(ann, t=t, world='lab', book=MANUAL, chapter='lab7', books={}),
             )
         self.assertEqual(
             list((ROOT / 'blocklab' / 'builtin' / 'outpost').glob('assets/*')),
@@ -151,50 +145,82 @@ class BooksTest(unittest.TestCase):
             'anyone can fetch what is in assets/',
         )
 
-    def test_by_section_and_opening_while_they_play(self):
-        self.opens(lab1={'how': 'sections', 'sections': {'PRA0101': self.at(-1), 'PRA0102': self.at(60)}})
+    def test_on_its_date_by_section_and_once(self):
         ann, bob, cat = map(self.student, ('ann', 'bob', 'cat'))
-        self.assertEqual([self.read(x).get('text', '')[:7] for x in (ann, bob, cat)], ['# Lab 1', '', ''])
-        self.assertEqual(self.read(cat)['books'], [])  # no section, so no date
-        self.assertFalse([m for m in bob['out'] if m.get('t') == 'bookGive'])
-        bob['out'].clear()
-        self.opens(lab1={'how': 'open'})
-        self.assertEqual({m['t'] for m in bob['out']} & {'bookGive', 'bookChanged'}, {'bookGive', 'bookChanged'})
-        self.assertIn('The book for Lab 1 is in your inventory. Press B to read it.', self.chats(bob))
-        self.assertEqual(self.read(bob)['text'][:7], '# Lab 1')
-        # said once, given once
-        ann['out'].clear()
-        ann['room'].books.check()
-        self.assertEqual(ann['out'], [])
-        self.msg(
-            self.prof, t='worldSet', world='lab', books={MANUAL: {'off': True, 'chapters': {'lab1': {'how': 'open'}}}}
-        )
-        self.assertEqual(self.read(ann)['books'], [])
+        self.assertEqual([self.got(x) for x in (ann, bob, cat)], [[]] * 3)
+        self.assertEqual(self.read(ann, key=True)['message'], 'You don\'t have a book with you.')
+        for x in (ann, bob, cat):
+            x['out'].clear()
+        # while they play
+        self.gives((-1, 'lab1', 'PRA0101'), (60, 'lab1', 'PRA0102'))
+        self.assertEqual([self.got(x) for x in (ann, bob, cat)], [['lab1'], [], []])
+        self.srv.run_events(now=time.time() + 2 * 3600)
+        self.assertEqual([self.got(x) for x in (ann, bob, cat)], [['lab1'], ['lab1'], []])
+        self.assertIn('Lab 1', self.read(bob, book=MANUAL, chapter='lab1')['text'])
+        # nobody gets it twice, whenever they come and go
+        room, p = ann['room'], ann['player']
+        out = []
+        room.leave(p)
+        again = room.join(p.name, out.append, rules=p.rules, key=p.key)
+        self.assertFalse([m for m in out if m.get('t') == 'give'])
+        # the world is saved and opened again
+        room.save()
+        d = json.loads(json.dumps(room.to_json()))
+        other = Room(self.tmp / 'again', ROOT / 'mods', log=lambda *a: None)
+        (self.tmp / 'again').mkdir(exist_ok=True)
+        (self.tmp / 'again' / 'x.json').write_text(json.dumps(d))
+        other.books.course, other.books.settings = True, room.books.settings
+        other.open('x')
+        self.assertIn(f'book.{MANUAL}.lab1', other.registry.items)
+        other.join(p.name, out.append, rules=p.rules, key=p.key)
+        self.assertFalse([m for m in out if m.get('t') == 'give'])
+        # someone who joins the group later gets it too
+        other.join('Dee', out.append, rules=p.rules, key='dee')
+        self.assertEqual([m['item'] for m in out if m.get('t') == 'give'], [f'book.{MANUAL}.lab1'])
+        self.assertIsNotNone(again)
 
-    def test_one_group_early(self):
+    def test_staff_give_one_again(self):
+        self.gives((-1, 'lab1'))
         ann, bob = self.student('ann'), self.student('bob')
         ta = self.conn()
         self.msg(ta, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
         self.msg(ta, t='join', world='lab', group='g01')
         room = ann['room']
-        room.handle(ta['player'], {'t': 'chat', 'text': '/book open 4'})
-        self.assertIn('Lab 4: Heating is open here.', self.chats(ta))
-        self.assertEqual(self.read(ann)['chapter'], 'lab4')
-        self.assertEqual(self.read(bob)['books'], [])
-        got = self.read(ta, book=MANUAL, chapter='lab6')
-        self.assertEqual((got['text'][:7], got['staff']), ('# Lab 6', True))
-        self.opens(lab1={'how': 'open'}, lab4={'how': 'open'})
-        room.handle(ta['player'], {'t': 'chat', 'text': '/book close lab4'})
-        self.assertNotIn('text', self.read(ann, book=MANUAL, chapter='lab4'))
-        self.assertIn('text', self.read(bob, book=MANUAL, chapter='lab4'))
-        room.handle(ta['player'], {'t': 'chat', 'text': '/book auto 4'})
-        self.assertIn('text', self.read(ann, book=MANUAL, chapter='lab4'))
-        room.handle(ann['player'], {'t': 'chat', 'text': '/book open 7'})
-        self.assertNotIn('text', self.read(ann, book=MANUAL, chapter='lab7'))
-        self.assertEqual(
-            json.loads(json.dumps(room.to_json()))['books']['given'],
-            {ann['player'].key: [f'book.{MANUAL}.lab4', f'book.{MANUAL}.lab1']},
-        )
+        self.assertFalse(self.got(ta), 'staff who drop in are given nothing')
+
+        def say(text):
+            for x in (ann, bob, ta):
+                x['out'].clear()
+            room.handle(ta['player'], {'t': 'chat', 'text': text})
+            return self.chats(ta)[-1]
+
+        self.assertEqual(say('/give Ann lab 1'), 'Gave Ann Lab 1: Off Course.')
+        self.assertEqual((self.got(ann), self.got(bob)), (['lab1'], []))
+        self.assertEqual(say('/give ann torch 5'), 'Gave Ann Torch x5.')
+        self.assertEqual([m for m in ann['out'] if m['t'] == 'give'], [{'t': 'give', 'item': 'torch', 'count': 5}])
+        say('/give everyone lab 4')  # in this group's world alone
+        self.assertEqual((self.got(ann), self.got(bob)), (['lab4'], []))
+        self.assertTrue(self.read(ann, book=MANUAL, chapter='lab4')['text'].startswith('# Lab 4'))
+        self.assertIn('There\'s Ann', say('/give Zed lab 1'))
+        self.assertIn('nothing called blorp', say('/give Ann blorp'))
+        self.assertIn('Which one?', say('/give Ann oak'))
+        self.assertIn('Try:', say('/give Ann'))
+        # someone who's away gets it on coming in
+        self.msg(ann, t='leave')
+        self.assertEqual(say('/give Ann lab 6'), 'Ann isn\'t here now, and gets Lab 6: Fishing on coming in.')
+        self.assertEqual(self.got(self.student('ann')), ['lab6'])
+
+    def test_given_in_the_template_is_given_in_every_group(self):
+        ann = self.student('ann')
+        ta = self.conn()
+        self.msg(ta, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(ta, t='join', world='lab', group='__template__')
+        ann['out'].clear()
+        self.msg(ta, t='chat', text='/give everyone lab 2')
+        self.assertEqual(self.got(ann), ['lab2'])
+        # a group that starts after that, too, and once
+        self.msg(ta, t='leave')
+        self.assertEqual(self.got(self.student('bob')), ['lab2'])
 
     def test_staff_write_their_own(self):
         self.msg(self.prof, t='bookSave', world='lab', title='Course Syllabus')
@@ -223,8 +249,11 @@ class BooksTest(unittest.TestCase):
                 ('Course Syllabus', ['Week 1', 'Week 2']),
             ],
         )
-        self.opens(bid, **{'week-1-hello': {'how': 'open'}})
         ann = self.student('ann')
+        self.assertEqual(self.read(ann)['books'], [], 'written, but not given to anybody')
+        ann['out'].clear()
+        self.gives((-1, bid))
+        self.assertEqual(self.got(ann), [bid])
         got = self.read(ann)
         self.assertEqual((got['title'], list(got['pictures'])), ('Course Syllabus', ['my-dot.png']))
         self.msg(self.prof, t='chapterMove', world='lab', book=bid, chapter='week-2', by=-1)
@@ -233,14 +262,14 @@ class BooksTest(unittest.TestCase):
         self.assertEqual(len(self.read(ann)['chapters']), 1)
         self.msg(self.prof, t='bookRemove', world='lab', book=bid)
         self.assertEqual(self.read(ann)['books'], [])
-        # as it was: still open
+        # as it was: they still have it
         self.msg(self.prof, t='bookRestore', world='lab', book=bid)
         self.assertIn('text', self.read(ann))
         self.assertEqual(len(list((self.c.world_dir('lab') / 'removed-chapters').iterdir())), 1)
 
     def test_deleting_the_manual(self):
-        """A mod's book can go as well, and comes back with its dates."""
-        self.opens(lab1={'how': 'open'})
+        """A mod's book can go as well, and comes back."""
+        self.gives((-1, 'lab1'))
         ann = self.student('ann')
         self.msg(self.prof, t='bookRemove', world='lab', book=MANUAL)
         self.assertEqual(self.read(ann, book=MANUAL, chapter='lab1')['books'], [])
@@ -249,164 +278,56 @@ class BooksTest(unittest.TestCase):
         self.assertIsInstance(self.msg(self.prof, t='bookRemove', world='lab', book='nope'), str)
 
     def test_checking_and_worlds_from_before(self):
-        for bad in (
-            {'b': {'chapters': {'a': {'how': 'date', 'at': ''}}}},
-            {'b': {'chapters': {'a': {'how': 'soon'}}}},
-            {'b': 3},
-            [],
-        ):
+        for bad in ({'b': 3}, []):
             with self.assertRaises(CourseError):
                 clean_books(bad)
-        # it was on Lab 2
+        # when each chapter had a date to open on
         w = self.c.world('lab')
-        w.pop('books', None)
-        w.setdefault('rules', {})['lab'] = 2
+        w['books'] = {
+            'game:guide': {'chapters': {'guide': {'how': 'closed'}}},
+            MANUAL: {
+                'chapters': {
+                    'lab1': {'how': 'open'},
+                    'lab2': {'how': 'date', 'at': '2027-02-01T09:00'},
+                    'lab3': {'how': 'sections', 'sections': {'PRA0101': '2027-02-08T09:00'}},
+                    'lab4': {'how': 'closed'},
+                }
+            },
+        }
+        w['events'] = [{'at': '2027-03-01T09:00', 'action': 'lab', 'lab': 5, 'note': ''}]
         self.c.save_world('lab', w)
-        self.assertEqual(
-            [k for k, (o, _) in self.c.book_rules('lab', '', self.srv.room.mods_on_disk())[MANUAL].items() if o],
-            ['lab1', 'lab2'],
-        )
-
-    def shelves(self, room, *at):
-        for x, y, z in at:
-            room.world.chunk(x >> 4, z >> 4)
-            room.world.set_block(x, y, z, room.registry.B['bookshelf'], 0)
-        room.books.check()
-
-    def on(self, room, *at):
-        return [s and s['item'] for a in at for s in room.world.boxes[','.join(map(str, a))]]
-
-    def test_the_bookshelf(self):
-        A, B = (1, 41, 1), (1, 42, 1)
-        G, L = 'book.game:guide', 'book.outpost:manual.lab%d'
-        self.msg(self.prof, t='worldSet', world='lab', books={'game:guide': {}})
-        self.opens(lab1={'how': 'open'})
-        ann = self.student('ann')
-        room = ann['room']
-        ann['out'].clear()
-        self.shelves(room, A, B)
-        full = lambda *n: [G, *[L % i if i in n else None for i in range(1, 9)]]
-        self.assertEqual((self.on(room, A), self.on(room, B)), (full(1), full(1)), 'each shelf has a set of its own')
-        self.assertEqual(room.registry.items[L % 1]['display'], 'Lab 1: Off Course')
-        self.assertNotIn(L % 2, room.registry.items)
-        self.assertNotIn('Lab 2', json.dumps([m for m in ann['out'] if m.get('t') == 'items']))
-        # one that opens later goes in the place that was waiting for it
-        self.opens(lab1={'how': 'open'}, lab3={'how': 'open'})
-        self.assertIn('The book for Lab 3 is on the bookshelf.', self.chats(ann))
-        self.assertEqual((self.on(room, A), self.on(room, B)), (full(1, 3), full(1, 3)))
-        self.assertFalse([m for m in ann['out'] if m.get('t') == 'bookGive'])
-        # one that's been taken isn't replaced while somebody has it, even after they've left
-        put = room.world.boxes['1,42,1']
-        room.set_box(B, slots=[None, *put[1:]])
-        room.players_saved[ann['player'].key] = {'inv': [{'item': G, 'count': 1}, None]}
         for _ in range(2):
-            room.world.tick_count += 10**6
-            room.books.check()
-        self.assertEqual(self.on(room, B), [None, *full(1, 3)[1:]])
-        # one that's nowhere to be found is, after a while
-        room.players_saved[ann['player'].key]['inv'][0] = None
-        room.books.check()
-        self.assertIsNone(self.on(room, B)[0])
-        room.world.tick_count += 6001
-        room.books.check()
-        self.assertEqual(self.on(room, B), full(1, 3))
-        # another shelf: another set
-        C = (1, 43, 1)
-        self.shelves(room, C)
-        self.assertEqual(self.on(room, C), full(1, 3))
-        # B with no book on them, and what a volume shows
+            self.c.settle_books('lab', self.srv.room.mods_on_disk())
+        self.assertEqual(self.c.book_settings('lab'), {'game:guide': {'first': False}})
         self.assertEqual(
-            self.read(ann, key=True)['message'], 'You don\'t have a book with you. Take one from the bookshelf.'
+            [(e['at'][:10], e['commands'], e.get('section')) for e in self.c.events('lab')][1:],
+            [
+                ('2027-02-01', ['/give everyone lab2'], None),
+                ('2027-02-08', ['/give everyone lab3'], 'PRA0101'),
+                ('2027-03-01', ['/give everyone lab5'], None),
+            ],
         )
-        got = self.read(ann, book=MANUAL, chapter='lab1')
-        self.assertTrue(got['apart'] and got['volumes'])
-        # closing one takes it off the shelf, and out of people's hands when the world is next opened
-        room.players_saved[ann['player'].key]['inv'][1] = {'item': L % 1, 'count': 1}
-        room.books.command(['close', 'lab1'], lambda t: None)
-        self.assertEqual(self.on(room, A), full(3))
-        room.save()
-        d = json.loads(json.dumps(room.to_json()))
-        d['boxes']['1,41,1'] = [d['boxes']['1,41,1'][3], None, d['boxes']['1,41,1'][0], *[None] * 6]
-        again = Room(self.tmp / 'again', ROOT / 'mods', log=lambda *a: None)
-        (self.tmp / 'again').mkdir(exist_ok=True)
-        (self.tmp / 'again' / 'x.json').write_text(json.dumps(d))
-        again.books.rules = room.books.rules
-        again.open('x')
-        self.assertIn(L % 3, again.registry.items)
-        self.assertNotIn(L % 1, again.registry.items)
-        self.assertEqual(again.players_saved[ann['player'].key]['inv'], [None, None])
-        # and whoever comes in first sees them at once, back in their places, though that part of the world wasn't
-        # needed yet
-        out = []
-        again.join('Bob', out.append)
-        seen = {tuple(m['at']): [s and s[0] for s in m['has']] for m in out if m.get('t') == 'shown' and 'at' in m}
-        self.assertEqual([v or None for v in seen[A]], full(3))
+        self.assertEqual(self.c.events('lab')[0]['commands'], ['/give everyone lab1'])
 
-    def test_by_hand_or_from_the_shelf(self):
-        L = 'book.outpost:manual.lab%d'
-        self.opens(lab1={'how': 'open'}, lab2={'how': 'open', 'give': 'hand'})
-        ann = self.student('ann')
-        room = ann['room']
-        A = (1, 41, 1)
-        self.shelves(room, A)
-        self.assertEqual([s for s in self.on(room, A) if s], [L % 1])
-        # theirs is read wherever it is
-        got = self.read(ann, key=True)
-        self.assertEqual((got['book'], got['chapter']), (MANUAL, 'lab2'))
-        # one they've lost they have again when they come back; one they've put in a chest they haven't
-        gave = lambda: [m['item'] for m in ann['out'] if m.get('t') == 'bookGive']
-        self.assertNotIn(L % 1, gave()[2:])
-        p = ann['player']
-        room.players_saved[p.key] = {'inv': [None]}
-        ann['out'].clear()
-        room.books.joined(p)
-        room.books.check()
-        self.assertIn(L % 2, gave())
-        room.world.boxes['5,41,5'] = [{'item': L % 2, 'count': 1}]
-        ann['out'].clear()
-        room.books.joined(p)
-        room.books.check()
-        self.assertNotIn(L % 2, gave())
-        # staff change their minds
-        self.opens(lab1={'how': 'open'}, lab2={'how': 'open', 'give': 'shelf'})
-        room.world.boxes.pop('5,41,5')
-        room.world.tick_count += 10**6
-        room.books.check()
-        room.world.tick_count += 10**6
-        room.books.check()
-        self.assertEqual([s for s in self.on(room, A) if s], [L % 1, L % 2])
-
-    def test_the_guide_is_open_from_the_start(self):
+    def test_the_guide_from_the_start(self):
         self.msg(self.prof, t='worldSet', world='lab', books={'game:guide': {}})
         ann = self.student('ann')
+        self.assertEqual(
+            [m for m in ann['out'] if m.get('t') == 'give'],
+            [{'t': 'give', 'item': 'book.game:guide', 'count': 1, 'once': True}],
+        )
+        self.assertFalse(self.chats(ann)[1:], 'without a word about it')
         self.assertEqual(self.read(ann)['text'][:16], '# Survival Guide')
-        self.assertFalse(self.chats(ann))
-        self.assertEqual([m['title'] for m in ann['out'] if m.get('t') == 'bookGive'], [])
-        # unless staff say otherwise
-        self.opens('game:guide', guide={'how': 'closed'})
-        self.assertEqual(self.read(ann)['books'], [])
+        self.msg(ann, t='leave')
+        self.assertFalse(self.got(self.student('ann')), 'the first time only')
 
-    def test_staff_read_without_a_book(self):
-        self.opens(lab1={'how': 'open'})
-        self.student('ann')
-        room = [r for (w, g), r in self.srv.rooms.items() if g][0]
-        self.shelves(room, (1, 41, 1))
-        self.msg(self.prof, t='join', world='lab', group='g01')
-        self.prof['room'] = room
-        got = self.read(self.prof, key=True)
-        self.assertFalse(got['apart'])
-        self.assertEqual(len(got['chapters']), 7)
-
-    def test_a_new_template_keeps_its_own_shelves(self):
-        self.opens(lab1={'how': 'open'})
+    def test_a_new_template_keeps_what_was_given(self):
         f = self.c.world_dir('lab') / 'template.json'
         d = json.loads(f.read_text())
-        d['books'] = {'open': {MANUAL: ['lab2']}, 'cases': [[9, 9, 9]]}
+        d['books'] = {'everyone': [[1, f'book.{MANUAL}.lab2', 1]]}
         f.write_text(json.dumps(d))
         self.c.replace_template('lab', 'wired-to-survive-hut')
-        got = json.loads(f.read_text())['books']
-        self.assertEqual(got['open'], {MANUAL: ['lab2']})
-        self.assertEqual(sorted(got['cases']), [[-5, 60, -23], [-5, 60, -22], [-5, 60, -21]])
+        self.assertEqual(json.loads(f.read_text())['books'], d['books'])
 
     def test_on_your_own_everything_is_open(self):
         out = []
@@ -421,13 +342,17 @@ class BooksTest(unittest.TestCase):
         r.handle(p, {'t': 'set', 'list': [[1, 41, 1, 'book_stand', 0]]})
         r.handle(p, {'t': 'use', 'at': [1, 41, 1]})
         got = [m for m in out if m.get('t') == 'book'][-1]
-        self.assertEqual((got['chapter'], all(c['open'] for c in got['chapters'])), ('lab1', True))
+        self.assertEqual((got['chapter'], len(got['chapters'])), ('lab1', 7))
 
     def test_every_world_has_the_guide(self):
         out = []
         r = Room(self.tmp / 'solo', ROOT / 'mods', log=lambda *a: None)
         r.open('w', create={'seed': 7, 'settings': {'worldType': 'flat'}, 'mods': []})
         p = r.join('Ada', out.append)
+        self.assertEqual([m['item'] for m in out if m.get('t') == 'give'], ['book.game:guide'])
+        # on your own you can give yourself things too
+        r.handle(p, {'t': 'chat', 'text': '/give me iron ingot 3'})
+        self.assertEqual([m for m in out if m.get('t') == 'give'][-1]['item'], 'iron_ingot')
         r.handle(p, {'t': 'book?', 'key': True})
         got = [m for m in out if m.get('t') == 'book'][-1]
         self.assertEqual(

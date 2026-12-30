@@ -75,7 +75,9 @@ def setup(api):
         now = room.seasons.now
         season = 9 - 15 * min(1.0, sol / 5000) if now is None else 1.5 + 7.5 * seasons.warmth(now)
         day = 5 * math.cos(2 * math.pi * (phase - 0.25))  # warmest at noon (a quarter of the way through)
-        wet = -2 if room.weather in ('drizzle', 'rain', 'storm') else 0
+        wet = (
+            -2 if room.weather in ('drizzle', 'rain') else -2 - round(2 * room.force) if room.weather == 'storm' else 0
+        )
         return max(-15, min(15, round(season + day + wet)))
 
     def forced(name, value):

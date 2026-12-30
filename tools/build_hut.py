@@ -979,8 +979,7 @@ def build(site):
     state = s.room.mods.mods['outpost'].outpost['state']()
     rack(-24, fabricator.scrap(state.pop('materials')))
     state['unpacked'] = True
-    # and the books, set into the wall over the stools, across from the schematics: a shelf for each person, which
-    # fills up as the labs open (books.py)
+    # and shelves for books, set into the wall over the stools, across from the schematics: one for each person
     for z in (-23, -22, -21):
         s.set(-5, 60, z, 'bookshelf', W)
     # it's a hut to get through a winter in: two sawn logs to sit on by the stove, what they've stored, and what they
@@ -2328,8 +2327,6 @@ def main(out=ROOT / 'sites' / 'wired-to-survive-hut.json'):
     # let the circuits and the tanks settle
     for _ in range(45):
         r.tick()
-    for z in (-23, -22, -21):
-        r.books.moved((-5, 60, z), True)
     d = r.to_json()
     d['title'] = 'Wired to Survive: the hut'
     d['players'] = {}

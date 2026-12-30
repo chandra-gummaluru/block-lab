@@ -149,14 +149,16 @@ def clean_rules(new, old=None):
     return r
 
 
-EVENT_ACTIONS = ('commands', 'open', 'close', 'lab', 'groups')
+EVENT_ACTIONS = ('commands', 'open', 'close', 'groups')
 AT_RE = re.compile(r'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$')
 
 
 def event_id(ev):
     """An event's id comes from what it is, so changing its time or what it does makes it a new event (it runs again)."""
     # not its name: renaming it doesn't make it run again
-    what = [ev['at'], ev['action'], ev.get('commands', []), ev.get('lab', 0), '', ev.get('groups', {})]
+    what = [ev['at'], ev['action'], ev.get('commands', []), 0, '', ev.get('groups', {})]
+    if ev.get('section'):
+        what.append(ev['section'])
     if ev.get('sections'):
         what.append(ev['sections'])
     key = json.dumps(what, sort_keys=True)
@@ -165,9 +167,8 @@ def event_id(ev):
 
 def clean_events(new, old=()):
     """Check the scheduled changes from the settings form. Each: {at: 'YYYY-MM-DDTHH:MM', action, commands, lab,
-    note}. action: 'commands' (chat commands run in the template and every group's copy), 'open' (students can see
-    the world), 'close' (they can't), 'lab' (opens a lab's chapter, in worlds from before books had dates of their
-    own), 'groups' (switch to the teams of a later evaluation, from a teams file: {groups: {email: team}, label}).
+    note}. action: 'commands' (chat commands run in the template and every group's copy, or with a section in the copies
+    of its groups), 'open' (students can see the world), 'close' (they can't), 'groups' (switch to the teams of a later evaluation, from a teams file: {groups: {email: team}, label}).
     """
     if not isinstance(new, list):
         raise CourseError('Bad scheduled changes.')
@@ -185,6 +186,9 @@ def clean_events(new, old=()):
             datetime.strptime(at, '%Y-%m-%dT%H:%M')
         except ValueError:
             raise CourseError(f'Scheduled change {i}: {at} is not a date and time.')
+        # (from when books had dates of their own)
+        if e.get('action') == 'lab':
+            e = {**e, 'action': 'commands', 'commands': [f'/give everyone lab{int(e.get("lab") or 0)}']}
         action = e.get('action')
         if action not in EVENT_ACTIONS:
             raise CourseError(f'Scheduled change {i}: choose what it does.')
@@ -208,14 +212,8 @@ def clean_events(new, old=()):
             if len(cmds) > 20:
                 raise CourseError(f'Scheduled change {i}: 20 commands at most.')
             ev['commands'] = cmds
-        if action == 'lab':
-            try:
-                lab = int(e.get('lab') or 0)
-            except (TypeError, ValueError):
-                lab = -1
-            if not 0 <= lab <= 9:
-                raise CourseError(f'Scheduled change {i}: the lab is a number from 0 to 9.')
-            ev['lab'] = lab
+            if clean_section(e.get('section')):
+                ev['section'] = clean_section(e['section'])
         if action == 'groups':
             m, _ = parse_groups(e.get('groups') or {})
             if not m:
@@ -235,48 +233,12 @@ def clean_events(new, old=()):
 
 
 def clean_books(new):
-    """Check when each book's chapters open, from the Books tab."""
-    if not isinstance(new, dict) or len(new) > 60:
+    """Check the Books tab's settings: {book: {'off': it isn't in this world, 'first': whether everybody gets it when they
+    first come in}}.
+    """
+    if not isinstance(new, dict) or len(new) > 60 or not all(isinstance(b, dict) for b in new.values()):
         raise CourseError('Bad books.')
-
-    def at(v, what):
-        v = str(v or '').strip()[:16]
-        try:
-            if not AT_RE.match(v):
-                raise ValueError
-            datetime.strptime(v, '%Y-%m-%dT%H:%M')
-            return v
-        except ValueError:
-            raise CourseError(f'Pick a date and a time for {what}.')
-
-    out = {}
-    for bid, b in new.items():
-        if not isinstance(b, dict) or not isinstance(b.get('chapters') or {}, dict):
-            raise CourseError('Bad books.')
-        chapters = {}
-        ways = lambda x: {'give': x['give']} if isinstance(x, dict) and x.get('give') in ('shelf', 'hand') else {}
-        for k, c in list((b.get('chapters') or {}).items())[:200]:
-            how = c.get('how') if isinstance(c, dict) else None
-            name = str(c.get('title') or k)[:80] if isinstance(c, dict) else k
-            if how == 'open':
-                chapters[str(k)] = {'how': 'open'}
-            elif how == 'date':
-                chapters[str(k)] = {'how': 'date', 'at': at(c.get('at'), name)}
-            elif how == 'sections':
-                chapters[str(k)] = {
-                    'how': 'sections',
-                    'sections': {
-                        clean_section(s): at(v, f'{name}, {s}') for s, v in (c.get('sections') or {}).items() if s and v
-                    },
-                }
-            elif how == 'closed':
-                chapters[str(k)] = {'how': 'closed'}  # (a book that's open to everybody can be closed)
-            elif how is not None:
-                raise CourseError('Bad books.')
-            if str(k) in chapters:
-                chapters[str(k)].update(ways(c))
-        out[str(bid)] = {'chapters': chapters, **ways(b), **({'off': True} if b.get('off') else {})}
-    return out
+    return {str(k): {x: bool(b[x]) for x in ('off', 'first') if b.get(x) is not None} for k, b in new.items()}
 
 
 def free_name(title, taken, otherwise):
@@ -968,17 +930,13 @@ class Course:
         """What a world itself says can't be crafted in it."""
         return self._template_facts(wid)[4]
 
-    def world_shelves(self, wid):
-        """Whether there's a bookshelf in a world."""
-        return self._template_facts(wid)[5]
-
     def _template_facts(self, wid):
-        """(when its template changed, its mods, its land, its story, what can't be crafted, any bookshelves?). Read again only when the file changes."""
+        """(when its template changed, its mods, its land, its story, what can't be crafted). Read again only when the file changes."""
         f = self.world_dir(wid) / 'template.json'
         try:
             when = f.stat().st_mtime
         except OSError:
-            return (0, [], None, None, [], False)
+            return (0, [], None, None, [])
         got = self._mods.get(wid)
         if not got or got[0] != when:
             data = read_json(f, {})
@@ -989,7 +947,6 @@ class Course:
                 settings.get('land'),
                 settings.get('story'),
                 settings.get('uncraftable') or [],
-                bool((data.get('books') or {}).get('cases')),
             )
         return got
 
@@ -1069,8 +1026,8 @@ class Course:
     def replace_template(self, wid, site=None):
         """Put a ready-made world in place of a world's template, or with site=None put back the one it replaced. The
         template may not be open. The old one is kept: template-before.json, and a dated copy in old-templates/.
-        Groups that have started keep their copies. The date the story starts, how many people there are and which
-        books are out carry over, because staff set those in the template.
+        Groups that have started keep their copies. The date the story starts, how many people there are and what
+        has been given out carry over, because staff set those in the template.
         """
         w = self.world(wid)
         d = self.world_dir(wid)
@@ -1086,16 +1043,13 @@ class Course:
             new.pop('title', None)
             had = (old.get('modData') or {}).get('outpost') or {}
             has = new.setdefault('modData', {}).setdefault('outpost', {})
-            for k in ('epoch', 'people', 'booksGiven'):
+            for k in ('epoch', 'people'):
                 if k in had:
                     has[k] = had[k]
             new['eventsDone'] = old.get('eventsDone', [])
-            # the chapters that were opened early or kept closed
+            # what has been given out
             if 'books' in old:
-                new['books'] = {
-                    **(new.get('books') or {}),
-                    **{k: old['books'][k] for k in ('open', 'shut') if k in old['books']},
-                }
+                new['books'] = old['books']
         if now.exists():
             keep = d / 'old-templates'
             keep.mkdir(exist_ok=True)
@@ -1121,7 +1075,7 @@ class Course:
             wid, n = f'{base}-{n}', n + 1
         return wid
 
-    # ----- books: what's in them, and when each chapter opens -----
+    # ----- books: what's in them, and who gets them -----
     def own_books(self, wid):
         return self.world_dir(wid) / 'books'
 
@@ -1130,68 +1084,59 @@ class Course:
         return books.shelf(found, [*mods.ORDER, *self.world_mods(wid)], self.own_books(wid), self.world_story(wid))
 
     def book_settings(self, wid):
-        """{book: {'off': True, 'chapters': {chapter: {'how': 'closed' | 'open' | 'date' | 'sections', 'at',
-        'sections': {section: at}}}}}
-        """
-        w = self.world(wid)
-        if 'books' in w:
-            return w['books']
-        # a world from before: the lab it was on, and the ones before that
-        lab = (w.get('rules') or {}).get('lab') or 0
-        return {'outpost:manual': {'chapters': {f'lab{n}': {'how': 'open'} for n in range(1, lab + 1)}}} if lab else {}
+        return self.world(wid).get('books') or {}
 
     def set_books(self, wid, new):
         w = self.world(wid)
         w['books'] = {**self.book_settings(wid), **clean_books(new)}
         self.save_world(wid, w)
 
-    def open_chapter(self, wid, chapter, mods):
-        """Open a chapter, in every book that has it."""
-        new = json.loads(json.dumps(self.book_settings(wid)))
-        for b in self.shelf(wid, mods):
-            if chapter in b.files:
-                new.setdefault(b.id, {}).setdefault('chapters', {})[chapter] = {'how': 'open'}
-        self.set_books(wid, new)
-
-    def book_rules(self, wid, section='', mods=None, now=None):
-        """What students can read: {book: {chapter: (open?, when it opens, in words)}}, for a group in this section."""
-        cfg, tz, out = self.book_settings(wid), self.tz(wid), {}
-        now = time.time() if now is None else now
-        for b in self.shelf(wid, mods or {}):
+    def settle_books(self, wid, found):
+        """A world from when each chapter had a date to open on: those become /give on the Schedule."""
+        w = self.world(wid)
+        cfg = w.get('books') or {}
+        old = w.get('events') or []
+        if not any(isinstance(b, dict) and 'chapters' in b for b in cfg.values()):
+            if any(e.get('action') == 'lab' for e in old):
+                self.set_events(wid, old)
+            return
+        now = datetime.now(self.tz(wid)).strftime('%Y-%m-%dT%H:%M')
+        new, keep = [], {}
+        for b in self.shelf(wid, found):
             c = cfg.get(b.id) or {}
+            times = {}  # (when, section) -> chapters
+            for k, x in (c.get('chapters') or {}).items():
+                if k not in b.files:
+                    continue
+                how = x.get('how')
+                for sec, at in {'open': [('', now)], 'date': [('', x.get('at'))]}.get(
+                    how, list((x.get('sections') or {}).items()) if how == 'sections' else []
+                ):
+                    if at:
+                        times.setdefault((at, sec), []).append(k)
+                if b.always and how == 'closed':
+                    keep[b.id] = {'first': False}
             if c.get('off'):
-                continue
-            out[b.id] = {}
-            for k in b.files:
-                s = (c.get('chapters') or {}).get(k) or {}
-                how, at = s.get('how', 'open' if b.always else 'closed'), s.get('at')
-                if how == 'sections':
-                    at = next(
-                        (t for x, t in (s.get('sections') or {}).items() if section and same_section(x, section)), None
-                    )
-                if how in ('date', 'sections') and at:
-                    d = datetime.strptime(at, '%Y-%m-%dT%H:%M').replace(tzinfo=tz)
-                    out[b.id][k] = (
-                        (True, '') if d.timestamp() <= now else (False, f'{d:%A, %B} {d.day} at {fmt_time(d)}')
-                    )
-                else:
-                    out[b.id][k] = (how == 'open', '')
-        return out
-
-    def book_ways(self, wid):
-        """How students get each book, where staff have said (see Books.by_hand)."""
-        out = {}
-        for bid, b in self.book_settings(wid).items():
-            out[bid] = b.get('give')
-            out.update({(bid, k): c.get('give') for k, c in (b.get('chapters') or {}).items()})
-        return {k: v for k, v in out.items() if v}
+                keep[b.id] = {'off': True}
+            elif not b.always:
+                # (a book that's one volume is given once)
+                firsts = {}
+                for (at, sec), ks in sorted(times.items()):
+                    for k in ks if b.volumes else [b.id.split(':')[-1]]:
+                        firsts.setdefault((k, sec), at)
+                new += [
+                    {'at': at, 'action': 'commands', 'commands': [f'/give everyone {k}'], 'section': sec}
+                    for (k, sec), at in firsts.items()
+                ]
+        w['books'] = keep
+        self.save_world(wid, w)
+        self.set_events(wid, [*old, *new])
 
     def book_list(self, wid, mods):
         """Everything about a world's books, for staff."""
         cfg, out = self.book_settings(wid), []
         for b in self.shelf(wid, mods):
             c = cfg.get(b.id) or {}
-            how = c.get('chapters') or {}
             out.append(
                 {
                     'id': b.id,
@@ -1199,11 +1144,9 @@ class Course:
                     'color': b.color,
                     'own': b.own,
                     'off': bool(c.get('off')),
+                    'first': bool(c.get('first', b.always)),
                     'volumes': b.volumes,
-                    'give': c.get('give'),
-                    'chapters': [
-                        {**x, 'how': 'open' if b.always else 'closed', **how.get(x['id'], {})} for x in b.chapters()
-                    ],
+                    'chapters': b.chapters(),
                 }
             )
         return out
@@ -1298,10 +1241,6 @@ class Course:
         keep.mkdir(exist_ok=True)
         shutil.move(str(f), str(keep / f'{time.strftime("%Y%m%d-%H%M%S")}-{bid}-{chapter}.md'))
         write_json(d / 'book.json', {**meta, 'order': [k for k in meta['order'] if k != chapter]})
-        w = self.world(wid)
-        w['books'] = json.loads(json.dumps(self.book_settings(wid)))
-        (w['books'].get(bid) or {}).get('chapters', {}).pop(chapter, None)
-        self.save_world(wid, w)
 
     # ----- scheduled changes: things that happen to a world at a date and time -----
     def events(self, wid):

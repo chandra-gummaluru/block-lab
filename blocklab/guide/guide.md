@@ -339,6 +339,6 @@ It's warmest at noon and coldest in the middle of the night, and colder the high
 | ![Windy](w-wind.png) | Windy | In the woods a tree may come down now and then. |
 | ![Fog](w-fog.png) | Fog | You can't see far, so it's easy to get lost. |
 | ![Drizzle and rain](w-rain.png) | Drizzle and rain | You get cold outside. Up high, and in cold places, it falls as snow. |
-| ![Storm](w-storm.png) | Storm | Heavy rain, thunder and lightning. It gets dark and trees can fall, so stay in if you can. |
+| ![Storm](w-storm.png) | Storm | Heavy rain, thunder and lightning. It gets dark and trees can fall, so stay in if you can. In winter it's a blizzard, and without warm clothes you can freeze in a minute. |
 
 To keep warm, get under a roof, stand close to a fire, or wear wool: a cloak is the warmest, and there are a hat, trousers and boots too. Press E to put them on.

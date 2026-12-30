@@ -377,48 +377,16 @@ const fresh = w =>
       timezone: w.timezone,
       rules: { ...w.rules, mode: w.rules.mode || 'survival', commands: [...w.rules.commands].sort() },
       events: w.events || [],
-      books: Object.fromEntries(
-        (w.books || []).map(b => [
-          b.id,
-          {
-            off: b.off,
-            ...(b.give ? { give: b.give } : {}),
-            chapters: Object.fromEntries(
-              b.chapters.map(c => [
-                c.id,
-                {
-                  how: c.how,
-                  title: c.title,
-                  ...(c.at ? { at: c.at } : {}),
-                  ...(c.sections ? { sections: c.sections } : {}),
-                  ...(c.give ? { give: c.give } : {}),
-                },
-              ]),
-            ),
-          },
-        ]),
-      ),
+      books: Object.fromEntries((w.books || []).map(b => [b.id, { off: b.off, first: b.first }])),
     }),
   );
 
-/** What's being changed about a world. Its books can change by themselves meanwhile (a chapter added, one taken away), so those follow. */
+/** What's being changed about a world. Its books can change by themselves meanwhile (one added, one taken away), so those follow. */
 function draft(w) {
   const f = fresh(w);
   const d = (V.drafts[w.id] ||= f);
   d.books = Object.fromEntries(
-    Object.entries(f.books).map(([id, b]) => [
-      id,
-      {
-        off: b.off,
-        ...(d.books[id]?.give || (!d.books[id] && b.give) ? { give: d.books[id]?.give || b.give } : {}),
-        chapters: Object.fromEntries(
-          Object.entries(b.chapters).map(([k, c]) => [
-            k,
-            d.books[id]?.chapters[k] ? { ...d.books[id].chapters[k], title: c.title } : c,
-          ]),
-        ),
-      },
-    ]),
+    Object.entries(f.books).map(([id, b]) => [id, { off: b.off, first: d.books[id]?.first ?? b.first }]),
   );
   return d;
 }
@@ -800,194 +768,58 @@ const WHAT = {
   close: 'Close the world to students',
 };
 
-/** Every book there is to give: { b, cs (its chapters), title }. A lab manual is a book for each lab. */
+/** Every book there is to give: { b, id (what /give calls it), title }. A lab manual is a book for each lab. */
 const allBooks = w =>
   (w.books || [])
     .filter(b => !b.off && b.chapters.length)
     .flatMap(b =>
-      b.volumes ? b.chapters.map(c => ({ b, cs: [c], title: c.title })) : [{ b, cs: b.chapters, title: b.title }],
+      b.volumes
+        ? b.chapters.map(c => ({ b, id: c.id, title: c.title }))
+        : [{ b, id: b.id.split(':').pop(), title: b.title }],
     );
 
-/** The books that are given on a date: [{ key, at, section, b, cs, title }], from the same settings as the Books tab. */
-function bookDates(w, d) {
-  const out = new Map();
-  for (const { b, cs } of allBooks(w))
-    for (const c of cs) {
-      const x = d.books[b.id].chapters[c.id];
-      const times = x.how === 'date' ? [['', x.at]] : x.how === 'sections' ? Object.entries(x.sections || {}) : [];
-      for (const [section, at] of times) {
-        if (!at) continue;
-        const key = `${b.id}|${b.volumes ? c.id : at}|${section}`;
-        if (!out.has(key)) out.set(key, { key, at, section, b, cs: [] });
-        out.get(key).cs.push(c);
-      }
-    }
-  for (const o of out.values())
-    o.title =
-      o.b.volumes || o.cs.length < o.b.chapters.length
-        ? (o.b.volumes ? '' : `${o.b.title}: `) + o.cs.map(c => c.title).join(', ')
-        : o.b.title;
-  return [...out.values()];
-}
+/** The book a scheduled change gives to everyone, if that's all it does. */
+const givenBy = (w, ev) => {
+  const m =
+    ev.action === 'commands' && ev.commands?.length === 1 && ev.commands[0].match(/^\/give (?:everyone|all) (\S+)$/);
+  return m ? allBooks(w).find(x => x.id === m[1]) : null;
+};
 
-/** Give a book on that date, to everyone or to one section. */
-function giveBook(d, { b, cs }, at, section) {
-  for (const c of cs) {
-    const x = d.books[b.id].chapters[c.id];
-    const had = x.how === 'sections' ? x.sections : {};
-    delete x.at;
-    delete x.sections;
-    x.how = section ? 'sections' : 'date';
-    if (section) x.sections = { ...had, [section]: at };
-    else x.at = at;
-  }
-}
+const giving = (x, at, section) => ({
+  at,
+  action: 'commands',
+  note: '',
+  commands: [`/give everyone ${x.id}`],
+  ...(section ? { section } : {}),
+});
 
-function dontGive(d, { b, cs, section }) {
-  for (const c of cs) {
-    const x = d.books[b.id].chapters[c.id];
-    if (section) delete x.sections[section];
-    if (section && Object.values(x.sections).some(Boolean)) continue;
-    delete x.at;
-    delete x.sections;
-    x.how = 'closed';
-  }
-}
-
-const GIVE = { shelf: 'On the bookshelf', hand: 'In their inventory' };
-
-/** Where students get a book. (With no bookshelf in the world, it's in their inventory.) */
-function giveMenu(w, d, b, c, label) {
-  const at = b.volumes ? d.books[b.id].chapters[c.id] : d.books[b.id];
-  const now = at.give || d.books[b.id].give || 'shelf';
-  const m = el(
-    'select',
-    {
-      className: 'giveMenu',
-      onchange: () => {
-        at.give = m.value;
-        bar();
-      },
-    },
-    ...Object.entries(GIVE).map(([k, t]) => el('option', { value: k, textContent: t, selected: k === now })),
-  );
-  m.setAttribute('aria-label', `Where students get ${label}`);
-  return m;
-}
-
-const sayEvent = ev =>
+const sayEvent = (w, ev) =>
   ev.note ||
+  (givenBy(w, ev) ? `Give students ${givenBy(w, ev).title}` : '') ||
   (ev.action === 'groups'
     ? `Switch to the teams for ${ev.label || 'the next evaluation'}`
-    : ev.action === 'lab'
-      ? `Open the book for Lab ${ev.lab}`
-      : ev.action === 'commands'
-        ? (ev.commands || []).join(', ') || 'Nothing yet'
-        : WHAT[ev.action]);
+    : ev.action === 'commands'
+      ? (ev.commands || []).join(', ') || 'Nothing yet'
+      : WHAT[ev.action]);
 
 function eventsBox(w, d) {
-  const now = wallTime(new Date(), d.timezone);
-  const whatMenu = (is, set) => {
-    const m = el(
-      'select',
-      { onchange: () => set(m.value) },
-      ...Object.entries(WHAT)
-        .filter(([k]) => k !== 'book' || allBooks(w).length)
-        .map(([v, t]) => el('option', { value: v, textContent: t, selected: v === is })),
-    );
-    return m;
-  };
-  const bookRow = o => {
-    const open = V.open === o.key;
-    const line = el(
-      'div',
-      { className: 'worldRow' },
-      el('span', { className: 'evTime', textContent: sayTime(o.at) }),
-      el('span', { className: 'wname', textContent: `Give ${o.section || 'students'} ${o.title}` }),
-      o.at <= now ? el('span', { className: 'dim', textContent: 'done' }) : null,
-      button(open ? 'Close' : 'Edit', '', () => {
-        V.open = open ? null : o.key;
-        draw();
-      }),
-    );
-    if (!open) return line;
-    const books = allBooks(w);
-    const me = books.findIndex(x => x.b === o.b && x.cs.some(c => o.cs.includes(c)));
-    const move = (book, at, section) => {
-      if (!at) return;
-      dontGive(d, o);
-      giveBook(d, book, at, section);
-      const k = bookDates(w, d).find(x => x.b === book.b && x.cs.includes(book.cs[0]) && x.section === section);
-      V.open = k?.key;
-      draw();
-    };
-    const at = el('input', {
-      type: 'datetime-local',
-      value: o.at,
-      onchange: () => move(o, at.value.slice(0, 16), o.section),
-    });
-    const which = el(
-      'select',
-      { onchange: () => move(books[which.value], o.at, o.section) },
-      ...books.map((x, i) => el('option', { value: i, textContent: x.title, selected: i === me })),
-    );
-    const sections = [...new Set([...(course().sections || []), o.section])].filter(Boolean);
-    return el(
-      'div',
-      {},
-      line,
-      el(
-        'div',
-        { className: 'evEdit' },
-        el(
-          'div',
-          { className: 'side3' },
-          field('When', at),
-          field(
-            'What happens',
-            whatMenu('book', v => {
-              if (v === 'book') return;
-              dontGive(d, o);
-              d.events.push({ at: o.at, action: v, note: '', ...(v === 'commands' ? { commands: [] } : {}) });
-              V.open = d.events.length - 1;
-              draw();
-            }),
-          ),
-          field('Book', which),
-          sections.length
-            ? field(
-                'Who',
-                sectionMenu(o.section, 'Everyone', 'Section', v => move(o, o.at, v || '')),
-              )
-            : null,
-          w.shelves ? field('Where they get it', giveMenu(w, d, o.b, o.cs[0], o.title)) : null,
-        ),
-        el(
-          'div',
-          { className: 'btns' },
-          button('Remove', '', () => {
-            dontGive(d, o);
-            V.open = null;
-            draw();
-          }),
-        ),
-      ),
-    );
-  };
-  const eventRow = (ev, n) => {
+  const books = allBooks(w);
+  const eventRow = ev => {
+    const open = V.open === d.events.indexOf(ev);
+    const gives = givenBy(w, ev);
     const redo = () => {
       delete ev.done;
       bar();
     };
-    const open = V.open === n;
     const line = el(
       'div',
       { className: 'worldRow' },
       el('span', { className: 'evTime', textContent: sayTime(ev.at) }),
-      el('span', { className: 'wname', textContent: sayEvent(ev) }),
+      el('span', { className: 'wname', textContent: sayEvent(w, ev) }),
+      ev.section ? el('span', { className: 'dim', textContent: ev.section }) : null,
       ev.done ? el('span', { className: 'dim', textContent: 'done' }) : null,
       button(open ? 'Close' : 'Edit', '', () => {
-        V.open = open ? null : n;
+        V.open = open ? null : d.events.indexOf(ev);
         draw();
       }),
     );
@@ -1009,25 +841,45 @@ function eventsBox(w, d) {
         bar();
       },
     });
-    const what = WHAT[ev.action]
-      ? whatMenu(ev.action, v => {
-          if (v === 'book') {
-            // the first one that isn't out yet
-            const books = allBooks(w);
-            const x = books.find(k => k.cs.every(c => d.books[k.b.id].chapters[c.id].how === 'closed')) || books[0];
-            d.events.splice(n, 1);
-            giveBook(d, x, ev.at, '');
-            V.open = bookDates(w, d).find(k => k.b === x.b && k.cs.includes(x.cs[0]))?.key;
-            return draw();
-          }
-          ev.action = v;
-          if (ev.action === 'commands') ev.commands ||= [];
-          redo();
-          draw();
-        })
+    const is = gives ? 'book' : ev.action;
+    const what = WHAT[is]
+      ? el(
+          'select',
+          {
+            onchange: () => {
+              const v = what.value;
+              ev.action = v === 'book' ? 'commands' : v;
+              if (v === 'book') {
+                // the first one that isn't on the list yet
+                const out = d.events.map(e => givenBy(w, e)?.id);
+                const x = books.find(k => !out.includes(k.id) && !d.books[k.b.id].first) || books[0];
+                ev.commands = giving(x).commands;
+              } else if (v === 'commands') ev.commands = [];
+              redo();
+              draw();
+            },
+          },
+          ...Object.entries(WHAT)
+            .filter(([k]) => k !== 'book' || books.length)
+            .map(([v, t]) => el('option', { value: v, textContent: t, selected: v === is })),
+        )
       : null;
+    const which = gives
+      ? el(
+          'select',
+          {
+            onchange: () => {
+              ev.commands = giving(books[which.value]).commands;
+              redo();
+              draw();
+            },
+          },
+          ...books.map((x, i) => el('option', { value: i, textContent: x.title, selected: x.id === gives.id })),
+        )
+      : null;
+    const sections = [...new Set([...(course().sections || []), ev.section])].filter(Boolean);
     const lines =
-      ev.action === 'commands'
+      ev.action === 'commands' && !gives
         ? el('textarea', {
             rows: Math.max(3, (ev.commands || []).length + 1),
             value: (ev.commands || []).join('\n'),
@@ -1041,6 +893,13 @@ function eventsBox(w, d) {
             },
           })
         : null;
+    // the books of the same set that come after it, and aren't on the list for these students
+    const rest = gives?.b.volumes
+      ? books
+          .filter(x => x.b === gives.b)
+          .slice(gives.b.chapters.findIndex(c => c.id === gives.id) + 1)
+          .filter(x => !d.events.some(e => givenBy(w, e)?.id === x.id && (e.section || '') === (ev.section || '')))
+      : [];
     return el(
       'div',
       {},
@@ -1052,8 +911,19 @@ function eventsBox(w, d) {
           'div',
           { className: 'side3' },
           field('When', at),
-          field('Name', name),
           what ? field('What happens', what) : null,
+          which ? field('Book', which) : field('Name', name),
+          ev.action === 'commands' && sections.length
+            ? field(
+                'Who',
+                sectionMenu(ev.section, 'Every group', 'Who it is for', v => {
+                  if (v) ev.section = v;
+                  else delete ev.section;
+                  redo();
+                  draw();
+                }),
+              )
+            : null,
         ),
         lines ? field('Commands, one on each line', lines) : null,
         lines
@@ -1064,8 +934,14 @@ function eventsBox(w, d) {
         el(
           'div',
           { className: 'btns' },
+          rest.length
+            ? button('Give the rest a week apart', '', () => {
+                rest.forEach((x, i) => d.events.push(giving(x, later(ev.at, 7 * (i + 1)), ev.section)));
+                draw();
+              })
+            : null,
           button('Remove', '', () => {
-            d.events.splice(n, 1);
+            d.events.splice(d.events.indexOf(ev), 1);
             V.open = null;
             draw();
           }),
@@ -1073,12 +949,7 @@ function eventsBox(w, d) {
       ),
     );
   };
-  const rows = [
-    ...d.events.map((ev, n) => [ev.at, () => eventRow(ev, n)]),
-    ...bookDates(w, d).map(o => [o.at, () => bookRow(o)]),
-  ]
-    .sort((a, b) => (a[0] || '').localeCompare(b[0] || ''))
-    .map(r => r[1]());
+  const rows = [...d.events].sort((a, b) => (a.at || '').localeCompare(b.at || '')).map(eventRow);
   return box(
     'Things that happen on their own',
     ...(rows.length
@@ -1105,8 +976,6 @@ function eventsBox(w, d) {
   );
 }
 
-const HOW = { closed: 'Hidden', open: 'Visible', date: 'From a date', sections: 'By section' };
-
 /** A time some days later (its hour stays the same). */
 const later = (at, days) => {
   const t = new Date(`${at}:00Z`);
@@ -1116,188 +985,122 @@ const later = (at, days) => {
 
 function booksTab(w, d) {
   if (V.chapter) return [chapterBox(w)];
-  const all = course().sections || [];
-  const soon = () => wallTime(new Date(Date.now() + 864e5), d.timezone).slice(0, 11) + '09:00';
-  const dateBox = (value, label, set) => {
-    const i = el('input', {
-      type: 'datetime-local',
-      value: value || '',
-      className: 'whenBox',
-      onchange: () => {
-        set(i.value.slice(0, 16));
-        bar();
-      },
-    });
-    i.setAttribute('aria-label', label);
-    return i;
-  };
   const cover = c => {
     const x = el('span', { className: 'spine' });
     x.style.setProperty('--c', c);
     return x;
   };
+  /** On to the Schedule, with this book on it for tomorrow morning. */
+  const give = id =>
+    button('Give', '', () => {
+      const x = allBooks(w).find(k => k.id === id);
+      d.events.push(giving(x, wallTime(new Date(Date.now() + 864e5), d.timezone).slice(0, 11) + '09:00'));
+      V.open = d.events.length - 1;
+      V.tab = 'schedule';
+      draw();
+    });
   const bookBox = b => {
-    const s = d.books[b.id];
-    // a book of its own on the list, or a chapter of the one above
-    const alone = b.volumes || (!b.own && b.chapters.length === 1);
-    const dated = c => c.how === 'date' || c.how === 'sections';
-    const first = b.chapters.findIndex(c => dated(s.chapters[c.id]));
-    const rows = b.chapters.flatMap((c, n) => {
-      const x = s.chapters[c.id];
-      const known = [...new Set([...all, ...Object.keys(x.sections || {})])];
-      const choices = Object.entries(HOW).filter(([k]) => k !== 'sections' || known.length || x.how === k);
-      const how = el(
-        'select',
-        {
-          className: 'howMenu',
-          onchange: () => {
-            x.how = how.value;
-            const at = x.at || Object.values(x.sections || {})[0] || soon();
-            delete x.at;
-            delete x.sections;
-            if (x.how === 'date') x.at = at;
-            if (x.how === 'sections') x.sections = Object.fromEntries(known.map(k => [k, at]));
-            draw();
-          },
-        },
-        ...choices.map(([k, t]) => el('option', { value: k, textContent: t, selected: k === x.how })),
+    if (b.volumes)
+      return b.chapters.map((c, n) =>
+        el(
+          'div',
+          { className: 'worldRow chapterRow' },
+          cover(COVERS[n % COVERS.length]),
+          el('span', { className: 'wname', textContent: c.title }),
+          give(c.id),
+          button('Read', '', () => openChapter(w, b, c.id, true)),
+        ),
       );
-      how.setAttribute('aria-label', `When students see ${c.title}`);
-      const mine = b.own
-        ? [
+    const s = d.books[b.id];
+    const open = b.own && V.book === b.id;
+    const first = el('input', {
+      type: 'checkbox',
+      checked: s.first,
+      onchange: () => {
+        s.first = first.checked;
+        bar();
+      },
+    });
+    const line = el(
+      'div',
+      { className: 'worldRow chapterRow' },
+      cover(b.color),
+      el('span', { className: 'wname', textContent: b.title }),
+      b.chapters.length
+        ? el(
+            'label',
+            { className: 'check', title: 'Everybody has it from when they first join' },
+            first,
+            el('span', { textContent: 'From the start' }),
+          )
+        : null,
+      b.chapters.length ? give(b.id.split(':').pop()) : null,
+      b.own
+        ? button(open ? 'Close' : 'Edit', '', () => {
+            V.book = open ? null : b.id;
+            draw();
+          })
+        : button('Read', '', () => openChapter(w, b, b.chapters[0].id, true)),
+    );
+    if (!open) return [line];
+    const name = el('input', {
+      value: b.title,
+      maxLength: 60,
+      onchange: () => {
+        if (name.value.trim()) send({ t: 'bookSave', world: w.id, book: b.id, title: name.value });
+      },
+    });
+    return [
+      line,
+      el(
+        'div',
+        { className: 'evEdit ownBook' },
+        ...b.chapters.map((c, n) =>
+          el(
+            'div',
+            { className: 'worldRow chapterRow' },
+            el('span', { className: 'wname', textContent: c.title }),
             Object.assign(
               button('↑', 'x', () => send({ t: 'chapterMove', world: w.id, book: b.id, chapter: c.id, by: -1 })),
               { title: 'Move up', disabled: !n },
             ),
             button('Edit', '', () => openChapter(w, b, c.id)),
-          ]
-        : [button('Read', '', () => openChapter(w, b, c.id, true))];
-      return [
+          ),
+        ),
         el(
           'div',
-          { className: `worldRow chapterRow${alone ? '' : ' within'}` },
-          alone ? cover(b.volumes ? COVERS[n % COVERS.length] : b.color) : null,
-          el('span', { className: 'wname', textContent: c.title }),
-          x.how === 'date'
-            ? dateBox(x.at, `${c.title} opens`, v => {
-                x.at = v;
-              })
-            : null,
-          alone && w.shelves ? giveMenu(w, d, b, c, c.title) : null,
-          how,
-          ...mine,
-        ),
-        ...(x.how === 'sections'
-          ? known.map(k =>
-              el(
-                'div',
-                { className: 'worldRow sectionRow' },
-                el('span', { className: 'wname', textContent: k }),
-                dateBox(x.sections[k], `${c.title} opens for ${k}`, v => {
-                  x.sections[k] = v;
-                }),
-              ),
-            )
-          : []),
-      ];
-    });
-    const rest = b.chapters.slice(first + 1);
-    const weekly =
-      first >= 0 && rest.length
-        ? button('Space the rest a week apart', '', () => {
-            const from = s.chapters[b.chapters[first].id];
-            rest.forEach((c, i) => {
-              const x = s.chapters[c.id];
-              const days = 7 * (i + 1);
-              delete x.at;
-              delete x.sections;
-              x.how = from.how;
-              if (from.at) x.at = later(from.at, days);
-              if (from.sections)
-                x.sections = Object.fromEntries(
-                  Object.entries(from.sections)
-                    .filter(([, v]) => v)
-                    .map(([k, v]) => [k, later(v, days)]),
-                );
-            });
+          { className: 'btns' },
+          button('+ Add a chapter', '', () => {
+            V.chapter = { world: w.id, book: b.id, id: null, text: '', pictures: {} };
             draw();
-          })
-        : null;
-    const lost =
-      w.noSection && Object.values(s.chapters).some(c => c.how === 'sections')
-        ? el('p', {
-            className: 'small warn',
-            textContent: `${plural(w.noSection, 'group has', 'groups have')} no section, so chapters that open by section stay closed to ${w.noSection === 1 ? 'it' : 'them'}.`,
-          })
-        : null;
-    const open = V.book === b.id;
-    const name = open
-      ? el('input', {
-          value: b.title,
-          maxLength: 60,
-          onchange: () => {
-            if (name.value.trim()) send({ t: 'bookSave', world: w.id, book: b.id, title: name.value });
-          },
-        })
-      : null;
-    return el(
-      'div',
-      { className: `bookSet${b.own ? ' ownBook' : ''}` },
-      alone
-        ? null
-        : el(
+          }),
+        ),
+        field('Title', name),
+        el(
+          'div',
+          { className: 'field cfield' },
+          el('span', { textContent: 'Cover' }),
+          el(
             'div',
-            { className: 'worldRow chapterRow' },
-            cover(b.color),
-            el('span', { className: 'wname', textContent: b.title }),
-            w.shelves ? giveMenu(w, d, b, null, b.title) : null,
-            b.own
-              ? button('+ Chapter', '', () => {
-                  V.chapter = { world: w.id, book: b.id, id: null, text: '', pictures: {} };
-                  draw();
-                })
-              : null,
-            b.own
-              ? button(open ? 'Close' : 'Edit', '', () => {
-                  V.book = open ? null : b.id;
-                  draw();
-                })
-              : null,
+            { className: 'covers' },
+            ...COVERS.map(c => {
+              const x = button('', 'cover', () =>
+                send({ t: 'bookSave', world: w.id, book: b.id, title: b.title, color: c }),
+              );
+              x.style.setProperty('--c', c);
+              x.setAttribute('aria-label', `Cover ${c}`);
+              x.setAttribute('aria-pressed', String(c === b.color));
+              return x;
+            }),
           ),
-      open
-        ? el(
-            'div',
-            { className: 'evEdit' },
-            field('Title', name),
-            el(
-              'div',
-              { className: 'field cfield' },
-              el('span', { textContent: 'Cover' }),
-              el(
-                'div',
-                { className: 'covers' },
-                ...COVERS.map(c => {
-                  const x = button('', 'cover', () =>
-                    send({ t: 'bookSave', world: w.id, book: b.id, title: b.title, color: c }),
-                  );
-                  x.style.setProperty('--c', c);
-                  x.setAttribute('aria-label', `Cover ${c}`);
-                  x.setAttribute('aria-pressed', String(c === b.color));
-                  return x;
-                }),
-              ),
-            ),
-            el(
-              'div',
-              { className: 'btns' },
-              sure('Delete book', () => send({ t: 'bookRemove', world: w.id, book: b.id }), 'Delete it for everyone?'),
-            ),
-          )
-        : null,
-      ...rows,
-      lost,
-      weekly ? el('div', { className: 'btns' }, weekly) : null,
-    );
+        ),
+        el(
+          'div',
+          { className: 'btns' },
+          sure('Delete book', () => send({ t: 'bookRemove', world: w.id, book: b.id }), 'Delete it for everyone?'),
+        ),
+      ),
+    ];
   };
   const title_ = onEnter(el('input', { placeholder: 'Syllabus', maxLength: 60 }), () => add());
   const add = () => {
@@ -1312,17 +1115,15 @@ function booksTab(w, d) {
   return [
     box(
       'Books',
-      ...books.filter(b => !b.off).map(bookBox),
-      w.shelves
-        ? null
-        : note(
-            "There's no bookshelf in this world, so students get these in their inventory, and the B key reads them. Put one up in the template and they can stand there.",
-          ),
+      ...books.filter(b => !b.off).flatMap(bookBox),
+      note(
+        "Give puts a book on the Schedule, to land in every student's inventory on the date you choose. If someone loses one, join their world and type, for example, /give Ann lab 3.",
+      ),
     ),
     box(
       'Write a book',
       el('div', { className: 'addLine' }, field('Title', title_), button('Add', 'primary', add)),
-      note("Students don't see it until you make it visible."),
+      note("Students don't have it until you give it to them."),
     ),
     gone.length
       ? box(

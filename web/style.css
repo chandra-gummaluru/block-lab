@@ -196,7 +196,6 @@ body { font-size: 16px; }
 .card h2 { font-size: 34px; font-weight: 700; margin: 0 0 12px; }
 .inv-h { font-weight: 600; }
 label.seed, .row, .field { font-weight: 500; }
-#dead .card { background: #fff0f3; }
 
 /* buttons: hard outline, a pixel lip underneath, pressed down onto it */
 button, .filebtn {
@@ -1124,17 +1123,10 @@ body:has(.screen:not(.hidden)) #chatLog { visibility: hidden; }
 
 /* the Books tab */
 .spine { flex: none; width: 12px; height: 26px; background: linear-gradient(var(--c), var(--c)) 0 0/100% 100%; box-shadow: 0 0 0 2px #0c0b10, inset 0 5px 0 -2px rgba(255, 255, 255, 0.25), inset 0 -5px 0 -2px rgba(0, 0, 0, 0.3); }
-.pageBody .chapterRow.within { margin-left: 28px; }
-#coursePage .chapterRow > select.giveMenu { width: 172px; flex: 0 0 172px; margin: 3px; height: 38px; min-height: 38px; box-sizing: border-box; }
 @font-face { font-family: VT323; font-display: swap; src: url(vendor/fonts/vt323-latin-400-normal.woff2) format('woff2'); }
-#coursePage .chapterRow > select.howMenu {
-  width: 136px; flex: 0 0 136px; margin: 3px; height: 38px; min-height: 38px; box-sizing: border-box;
-}
 #coursePage .worldRow > input.whenBox { width: 225px; flex: 0 0 225px; font-size: 15px; }
 .pageBody .worldRow button.x { width: 38px; padding: 0; }
 #coursePage .chapterRow > button:last-child { min-width: 74px; }
-.pageBody .sectionRow { margin-left: 28px; padding-right: 257px; }
-.pageBody .ownBook .sectionRow { padding-right: 313px; }
 .covers { display: flex; gap: 9px; padding: 6px 3px; }
 .cform .covers button.cover {
   width: 30px; height: 36px; min-height: 0; margin: 0; padding: 0; flex: none; background: var(--c);
@@ -1146,7 +1138,6 @@ body:has(.screen:not(.hidden)) #chatLog { visibility: hidden; }
 @media (max-width: 900px) {
   .pageBody .worldRow.chapterRow { flex-wrap: wrap; }
   .pageBody .chapterRow .wname { flex: 1 0 100%; }
-  .pageBody :is(.sectionRow,.ownBook .sectionRow) { padding-right: 8px; }
 }
 .modDialog .modField textarea {
   font: 26px/1.05 VT323, ui-monospace, monospace; resize: none; text-align: center; color: #f4ead2; background: #17161b; border: 0; padding: 8px;

@@ -11,6 +11,8 @@ import { bodies } from './bodies.js';
 import { net } from './net.js';
 import { wild } from './critters.js';
 import { drop } from './effects.js';
+import { season } from './seasons.js';
+import { weather } from './weather.js';
 
 // ----- what things are made of, by ear -----
 const STUFF = [
@@ -482,7 +484,10 @@ function updateDrips(dt) {
   }
   // each lets one go every few seconds, but never so many at once that it's a rain
   const calm = Math.min(1, 6 / (drips.length || 1));
+  // sap doesn't run in the cold
+  const frost = weather.precip === 'snow' || season.snow > 0.3;
   for (const [x, y, z, sap, m] of drips) {
+    if (sap && frost) continue;
     if (Math.random() > (sap ? dt / 9 : (dt / 5) * calm)) continue;
     const at = sap
       ? [x + 0.5, z + 0.5].map(

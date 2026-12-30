@@ -165,7 +165,7 @@ These are on a world's other tabs. A bar along the bottom shows when something i
   work is saved. Times are in the **Time zone** chosen here. A new world starts with `"timezone"` in `course.json` if it's
   set, otherwise the time zone of the computer it was made on.
 - **Things that happen on their own**, at a date and time (in the world's time zone): give students a book, open the world
-  to them, close it, or run commands. The books are the same ones, with the same dates, as on the **Books** tab. Give each one a name, like *Winter starts*. Commands run in the template and in every group's
+  to them, close it, or run commands. Give each one a name, like *Winter starts*. Commands run in the template and in every group's
   copy, as if staff typed them (`/weather storm`, `/time night`, `/season winter`, `/outpost force otemp -10`,
   `/say` and a message). A copy that isn't open at that moment gets them when it's next opened (a `/say` more than
   half an hour late is skipped). A change whose time has passed happens as soon as you save. Each runs once; change
@@ -173,7 +173,7 @@ These are on a world's other tabs. A bar along the bottom shows when something i
 
 **Permissions**: the game mode (creative or survival), whether students can build and break blocks, chat and open the
 script console, and which chat commands they can use: the general ones (`/who`, `/time`, `/weather`, `/season`, `/mode`), then the
-ones each of the world's mods adds. Commands that are only for staff (`/book`, `/ores`, and `/outpost` with anything
+ones each of the world's mods adds. Commands that are only for staff (`/give`, `/ores`, and `/outpost` with anything
 after it) aren't in the list, and students can't use them.
 
 **Can't be crafted**, also under Permissions, shows everything there's a recipe for, as pictures. The ones with a red cross can't be made at a
@@ -200,7 +200,7 @@ schedule, chat, commands and building; the game mode and the script console are 
 ## Commands in the template
 
 A command that changes the world, typed in the chat while you're in the template, also runs in every group's copy:
-`/time`, `/weather`, `/season`, `/say`, `/book`, `/ores` and the `/outpost` staff commands. Copies that are open get it at once;
+`/time`, `/weather`, `/season`, `/say`, `/give everyone`, `/ores` and the `/outpost` staff commands. Copies that are open get it at once;
 the others get it when they're next opened (a `/say` more than half an hour late is skipped). Commands that only tell you
 something (`/who`, `/benches`) don't. To change the time or weather in the template
 alone, use the script console (the ` key): `game.setTime('noon')` or `game.setWeather('clear')`.
@@ -254,33 +254,27 @@ of ore, including everything the Fabricator uses.
 
 ## Books
 
-A world can have books: the *Survival Guide* (how to mine, craft, cook and stay alive), which every world starts with, the ones its mods bring,
-like the *Lab Manual* in *Wired to Survive* (a book for each lab), and your own. They're all on the world's **Books** tab, and any staff can
-change them.
+A world can have books: the *Survival Guide* (how to mine, craft, cook and stay alive), the ones its mods bring, like the *Lab Manual* in
+*Wired to Survive* (a book for each lab), and your own. They're all on the world's **Books** tab, and any staff can change them.
 
-- **Writing one**: give it a title under **Write a book**, then add chapters with **+ Chapter**. They're written in Markdown, and you can
-  upload `.md` files and pictures. The first line of a chapter is its title. A chapter you remove is kept in the world's
-  `removed-chapters` folder. **Edit** has its title, its cover and **Delete book**; a deleted one goes to **Deleted books**, where **Put back**
-  returns it.
-- **When students can read it**: *Hidden*, *Visible*, *From a date*, or *By section* (a date and time for each of the course's
-  sections, for the groups in it). Times are in the world's time zone. Set the first one and press **Space the rest a week
-  apart** to fill in the others. Books start hidden, except the Survival Guide.
-- **On a schedule**: the dates are also on the **Schedule** tab, under **Things that happen on their own**, as *Give students a book*.
-  Change them in either place.
-- **How they get it**, for each book:
-  - *On the bookshelf*: every bookshelf in the world holds one copy of each book, for one person. The house in *Wired to Survive* has
-    three; put up another and it fills up by itself. Students take one, and read it with **B** or by right-clicking with it in their hand.
-    A copy that gets lost is replaced after 5 minutes, and a book you hide is taken away.
-  - *In their inventory*: every student gets a copy of their own. If they lose it, they have it again when they next come in, and **B** reads it
-    wherever it is.
+A book is a thing you give to students. It lands in their inventory, with a chat message, and they can keep it there or put it on a bookshelf.
+They read it with **B**, or by right-clicking with it in their hand. The house in *Wired to Survive* has three empty bookshelves.
 
-  In a world with no bookshelf, it's always in their inventory. Either way there's a chat message when a book arrives.
-- A chapter that isn't open is a tab with a lock, and says when it opens. Staff can read everything with **B**, without a book.
-- **One group early or late**: in that group's world, `/book open 3` opens chapter 3 now, `/book close 3` keeps it closed, and
-  `/book auto 3` goes back to the dates. With more than one book, add its title: `/book open 3 manual`.
+- **Giving one on a date**: press **Give** beside it. That puts it on the **Schedule** tab, under **Things that happen on their own**: choose
+  when, and which section if you have sections. For a lab book, **Give the rest a week apart** adds the labs after it. Someone who joins their
+  group later gets what the group has been given already.
+- **Giving one now**: in the chat, `/give everyone lab 3`. In the template it goes to every group; in one group's world, only to them.
+- **Someone lost theirs**: join their world (**Groups**, **Enter**) and type `/give Ann lab 3`. If they aren't there, they get it when they come in.
+- **From the start**: a book with this ticked is everybody's from when they first join. The Survival Guide is, in every world.
+- **Writing one**: give it a title under **Write a book**, press **Edit**, and add chapters. They're written in Markdown, and you can upload
+  `.md` files and pictures. The first line of a chapter is its title. Students don't have a book until you give it to them, and they see what
+  you change in it later. A chapter you remove is kept in the world's `removed-chapters` folder, and a deleted book can be put back.
 
-The server sends a student only the chapters that are open to their group: neither the text nor the pictures of a closed one
-reach their browser. The files of a mod's books are in its folder, though, so anyone who can see the repository can read them.
+`/give` works for anything: `/give Ann torch 5`, `/give everyone iron ingot 10`.
+
+The server sends a student a book only once somebody in their group has been given it: neither the text nor the pictures of the others reach
+their browser. Staff can read everything with **B**. The files of a mod's books are in its folder, though, so anyone who can see the repository
+can read them.
 
 ## The outpost (CSC258)
 

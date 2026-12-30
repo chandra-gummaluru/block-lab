@@ -32,7 +32,7 @@ wildlife.py    the animals, the same ones for everybody in a shared world
 seasons.py     the time of year: the weather it makes likelier, and which animals are about
 fires.py       campfires burn wood               kitchen.py   counter, stove and oven
 plates.py      pressure plates and doors         veins.py     ore grows back
-maps.py        maps on the wall                  books.py     books, bookshelves, and when chapters open
+maps.py        maps on the wall                  books.py     books, and /give
 
   what there is
 registry.py    blocks, items and recipes: loaded from data/, extended by content.py and mods, sent to every browser

@@ -1,13 +1,14 @@
-// The books of a world, as they're read in the game: with one in your hand, or with the B key when you have one on
-// you (where there are no bookshelves, B reads them all). The server sends a chapter only to someone who may read it
-// (blocklab/books.py), so a sealed one is just its tab and the day it opens.
+// The books of a world, as they're read in the game: with one in your hand, or with the B key when you have one on you.
+// The server sends a book only to someone whose world has been given it (blocklab/books.py).
 import { G } from './state.js';
 import { ITEMS, hooks } from './engine.js';
 import { net, send } from './net.js';
 import { toast } from './ui.js';
 import { bigWindow } from './mods.js';
 import { makeBook } from './book.js';
-import { usableSlots } from './inventory.js';
+import { addItem } from './inventory.js';
+import { spawnDrop } from './interaction.js';
+import { player } from './player.js';
 
 const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -159,25 +160,20 @@ export function showBook(d) {
     if (G.state !== 'playing') return;
     book = makeBook(bigWindow('', 'Book', 'bookWin'));
   }
-  const n = d.chapters.findIndex(c => c.id === d.chapter);
-  const c = d.chapters[n];
-  const sealed = d.text === undefined;
   at = { book: d.book, chapter: d.chapter };
-  const when = c.when ? `Opens ${c.when}` : 'Not open yet';
   // one volume of several, and what else they have with them
   const alone = d.apart && d.volumes;
   const mine = d.apart ? carried() : [];
   book.show({
-    id: `${d.book}/${c.id}`,
-    cover: leather(alone ? COVERS[n % COVERS.length] : d.color),
-    ...(sealed ? { over: d.title, title: c.short, html: '', sealed: when } : chapterView(d.text, d.pictures)),
+    id: `${d.book}/${d.chapter}`,
+    cover: leather(alone ? COVERS[d.n % COVERS.length] : d.color),
+    ...chapterView(d.text, d.pictures),
     tabs:
-      d.chapters.length > 1 && !alone
+      d.chapters.length > 1
         ? d.chapters.map((x, i) => ({
             label: x.short,
             color: COVERS[i % COVERS.length],
-            on: i === n,
-            sealed: !x.open,
+            on: x.id === d.chapter,
             fn: () => readBook(d.book, x.id),
           }))
         : [],
@@ -193,23 +189,24 @@ export function showBook(d) {
       : d.books.length > 1
         ? d.books.map(b => ({ label: b.title, color: leather(b.color), on: b.id === d.book, fn: () => readBook(b.id) }))
         : [],
-    note: d.staff && !c.open ? `Students can't read this yet.${c.when ? ` ${when}.` : ''}` : '',
   });
 }
 
-/** Something opened or closed: whoever is reading sees it as it is now. */
+/** Somebody changed what's in a book: whoever is reading sees it as it is now. */
 export const bookChanged = () => {
   if (book?.open) readBook(at.book, at.chapter);
   else at = {};
 };
 
-/** A book to keep, put in the first slot that's free. (Without one, the B key still reads it.) */
-export function takeBook(d) {
-  if (!ITEMS[d.item] || G.inv.some(s => s?.item === d.item)) return;
-  const i = usableSlots().find(k => !G.inv[k]);
-  if (i === undefined) return;
-  G.inv[i] = { item: d.item, count: 1 };
+/** Something somebody gave you: into your inventory, or at your feet if that's full. once: not if you have one. */
+export function receive(d) {
+  if (!ITEMS[d.item] || (d.once && G.inv.some(s => s?.item === d.item))) return;
+  const left = addItem(d.item, d.count);
+  if (left) spawnDrop(d.item, left, player.pos.x, player.pos.y + 1, player.pos.z);
   G.invDirty = true;
+  // B opens the new one
+  const { read } = ITEMS[d.item];
+  if (read && !d.once) at = { book: read[0], chapter: read[1] };
 }
 
 hooks.readBook = readBook;

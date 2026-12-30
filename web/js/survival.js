@@ -16,13 +16,18 @@ function ambientTemp() {
   const z = Math.floor(p.pos.z);
   const climate = columnInfo(x, z).t;
   let t = -8 + climate * 46; // biome: about -8 °C in tundra to 38 °C in deserts
-  t += 7 * warmth() * change(climate); // the time of year
+  t += (warmth() < 0 ? 11 : 7) * warmth() * change(climate); // the time of year
   const sun = Math.sin(G.dayTime * Math.PI * 2);
   t += sun > 0 ? sun * 6 : sun * 10; // warm days, cold nights
   if (p.pos.y > SEA + 30) t -= (p.pos.y - SEA - 30) * 0.35; // colder higher up
   const open = topAt(x, z) < p.pos.y + 1.5;
-  if (open && weather.intensity > 0.3 && (weather.precip === 'rain' || weather.precip === 'snow'))
-    t -= 6 * weather.intensity;
+  if (open) {
+    const wet = weather.intensity;
+    // it's freezing when it snows, and a blizzard's wind makes it far worse
+    if (weather.precip === 'snow' && wet > 0.1) t = Math.min(t, 2) - 6 * wet - 14 * weather.storminess;
+    else if (weather.precip === 'rain') t -= 6 * wet;
+    t -= 4 * weather.gust;
+  }
   if (!open) t += 3;
   if (p.wet > 0) t -= 8;
   for (const l of lights.values()) {
@@ -74,7 +79,8 @@ export function updateSurvival(dt) {
   else if ((G.survT += dt) >= 0.5) {
     const amb = ambientTemp();
     const target = amb < 8 ? 37 - (8 - amb) * 0.22 : amb > 30 ? 37 + (amb - 30) * 0.25 : 37;
-    p.bodyTemp += (target - p.bodyTemp) * Math.min(1, G.survT * 0.03);
+    // (you warm up faster than you cool down)
+    p.bodyTemp += (target - p.bodyTemp) * Math.min(1, G.survT * (target < p.bodyTemp && target < 37 ? 0.012 : 0.03));
     G.survT = 0;
   }
   // status effects

@@ -943,7 +943,6 @@ class HutTest(unittest.TestCase):
         for n in ('fabricator', 'computer', 'screen', 'keyboard', 'robot', 'intake', 'filter', 'pump'):
             self.assertEqual(found.get(f'outpost:{n}'), 1, n)
         self.assertEqual([self.name(-5, 60, z) for z in (-23, -22, -21)], ['bookshelf'] * 3)
-        self.assertEqual(sorted(self.r.books.data['cases']), [[-5, 60, z] for z in (-23, -22, -21)])
         self.assertEqual(
             [n for n in found if n == 'torch' or n.endswith('lantern')], [], 'light is something you carry here'
         )
