@@ -111,8 +111,8 @@ On the title screen, pick **Staff** and sign in with your email and password. Do
   their groups, even if they're on the roster file. What you change here is kept in `students.json`; the roster file
   itself isn't touched.
 - **Settings** (owners only): the course's name, the time zone new worlds start with, its sections (like `PRA0101`), email, and what
-  students can do on the whole server: play the tutorial, chat, use the script console, use chat commands. What's off here is off in every
-  world; what's on can still be turned off in one world, under its **Permissions**. Making, changing and deleting worlds isn't something you
+  students can do on the whole server: play the tutorial, chat, use chat commands. What's off here is off in every
+  world. Making, changing and deleting worlds isn't something you
   can give students: the server refuses it from anyone but an owner.
 
 ## 5. Worlds and groups
@@ -171,10 +171,10 @@ These are on a world's other tabs. A bar along the bottom shows when something i
   half an hour late is skipped). A change whose time has passed happens as soon as you save. Each runs once; change
   its time or what it does and it runs again at the new time.
 
-**Permissions**: the game mode (creative or survival), whether students can build and break blocks, chat and open the
-script console, and which chat commands they can use: the general ones (`/who`, `/time`, `/weather`, `/season`, `/mode`), then the
-ones each of the world's mods adds. Commands that are only for staff (`/give`, `/ores`, and `/outpost` with anything
-after it) aren't in the list, and students can't use them.
+**Permissions**: the game mode (creative or survival), and which chat commands students can use. (They can always build and break
+blocks, and never open the script console.) Type those as a list, one on each line: the general ones (`/who`, `/time`, `/weather`,
+`/season`, `/mode`), and any that the world's mods add. Students can't use commands that are only for staff (`/give`, `/ores`, and
+`/outpost` with anything after it), even if they're in the list.
 
 **Can't be crafted**, also under Permissions, shows everything there's a recipe for, as pictures. The ones with a red cross can't be made at a
 crafting table or workstation in this world: click one to cross it out, and again to allow it. It counts for staff too, and reaches every group when you save. **Back to the list it came with** undoes your changes.
@@ -221,13 +221,18 @@ is kept in the copies folder as a `.bak` file. Changes to the template only affe
 
 `http://<server>/status` lists which copies are loaded and how many people are in each.
 
-## Adding mods to a world that already exists
+## Adding and removing mods in a world that already exists
 
-A world keeps the mods it was made with. To turn more on later (for example CSC258, with the
-test benches for its labs and assembly for the computer), the owner opens the **World** tab, switches them on under **Mods** and presses **Turn on**. It adds them to the
+A world keeps the mods it was made with. To add more later (for example CSC258, with the
+test benches for its labs and assembly for the computer), the owner opens the **World** tab, presses **+ Add a mod** under **Mods**, and **Add** beside the one to add. It goes into the
 template and every group's copy straight away, when nobody is playing.
 
-Or, on the server, stop it and run:
+**Remove** beside a mod works the same way, and takes the blocks and items it added out of those worlds. The files are kept first, as they
+were, in `before-mods/<date>` in the world's folder: to go back, stop the server and copy them over the ones there.
+
+The list has every mod in the server's `mods/` folder. To add one, put its folder there and restart BlockLab (see [MODS.md](MODS.md)).
+
+To add mods from the command line instead, stop it and run:
 
 ```
 ~/.blocklab-venv/bin/python -m blocklab --course ~/blocklab-csc258 --add-mods <world id> csc258
@@ -260,12 +265,12 @@ A world can have books: the *Survival Guide* (how to mine, craft, cook and stay 
 A book is a thing you give to students. It lands in their inventory, with a chat message, and they can keep it there or put it on a bookshelf.
 They read it with **B**, or by right-clicking with it in their hand. The house in *Wired to Survive* has three empty bookshelves.
 
-- **Giving one on a date**: press **Give** beside it. That puts it on the **Schedule** tab, under **Things that happen on their own**: choose
-  when, and which section if you have sections. For a lab book, **Give the rest a week apart** adds the labs after it. Someone who joins their
-  group later gets what the group has been given already.
+- **Giving one on a date**: on the **Schedule** tab, under **Things that happen on their own**, press **+ Add** and choose **Give students a book**
+  under **What happens**. Then choose the book, when, and which section if you have sections. For a lab book, **Give the rest a week apart**
+  adds the labs after it. Someone who joins their group later gets what the group has been given already.
 - **Giving one now**: in the chat, `/give everyone lab 3`. In the template it goes to every group; in one group's world, only to them.
 - **Someone lost theirs**: join their world (**Groups**, **Enter**) and type `/give Ann lab 3`. If they aren't there, they get it when they come in.
-- **From the start**: a book with this ticked is everybody's from when they first join. The Survival Guide is, in every world.
+- **The Survival Guide**: everybody has it from when they first join, in every world.
 - **Writing one**: give it a title under **Write a book**, press **Edit**, and add chapters. They're written in Markdown, and you can upload
   `.md` files and pictures. The first line of a chapter is its title. Students don't have a book until you give it to them, and they see what
   you change in it later. A chapter you remove is kept in the world's `removed-chapters` folder, and a deleted book can be put back.

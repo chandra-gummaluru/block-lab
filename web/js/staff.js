@@ -990,15 +990,6 @@ function booksTab(w, d) {
     x.style.setProperty('--c', c);
     return x;
   };
-  /** On to the Schedule, with this book on it for tomorrow morning. */
-  const give = id =>
-    button('Give', '', () => {
-      const x = allBooks(w).find(k => k.id === id);
-      d.events.push(giving(x, wallTime(new Date(Date.now() + 864e5), d.timezone).slice(0, 11) + '09:00'));
-      V.open = d.events.length - 1;
-      V.tab = 'schedule';
-      draw();
-    });
   const bookBox = b => {
     if (b.volumes)
       return b.chapters.map((c, n) =>
@@ -1007,34 +998,15 @@ function booksTab(w, d) {
           { className: 'worldRow chapterRow' },
           cover(COVERS[n % COVERS.length]),
           el('span', { className: 'wname', textContent: c.title }),
-          give(c.id),
           button('Read', '', () => openChapter(w, b, c.id, true)),
         ),
       );
-    const s = d.books[b.id];
     const open = b.own && V.book === b.id;
-    const first = el('input', {
-      type: 'checkbox',
-      checked: s.first,
-      onchange: () => {
-        s.first = first.checked;
-        bar();
-      },
-    });
     const line = el(
       'div',
       { className: 'worldRow chapterRow' },
       cover(b.color),
       el('span', { className: 'wname', textContent: b.title }),
-      b.chapters.length
-        ? el(
-            'label',
-            { className: 'check', title: 'Everybody has it from when they first join' },
-            first,
-            el('span', { textContent: 'From the start' }),
-          )
-        : null,
-      b.chapters.length ? give(b.id.split(':').pop()) : null,
       b.own
         ? button(open ? 'Close' : 'Edit', '', () => {
             V.book = open ? null : b.id;
@@ -1117,7 +1089,7 @@ function booksTab(w, d) {
       'Books',
       ...books.filter(b => !b.off).flatMap(bookBox),
       note(
-        "Give puts a book on the Schedule, to land in every student's inventory on the date you choose. If someone loses one, join their world and type, for example, /give Ann lab 3.",
+        "To give students a book on a date you choose, add it on the Schedule tab. If someone loses one, join their world and type, for example, /give Ann lab 3.",
       ),
     ),
     box(
@@ -1257,16 +1229,33 @@ function permissionsTab(w, d) {
   };
   const S = course().students || {};
   const OFF = 'Turned off for the whole server, under Settings';
-  const allowed = (k, label, hint) =>
-    S[k] === false ? onOff(label, OFF, false, () => {}, true) : onOff(label, hint, r[k], v => set(k, v));
-  const cmd = c =>
-    S.commands === false
-      ? onOff('/' + c.name, OFF, false, () => {}, true)
-      : onOff('/' + c.name, c.help.charAt(0).toUpperCase() + c.help.slice(1), r.commands.includes(c.name), on =>
-          set('commands', on ? [...r.commands, c.name].sort() : r.commands.filter(k => k !== c.name)),
-        );
-  const all = course().commands || [];
-  const mods = net.lobby.mods.filter(m => w.mods.includes(m.id) && all.some(c => c.mod === m.id));
+  // typed as a list, so that it can have any command a mod adds
+  const known = (course().commands || []).filter(c => !c.mod || w.mods.includes(c.mod)).map(c => c.name);
+  const unknown = note('');
+  const check = () => {
+    const odd = r.commands.filter(k => !known.includes(k)).map(k => '/' + k);
+    unknown.textContent = odd.length
+      ? `Not a command students can use in this world: ${odd.join(', ')}. Check the spelling, that its mod is on, and that it isn't only for staff.`
+      : '';
+  };
+  const commands = el('textarea', {
+    rows: Math.max(4, r.commands.length + 1),
+    value: r.commands.map(k => '/' + k).join('\n'),
+    placeholder: '/who\n/weather',
+    spellcheck: false,
+    disabled: S.commands === false,
+    oninput: () => {
+      const names = commands.value
+        .split(/[\n,]|\s(?=\/)/)
+        .map(x => x.trim().replace(/^\/+/, '').toLowerCase())
+        .filter(Boolean);
+      set('commands', [...new Set(names)].sort());
+    },
+    // (once they're done typing, not at every letter)
+    onchange: check,
+  });
+  commands.dataset.key = 'commands';
+  check();
   const modeNote = note('');
   const say = () => {
     modeNote.textContent =
@@ -1319,13 +1308,6 @@ function permissionsTab(w, d) {
           ),
           modeNote,
         ),
-        box(
-          'Students can',
-          note('Staff can always do everything.'),
-          onOff('Build and break blocks', 'Off: they can only look around', r.build, v => set('build', v)),
-          allowed('chat', 'Chat', 'With the others in their world'),
-          allowed('console', 'Use the script console', 'Opened with the ` key'),
-        ),
         crafting,
       ),
       el(
@@ -1333,12 +1315,13 @@ function permissionsTab(w, d) {
         {},
         box(
           'Commands students can use',
-          el('div', { className: 'group', textContent: 'General' }),
-          ...all.filter(c => !c.mod).map(cmd),
-          ...mods.flatMap(m => [
-            el('div', { className: 'group', textContent: m.name }),
-            ...all.filter(c => c.mod === m.id).map(cmd),
-          ]),
+          field('One on each line', commands),
+          unknown,
+          note(
+            S.commands === false
+              ? OFF
+              : "Commands from this world's mods work too. Type /help in the world to see them all.",
+          ),
         ),
       ),
     ),
@@ -1384,10 +1367,17 @@ function worldTab(w, d) {
   if (!owner()) return [about, template()];
   // a world made from one that comes with BlockLab can be brought up to date with it
   const swap = (label, site, ask) => sure(label, () => send({ t: 'templateReplace', world: w.id, site }), ask);
-  const wanted = new Set();
-  const on = button('Turn on', 'primary', () => send({ t: 'worldMods', world: w.id, mods: [...wanted] }));
-  on.disabled = true;
-  const more = net.lobby.mods.some(m => !w.mods.includes(m.id));
+  // the mods in this world, and the ones on the server that could be
+  const modRow = (m, b) =>
+    el(
+      'div',
+      { className: 'line' },
+      el('span', {}, m.name, m.description ? el('small', { textContent: m.description }) : null),
+      b,
+    );
+  const has = w.mods.map(id => net.lobby.mods.find(m => m.id === id) || { id, name: id });
+  const others = net.lobby.mods.filter(m => !w.mods.includes(m.id));
+  const adding = V.addingMod === w.id;
   // deleting asks for the world's name, because it takes away every group's work
   const sure2 = el('input', {
     placeholder: w.title,
@@ -1432,23 +1422,42 @@ function worldTab(w, d) {
         {},
         box(
           'Mods',
-          note('Extra blocks, tools and machines. Once a mod is on it stays on, because things may be built with it.'),
-          ...net.lobby.mods.map(m =>
-            onOff(
-              m.name,
-              m.description,
-              w.mods.includes(m.id),
-              v => {
-                v ? wanted.add(m.id) : wanted.delete(m.id);
-                on.disabled = !wanted.size;
-              },
-              w.mods.includes(m.id),
+          note(has.length ? 'Extra blocks, tools and machines in this world.' : 'This world has no mods.'),
+          ...has.map(m =>
+            modRow(
+              m,
+              sure(
+                'Remove',
+                () => send({ t: 'worldMods', world: w.id, off: [m.id] }),
+                'Remove it, and what it added?',
+              ),
             ),
           ),
-          more ? el('div', { className: 'btns' }, on) : null,
-          more
-            ? note("It goes into the template and every group's world straight away, when nobody is playing.")
-            : null,
+          el(
+            'div',
+            { className: 'btns' },
+            button(adding ? 'Close' : '+ Add a mod', '', () => {
+              V.addingMod = adding ? null : w.id;
+              draw();
+            }),
+          ),
+          ...(adding
+            ? [
+                ...others.map(m =>
+                  modRow(
+                    m,
+                    button('Add', 'primary', () => {
+                      V.addingMod = null;
+                      send({ t: 'worldMods', world: w.id, mods: [m.id] });
+                    }),
+                  ),
+                ),
+                note(
+                  `${others.length ? '' : 'This world has every mod on the server. '}To put another one on this list, copy its folder into the server's mods folder and restart BlockLab.`,
+                ),
+              ]
+            : []),
+          note("Adding or removing one changes the template and every group's world, when nobody is playing."),
         ),
         del,
       ),
@@ -1873,13 +1882,12 @@ function settingsPage() {
     box(
       'Students',
       note(
-        "What's off here is off in every world. What's on can still be turned off in one world, under its Permissions.",
+        "What's off here is off in every world.",
       ),
       onOff('Make new worlds', 'Never: only owners can make, change or delete a world', false, () => {}, true),
       ...[
         ['tutorial', 'Play the tutorial', "It's in their list of worlds"],
         ['chat', 'Chat', 'With the others in their world'],
-        ['console', 'Use the script console', "In worlds where it's turned on"],
         ['commands', 'Use chat commands', 'The ones each world allows'],
       ].map(([k, label, hint]) =>
         onOff(label, hint, d.students[k], v => {

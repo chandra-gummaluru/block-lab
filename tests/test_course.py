@@ -102,7 +102,7 @@ class CourseTest(unittest.TestCase):
             t='worldSet',
             world=wid,
             hidden=False,
-            rules={**c.rules(wid), 'console': True, 'commands': ['who', 'time']},
+            rules={**c.rules(wid), 'build': False, 'console': True, 'commands': ['who', 'time']},
         )
         ann = self.sign_in_student('ann.lee@mail.utoronto.ca')
         lobby = lambda: self.msg(ann, t='worlds')[-1]['course']
@@ -111,22 +111,23 @@ class CourseTest(unittest.TestCase):
         self.assertIsInstance(self.msg(ann, t='join', world=wid), list)
         p = ann['player']
         self.assertEqual(
-            (p.rules['chat'], p.rules['console'], sorted(p.rules['commands'])), (True, True, ['time', 'who'])
+            (p.rules['chat'], p.rules['console'], sorted(p.rules['commands'])), (True, False, ['time', 'who'])
         )
-        off = {'tutorial': False, 'chat': False, 'console': False, 'commands': False, 'worlds': True}
+        self.assertTrue(p.rules['build'], 'students can always build')
+        off = {'tutorial': False, 'chat': False, 'commands': False, 'worlds': True}
         got = self.msg(boss, t='courseSet', students=off)
-        self.assertEqual(got[-1]['course']['students'], {k: False for k in ('tutorial', 'chat', 'console', 'commands')})
+        self.assertEqual(got[-1]['course']['students'], {k: False for k in ('tutorial', 'chat', 'commands')})
         # at once, for whoever is playing
         self.assertEqual(
             (p.rules['chat'], p.rules['console'], p.rules['commands'], p.rules['build']), (False, False, [], True)
         )
         # and the world's own rules are as they were
-        self.assertEqual((c.rules(wid)['chat'], sorted(c.rules(wid)['commands'])), (True, ['time', 'who']))
+        self.assertEqual(sorted(c.rules(wid)['commands']), ['time', 'who'])
         self.msg(ann, t='leave')
         self.assertFalse(lobby()['tutorial'])
         self.msg(boss, t='courseSet', students={'chat': True})
         self.assertEqual((c.student_rules(wid)['chat'], c.student_rules(wid)['console']), (True, False))
-        self.assertFalse(Course(self.tmp / 'course').student_settings()['console'])
+        self.assertFalse(Course(self.tmp / 'course').student_settings()['commands'])
 
     def test_a_ready_made_world_replaces_the_template(self):
         c = self.course
@@ -659,9 +660,6 @@ class CourseTest(unittest.TestCase):
             self.assertIsInstance(self.msg(owner, t='worldSet', world=wid, rules=bad), str)
         rules = {
             'mode': 'survival',
-            'build': False,
-            'chat': False,
-            'console': False,
             'commands': ['who'],
             'schedule': {
                 'limit': True,
@@ -687,16 +685,12 @@ class CourseTest(unittest.TestCase):
         with mock.patch.object(Course, 'access', return_value=open_now):
             self.msg(ann, t='join', world=wid)
             welcome = next(m for m in ann['out'] if m.get('t') == 'welcome')
-            self.assertEqual((welcome['world']['mode'], welcome['rules']['build']), ('survival', False))
+            self.assertEqual((welcome['world']['mode'], welcome['rules']['build']), ('survival', True))
             r = ann['room']
             p = ann['player']
             # the server holds students to the rules
             r.world.chunk(0, 0)
             ann['out'].clear()
-            r.handle(p, {'t': 'set', 'list': [[0, 70, 0, 'stone', 0]]})
-            self.assertNotEqual(r.world.get_block(0, 70, 0), r.registry.B['stone'])
-            r.handle(p, {'t': 'chat', 'text': 'hello'})
-            self.assertIn('Chat is turned off', ann['out'][-1]['text'])
             r.handle(p, {'t': 'chat', 'text': '/time night'})
             self.assertIn('/time is turned off', ann['out'][-1]['text'])
             r.handle(p, {'t': 'chat', 'text': '/who'})
@@ -706,7 +700,7 @@ class CourseTest(unittest.TestCase):
             self.assertTrue(any(m.get('t') == 'toast' and '1 minute' in m['message'] for m in ann['out']))
         # staff change the rules while she plays: she gets them straight away
         with mock.patch.object(Course, 'access', return_value=open_now):
-            self.msg(owner, t='worldSet', world=wid, rules={'build': True, 'mode': 'creative'})
+            self.msg(owner, t='worldSet', world=wid, rules={'mode': 'creative'})
             self.assertEqual([m for m in ann['out'] if m.get('t') == 'rules'][-1]['mode'], 'creative')
             # what can't be crafted, too, and back to what the world itself says
             for items, now in ((['torch', 'no such "thing"'], ['torch']), (None, [])):

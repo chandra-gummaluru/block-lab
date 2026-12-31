@@ -190,15 +190,30 @@ class ScheduledTest(unittest.TestCase):
         self.assertIn('Someone is in', self.msg(owner, t='worldMods', world=wid, mods=['csc258']))
         self.msg(ann, t='leave')
         out = self.msg(owner, t='worldMods', world=wid, mods=['outpost', 'csc258', 'nonsense'])
-        self.assertIn('Turned on', out[0]['message'])
+        self.assertIn('Added CSC258', out[0]['message'])
         self.assertEqual(c.world_mods(wid), ['csc258'], 'the outpost is in every world')
-        self.assertIn('already on', self.msg(owner, t='worldMods', world=wid, mods=['csc258']))
+        self.assertIn('already has', self.msg(owner, t='worldMods', world=wid, mods=['csc258']))
         self.msg(ann, t='join', world=wid)
         r = ann['room']
         r.world.chunk(0, 0)
         self.assertIn('machines:water_wheel', r.registry.B)
         self.assertIn('outpost:pump', r.registry.B)
         self.assertEqual(r.mods.language['name'], 'MIPS assembly')
+        self.assertEqual(r.world.block_name(1, 41, 1), 'planks', 'their work is kept')
+        # and off again
+        self.assertIn('Someone is in', self.msg(owner, t='worldMods', world=wid, off=['csc258']))
+        self.msg(ann, t='leave')
+        out = self.msg(owner, t='worldMods', world=wid, mods=[], off=['csc258', 'outpost'])
+        self.assertIn('Removed CSC258', out[0]['message'])
+        self.assertEqual(c.world_mods(wid), [])
+        self.assertIn('isn\'t in this world', self.msg(owner, t='worldMods', world=wid, mods=[], off=['csc258']))
+        kept = sorted(f.name for f in (c.world_dir(wid) / 'before-mods').rglob('*.json'))
+        self.assertEqual(kept, ['g01.json', 'template.json'], 'the files are kept as they were')
+        self.msg(ann, t='join', world=wid)
+        r = ann['room']
+        r.world.chunk(0, 0)
+        self.assertNotEqual((r.mods.language or {}).get('name'), 'MIPS assembly')
+        self.assertIn('outpost:pump', r.registry.B)
         self.assertEqual(r.world.block_name(1, 41, 1), 'planks', 'their work is kept')
 
     def test_adding_mountains_and_caves(self):

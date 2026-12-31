@@ -1059,30 +1059,33 @@ class Server:
             return
         if not owner:
             raise CourseError('Only the server owner can do that.')
-        if t == 'worldMods':  # turn mods on in a world, and in every group's copy of it
+        if t == 'worldMods':  # turn mods on or off in a world, and in every group's copy of it
             wid = str(msg.get('world', ''))
             w = c.world(wid)
             available = self.room.mods_on_disk()
             asked = set(msg.get('mods') or []) - {*mods.ORDER, *c.world_mods(wid)}
             want = [m for m in available if m in asked]
-            if not want:
-                raise CourseError('Those mods are already on.')
+            drop = [m for m in c.world_mods(wid) if m in (msg.get('off') or [])]
+            if not want and not drop:
+                raise CourseError('This world already has that mod.' if msg.get('mods') else 'That mod isn\'t in this world.')
             open_ = [(k, r) for k, r in self.rooms.items() if k[0] == wid]
             if any(r.players for _, r in open_):
                 raise CourseError(
-                    f'Someone is in {w.get("title", wid)} right now. Turn mods on when nobody is playing.'
+                    f'Someone is in {w.get("title", wid)} right now. Change its mods when nobody is playing.'
                 )
             for k, r in open_:
                 r.close()
                 self.rooms.pop(k)
-            new = c.turn_on_mods(wid, {m: available[m][1]['version'] for m in want})
-            self.log(f'[course] {s["email"]} turned on {", ".join(new)} in {wid}')
-            send(
-                {
-                    't': 'notice',
-                    'message': f'Turned on {", ".join(available[m][1]["name"] for m in new)}, in the template and every group\'s copy.',
-                }
-            )
+            did = []
+            for how, ids in (
+                ('Added', want and c.turn_on_mods(wid, {m: available[m][1]['version'] for m in want})),
+                ('Removed', drop and c.turn_off_mods(wid, drop)),
+            ):
+                if ids:
+                    self.log(f'[course] {s["email"]} {how.lower()} mods in {wid}: {", ".join(ids)}')
+                    names = ', '.join(available[m][1]['name'] if m in available else m for m in ids)
+                    did.append(f'{how} {names}')
+            send({'t': 'notice', 'message': f'{". ".join(did)}, in the template and every group\'s copy.'})
             send(self.course_lobby(conn))
             return
         # lay mountains and caves over a world's template, and (copies) over the groups that have started

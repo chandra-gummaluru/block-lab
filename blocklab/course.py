@@ -48,16 +48,13 @@ BUILTIN_COMMANDS = {
 }
 DEFAULT_RULES = {
     'mode': None,
-    'build': True,
-    'chat': True,
-    'console': False,
     'commands': ['who'],
     'schedule': {'limit': False, 'sessions': [], 'from': '', 'until': ''},
     'uncraftable': None,  # what can't be crafted, by name (None: what the world itself says)
 }
 # What the whole server lets students do. Off here is off in every world, whatever the world's own rules say. (Making,
 # changing and deleting worlds isn't here: that's never for students.)
-STUDENTS = {'tutorial': True, 'chat': True, 'console': True, 'commands': True}
+STUDENTS = {'tutorial': True, 'chat': True, 'commands': True}
 DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 ITEM_RE = re.compile(r'^[a-z0-9_:-]{1,80}$')
 TIME_RE = re.compile(r'^([01]?\d|2[0-3]):([0-5]\d)$')
@@ -103,9 +100,6 @@ def clean_rules(new, old=None):
         if new['mode'] not in (None, 'creative', 'survival'):
             raise CourseError('Game mode is creative or survival.')
         r['mode'] = new['mode']
-    for k in ('build', 'chat', 'console'):
-        if k in new:
-            r[k] = bool(new[k])
     if 'uncraftable' in new:
         items = new['uncraftable']
         if items is not None:
@@ -815,10 +809,11 @@ class Course:
         return {k: bool(got.get(k, v)) for k, v in STUDENTS.items()}
 
     def student_rules(self, wid):
-        """What students can do in a world: its own rules, less what's turned off for the whole server."""
+        """What students can do in a world: its own rules, less what's turned off for the whole server. They can always
+        build, and never use the script console.
+        """
         r, s = self.rules(wid), self.student_settings()
-        for k in ('chat', 'console'):
-            r[k] = r[k] and s[k]
+        r.update(build=True, chat=s['chat'], console=False)
         if not s['commands']:
             r['commands'] = []
         return r
@@ -970,6 +965,35 @@ class Course:
             os.replace(tmp, f)
         self._mods.pop(wid, None)
         return new
+
+    def turn_off_mods(self, wid, ids):
+        """Turn off mods in a world's template and every group's copy. None of them may be open. What a mod added is gone
+        the next time a file is opened and saved, so the files are kept first, as they were, in before-mods/<date>/.
+        Returns the ones that were on.
+        """
+        self.world(wid)
+        d = self.world_dir(wid)
+        old = [m for m in self.world_mods(wid) if m in ids]
+        keep, n = d / 'before-mods' / time.strftime('%Y%m%d-%H%M%S'), 1
+        while keep.exists():
+            n += 1
+            keep = keep.with_name(f'{time.strftime("%Y%m%d-%H%M%S")}-{n}')
+        change = []
+        for f in (d / 'template.json', *sorted((d / 'copies').glob('*.json'))):
+            data = read_json(f, None)
+            if isinstance(data, dict) and any(m['id'] in ids for m in data.get('mods', [])):
+                to = keep / f.relative_to(d)
+                to.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(f, to)
+                change.append((f, data))
+        # (only once every one of them is kept)
+        for f, data in change:
+            data['mods'] = [m for m in data['mods'] if m['id'] not in ids]
+            tmp = f.with_suffix('.tmp')
+            tmp.write_text(json.dumps(data, separators=(',', ':')), encoding='utf-8')
+            os.replace(tmp, f)
+        self._mods.pop(wid, None)
+        return old
 
     def turn_on_land(self, wid, land, copies=False):
         """Lay a landscape over a world's template, and with copies=True over the copies of groups that have started
