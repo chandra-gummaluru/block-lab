@@ -226,18 +226,12 @@ async function handle(data) {
     case 'give':
       receive(msg);
       break;
-    case 'station':
-      hooks.stationJob?.(msg);
-      break;
     case 'box':
       hooks.boxSlots?.(msg);
       break; // what's in a chest someone has open (ui.js)
     // a chest you broke: what was in it falls out // a furnace or kiln's job (ui.js)
     case 'spill':
       hooks.spill?.(msg);
-      break;
-    case 'stationTaken':
-      hooks.stationTaken?.(msg);
       break;
     case 'rules': // course staff changed what students can do here
       G.rules = msg.rules;

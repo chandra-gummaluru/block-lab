@@ -108,17 +108,6 @@
   </div>
 </div>
 
-<div id="stationScreen" class="screen hidden">
-  <div class="card stationCard">
-    <h2 id="stationTitle">Workstation</h2>
-    <p class="small" id="stationAbout"></p>
-    <div class="rtop"><input id="stationSearch" type="search" placeholder="Search" aria-label="Search what this makes" autocomplete="off">
-      <label class="check"><input type="checkbox" id="stationCan"> Only what I can make now</label></div>
-    <div id="stationJob" class="sjob hidden"></div>
-    <div id="stationList"></div>
-    <div class="btns"><button id="stationClose">Close</button></div>
-  </div>
-</div>
 <div id="invScreen" class="screen hidden">
   <div class="card invCard" id="invCard">
     <div id="boxHead"><h2 id="boxTitle">Chest</h2><button id="boxRecipes" type="button" aria-pressed="false">Recipes</button><button id="boxClose" type="button" class="modWindowX" title="Close (Esc)" aria-label="Close">×</button></div>
@@ -150,6 +139,11 @@
         </div>
       </div>
       <div id="boxWrap" class="panel hidden"><div class="grid" id="boxGrid"></div><p class="small" id="boxNote"></p></div>
+      <div id="stationWrap" class="panel hidden">
+        <div class="rtop"><input id="stationSearch" type="search" placeholder="Search" aria-label="Search what this makes" autocomplete="off">
+          <label class="check"><input type="checkbox" id="stationCan"> Only what I can make now</label></div>
+        <div id="stationList"></div>
+      </div>
       <div id="craftWrap" class="panel">
         <div class="craftRow"><div class="grid" id="craftGrid"></div><div class="arrow">→</div><div class="slot" id="craftOut" data-c="out"></div></div></div>
       <div id="packWrap" class="panel pack">

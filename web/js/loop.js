@@ -50,7 +50,6 @@ let titleView = false;
 const simActive = () =>
   G.state === 'playing' ||
   G.state === 'inventory' ||
-  G.state === 'station' ||
   G.state === 'console' ||
   G.state === 'chat' ||
   G.state === 'dialog';

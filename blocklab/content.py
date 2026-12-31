@@ -643,8 +643,10 @@ class _Gen:
             hardness=3,
             tool='pickaxe',
             tier=1,
-            station='kiln',
             light=0,
+            container=7,
+            layout=kitchen.melting(),
+            cooker={'station': 'kiln', 'on': 'kiln', 'off': 'kiln', 'melts': True},
         )
         self.block(
             'furnace',
@@ -653,7 +655,9 @@ class _Gen:
             hardness=3.5,
             tool='pickaxe',
             tier=1,
-            station='furnace',
+            container=7,
+            layout=kitchen.melting(),
+            cooker={'station': 'furnace', 'on': 'furnace', 'off': 'furnace', 'melts': True},
         )
         self.block(
             'dye_vat',
@@ -792,7 +796,7 @@ class _Gen:
         }
         self.block('bricks', 'Bricks', brick, hardness=2, tool='pickaxe', tier=1)
         self.recipe('kiln', [('clay', 1), ('fuel', 1)], 'bricks', 1, time=12)
-        self.recipe('kiln', [('clay', 1), ('fuel', 1)], 'terracotta', 1, time=12)
+        self.recipe('kiln', [('clay', 1), ('sand', 1), ('fuel', 1)], 'terracotta', 1, time=12)
         for b, disp in (('brick', 'Brick'),):
             kw = dict(hardness=2, tool='pickaxe', tier=1)
             self.block('brick_slab', 'Brick Slab', brick, shape='slab', **kw)
@@ -1768,7 +1772,7 @@ STATIONS = {
     ),
     'kiln': (
         'Kiln',
-        'Fires clay into bricks and terracotta, burns limestone into lime and cement, and wood into charcoal. Needs fuel (coal or charcoal) and time.',
+        'Fires clay into bricks, and clay with sand into terracotta, burns limestone into lime and cement, and wood into charcoal. Needs fuel (coal or charcoal) and time.',
     ),
     'furnace': (
         'Furnace',

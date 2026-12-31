@@ -67,14 +67,14 @@ class BuiltIn(unittest.TestCase):
         # a furnace is the server's
         r.world.chunk(0, 0)
         r.handle(p, {'t': 'set', 'list': [[2, 41, 2, 'furnace', 0]]})
-        rec = next(q for q in r.registry.recipes if q['out'][0] == 'glass' and q.get('time'))
-        ask = {'t': 'stationStart', 'at': [2, 41, 2], 'out': 'glass', 'in': rec['in'], 'batches': 1}
-        r.handle(p, ask)
-        self.assertEqual(r.world.jobs, {})
+        slots = [{'item': 'sand', 'count': 2}, *[None] * 5, {'item': 'coal', 'count': 1}]
+        r.handle(p, {'t': 'boxSet', 'at': [2, 41, 2], 'slots': slots})
+        r.handle(p, {'t': 'boxTurn', 'at': [2, 41, 2]})
+        self.assertFalse(r.world.jobs['2,41,2']['on'])
         # staff's list for a course's world comes before the world's own
         r.uncraftable_here = []
-        r.handle(p, ask)
-        self.assertEqual(len(r.world.jobs), 1)
+        r.handle(p, {'t': 'boxTurn', 'at': [2, 41, 2]})
+        self.assertTrue(r.world.jobs['2,41,2']['on'])
         # the world of the labs has one: what the plane brought
         d = json.loads((ROOT / 'sites' / 'wired-to-survive-hut.json').read_text())
         for item in ('outpost:fabricator', 'power:generator', 'lantern'):

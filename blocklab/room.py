@@ -490,8 +490,6 @@ class Room:
                 self.clock()
                 if len(self.players) > 1:
                     self.system_chat(f'{p.name} slept through the night')
-        elif t in ('stationGet', 'stationStart', 'stationTake'):
-            self.station_msg(p, t, msg)
         elif t == 'sign':  # someone wrote on a sign
             if p.rules and not p.rules.get('build', True):
                 return
@@ -901,60 +899,10 @@ class Room:
             if p.box == at:
                 p.send(msg)
 
-    # ----- furnaces and kilns: jobs that take time and go on while nobody is watching -----
-    def station_msg(self, p, t, msg):
-        try:
-            x, y, z = (int(v) for v in msg.get('at'))
-        except (TypeError, ValueError):
-            return
-        w, key = self.world, f'{x},{y},{z}'
-        if not 0 <= y < HEIGHT:
-            return
-        w.chunk(x >> 4, z >> 4)
-        station = self.registry.blocks[w.get_block(x, y, z)].station
-        if not station:
-            return
-        job = w.jobs.get(key)
-        if t == 'stationStart' and job is None:
-            out, ins, n = msg.get('out'), msg.get('in'), msg.get('batches', 1)
-            if not isinstance(n, int) or not 1 <= n <= 64:
-                return
-            rec = next(
-                (
-                    r
-                    for r in self.registry.recipes
-                    if r.get('station') == station
-                    and r.get('time')
-                    and r['out'][0] == out
-                    and [list(i) for i in r['in']] == ins
-                    and out not in self.uncraftable()
-                ),
-                None,
-            )
-            if rec is None:
-                return
-            job = w.jobs[key] = {
-                'out': [rec['out'][0], rec['out'][1] * n],
-                'start': w.tick_count,
-                'dur': int(rec['time'] * 20 * n),
-            }
-            self.dirty = True
-        elif t == 'stationTake' and job and w.tick_count - job['start'] >= job['dur']:
-            del w.jobs[key]
-            self.dirty = True
-            p.send({'t': 'stationTaken', 'at': [x, y, z], 'out': job['out']})
-            job = None
-        else:
-            p.send({'t': 'station', 'at': [x, y, z], 'job': job, 'now': w.tick_count})
-            return
-        self.broadcast({'t': 'station', 'at': [x, y, z], 'job': job, 'now': w.tick_count})
-
     # ----- sending -----
     def _on_block(self, x, y, z, old, new, meta, cause):
         reg = self.registry
-        if self.world.jobs and reg.blocks[old].station and reg.blocks[new].station != reg.blocks[old].station:
-            self.world.jobs.pop(f'{x},{y},{z}', None)  # breaking a furnace loses what was in it
-        elif (
+        if (
             self.world.jobs
             and reg.blocks[old].extra.get('cooker')
             and reg.blocks[new].extra.get('cooker') != reg.blocks[old].extra['cooker']

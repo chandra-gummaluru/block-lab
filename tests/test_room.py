@@ -251,44 +251,23 @@ class RoomTest(unittest.TestCase):
         s.room.tick()  # nothing open: nothing happens
         self.assertTrue((self.dir / 'A.json').exists())
 
-    def test_furnace_jobs_take_time_and_are_saved(self):
+    def test_a_furnace_from_before_it_had_slots(self):
+        """What it was making is done, and in it."""
         r = self.room()
         r.open('w', create={'seed': 7, 'settings': {'worldType': 'flat'}})
         a = Inbox()
         pa = r.join('Ada', a)
         r.world.chunk(0, 0)
-        r.handle(pa, {'t': 'set', 'list': [[2, 41, 2, 'furnace', 0], [4, 41, 2, 'anvil', 0]]})
-        ins = [['raw_copper', 1], ['fuel', 1]]
-        r.handle(pa, {'t': 'stationStart', 'at': [4, 41, 2], 'out': 'copper_ingot', 'in': ins, 'batches': 1})
-        self.assertNotIn('4,41,2', r.world.jobs, 'the anvil is instant: no jobs')
-        r.handle(
-            pa, {'t': 'stationStart', 'at': [2, 41, 2], 'out': 'copper_ingot', 'in': [['raw_copper', 1]], 'batches': 1}
-        )
-        self.assertFalse(r.world.jobs, 'not a real recipe')
-        r.handle(pa, {'t': 'stationStart', 'at': [2, 41, 2], 'out': 'copper_ingot', 'in': ins, 'batches': 3})
-        job = r.world.jobs['2,41,2']
-        self.assertEqual((job['out'], job['dur']), (['copper_ingot', 3], 3 * 10 * 20))
-        r.handle(pa, {'t': 'stationTake', 'at': [2, 41, 2]})
-        self.assertIsNone(a.last('stationTaken'), 'not ready yet')
-        self.assertEqual(a.last('station')['job']['out'], ['copper_ingot', 3])
+        r.handle(pa, {'t': 'set', 'list': [[2, 41, 2, 'furnace', 0]]})
+        r.world.jobs['2,41,2'] = {'out': ['copper_ingot', 3], 'start': 0, 'dur': 600}
         r.save()
         r2 = self.room()
         r2.open('w')
-        self.assertEqual(r2.world.jobs['2,41,2']['out'], ['copper_ingot', 3], 'kept with the world')
         b = Inbox()
         pb = r2.join('Ada', b)
-        r2.world.tick_count += 600
-        r2.handle(pb, {'t': 'stationTake', 'at': [2, 41, 2]})
-        self.assertEqual(b.last('stationTaken')['out'], ['copper_ingot', 3])
-        self.assertFalse(r2.world.jobs)
-        # breaking a furnace loses what was in it
-        r2.handle(
-            pb, {'t': 'stationStart', 'at': [2, 41, 2], 'out': 'glass', 'in': [['sand', 2], ['fuel', 1]], 'batches': 1}
-        )
-        self.assertTrue(r2.world.jobs)
-        r2.world.chunk(0, 0)
-        r2.handle(pb, {'t': 'set', 'list': [[2, 41, 2, 'air', 0]]})
-        self.assertFalse(r2.world.jobs)
+        r2.handle(pb, {'t': 'boxGet', 'at': [2, 41, 2]})
+        self.assertEqual(b.last('box')['slots'][3], {'item': 'copper_ingot', 'count': 3})
+        self.assertEqual(b.last('box')['note']['text'], 'Done')
 
     def test_chests_keep_things_and_spill_when_broken(self):
         r = self.room()

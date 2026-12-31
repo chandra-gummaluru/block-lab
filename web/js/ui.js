@@ -279,6 +279,9 @@ $('palSearch').oninput = filterPalette;
 let boxAt = null;
 let boxRules = null;
 
+/** The boxes of every world are the server's; in the tutorial they're its own (tutorial.js). */
+const tell = msg => (G.away ? hooks.boxAway(msg) : send(msg));
+
 const boxTakes = (i, item) => {
   const r = boxRules?.[i];
   return !r || (!r.out && (!r.only || new RegExp(r.only).test(item)));
@@ -312,7 +315,7 @@ function layBox(def) {
         b.innerHTML = '<i></i>';
         d.insertAdjacentHTML('beforeend', '<span>Off</span>');
       } else b.textContent = g.act;
-      b.onclick = () => send({ t: 'boxTurn', at: boxAt });
+      b.onclick = () => tell({ t: 'boxTurn', at: boxAt });
       continue;
     }
     if (g === 'arrow') {
@@ -377,8 +380,9 @@ export function openBox(at, def) {
   $('boxTitle').textContent = def.display;
   boxSays(null);
   layBox(def);
-  send({ t: 'boxGet', at });
+  // (first the window, so that what's in it has somewhere to go)
   openInventory(0, true);
+  tell({ t: 'boxGet', at });
 }
 
 hooks.openBox = openBox;
@@ -396,28 +400,32 @@ hooks.spill = msg => {
 };
 
 const boxSave = () => {
-  if (boxAt) send({ t: 'boxSet', at: boxAt, slots: G.box });
+  if (boxAt) tell({ t: 'boxSet', at: boxAt, slots: G.box });
 };
 
-export function openInventory(size, box = false) {
+/** size: of the crafting grid. box: with a box open (openBox). bench: at a workbench (openStation). */
+export function openInventory(size, box = false, bench = null) {
   if (!box) {
     boxAt = null;
     G.box = null;
   }
+  station = bench;
+  G.station = bench;
   $('boxWrap').classList.toggle('hidden', !box);
+  $('stationWrap').classList.toggle('hidden', !bench);
   G.craftSize = size;
   G.craft = new Array(size * size).fill(null);
   G.state = 'inventory';
   mouse.left = mouse.right = false;
   keys.clear();
   if (document.pointerLockElement) document.exitPointerLock();
-  const win = !!size || box;
+  const win = !!size || box || !!bench;
   $('invCard').classList.toggle('boxed', win);
   $('boxRecipes').classList.toggle('hidden', !size);
   if (size) $('boxTitle').textContent = 'Crafting table';
   // the inventory (E) has no crafting: that happens at a crafting table
   $('craftWrap').classList.toggle('hidden', !size);
-  $('equipWrap').classList.toggle('hidden', !!size || box);
+  $('equipWrap').classList.toggle('hidden', win);
   const cg = $('craftGrid');
   cg.style.gridTemplateColumns = `repeat(${size},var(--slot))`;
   makeSlots(cg, size * size, 'craft');
@@ -430,6 +438,7 @@ export function openInventory(size, box = false) {
   invTab(creative ? 'palette' : 'items');
   $('invScreen').classList.remove('hidden');
   renderInv();
+  if (bench) renderStation();
 }
 
 function closeInventory() {
@@ -440,9 +449,11 @@ function closeInventory() {
   G.craft = [];
   $('invScreen').classList.add('hidden');
   $('cursorStack').innerHTML = '';
+  station = null;
+  G.station = null;
   if (boxAt) {
     boxSave();
-    send({ t: 'boxShut', at: boxAt });
+    tell({ t: 'boxShut', at: boxAt });
     boxAt = null;
     G.box = null;
   }
@@ -584,14 +595,16 @@ function clickSlot(arr, i, button, shift) {
     if (arr === G.inv && G.box) {
       // shift-click moves things between you and an open chest
       const max = stackMax(s.item);
-      for (let j = 0; j < G.box.length && s.count; j++) {
+      const slots = [...G.box.keys()].sort((a, b) => !!boxRules?.[b]?.first - !!boxRules?.[a]?.first);
+      for (const j of slots) {
+        if (!s.count) break;
         const t = G.box[j];
         if (t && t.item === s.item && t.count < max && boxTakes(j, s.item)) {
           pour(s, t, Math.min(s.count, max - t.count));
         }
       }
-      for (let j = 0; j < G.box.length && s.count; j++)
-        if (!G.box[j] && boxTakes(j, s.item)) {
+      for (const j of slots)
+        if (s.count && !G.box[j] && boxTakes(j, s.item)) {
           G.box[j] = { ...s };
           s.count = 0;
         }
@@ -781,7 +794,6 @@ export function showScreen(id) {
     'pause',
     'dead',
     'invScreen',
-    'stationScreen',
     'worldFile',
     'modsScreen',
   ])
@@ -1070,14 +1082,9 @@ export function recipesChanged() {
   recipesBuilt = false;
 }
 
-// ----- workstations: right-click a sawbench, mason's bench, kiln, furnace or dye vat to make what it makes -----
-
-// job: what this furnace or kiln is making
+// ----- workstations: right-click a sawbench, mason's bench, carpenter's bench, anvil, quern or dye vat to make what
+// it makes. (A furnace or a kiln is a box with slots: kitchen.py) -----
 let station = null;
-let stationAt = null;
-let job = null;
-let jobSeen = 0;
-let jobTimer = 0;
 
 const haveCount = name => {
   let n = 0;
@@ -1105,81 +1112,12 @@ function takeItems(name, n) {
 
 const batches = r => (G.mode === 'creative' ? 64 : Math.min(...r.in.map(([it, n]) => Math.floor(haveCount(it) / n))));
 
-const ask = m => (G.away ? hooks.furnace(m) : send(m));
-
-export function openStation(id, at) {
-  station = id;
-  stationAt = at || null;
-  job = null;
-  if (stationAt) ask({ t: 'stationGet', at: stationAt });
-  clearInterval(jobTimer);
-  jobTimer = setInterval(showJob, 250);
+export function openStation(id) {
   const info = STATIONS[id] || { name: id, about: '' };
-  $('stationTitle').textContent = info.name;
-  $('stationAbout').textContent = info.about + (G.mode === 'creative' ? ' (Creative: nothing is used up.)' : '');
+  $('boxTitle').textContent = info.name;
   $('stationSearch').value = '';
-  G.state = 'station';
-  mouse.left = mouse.right = false;
-  keys.clear();
-  if (document.pointerLockElement) document.exitPointerLock();
-  showScreen('stationScreen');
-  renderStation();
+  openInventory(0, false, id);
 }
-
-function closeStation() {
-  $('stationScreen').classList.add('hidden');
-  station = null;
-  clearInterval(jobTimer);
-  G.state = 'playing';
-  G.invDirty = true;
-  lockPointer();
-}
-
-// Ticks since the server said where the job was, counted on our own clock (20 a second).
-const jobTicks = () => (job ? job.now + (performance.now() - jobSeen) / 50 - job.start : 0);
-
-function showJob() {
-  const el = $('stationJob');
-  if (!station) return;
-  el.classList.toggle('hidden', !job);
-  if (!job) return;
-  const [out, n] = job.out;
-  const left = Math.max(0, Math.ceil((job.dur - jobTicks()) / 20));
-  const done = left <= 0;
-  const pct = Math.min(100, (jobTicks() / job.dur) * 100);
-  el.classList.toggle('done', done);
-  const html =
-    `<img alt="" src="${icon(out)}"><div class="what"><b>${n} ${esc(itemName(out))}</b> <span class="small">${done ? 'ready' : `${left} s left`}</span><div class="bar"><i style="width:${pct.toFixed(1)}%"></i></div></div>` +
-    (done ? '<button class="primary" id="jobTake">Take</button>' : '');
-  if (el.dataset.html !== html) {
-    el.innerHTML = html;
-    el.dataset.html = html;
-  }
-}
-
-hooks.stationJob = msg => {
-  if (!stationAt || msg.at.join() !== stationAt.join()) return;
-  const had = !!job;
-  job = msg.job ? { ...msg.job, now: msg.now } : null;
-  jobSeen = performance.now();
-  showJob();
-  if (had !== !!job) renderStation();
-};
-
-hooks.stationTaken = msg => {
-  const [it, n] = msg.out;
-  if (!addItem(it, n)) toast(`Took ${n} ${itemName(it)}`);
-  renderStation();
-};
-
-$('stationJob').addEventListener('click', e => {
-  if (e.target.id !== 'jobTake' || !stationAt || !job) return;
-  if (!canAdd(job.out[0], job.out[1])) {
-    toast('Make room first: ' + (packSlots() ? 'your backpack is full' : 'your hotbar is full'));
-    return;
-  }
-  ask({ t: 'stationTake', at: stationAt });
-});
 
 function renderStation() {
   if (!station) return;
@@ -1217,11 +1155,8 @@ function renderStation() {
                 return `<i class="${short ? 'short' : ''}" title="${esc(itemName(it))}: you have ${haveCount(it)}"><img alt="${esc(itemName(it))}" ${ingIcon(it)}><b>${n}</b></i>`;
               })
               .join('');
-            const timed = r.time && G.mode !== 'creative' && stationAt;
-            const ok = can && !(timed && job);
-            const verb = timed ? 'Start' : 'Make';
-            return `<div class="rbody"><span class="ins">${ins}</span><span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(out)}">${r.out[1] > 1 ? '×' + r.out[1] : ''}${r.time ? `<span class="secs" title="Time for one batch">${r.time} s</span>` : ''}${r.back ? `<span class="secs" title="You get this back">+ <img alt="${esc(itemName(r.back[0]))}" src="${icon(r.back[0])}" style="width:16px;height:16px;vertical-align:middle"></span>` : ''}</span>
-        <span class="make"><button class="primary" data-make="${i}" data-n="1"${ok ? '' : ' disabled'}${timed && job ? ' title="This one is busy: take what it made first"' : ''}>${verb}</button>${ok && can > 1 ? `<button data-make="${i}" data-n="${Math.min(can, 16)}">×${Math.min(can, 16)}</button>` : ''}</span></div>`;
+            return `<div class="rbody"><span class="ins">${ins}</span><span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(out)}">${r.out[1] > 1 ? '×' + r.out[1] : ''}${r.back ? `<span class="secs" title="You get this back">+ <img alt="${esc(itemName(r.back[0]))}" src="${icon(r.back[0])}" style="width:16px;height:16px;vertical-align:middle"></span>` : ''}</span>
+        <span class="make"><button class="primary" data-make="${i}" data-n="1"${can ? '' : ' disabled'}>Make</button>${can > 1 ? `<button data-make="${i}" data-n="${Math.min(can, 16)}">×${Math.min(can, 16)}</button>` : ''}</span></div>`;
           })
           .join('<div class="or">or</div>');
         return `<div class="rcard scard${can ? '' : ' cant'}"><div class="rhead"><span class="rname">${esc(itemName(out))}</span></div>${rows}</div>`;
@@ -1235,15 +1170,6 @@ $('stationList').addEventListener('click', e => {
   const r = RECIPES[+b.dataset.make];
   if (!hooks.may('craft', r.out[0])) return;
   let n = Math.min(+b.dataset.n, batches(r));
-  if (r.time && G.mode !== 'creative' && stationAt) {
-    // fired or smelted: the items go in, and it takes time
-    if (job || n < 1) return;
-    for (const [it, k] of r.in) takeItems(it, k * n);
-    if (r.back) addItem(r.back[0], r.back[1] * n); // the flask or pail the water or milk came in
-    ask({ t: 'stationStart', at: stationAt, out: r.out[0], in: r.in, batches: n, makes: r.out[1] * n, time: r.time * n });
-    toast(`${STATIONS[station]?.name || 'It'} is making ${r.out[1] * n} ${itemName(r.out[0])}`);
-    return;
-  }
   let made = 0;
   for (; n > 0; n--) {
     if (!canAdd(r.out[0], r.out[1])) {
@@ -1257,12 +1183,12 @@ $('stationList').addEventListener('click', e => {
   }
   if (made) hooks.hear('place', null, /anvil/.test(station) ? 'metal' : 'wood');
   if (made) toast(`Made ${made} ${itemName(r.out[0])}`);
+  renderInv();
   renderStation();
 });
 
 $('stationSearch').oninput = renderStation;
 $('stationCan').onchange = renderStation;
-$('stationClose').onclick = () => closeStation();
 hooks.openStation = openStation;
 
 $('respawnBtn').onclick = () => {
@@ -1386,15 +1312,10 @@ addEventListener('keydown', e => {
   } else if (
     G.state === 'inventory' &&
     e.code === 'KeyE' &&
-    ['recipeSearch', 'palSearch'].includes(document.activeElement?.id)
+    ['recipeSearch', 'palSearch', 'stationSearch'].includes(document.activeElement?.id)
   ) {
     /* typing a search */
-  } else if (
-    G.state === 'station' &&
-    (e.code === 'Escape' || (e.code === 'KeyE' && document.activeElement?.id !== 'stationSearch'))
-  )
-    closeStation();
-  else if (G.state === 'inventory' && (e.code === 'KeyE' || e.code === 'Escape')) closeInventory();
+  } else if (G.state === 'inventory' && (e.code === 'KeyE' || e.code === 'Escape')) closeInventory();
   else if (G.state === 'console' && e.code === 'Escape') {
     e.preventDefault();
     closeConsole();

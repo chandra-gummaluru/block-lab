@@ -18,13 +18,13 @@ forms, their textures and their recipes.
 
 ## Workstations
 
-Each workstation makes its own kind of thing. Right-click one to see what it can make from what you're carrying.
+Each workstation makes its own kind of thing. Right-click one to see what it can make from what you're carrying, with your inventory under it.
 
 | Workstation | Made from | Makes |
 |---|---|---|
 | Sawbench | planks, sticks | planks from logs (6 per log), slabs, stairs, sticks, carpets |
 | Mason's bench | cobblestone, planks | polished stone, bricks, slabs, stairs and walls of every rock; glass panes; concrete |
-| Kiln | clay | bricks and terracotta from clay; quicklime and cement from limestone; stone from rubble; charcoal from logs |
+| Kiln | clay | bricks from clay, and terracotta from clay and sand; quicklime and cement from limestone; stone from rubble; charcoal from logs |
 | Furnace | cobblestone | glass from sand; metal from ore; bronze, brass, steel and solder; stained glass |
 | Carpenter's bench | planks, sticks | doors, trapdoors, fences, gates, tables, chairs, benches, shelves and chests in every wood; bookshelves, ladders, signs, name plates, barrels, beds, armchairs, potted plants, pictures, maps, and the decorations below |
 | Quern | cobblestone, a stick | flour, rye flour, cornmeal, rolled oats, pearl barley; sunflower and linseed oil |
@@ -42,10 +42,9 @@ A **pressure plate** (2 cobblestone) opens the doors beside it while somebody st
 
 Pliers (3 iron ingots and 2 sticks, crafted by hand on a 3 x 3 grid) are the only thing that takes out wires, circuit parts, pipes and machines with pins.
 
-The kiln and furnace burn **fuel** (coal, or charcoal made in the kiln) and take **time**: the screen shows how long one
-batch takes. Press Start and the items go in; you can walk away, and when it's done anyone can open it and Take what
-it made. Each one does one job at a time. Jobs are saved with the world, and breaking the furnace loses what was in it.
-In creative mode they work instantly.
+The kiln and the furnace have slots too, with no card: what you put in them says what they make. They burn **fuel** (coal, or charcoal made in the
+kiln), a piece for each batch, and take **time**. A batch is 8 pieces of ore if there are 8 in it, or 1. A dial turns them on, and they go on until
+there's nothing left to make or no fuel, even with nobody watching. What's in them is saved with the world, and falls out when they're broken.
 
 ## Metals
 

@@ -530,9 +530,9 @@ These are the things that you are most likely to want from them:
 
 ## Furnaces and Metal
 
-A furnace turns ore into metal, and sand into glass. Have the ore and some fuel in your inventory, right-click the furnace, and choose what to make. It takes a few seconds.
+A furnace turns ore into metal, and sand into glass. Right-click it and put the ore in the slots at the top, and coal or charcoal in the slot underneath. Then turn the dial. After a few seconds the metal comes out on the right. The furnace carries on until it runs out of ore or fuel, so you can leave it and come back.
 
-One piece of fuel can melt a single piece of ore, or 8 pieces at once. It pays to save up your ore until you have 8, so that you don't waste coal. If you have no coal at all, a kiln will turn 2 logs into 2 pieces of charcoal, which burn just as well, and it needs no fuel of its own to do it. The kiln is also where you fire clay into bricks.
+One piece of fuel can melt a single piece of ore, or 8 pieces at once. It pays to save up your ore until you have 8, so that you don't waste coal. If you have no coal at all, a kiln will turn 2 logs into 2 pieces of charcoal, which burn just as well, and it needs no fuel of its own to do it. It works in the same way as the furnace. The kiln is also where you fire clay into bricks.
 
 Some metals are made by melting others together:
 

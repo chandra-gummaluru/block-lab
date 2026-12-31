@@ -289,7 +289,7 @@ function useItem() {
     }
     // a workstation: its screen (ui.js)
     if (def.station && !G.control) {
-      hooks.openStation?.(def.station, [G.target.x, G.target.y, G.target.z]);
+      hooks.openStation?.(def.station);
       return;
     }
     const { x: tx, y: ty, z: tz } = G.target;

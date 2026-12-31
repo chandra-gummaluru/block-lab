@@ -15,16 +15,18 @@ import {
   BLOCKS,
   CROSS,
   ITEMS,
+  RECIPES,
   SOLID,
   biomeAtPos,
   getBlock,
   getChunk,
   getMeta,
+  fits,
   hooks,
   setBlock,
   settings,
 } from './engine.js';
-import { AREAS, CAMP, SPOTS, START, indoors, within } from './meadow.js';
+import { AREAS, CAMP, SPOTS, START, inHut, indoors, within } from './meadow.js';
 import { animals, spawnAnimal } from './animals.js';
 import { isNight } from './interaction.js';
 import { on as when } from './scripting.js';
@@ -39,7 +41,7 @@ import { ask } from './mods.js';
 import { icon } from './icons.js';
 
 const survival = () => G.mode === 'survival';
-const inPack = () => G.state === 'inventory' && !G.craftSize && !G.box;
+const inPack = () => G.state === 'inventory' && !G.craftSize && !G.box && !G.station;
 /** How many of these there are in the pack, on the mouse and in the crafting grid. */
 const count = test =>
   [...G.inv, G.cursor, ...(G.craft || [])].reduce((n, s) => n + (s && test(s.item) ? s.count : 0), 0);
@@ -72,7 +74,7 @@ const burn = () => {
 
 // the animals a step is about: { a, kind, home, r, fed }. They stay near their place
 let herd = [];
-const jobs = new Map(); // what its furnaces are making (see hooks.furnace)
+const boxes = new Map(); // what's in its furnaces and chests (see hooks.boxAway)
 
 function beast(kind, [x, y, z], r) {
   const a = spawnAnimal(kind, x + 0.5, y, z + 0.5, biomeAtPos(x, z).key, { seed: x * 31 + z });
@@ -86,6 +88,13 @@ const whereIs = (kind, test = () => true) => {
 const fed = () => herd.filter(h => h.fed).length;
 
 when('tick', () => {
+  // no animal comes in at the hut's door: shut in with them, it would stand on the bed
+  if (on())
+    for (const a of animals)
+      if (inHut(a.pos)) {
+        a.pos.x = SPOTS.door[0][0] - 0.6;
+        a.targetYaw = Math.PI / 2;
+      }
   if (!herd.length) return;
   herd = herd.filter(h => animals.includes(h.a));
   for (const { a, home, r } of herd) {
@@ -118,6 +127,7 @@ const need = (test, n, item) => {
   gifts.push({ item, n: k, t: performance.now(), now: true });
 };
 
+const has = (b, item) => !!b?.slots.some(s => s?.item === item);
 const isHoe = n => ITEMS[n]?.tool?.type === 'hoe';
 const isDoor = n => /_door$/.test(n);
 const doorIs = open => isDoor(nameAt(SPOTS.door[0])) && !!(getMeta(...SPOTS.door[0]) & 4) === open;
@@ -271,7 +281,7 @@ const PARTS = [
       {
         text: 'Open the crafting table',
         keys: ['right'],
-        more: 'Somebody camped here before you and left their workbenches. In a world of your own, you start with a crafting table.',
+        more: 'You make most things on one of these. In other worlds, you start with one in your inventory.',
         table: true,
         mark: SPOTS.table,
         done: () => G.state === 'inventory' && G.craftSize === 3,
@@ -327,7 +337,7 @@ const PARTS = [
         inside: 'pack',
         pack: true,
         area: 'camp',
-        more: "It was left at the camp too. Hold Shift and click it: it gives you 27 more squares. You'd make one from plant fibre and wool",
+        more: 'Hold Shift and click it to wear it. It gives you 27 more squares to carry things in. In other worlds, you make one from plant fibre and wool',
         fix: () => {
           if (!G.equip.back) need(is('backpack'), 1, 'backpack');
         },
@@ -402,16 +412,20 @@ const PARTS = [
         keys: ['left'],
         inside: 'furnace',
         use: t => !!t && same(cell(t), SPOTS.furnace),
-        make: is('iron_ingot'),
         mark: SPOTS.furnace,
-        more: () =>
-          jobs.size
-            ? 'It takes ten seconds. Then take it out'
-            : 'Press Start by the iron ingot. The ore and a piece of coal go in together. To make a furnace, you need eight cobblestone',
+        show: '#boxWrap',
+        more: () => {
+          const b = boxes.get(SPOTS.furnace.join());
+          if (b?.slots.some(s => s?.item === 'iron_ingot')) return 'Hold Shift and click the ingot to take it';
+          if (b?.on) return 'It takes ten seconds. The arrow shows how far it is';
+          if (b && has(b, 'raw_iron') && has(b, 'coal')) return 'Turn the dial to start it';
+          return 'Hold Shift and click the iron, then the coal: the iron goes at the top and the coal at the bottom. In other worlds, you make a furnace from eight cobblestone';
+        },
         fix: () => {
-          if (jobs.size || count(is('iron_ingot'))) return;
-          need(is('raw_iron'), 1, 'raw_iron');
-          need(is('coal'), 1, 'coal');
+          const b = boxes.get(SPOTS.furnace.join());
+          if (b?.on || has(b, 'iron_ingot') || count(is('iron_ingot'))) return;
+          if (!has(b, 'raw_iron')) need(is('raw_iron'), 1, 'raw_iron');
+          if (!has(b, 'coal')) need(is('coal'), 1, 'coal');
         },
         done: () => count(is('iron_ingot')) > 0,
       },
@@ -420,7 +434,7 @@ const PARTS = [
         'anvil',
         'Hammer the iron into rods',
         is('iron_rod'),
-        'Iron is worked at an anvil. Press Make by the iron rod. An anvil of your own takes seven ingots',
+        'Iron is worked at an anvil. Press Make by the iron rod. In other worlds, you make an anvil from seven ingots',
         [[is('iron_ingot'), 1, 'iron_ingot']],
       ),
       bench(
@@ -783,7 +797,7 @@ const PARTS = [
         'bench',
         'Make a door',
         isDoor,
-        "Type door in the search box, and press Make by the oak door. It takes six planks and two of your nails. A carpenter's bench of your own takes four planks and four sticks",
+        "Type door in the search box, and press Make by the oak door. It takes six planks and two of your nails. In other worlds, you make a carpenter's bench from four planks and four sticks",
         [
           [isPlank, 6, 'planks'],
           [is('iron_nails'), 2, 'iron_nails'],
@@ -793,7 +807,7 @@ const PARTS = [
       {
         text: 'Fill the gaps in the hut',
         keys: ['right'],
-        more: "Somebody left this one unfinished. With no hut, dig into a hillside: that's three walls and a roof for nothing.",
+        more: "Put planks in the marked spots to finish the wall. In other worlds, you can also dig into a hillside: that's three walls and a roof for nothing.",
         sky: ['cloudy', 0.8],
         time: 0.42,
         spots: () => SPOTS.gaps.filter(p => !getBlock(...p)),
@@ -860,7 +874,7 @@ const PARTS = [
       {
         text: 'Sleep until morning',
         keys: ['right'],
-        more: "Somebody left a bedroll in here. To make one, you need three wool. Sleep fills your energy, and it's where you wake up if you die.",
+        more: "Use the bedroll. In other worlds, you make one from three wool. Sleep fills your energy, and it's where you wake up if you die.",
         mark: SPOTS.bed,
         start: () => {
           if (!isNight()) G.dayTime = 0.6;
@@ -955,7 +969,10 @@ const on = () => at >= 0;
 const next = () => steps[n];
 const REOPEN = { pack: ['E'] };
 const open = name =>
-  name === 'pack' ? inPack() : name === 'table' ? G.state === 'inventory' && G.craftSize === 3 : G.state === 'station';
+  name === 'pack'
+    ? inPack()
+    : G.state === 'inventory' &&
+      (name === 'table' ? G.craftSize === 3 : name === 'furnace' ? !!G.box && G.boxName === 'furnace' : !!G.station);
 const fresh = () => ({ since: performance.now(), turned: 0, walked: 0, ran: 0, out: [] });
 
 function step(i, k) {
@@ -1033,7 +1050,7 @@ hooks.startTutorial = async () => {
   tip = null;
   can = new Set();
   herd = [];
-  jobs.clear();
+  boxes.clear();
   gifts = [];
   been = true;
   await stepOut(CAMP, START);
@@ -1055,7 +1072,7 @@ async function finish() {
   if (G.state === 'playing') setWeather('clear');
   const r = await ask('tutorial', {
     title: "That's the tutorial",
-    text: "You've lasted a day and a night: water, fire, food, animals, tools, and a roof over your head. In a world of your own nobody has left you any workbenches, so make those next: a furnace, a carpenter's bench, and an anvil once you have seven iron ingots. The Survival Guide has every recipe and number when you need one: press B to read it. Q drops what you're holding, and T is for talking to the others in your world.",
+    text: "You've lasted a day and a night: water, fire, food, animals, tools, and a roof over your head. In other worlds, you make the workbenches yourself: a furnace, a carpenter's bench, and an anvil once you have seven iron ingots. The Survival Guide has every recipe and number when you need one: press B to read it. Q drops what you're holding, and T is for talking to the others in your world.",
     buttons: ['Leave', 'Stay a while'],
   });
   if (G.away && r?.button === 'Leave') quitToTitle();
@@ -1135,6 +1152,13 @@ hooks.did = what => {
 
 when('blockChange', e => {
   if (on() && e.cause === 'player' && e.to === 'air') m.out.push(e.from);
+  // what was in a box that's broken falls out of it
+  const k = [e.x, e.y, e.z].join();
+  const b = G.away && e.from !== e.to && boxes.get(k);
+  if (b) {
+    boxes.delete(k);
+    hooks.spill({ at: b.at, slots: b.slots.filter(Boolean) });
+  }
 });
 
 function watch() {
@@ -1196,19 +1220,33 @@ function keyRow(keys = []) {
 
 const ended = t => t.replace(/([^.])$/, '$1.');
 
+/** So many of an item, in words: 'a backpack', '6 planks', '2 coal'. */
+function amount(item, k) {
+  const name = ITEMS[item].display.replace(/ \(.*/, '').toLowerCase();
+  const mass = /^(coal|dirt|cobblestone|raw \w+|flask of .*)$/.test(name);
+  if (k > 1) return `${k} ${mass || /s$/.test(name) ? name : name.replace(/o$/, 'oe').replace(/ch$/, 'che') + 's'}`;
+  if (/s$/.test(name) || (mass && !/^flask/.test(name))) return `some ${name}`;
+  return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
+}
+
 /** What they've just been handed, with its picture. */
 function giftRow() {
-  const row = elt('div', 'lessonGift', 'Added to your inventory:');
+  const row = elt('div', 'lessonGift');
   const all = new Map();
   for (const g of gifts) all.set(g.item, (all.get(g.item) || 0) + g.n);
-  for (const [item, k] of all) {
-    const e = elt('span', '');
+  for (const item of all.keys()) {
     const im = document.createElement('img');
     im.src = icon(item);
     im.alt = '';
-    e.append(im, `${k} ${ITEMS[item].display}`);
-    row.append(e);
+    row.append(im);
   }
+  const names = [...all].map(([item, k]) => amount(item, k));
+  const one = all.size === 1 && [...all.values()][0] === 1 && !/s$/.test(names[0]);
+  const last = names.pop();
+  const list = names.length ? `${names.join(', ')} and ${last}` : last;
+  row.append(
+    elt('span', '', `${list[0].toUpperCase()}${list.slice(1)} ${one ? 'has' : 'have'} been added to your inventory.`),
+  );
   return row;
 }
 
@@ -1222,7 +1260,7 @@ function place() {
   if (G.state === 'playing') return 'full';
   const s = next();
   if (!on() || !s) return '';
-  return G.state === 'inventory' || G.state === 'station' ? 'line' : '';
+  return G.state === 'inventory' ? 'line' : '';
 }
 
 function draw() {
@@ -1275,8 +1313,8 @@ function draw() {
   card.replaceChildren(
     head,
     row,
-    ...(moreOf(now) ? [elt('p', '', ended(moreOf(now)))] : []),
     ...(gifts.length ? [giftRow()] : []),
+    ...(moreOf(now) ? [elt('p', '', ended(moreOf(now)))] : []),
     foot,
   );
 }
@@ -1435,20 +1473,134 @@ hooks.campfire = ({ op, at: [x, y, z], item }) => {
   hooks.fire({ op, item, ok: true });
 };
 
-// and its furnaces: { out: [item, how many], start, dur } by where they are, in ticks of our own clock
-const now = () => performance.now() / 50;
+// and its boxes: { slots, and for a furnace or a kiln on, done and fuel, in seconds }, by where they are. The server has
+// those of every other world, and minds what's melting (kitchen.py)
+const FUEL = 6;
+const IN = [0, 1, 2];
+const OUT = [3, 4, 5];
+const fuelFor = r => (r.in.some(([it]) => it === 'fuel') ? r.time : 0);
+const inOf = r => r.in.filter(([it]) => it !== 'fuel');
+const enough = (b, r) =>
+  inOf(r).every(
+    ([it, k]) => IN.reduce((n, i) => n + (b.slots[i] && fits(it, b.slots[i].item) ? b.slots[i].count : 0), 0) >= k,
+  );
 
-hooks.furnace = msg => {
-  const k = msg.at.join();
-  let job = jobs.get(k);
-  if (msg.t === 'stationStart' && !job) jobs.set(k, { out: [msg.out, msg.makes], start: now(), dur: msg.time * 20 });
-  else if (msg.t === 'stationTake' && job && now() - job.start >= job.dur) {
-    jobs.delete(k);
-    hooks.stationTaken(job);
+/** What it makes of what's in it: the most at once that there's enough for. */
+function melts(b, station) {
+  const kinds = IN.filter(i => b.slots[i]).map(i => b.slots[i].item);
+  const found = RECIPES.filter(
+    r =>
+      r.station === station &&
+      kinds.length &&
+      kinds.every(k => inOf(r).some(([it]) => fits(it, k))) &&
+      inOf(r).every(([it]) => kinds.some(k => fits(it, k))),
+  ).sort((x, y) => x.in[0][1] - y.in[0][1]);
+  return found.filter(r => enough(b, r)).at(-1) || found[0] || null;
+}
+
+const roomFor = (b, [item, k]) =>
+  OUT.find(i => !b.slots[i] || (b.slots[i].item === item && b.slots[i].count + k <= 64));
+
+function trouble(b, r) {
+  if (!r) return IN.some(i => b.slots[i]) ? "That doesn't make anything here" : 'Nothing in it';
+  if (!enough(b, r)) return 'Not enough in it';
+  if (roomFor(b, r.out) === undefined) return "Take out what's done first";
+  if (fuelFor(r) && b.fuel <= 0 && !b.slots[FUEL]) return 'No fuel';
+  return '';
+}
+
+function tellBox(b) {
+  const msg = { at: b.at, slots: b.slots };
+  if (b.station) {
+    const r = melts(b, b.station);
+    const why = trouble(b, r);
+    const of = r && `${ITEMS[r.out[0]].display}${r.out[1] > 1 ? ` ×${r.out[1]}` : ''}`;
+    const done = !r && OUT.some(i => b.slots[i]);
+    msg.note = b.on
+      ? {
+          text: `${of}: ${Math.ceil(r.time - b.done)} s`,
+          light: 'yellow',
+          bar: b.done / r.time,
+          dial: true,
+          meter: b.fuel / r.time,
+        }
+      : {
+          text: done ? 'Done' : why || `Ready to make ${of}: turn the dial`,
+          light: why && !done ? '' : 'green',
+          dial: false,
+        };
   }
-  job = jobs.get(k) || null;
-  hooks.stationJob({ at: msg.at, job, now: now() });
+  hooks.boxSlots(msg);
+}
+
+hooks.boxAway = msg => {
+  const k = msg.at.join();
+  const def = BLOCKS[getBlock(...msg.at)];
+  let b = boxes.get(k);
+  if (!b || b.name !== def.name) {
+    if (!def.container) return;
+    b = { at: msg.at, name: def.name, slots: new Array(def.container).fill(null), on: false, done: 0, fuel: 0 };
+    if (def.cooker?.melts) b.station = def.cooker.station;
+    boxes.set(k, b);
+  }
+  if (msg.t === 'boxShut') return;
+  if (msg.t === 'boxSet') b.slots = msg.slots.map(s => s && { ...s });
+  if (msg.t === 'boxTurn' && b.station) {
+    b.on = !b.on && !trouble(b, melts(b, b.station));
+    b.done = 0;
+  }
+  melt(b, 0);
+  tellBox(b);
 };
+
+/** Some seconds of melting. */
+function melt(b, dt) {
+  if (!b.on) return;
+  const r = melts(b, b.station);
+  if (r !== b.making) b.done = 0;
+  b.making = r;
+  if (trouble(b, r)) {
+    b.on = false;
+    b.done = 0;
+    return;
+  }
+  const take = (i, k) => {
+    const s = b.slots[i];
+    b.slots[i] = s.count > k ? { ...s, count: s.count - k } : null;
+  };
+  if (fuelFor(r) && b.fuel <= 0) {
+    b.fuel = r.time;
+    take(FUEL, 1);
+  }
+  b.fuel = Math.max(0, b.fuel - dt);
+  b.done += dt;
+  if (b.done < r.time) return;
+  b.done = 0;
+  b.fuel = 0;
+  for (let [it, k] of inOf(r))
+    for (const i of IN) {
+      const s = b.slots[i];
+      if (!k || !s || !fits(it, s.item)) continue;
+      const j = Math.min(k, s.count);
+      take(i, j);
+      k -= j;
+    }
+  const to = roomFor(b, r.out);
+  b.slots[to] = { item: r.out[0], count: (b.slots[to]?.count || 0) + r.out[1] };
+  b.on = !trouble(b, melts(b, b.station));
+}
+
+let clock = performance.now();
+setInterval(() => {
+  const dt = Math.min(1, (performance.now() - clock) / 1000);
+  clock = performance.now();
+  if (!G.away || G.state === 'paused') return;
+  for (const b of boxes.values())
+    if (b.on) {
+      melt(b, dt);
+      tellBox(b);
+    }
+}, 250);
 
 const press = down => e => {
   for (const k of card.querySelectorAll('kbd[data-key]'))

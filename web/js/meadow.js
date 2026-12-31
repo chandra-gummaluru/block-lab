@@ -83,6 +83,10 @@ function hut() {
 export const indoors = p =>
   p.x > HUT.x + 1 && p.x < HUT.x + 4 && p.z > HUT.z + 1 && p.z < HUT.z + 4 && p.y > HUT.y - 0.5 && p.y < HUT.y + 2;
 
+/** Whether a place is anywhere in it, the doorway too. */
+export const inHut = p =>
+  p.x > HUT.x && p.x < HUT.x + 5 && p.z > HUT.z && p.z < HUT.z + 5 && p.y > HUT.y - 0.5 && p.y < HUT.y + 2;
+
 /** The pond: a block deep, and two in the middle. */
 const pond = () => {
   const out = [[247, 48, 30, 'water', 0]];

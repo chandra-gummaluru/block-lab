@@ -4,7 +4,7 @@ export const emptyEquip = () => Object.fromEntries(EQUIP_SLOTS.map(k => [k, null
 
 export const G = {
   // ----- the game -----
-  /** What's on: 'title', 'playing', 'paused', 'inventory', 'station', 'console', 'dead'... */
+  /** What's on: 'title', 'playing', 'paused', 'inventory', 'console', 'dead'... */
   state: 'title',
   /** 'survival' or 'creative' */
   mode: 'survival',

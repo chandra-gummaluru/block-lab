@@ -240,3 +240,87 @@ class FireTest(KitchenTest):
             [True, True, True, False],
             'up as long as anybody has it open',
         )
+
+
+class FurnaceTest(unittest.TestCase):
+    """The furnace and the kiln: no card, what's put in them says what they make."""
+
+    setUp, tearDown, tick, seconds = KitchenTest.setUp, KitchenTest.tearDown, KitchenTest.tick, KitchenTest.seconds
+    place, send = KitchenTest.place, KitchenTest.send
+
+    def fill(self, fuel=0, item='coal', **what):
+        s = [{'item': k, 'count': n} for k, n in what.items()]
+        s += [None] * (6 - len(s))
+        self.send('boxSet', slots=[*s, {'item': item, 'count': fuel} if fuel else None])
+
+    def slots(self):
+        return [dict(s) if s else None for s in self.r.world.boxes.get('3,45,3') or [None] * 7]
+
+    def out(self):
+        return {s['item']: s['count'] for s in self.slots()[3:6] if s}
+
+    def left(self):
+        s = self.slots()
+        return {x['item']: x['count'] for x in (*s[:3], s[6]) if x}
+
+    def text(self):
+        return self.r.box_notes[AT]['text']
+
+    def test_eight_at_once_and_then_one(self):
+        self.place('furnace', fuel=3, raw_iron=9)
+        self.assertEqual(self.text(), 'Ready to make Iron Ingot ×8: turn the dial')
+        self.send('boxTurn')
+        self.seconds(8)
+        self.assertEqual((self.out(), self.left()), ({}, {'raw_iron': 9, 'coal': 2}))
+        self.assertIn('Iron Ingot ×8: ', self.text())
+        self.seconds(8.5)
+        self.assertEqual(self.out(), {'iron_ingot': 8})
+        self.seconds(10.5)
+        self.assertEqual((self.out(), self.left()), ({'iron_ingot': 9}, {'coal': 1}), 'a piece of coal for each load')
+        self.assertFalse(self.r.world.jobs['3,45,3']['on'], 'it turns itself off')
+        self.assertEqual(self.text(), 'Done')
+
+    def test_what_it_makes_is_what_is_in_it(self):
+        self.place('furnace', fuel=1, copper_ingot=3)
+        self.assertEqual(self.text(), 'That doesn\'t make anything here')
+        self.fill(fuel=1, copper_ingot=2, tin_ingot=1)
+        self.assertEqual(self.text(), 'Not enough in it')
+        self.fill(copper_ingot=3, tin_ingot=1)
+        self.assertEqual(self.text(), 'No fuel')
+        self.send('boxTurn')
+        self.assertFalse(self.r.world.jobs['3,45,3']['on'])
+        self.fill(fuel=1, item='charcoal', tin_ingot=1, copper_ingot=3)
+        self.send('boxTurn')
+        self.seconds(14.5)
+        self.assertEqual(self.out(), {'bronze_ingot': 4})
+        self.fill(fuel=1, iron_ingot=1, coal=1)
+        self.send('boxTurn')
+        self.seconds(14.5)
+        self.assertEqual((self.out(), self.left()), ({'steel_ingot': 1}, {}))
+
+    def test_a_kiln_makes_charcoal_without_fuel(self):
+        self.place('kiln', birch_log=3, log=1)
+        self.send('boxTurn')
+        self.seconds(41)
+        self.assertEqual((self.out(), self.left()), ({'charcoal': 4}, {}))
+
+    def test_nothing_in_a_furnace_or_a_kiln_makes_two_things(self):
+        for station in ('furnace', 'kiln'):
+            made = {}
+            for r in self.r.registry.recipes:
+                if r.get('station') == station:
+                    self.assertLessEqual(len(r['in']), 3)
+                    made.setdefault(tuple(sorted(i for i, _ in r['in'] if i != 'fuel')), set()).add(r['out'][0])
+            for ins, outs in made.items():
+                self.assertEqual(len(outs), 1, ins)
+
+    def test_it_is_kept_and_lost(self):
+        self.place('furnace', fuel=1, sand=2)
+        self.send('boxTurn')
+        self.seconds(4)
+        self.r.save()
+        r = Room(self.dir, MODS, log=lambda *a: None)
+        r.open('w')
+        self.assertTrue(r.world.jobs['3,45,3']['on'])
+        self.r.world.set_block(*AT, 0, 0)
+        self.assertEqual(self.r.world.jobs, {}, 'broken')
