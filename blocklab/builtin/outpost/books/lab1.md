@@ -2,9 +2,13 @@
 
 On the way to a research expedition, your plane's computer failed over the mountains. With no instruments, the plane drifted far off course, and no one was able to track it. You got it down beside a lake in a remote valley. No one was hurt, but the plane is broken beyond repair. The mountains are far too dangerous to cross on foot, and they block any radio signal.
 
+![The lake, and what you've built beside it since](lake.png)
+
 Your best hope is to be seen by another plane. A bright light flashing SOS could catch a pilot's eye, but very few planes fly over the valley at this time of year, so it could be months before anyone spots you. It's late fall, and winter is coming fast. You'll need to survive until help arrives.
 
 From the plane, you've salvaged:
+
+![Some of what came off the plane](salvage.png)
 
 - the Fabricator, a portable printer that makes circuit parts from raw materials
 - some basic tools: an axe, a pickaxe, a shovel and three pairs of pliers
@@ -19,22 +23,43 @@ The beacon light, the sensor, the tools and some torches are in the chest beside
 
 ## Your Outpost
 
-In the days after the crash, you threw together a small house by the lake from logs, boards and a scrap of the plane. This is what's where:
+In the days after the crash, you threw together a small house by the lake from logs, boards and a scrap of the plane. It stands in the middle of a clearing, with everything else you've built a short walk away along the paths.
+
+![The valley, with north at the top](valley.png)
+
+To see where you are, right-click the map in the house. The white marker is you.
+
+### Around the House
+
+The front door faces the lake. Along the front is the porch, with the chest from the plane and a rain barrel. On the side of the roof is the beacon deck, where the beacon light goes.
+
+![The house, from the lake side](house.png)
+
+### Inside
+
+**On the right as you come in is the workshop**, in a row along the wall: the computer, with the screen on top of it and the keyboard in front, and then the disk drive, the Fabricator and the chip tester, standing on a long black chip that plugs them into the computer. In the wall over them are five shelves, from left to right: disks and a few extra schematics, scrapped parts, and three more of schematics. The chest past the computer is for your own things, and the map of the valley hangs over it.
+
+**On the left is the kitchen**: a chest of food, a counter, a stove, an oven, and a shelf of recipes. The one with the chimney, between the stove and the oven, is the heating stove, which warms the house. By the door are two log stools, with the bookshelves in the wall over them. **The back wall** is for everything about temperature, and for the beacon and the house light.
+
+A ladder beside the front door goes up to the loft, where your beds are. Each has a shelf to keep things on. The door at the end of the loft opens on the beacon deck.
+
+![The house from above, with the roof and the front wall taken away](inside.png)
+
+### The Cellar
+
+The same ladder goes down to the cellar, through the hatch in the floor. Right-click the hatch to open it. The generator, the breaker and the battery are in the far corner. There are also two furnaces for smelting, an anvil, a crafting table, and chests for ore, coal and what you make. At the other end are the house tank, the pump and the pipes.
+
+![The cellar, from above](cellar.png)
+
+### Further Away
 
 | Place | How to get there | What's there |
 |---|---|---|
-| The house | the front door, facing the lake | On the right as you come in, the workshop, in a row along the wall: the computer, with the screen on top of it and the keyboard in front, and then the disk drive, the Fabricator and the chip tester, standing on a long black chip that plugs them into the computer. In the wall over them are five shelves, from left to right: disks and a few extra schematics, scrapped parts, and three more of schematics. On the left, the kitchen: a chest of food, a counter, a stove, an oven, and a shelf of recipes. The one with the chimney, between the stove and the oven, is the heating stove, which warms the house. The back wall is for everything about temperature. By the door are two log stools, with the bookshelves in the wall over them, and by the table is a map of the valley. The chest past the computer is for your own things. |
-| The loft | the ladder beside the front door | Your beds, each with a shelf to keep things on, and a door out to the deck. |
-| The beacon deck | the door at the end of the loft | A deck on the side of the roof, where the beacon light goes. |
-| The porch | outside, along the front of the house | The chest from the plane, and a rain barrel. |
-| The cellar | the same ladder, down through the hatch in the floor. Right-click the hatch to open it. | In the far corner, the generator, the breaker and the battery. Two furnaces for smelting, an anvil, a crafting table, and chests for ore, coal and what you make. At the other end, the house tank, the pump and the pipes. |
 | The greenhouse | next to the house, on the way to the cave | Where your food grows, in long beds with channels of water between them. The heating terrace is on its far side. |
 | The weather station | the path round the back of the house, to the mast with a white flag | A wide clearing in the woods, among the weather instruments. |
 | The lookout | the same path, on up the hill | High ground, with a view of the lake. |
 | The yard | the path along the shore | A gravelly clearing by the water, with the fishing machine on the point in front of it. |
 | The cave | the path from the front door, past the greenhouse | A dark opening at the foot of a rocky hill. It goes a long way down, so bring a torch. |
-
-To see where everything is, right-click the map in the house. The white marker is you.
 
 There's nothing else here but the lake for water, and the forest all around for wood and food.
 

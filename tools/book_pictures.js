@@ -89,7 +89,12 @@ async D => {
     const hid = R.scene.children.filter(
       o =>
         o.visible &&
-        !(o.isMesh && (o.material === R.solidMat || o.material === R.shadeMat || o.material === R.waterMat)),
+        // chunks further away have given what they're made of to the game's own renderer
+        !(
+          o.isMesh &&
+          (o.material === R.solidMat || o.material === R.shadeMat || o.material === R.waterMat) &&
+          Math.max(Math.abs(o.position.x), Math.abs(o.position.z)) <= 16
+        ),
     );
     const fog = [R.scene.fog.near, R.scene.fog.far];
     const day = R.dayU.value;
@@ -1695,6 +1700,156 @@ async D => {
       );
       guide(`w-${n}`, { c });
     }
+  }
+
+  // ----- the start of Lab 1: what came off the plane, and the place they're in, out of the world itself -----
+  {
+    const list = [
+      ['outpost:fabricator', 'Fabricator'],
+      ['outpost:computer', 'flight computer'],
+      ['outpost:screen', 'screen'],
+      ['outpost:keyboard', 'keyboard'],
+      ['power:generator', 'generator'],
+      ['power:battery', 'battery'],
+      ['outpost:beacon', 'beacon light'],
+      ['power:daylight', 'daylight sensor'],
+      ['power:cable', 'power cable'],
+      ['power:soldering_iron', '2 soldering irons'],
+      ['copper_ingot', 'scrapped parts'],
+      ['ration', 'rations'],
+      ['iron_axe', 'axe'],
+      ['iron_pickaxe', 'pickaxe'],
+      ['iron_shovel', 'shovel'],
+      ['pliers', '3 pliers'],
+    ];
+    const q = sheet(484, 4 * 88 + 4);
+    for (const [i, [n, t]] of list.entries()) {
+      const x = Math.round(((i % 4) + 0.5) * 121);
+      const y = ((i / 4) | 0) * 88;
+      const p = i < 8 && n !== 'power:daylight' ? shoot([[0, 0, 0, n, /beacon/.test(n) ? N : E]], { p: 1.6 }) : await art(n, 48);
+      q.img(p, x - p.width / 2, y + 66 - p.height);
+      q.text(t, x, y + 74, { align: 'center' });
+    }
+    done('salvage', q);
+  }
+  {
+    // the middle of the valley from the air, made four times too big and then smaller, so that it isn't all specks
+    const p = shoot(D.site.air.map(([x, y, z, ...b]) => [x - 20, y - 40, z - 20, ...b]), { p: 1.16 });
+    const w = Math.round(p.width / 4);
+    const h = Math.round(p.height / 4);
+    const q = sheet(484, h - 18);
+    q.g.imageSmoothingEnabled = true;
+    q.g.imageSmoothingQuality = 'high';
+    // without what's under and behind it in the world it was put together in
+    const x0 = Math.round(242 - w / 2);
+    const at = (...b) => p.at(...b).map((v, i) => v / 4 + [x0, -26][i]);
+    q.g.save();
+    q.g.beginPath();
+    for (const c of [at(-20, -40, 28), at(28, -40, 28), at(28, -40, -20)]) q.g.lineTo(...c);
+    for (const c of [at(28, -19, -20), at(-20, -24, -20), at(-20, -19, 28)]) q.g.lineTo(...c);
+    q.g.clip();
+    q.g.drawImage(p, x0, -26, w, h);
+    q.g.restore();
+    done('lake', q);
+  }
+  /** A place, with a number at each thing in it and what they are underneath. marks: [name, x, y, z] */
+  const tour = (file, p, marks, { cols = 2 } = {}) => {
+    const rows = Math.ceil(marks.length / cols);
+    const q = sheet(484, p.height + 22 + rows * 17);
+    const x = Math.round(242 - p.width / 2);
+    q.img(p, x, 8);
+    marks.forEach(([t, ...pt], i) => {
+      const tag = (X, Y) => {
+        const w = i > 8 ? 9 : 7;
+        q.rect(X - w - 1, Y - 8, 2 * w + 2, 16, '#fbf3de');
+        q.rect(X - w, Y - 7, 2 * w, 14, RED);
+        q.text(String(i + 1), X + 1, Y - 5, { col: '#fbf3de', align: 'center' });
+      };
+      const [u, v] = p.at(...pt);
+      tag(x + u, 8 + v);
+      const X = 16 + ((i / rows) | 0) * (468 / cols);
+      const Y = p.height + 24 + (i % rows) * 17;
+      tag(X, Y);
+      q.text(t, X + 15, Y - 5);
+    });
+    done(file, q);
+  };
+  const off = (o0, list) => list.map(([t, x, y, z]) => [t, x - o0[0], y - o0[1], z - o0[2]]);
+  tour(
+    'house',
+    shoot(D.site.outside, { p: 0.76, tilt: 28 }),
+    off(
+      [-9, 56, -34],
+      [
+        ['the front door', 0.5, 59.2, -19],
+        ['the chest from the plane', 2.5, 58.6, -18],
+        ['the rain barrel', 3.5, 58.2, -17],
+        ['the beacon deck', 7, 62.3, -22],
+        ['the loft, behind this window', 0.5, 64, -19],
+        ['firewood and tools', -3, 58.8, -18],
+      ],
+    ),
+  );
+  // the front wall and all that's over your head taken away, so that nothing is hidden
+  tour(
+    'inside',
+    shoot(
+      D.site.inside.filter(([x, y, z]) => (z === 12 ? y < 1 || (x === 5 && y < 3) : y < 3 || z < 2)),
+      { p: 1.25, yaw: 0, tilt: 58 },
+    ),
+    off(
+      [-5, 57, -32],
+      [
+        ['front door', 0.5, 60.6, -19.5],
+        ['ladder, and hatch to the cellar', 2.5, 58.6, -20.3],
+        ['computer, screen and keyboard', 2.7, 59.3, -24.3],
+        ['disk drive', 3.6, 59.5, -23.5],
+        ['Fabricator', 3.6, 59.5, -22.5],
+        ['chip tester', 3.6, 59.5, -21.5],
+        ['your own chest, and a crate', 3.7, 58.8, -26],
+        ['stools', -2.6, 58.8, -21],
+        ['oven', -2.6, 58.5, -23.5],
+        ['heating stove', -2.6, 58.5, -24.5],
+        ['stove', -2.6, 58.5, -25.5],
+        ['counter', -2.6, 58.5, -26.5],
+        ['food chest', -2.6, 58.5, -27.5],
+        ['table', 0, 58.9, -26.5],
+        ['temperature dials and displays', 1, 59.5, -31],
+        ['beacon and house light', 3.8, 59.5, -31],
+      ],
+    ),
+  );
+  tour(
+    'cellar',
+    shoot(
+      D.site.cellar.filter(([x, y, z]) => z < 10 && !(x === 22 && y > 1 && z > 3 && z < 7)),
+      { p: 0.88, yaw: 0, tilt: 58 },
+    ),
+    off(
+      [-14, 49, -29],
+      [
+        ['generator', 5.5, 51.8, -27.5],
+        ['breaker', 6.5, 51.8, -27.5],
+        ['battery', 7.5, 51.8, -27.5],
+        ['chest of coal and cable', 7.6, 51, -25.5],
+        ['furnaces', 7.6, 51, -23.5],
+        ['anvil and crafting table', 6.9, 51, -20.5],
+        ['chest for what you make', 5, 51, -20.5],
+        ['ladder', 2.5, 51.5, -20.5],
+        ['house tank', -7.6, 51.5, -25.5],
+        ['pump', -10.5, 51.4, -23.5],
+      ],
+    ),
+  );
+  {
+    const { paint } = await mod('maps');
+    const m = D.site.map;
+    const b64 = a => btoa(String.fromCharCode(...new Uint8Array(a.buffer)));
+    const ids = Uint16Array.from(m.ids, i => En.B[m.names[i]]);
+    const { c } = paint({ ...m, ids: b64(ids), high: b64(Uint8Array.from(m.high)) }, 4, m.w / m.h);
+    const q = sheet(484, c.height + 16);
+    q.img(c, 242 - c.width / 2, 8);
+    done('valley', q);
   }
   return out;
 };

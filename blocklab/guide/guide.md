@@ -1,47 +1,49 @@
 # Survival Guide
 
-Read this before you need it. You are a long way from help. You have your hands, whatever the land gives you, and about five minutes of daylight for every five of dark. People have lived out here for years on no more than that. Others were dead by the second morning, and hardly ever from bad luck. They left a small thing too long: a flask not filled, a fire not lit, a wall with a gap still in it when the light went.
+This book is written for someone who has just arrived in wild country with nothing in their hands. If that is you, take a few minutes to read the opening pages before you set off. The land has everything a person needs to live, and with some practice you will live well on it, but it won't wait while you work out where things are. You have about five minutes of daylight before the first night, and what you do with them decides how that night goes.
 
 ![Home by the first evening: walls, a roof, a fire and enough wood to keep it going](camp.png)
 
-So start now, while the sun is up. Look around you. Find the nearest trees, the nearest water and the nearest bare rock, and remember where they are. Then turn to **Your First Day** and do what it says, in the order it says it.
+Most people who die in the wild are not killed by anything dramatic. They get cold because they stayed out a little too long, or sick because they drank from the first river they came to, and then they have to deal with the next problem in worse shape than they should be. Nearly all of this can be avoided if you know what your body needs, and see to it while it is still easy.
 
-The rest of the book is for afterwards. The early chapters keep you alive this week. The later ones are for the farm, the forge and the winter.
+Begin by looking around you. Find the nearest trees, the nearest water and the nearest bare rock, and remember where they are, because you will need all three before dark. Then turn to **Your First Day** and work through it in order. The chapters after it cover water, fire, shelter and food, which are enough to keep you alive. The rest of the book, on farming, animals, metal and the seasons, will help you make a home here, and you can read those chapters as you come to need them.
 
-> Some worlds are gentler than others. If a symbol in this book isn't on your screen, that danger isn't in your world.
+> Some worlds are gentler than others. If a symbol described in this book isn't on your screen, that danger isn't in your world, and you can skip the advice about it.
 
 ## Rules to Live By
 
-1. **Water, fire, shelter, food.** In that order, unless something is already killing you.
-2. **Be inside before dark.** Turn for home while you can still see the way.
-3. **Never let the wood run out.** You'll want it most when you can't go out for more.
-4. **Boil it. Cook it.** Most sickness comes from one swallow of river water or one bite of raw meat.
-5. **Carry a light, a bandage and a full flask** whenever you leave camp.
-6. **Never dig straight down.**
-7. **Fix the small thing now.** Thirst, wet clothes and a bleeding leg all get worse while you're busy with something else.
+If you remember only one page of this book, make it this one. The reasons for each rule are in the chapters that follow.
+
+1. **See to water, fire, shelter and food, in that order,** unless something more urgent is already hurting you.
+2. **Be inside before dark.** Start for home while there is still enough light to find it.
+3. **Keep more firewood than you think you need.** You will use most of it on nights when it isn't safe to go out for more.
+4. **Boil water before you drink it, and cook meat before you eat it.** Being sick costs you food and health when you can least spare them.
+5. **Carry a torch, a bandage and a full flask** whenever you leave camp, even if you only mean to be gone a short while.
+6. **Never dig straight down,** because you can't see what you are about to fall into.
+7. **Deal with small problems early.** Thirst, wet clothes and a bleeding wound are all easy to put right at first, and all get worse while you do something else.
 
 ## Your First Day
 
-A day and a night last about ten minutes together, though some worlds run slower. Half of that is dark. By sunset you need tools, a fire and four walls, and there's time for all of it if you don't wander.
+A day and a night together last about ten minutes, though some worlds run more slowly, and half of that time is dark. By sunset you want a set of stone tools, a fire and a small shelter. There is time for all of it if you stay in one area and do things in a sensible order.
 
 ![Eight jobs to finish before dark](firstday.png)
 
-1. **Get wood.** Punch a tree until the logs drop. Take ten or so.
-2. **Set up a workbench.** You start with a crafting table. Put it down where you'll stay.
-3. **Cut it up.** Turn logs into planks, and a few planks into sticks.
-4. **Make a wooden pickaxe,** and dig out about twenty blocks of stone.
-5. **Make stone tools.** A pickaxe and an axe first. You won't need the wooden one again.
-6. **Find coal.** Look for black specks in bare rock. Coal and sticks make torches.
-7. **Find water and food.** Stay near both. Pick berries as you pass them.
-8. **Get inside before dark.** Light a fire by the entrance, and close the gap behind you.
+1. **Gather wood.** Hit the trunk of a tree until it breaks into logs. Ten or so will see you through the day.
+2. **Put down your crafting table.** You start with one. Place it where you mean to spend the night, so that you aren't walking back and forth.
+3. **Make planks and sticks.** Turn most of the logs into planks, and a few of the planks into sticks for handles.
+4. **Make a wooden pickaxe,** and use it to dig out about twenty blocks of stone.
+5. **Make stone tools.** Start with a pickaxe and an axe. They work twice as fast as wooden ones and last twice as long, so you won't need the wooden pickaxe again.
+6. **Look for coal.** It shows as black specks in bare rock. With coal and sticks you can make torches.
+7. **Find water, and something to eat.** Note where the nearest water is, and pick any berries you pass on the way.
+8. **Get under cover before dark.** Light a fire by the entrance, go inside, and close the gap behind you.
 
-If the sun is already low, forget the list. Take what wood you have, dig three blocks into the nearest hillside, and wall yourself in.
+If you have arrived late in the day, don't try to finish the list. Gather what wood you can, dig about three blocks into the nearest hillside, and seal yourself in until morning. You can start on the rest at sunrise.
 
-**The second day** is for water you can trust and food that lasts: three planks for a flask, a fire to boil it on, and a hunt. **By the end of the week** you want a bed, a chest, a field by the water and your first iron.
+On the second day, turn to the things that will let you stay. Three planks make a flask, which you can fill at the river and boil over your fire, and there should be time to hunt or fish for a proper meal. By the end of the first week, aim to have a bed, a chest for your belongings, a small field beside the water, and your first iron.
 
 ## What Kills You First
 
-When several things go wrong at once, deal with the fastest one first.
+Trouble seldom comes alone. You may be bleeding, freezing and thirsty all at once, and it is natural to turn to whatever feels worst. Turn instead to whatever will kill you soonest. This table puts the dangers in that order.
 
 | | How long you have | What to do |
 |---|---|---|
@@ -51,11 +53,11 @@ When several things go wrong at once, deal with the fastest one first.
 | **Thirst** | 80 seconds, once your water is at 0% | Drink anything but the sea. |
 | **Hunger** | Hunger alone won't quite kill you, but you can't heal, and the next bite will finish you. | Eat. |
 
-Those times are from full health. If you're hurt already, you have less.
+These times assume that you were in full health to begin with. If you are already hurt, you have less.
 
 ## Reading Your Body
 
-The symbols at the top left of your screen are how you're doing. Look at them often, and act before a number turns red.
+The symbols at the top left of your screen show the state of your body. Get into the habit of glancing at them every minute or so. A number that has begun to fall is easy to put right, but once it turns red you will have to drop whatever you are doing.
 
 | | What it is | What to do |
 |---|---|---|
@@ -66,19 +68,21 @@ The symbols at the top left of your screen are how you're doing. Look at them of
 | ![Thermometer](temperature.png) | **Body temperature.** 37°C is normal. Below 34°C or above 39.5°C you lose health. | Cold: get dry, and stand by a fire. Hot: get into water. |
 | ![Bubble](air.png) | **Air.** It shows when you're under water. At 0% you drown. | Swim up. |
 
-A full bar of food, water or energy lasts about 13 minutes of walking. Running empties them faster.
+A full bar of food, water or energy lasts for about 13 minutes of walking, and less if you run. Your health comes back by itself, but only while you are well fed and have had enough to drink, so a good meal is the best medicine you have.
 
-When something is wrong, a word appears under the symbols:
+When something in particular is wrong, a word appears under the symbols.
 
-- **Wet**: you're losing heat. You dry off in half a minute, or in a few seconds by a fire.
-- **Poisoned**: you ate or drank something bad, or a snake bit you. You lose food and a little health, and you don't heal. It passes in less than a minute.
-- **Bleeding**: right-click with a bandage in your hand. It stops the bleeding and gives back 15% of your health. Three plant fibres make one, so there's no excuse for not having two.
+- **Wet** means that your clothes are soaked and you are losing heat quickly. You dry off in about half a minute, or within a few seconds beside a fire.
+- **Poisoned** means that you have eaten or drunk something bad, or that a snake has bitten you. You lose food and a little health, and you can't heal until it passes, which takes less than a minute.
+- **Bleeding** means that an animal has opened a wound, and you will go on losing health until it is closed. Hold a bandage and right-click. It stops the bleeding and gives back 15% of your health. A bandage takes only three plant fibres, so try always to have two with you.
 
-If you do die, you wake up where you last slept, with everything you were carrying. If you've never slept, you go back to where you started.
+If you do die, you wake where you last slept, still carrying everything you had. If you have never slept, you wake where you first arrived.
 
 ## Water
 
-Find water before you find food. Hunger won't kill you by itself, but thirst will. Settle near a river or a lake: you'll go to it every day you're out here.
+Look for water before you look for food. An empty stomach will weaken you, but thirst will kill you, and it comes on quickly in hot country or when you run. Because you will need to drink every day, the best place to settle is within sight of a river or a lake.
+
+Any fresh water will keep you alive, but it isn't all safe. Rivers and lakes carry sickness that you can't see, and boiling is the only way to be rid of it.
 
 | | Fills | Is it safe? |
 |---|---|---|
@@ -86,67 +90,69 @@ Find water before you find food. Hunger won't kill you by itself, but thirst wil
 | ![Dirty water](i-flask_dirty.png) | 35% | **From a flask, straight from the river.** It makes you sick about one time in three. |
 | ![Clean water](i-flask_clean.png) | 45% | **Boiled.** Always safe. Right-click a burning campfire with the full flask, or put it on a stove. |
 
-Never drink from the sea. Salt water makes you thirstier. If it's all you have, fill a flask and boil it.
+A flask takes three planks, and a campfire boils it in moments, so there is little reason to drink from a river once your first fire is lit. Before then, drinking from your hands is the safer of the two poor choices. You take in less water, but you are also less likely to fall ill.
 
-No fire and no flask? Berries, apples, lettuce and tomatoes each give a little water, and a pail of milk gives 30%.
+Sea water is no use as it is, since the salt leaves you thirstier than you were. If it is all you can find, fill a flask with it and boil that instead.
+
+Food can help too. Berries, apples, lettuce and tomatoes each hold a little water, and a pail of milk gives 30%, which may be enough to get you home.
 
 ## Fire
 
-Fire is light, heat, a kitchen and a fence, all in one. Predators won't come near it. Build one before you need it.
+A good fire does more for you than anything else you will build. It warms you, dries your clothes, cooks your food and makes your water safe, and predators won't come near it. Light one well before dark, while you can still see to gather wood.
 
 ![A campfire that's burning, and one that's out](fire.png)
 
-- **Build it**: three sticks and a log. A new fire is burning already, with 3 minutes of wood on it.
-- **Feed it**: right-click it with logs, planks, sticks or coal in your hand. A log burns for 2 minutes and coal for 3. It holds 10 minutes' worth.
-- **Light it**: right-click it with flint and steel.
-- **Put it out**: right-click it with an empty hand.
-- **Cook on it**: right-click it with raw food in your hand while it's burning.
+A campfire is made from three sticks and a log. It is already burning when you put it down, with enough wood on it for 3 minutes. That won't last the night, so add more straight away.
 
-Its heat reaches six blocks, and the closer you stand the better. Flint and steel takes an iron ingot and a piece of flint. Flint turns up about once in every seven blocks of gravel you dig. Until you have some, don't let the fire go out.
+- **To feed it,** right-click it with logs, planks, sticks or coal in your hand. A log burns for 2 minutes and coal for 3. It holds 10 minutes' worth of fuel at a time, so a fire that you fill at sunset will last until morning.
+- **To cook on it,** right-click it with raw food in your hand while it is burning.
+- **To put it out,** right-click it with an empty hand. This saves the wood for later.
+- **To light it again,** right-click it with flint and steel.
+
+You can feel the heat of a fire from up to six blocks away, and it is stronger the closer you stand.
+
+Flint and steel takes an iron ingot and a piece of flint. Flint turns up in gravel, in about one block out of every seven, so you may have to dig for a while. Until you have both, look after the fire that you have. If it does go out, you will need another three sticks and a log to make a new one.
 
 ## Torches
 
-1 coal and 1 stick make 4 torches, and so do 2 sticks and 1 resin, the amber sap on some tree trunks. Take the sap and it runs again half an hour later. Never go underground without torches.
+Torches let you work at night and underground, and predators avoid them as they do a fire. One piece of coal and one stick make four. If you can't find coal, use two sticks and a lump of resin, the amber sap that you will see on some tree trunks. When you have taken the sap from a tree, it takes about half an hour to run again.
 
-- **Hold one** to light the way, for you and everyone near you.
-- **Put one down** to light a place: right-click the ground with it.
-- **Keep your hands free**: press E and put the torch in the slot for your left hand. Then you can mine by its light.
+While you hold a torch, it lights the way for you and for anyone near you. To light a place for good, right-click the ground to leave the torch there. If you need both hands for your work, press E and put a torch in the slot for your left hand, and you can dig by its light.
 
-In some worlds, torches burn out. There, a torch can't be put down. It burns only while it's in your hand, goes out when you put it away, and lasts a few minutes in all. The bar under it shows how much is left.
+In some worlds, torches burn down. A torch there can't be left on the ground. It burns only while it is in your hand, goes out when you put it away, and lasts a few minutes altogether. The bar under it shows how much is left. If yours is a world like that, count your torches before you go underground, and turn back while you still have enough for the return.
 
-Later on, a lantern does the same work for good: an iron plate, a glass pane and a torch, at the anvil.
+Once you have iron and glass, you can make a lantern from an iron plate, a glass pane and a torch at an anvil. It gives the same light and never burns out.
 
 ## Shelter
 
-Your first shelter only has to last one night, so make it small and quick.
+Your first shelter only has to see you through one night, so keep it small. The quickest kind is a hole in the side of a hill, because the roof and three of the walls are there already. Dig in far enough to stand up and turn around, about two blocks high and three across. A larger room takes longer to dig and is no safer.
 
-- **Dig into a hillside.** It's the fastest shelter there is. Three walls and the roof are already there.
-- **Keep it tight.** Two blocks high and three across is enough.
-- **Block the entrance.** A door takes iron nails, which you won't have yet. Use a block of dirt, and dig it out in the morning.
-- **Put a light inside,** and a campfire outside where you can see it.
+Close the entrance behind you before the light goes. A door takes iron nails, which you won't have yet, so fill the gap with dirt and dig it out again in the morning. Put a torch inside if you have one. A campfire just outside the entrance will keep animals away from it while you sleep.
 
-Any roof keeps the rain and some of the cold off you. Before you build beside warm water, walk the bank and look for crocodiles.
+Any roof over your head keeps off the rain, and some of the cold. If you settle beside warm water, walk along the bank before you start to build, because crocodiles lie close to the edge and are easy to miss.
 
-When you have a day to spare, build a proper one. Choose level ground within sight of water, with trees and rock close by. Use stone for the walls and leave room inside for a bed, a chest and every workbench you mean to have. A window tells you what the weather is doing and what's standing outside. A fence round the whole of it keeps your animals in.
+When you have a day to spare, build something better. Look for level ground within sight of water, with trees and bare rock close by. Leave space inside for a bed, a chest and the workbenches that you mean to add, since it is tiresome to move walls later. Put in a window or two, so that you can see the weather, and anything waiting outside, before you open the door. A fence around the whole place gives you somewhere to keep animals.
 
 ## Food
 
-Hold food and right-click to eat it. On the first day, eat what you can pick:
+To eat, hold the food in your hand and right-click. On the first day you won't have time to hunt, so live on what you can pick as you go. A bush has berries on it again about five minutes after you pick it. Apples sometimes fall from the leaves that you break, and carrots and potatoes grow wild in open country.
 
 ![What you can pick, and the one thing you can't eat](forage.png)
 
-The red mushroom with white spots poisons you every time. The rest are safe. A picked bush has berries again in five minutes or so, now and then an apple drops from the leaves you break, and carrots and potatoes grow wild in open country.
+Learn to recognize the red mushroom with white spots. It is the only thing in this picture that will poison you, and it does so every time.
 
-After that:
+Once you have tools and a fire, there are better ways to feed yourself.
 
-- **Hunt.** Most animals give raw meat.
-- **Fish.** Hold a fishing rod and right-click to cast it into the water. A bite takes up to 20 seconds, or half that if you can see fish. When the bobber goes under, right-click again, fast: you have about a second. Rivers and lakes never run out.
-- **Collect.** Hens lay an egg every few minutes. Cows and goats give milk if you right-click them with an empty pail, and again two minutes later.
-- **Grow** your own. It's slow to start, but then it feeds you for good.
+- **Hunting** is the quickest way to get a filling meal. Most animals give raw meat.
+- **Fishing** is slower but dependable, because rivers and lakes never run out. Hold a fishing rod and right-click to cast it into the water. A bite can take up to 20 seconds, or about half as long where you can see fish. When the bobber goes under, right-click again at once, because you have only about a second.
+- **Keeping animals** gives you food without killing anything. Hens lay an egg every few minutes, and cows and goats give milk when you right-click them with an empty pail. You can milk them again two minutes later.
+- **Growing crops** takes the most work to begin with, but in the long run a field will feed you better than anything else.
 
-Cook meat and fish before you eat them. Raw meat makes you sick half the time, raw fish one time in three, and raw kidney beans more often than not.
+Always cook meat and fish. Raw meat makes you sick about half the time and raw fish about one time in three. Raw kidney beans are worse than either.
 
-Food you carry goes bad. The bar under it shows how fresh it is. Food in a chest keeps, so carry only what you'll eat soon. Never eat it once it's rotten.
+Food that you carry slowly goes bad, and the bar under it shows how fresh it still is. Food in a chest keeps, so leave most of it at home and take only what you expect to eat on the way. If something has rotted, throw it out, however hungry you are.
+
+The tables below list everything that you can eat, starting with the most filling.
 
 ### As you find it
 
@@ -204,18 +210,20 @@ Food you carry goes bad. The bar under it shows how fresh it is. Food in a chest
 | Butter | 10% |  | 100 minutes |
 | Roasted sunflower seeds | 10% |  | for good |
 
-Nuts and roasted seeds never go bad. Keep a pocketful for the day everything else goes wrong.
+Nuts and roasted seeds never go bad. They aren't much of a meal, but it is worth keeping a handful with you for the day when you can't find anything else.
 
 ## Cooking
 
-A campfire will cook meat, fish, potatoes, maize and eggs. For anything that fills you properly, build a kitchen: a counter, a stove and a brick oven.
+You can cook meat, fish, potatoes, maize and eggs over a campfire, simply by holding them and right-clicking it. The most filling meals have several ingredients, and for those you need a kitchen: a counter to work on, a stove for soups and stews, and a brick oven for baking.
 
-1. Make a recipe card at a carpenter's bench. Each takes 1 plank, and you can use it again and again.
-2. Right-click the counter, stove or oven, and put the card in its slot. It shows you what to add.
-3. Add the ingredients. The stove and the oven need a piece of coal too, which cooks for 40 seconds.
-4. On the stove or the oven, turn the dial. Then get on with something else: they turn themselves off when it's done.
+1. Make a recipe card at a carpenter's bench. Each one takes a single plank, and you can use it as often as you like.
+2. Right-click the counter, the stove or the oven, and put the card in its slot. It will show you which ingredients to add.
+3. Put the ingredients in. The stove and the oven also need fuel, and one piece of coal cooks for 40 seconds.
+4. On the stove or the oven, turn the dial to start. You don't have to stand over it, because it turns itself off when the food is done.
 
-Soups, stews and salad go in a wooden bowl, which you get back when you've eaten. You get flasks and pails back too.
+Soups, stews and salad are served in a wooden bowl. You get the bowl back when you have eaten, and the same is true of flasks and pails.
+
+If you aren't sure what to make first, choose one of these:
 
 | | Meal | Fills | What goes in it |
 |---|---|---|---|
@@ -264,20 +272,22 @@ Soups, stews and salad go in a wooden bowl, which you get back when you've eaten
 | Pumpkin pie | pastry, pumpkin, sugar, egg |
 | Cake | cake batter |
 
-Grind grain in a quern: wheat into flour, rye into rye flour, oats into rolled oats, barley into pearl barley. One cob of maize gives 2 cornmeal, and 4 sunflower seeds give oil for popcorn.
+Several of these start with grain that has been ground in a quern. Wheat makes flour, rye makes rye flour, oats make rolled oats, and barley makes pearl barley. You can also grind a cob of maize into 2 cornmeal, or 4 sunflower seeds into the oil that you need for popcorn.
 
 ## Growing Food
 
+Sooner or later you will have picked and hunted everything close to home, and each meal will mean a longer walk. A field solves this. Start one in your first few days, even if it is only a few plants, so that it is ready by the time you need it.
+
 ![A field: the crop at each stage, either side of a channel of water](farm.png)
 
-1. Right-click grass or dirt with a hoe.
-2. Make sure there's water within 4 blocks. Dry soil still works, but takes about three times as long.
-3. Right-click the soil with seeds, or with a potato, a carrot or an onion.
-4. Wait until the plant looks fully grown, like the ones at the right end of the picture. Then break it. You get food, and more to plant.
+1. Choose a place beside water, or dig a channel to bring the water to you. It reaches soil up to 4 blocks away.
+2. Right-click grass or dirt with a hoe to turn it into soil.
+3. Right-click the soil with seeds, or with a potato, a carrot or an onion. Plant it soon after you dig it, because bare soil that is dry turns back to dirt.
+4. Wait until the plants look like the ones at the right end of the picture, and then break them. You get food from each, and more to plant.
 
-By water, a crop is ready in about five minutes. Bare dry soil turns back to dirt, so plant it as soon as you've dug it.
+A crop that has water is ready in about five minutes. Without it, the same crop takes about three times as long.
 
-Break tall grass to find seeds. It gives wheat, barley, oats and rye, though most of it gives nothing. The rest you have to find growing wild. Take one plant home and you have it for good:
+You can find seeds by breaking tall grass, although most of it will give you nothing. It has wheat, barley, oats and rye in it. Everything else has to be found growing wild, and what you find depends on the country you are in. You only need to bring home one plant of each kind, since every harvest gives you more to plant.
 
 | Where you are | What grows wild there |
 |---|---|
@@ -287,11 +297,11 @@ Break tall grass to find seeds. It gives wheat, barley, oats and rye, though mos
 | Savanna | maize, sunflowers, tomatoes, beans, pumpkins |
 | Jungle | maize, tomatoes, beans |
 
-Start with potatoes. They need no mill and no oven, and one plant gives you several.
+Potatoes are the best crop to start with. One plant gives you several, and they can be baked over a campfire, where grain has to be ground and then baked in an oven.
 
 ## Animals
 
-None of these will hurt you. Deer, rabbits and wild horses run away if you get too close, so walk, and keep something between you.
+The animals in this chapter won't hurt you. Deer, rabbits and wild horses will run if you come too close, so walk toward them slowly, and keep a tree or a rise in the ground between you if you can.
 
 ![Cow, sheep, goat, hen, deer and rabbit](animals.png)
 
@@ -304,9 +314,11 @@ None of these will hurt you. Deer, rabbits and wild horses run away if you get t
 | Deer | apples, carrots, berries | 1 to 3 meat |
 | Rabbit | carrots, berries | 1 meat |
 
-Hold food an animal likes and right-click it. Feed two of the same kind and they have a baby, which is grown in ten minutes. The parents can breed again after five. Fence in two sheep and two hens in your first week, and you'll never run out of wool, meat or eggs. Always leave two alive.
+You can breed any of them. Hold a food from the second column and right-click the animal to feed it. When you have fed two of the same kind, they will have a baby, which is fully grown in ten minutes. The parents can breed again after five.
 
-Every kind of place has animals of its own, so what you meet tells you where you are:
+It is well worth fencing in two sheep and two hens during your first week. Between them they will give you wool, eggs and meat for as long as you stay, provided that you always leave at least two of each alive.
+
+Further from home you will meet other animals, and they are a good clue to where you are.
 
 ![Caribou, moose, seal, horse, bison, monkey, zebra, giraffe, elephant, camel, llama and flamingo](faraway.png)
 
@@ -321,11 +333,11 @@ Every kind of place has animals of its own, so what you meet tells you where you
 | Mountains | goats, llamas |
 | By the water | beavers, crabs, turtles |
 
-Llamas give wool as sheep do. A moose, a bison or an elephant feeds you for days.
+Llamas give wool just as sheep do. A moose, a bison or an elephant gives far more meat than any animal you can keep in a pen, and will feed you for days.
 
 ## Predators
 
-Most of them come after dark, when they also see you from further away.
+A few animals will hunt you. Most of them come out after dark, when they can also notice you from further away, and that is the main reason to be indoors by then.
 
 ![Wolf, bear, polar bear, lion, crocodile and snake](predators.png)
 
@@ -338,23 +350,27 @@ Most of them come after dark, when they also see you from further away.
 | Crocodile | rivers, swamps and jungle | 25% of your health | 4 |
 | Snake | deserts, savanna and jungle | 10% of your health, and poison | 1 |
 
-All of them but the snake can make you bleed, so carry a bandage.
+All of them except the snake can leave you bleeding, and the bleeding often does more harm than the bite. This is why a bandage should be with you whenever you go out.
 
-- **Stay in the light.** They don't come near a campfire or a torch.
-- **Go indoors**, and close the gap behind you.
-- **Walk, don't run**, if they haven't seen you. They notice you from further away when you run, or when you've just broken something.
-- **Run if they have.** On land, you can outrun all of them. If you only walk, most of them will catch you.
-- **Fight** only if you have to, with an axe. It does the most damage. A wolf seldom comes alone. Anything badly hurt will turn and run, so let it.
+The best protection is light. None of these animals will come close to a campfire or a torch, and none will follow you into a closed shelter. If you see one that hasn't noticed you, walk away from it quietly. They hear you from further off when you run, and when you have just broken a block.
+
+Once one has seen you, walking is no longer enough, because most of them are faster than your walk. All of them are slower than your run, at least on land, so run for home or for the nearest light. Remember that you can't run if you have let your food or your energy get too low.
+
+Fight only when you have no other choice, and use an axe, which does more damage than any other tool. Expect a second wolf wherever you see one. An animal that is badly hurt will usually turn and run, and you should let it go.
 
 ## Sleeping
 
-Right-click a bed or a bedroll. A bedroll takes 3 wool, and you can take it with you. A bed takes 3 wool and 3 planks at the carpenter's bench. You can sleep at night, or when your energy is below 60%, but not when a predator is near.
+Sleep gives you back all of your energy, and skips the rest of the night for everyone in your world. You can sleep at night, or at any time of day when your energy is below 60%, as long as there is no predator close by.
 
-Sleeping fills your energy and skips the rest of the night for everyone in the world. You wake up a bit hungry and thirsty, so eat and drink first. It's also where you wake up if you die, so sleep at home before you go anywhere dangerous.
+You need somewhere to lie down. A bedroll takes 3 wool, and you can roll it up and take it with you. A bed takes 3 wool and 3 planks at a carpenter's bench, and is meant to stay in one place. Right-click either of them to sleep.
+
+You will wake up hungrier and thirstier than you were, so have something to eat and drink before you lie down. The place where you last slept is also the place where you wake if you die. Before you go anywhere dangerous, spend a night at home, so that home is where you will come back to.
 
 ## Weather
 
-It's warmest at noon and coldest in the middle of the night, and colder the higher you climb. Snowy places are cold all day, and deserts are hot.
+The day is warmest at noon and coldest in the middle of the night. It also gets colder as you climb, so a mountain can be freezing while the ground below it is mild. Snowy country is cold all day long, and deserts are hot.
+
+Look at the sky before you set out. Clouds often mean that rain is on its way, and it is better to know that before you are far from home.
 
 | | Weather | What it means for you |
 |---|---|---|
@@ -365,11 +381,11 @@ It's warmest at noon and coldest in the middle of the night, and colder the high
 | ![Drizzle and rain](w-rain.png) | Drizzle and rain | You get cold outside. Up high, and in cold places, it falls as snow. |
 | ![Storm](w-storm.png) | Storm | Heavy rain, thunder and lightning. It gets dark and trees can fall, so stay in if you can. In winter it's a blizzard, and without warm clothes you can freeze in a minute. |
 
-If you're caught in a storm, don't try to walk it off. Get under any roof, even one block of dirt over a hole, and light a fire.
+If a storm catches you in the open, don't try to walk home through it. Any roof will do until it passes, even a hole in the ground with a block of dirt over the top. Get under it, light a fire if you have the wood, and wait.
 
 ## Keeping Warm
 
-To keep warm, get under a roof, stand close to a fire, or wear wool. Press E to put clothes on. You need 24 wool for all four pieces, and together they're worth 14°C.
+Three things keep you warm: a roof, a fire and wool clothing. Only the clothing can come with you, so make it your next task once you have a few sheep. To put clothes on, press E and place them in the slots for them. You need 24 wool for all four pieces, and together they are worth 14°C.
 
 | | Warmth | Wool |
 |---|---|---|
@@ -378,15 +394,17 @@ To keep warm, get under a roof, stand close to a fire, or wear wool. Press E to 
 | Wool trousers | 3°C | 7 |
 | Wool boots | 2°C | 4 |
 
-Make the cloak first. Then stay dry: wet clothes cost you 8°C, which is more than the cloak gives. If you've been in the water, stand by a fire before you do anything else.
+Make the cloak first, because it gives you the most warmth.
 
-Heat kills as surely as cold. In a desert, travel early and late, carry two flasks, and get into water at noon. Shade won't save you.
+It matters just as much to stay dry. Wet clothes cost you 8°C, which is more than the cloak gives you, so someone in full wool who has fallen into a river is still in danger. If you have been in the water, stand by a fire before you do anything else.
+
+Too much heat is as dangerous as too much cold. In a desert, travel early and late in the day and carry at least two flasks. If your temperature begins to climb, get into water. Standing in the shade won't bring it down.
 
 ## Seasons
 
-![A tree in spring, summer, fall and winter](seasons.png)
+The year moves on as you play, with a new season about every six days. The change is clearest in forests. Deserts and jungles stay much the same all year, and in the coldest places there is always snow on the ground.
 
-The year goes round as you play, a season every six days or so. You see it most in forests. Deserts and jungles stay nearly the same, and where it's cold there's snow all year.
+![A tree in spring, summer, fall and winter](seasons.png)
 
 | Season | What changes |
 |---|---|
@@ -395,17 +413,19 @@ The year goes round as you play, a season every six days or so. You see it most 
 | Fall | Leaves turn and drop, and geese fly south. It's windy, and often foggy. |
 | Winter | Rain falls as snow, and the trees are bare. Few animals are about: bears, snakes, hedgehogs and frogs sleep until spring. |
 
-Winter is much colder than summer, and there's a third as much to hunt. By the first of the snow you want wool clothes, a chest of food, a pen of animals and more wood than you think you'll burn.
+Winter is the hard season. It is much colder, and you will find only about a third as many animals to hunt. Use the fall to get ready for it. By the time the first snow comes you should have a full set of wool clothes, a chest of food, some animals in a pen, and a good deal more firewood than you expect to burn.
 
-- **Look for tracks.** Snow, sand and mud show who has walked there in the last few minutes.
-- **Stay off the ice** at the edge of a lake. It's thin, and you'll fall through.
-- **Watch the animals when it rains.** Many run for home: burrows, hollow logs, dens, and lodges of sticks at the water's edge.
-- **Pick mushrooms after rain.** They come up in the woods, and most are gone again soon after it dries.
-- **Look north on a clear winter night.** You may see the northern lights.
+The seasons and the weather also have a lot to teach you, if you pay attention to them.
+
+- Snow, sand and mud hold tracks for a few minutes, so you can tell what has walked past, and which way it went.
+- When it rains, many animals go home. Follow one and you may find a burrow, a hollow log, a den, or a lodge of sticks at the water's edge.
+- Mushrooms come up in the woods after rain. Most are gone again soon after the ground dries, so go and look for them early.
+- The ice at the edge of a frozen lake is thin, and will break under you. Winter is a bad time to be soaked, so keep off it.
+- On clear winter nights, look to the north. You may see the northern lights.
 
 ## Tools
 
-Look at a block and hold the left mouse button until it breaks. Then walk over what drops to pick it up. Use the right tool. It's much faster:
+To break a block, look at it and hold the left mouse button until it gives way. Then walk over whatever drops to pick it up. You can break most things with your hands, but the right tool is many times faster, so it is worth carrying one of each.
 
 | | Tool | Good for |
 |---|---|---|
@@ -415,7 +435,7 @@ Look at a block and hold the left mouse button until it breaks. Then walk over w
 | ![Hoe](i-iron_hoe.png) | Hoe | turning grass or dirt into soil to plant in |
 | ![Pliers](i-pliers.png) | Pliers | wires and electrical parts. Nothing else works on those, and pliers are no use on other things. |
 
-Every use wears a tool down a little. The bar under it shows how much is left, and at the end it breaks. Better materials last longer and work faster:
+Tools wear out. Each use takes a little off the bar underneath, and when the bar is empty the tool breaks. Better materials last longer and work faster.
 
 | Material | Uses | Speed |
 |---|---|---|
@@ -426,19 +446,19 @@ Every use wears a tool down a little. The bar under it shows how much is left, a
 | Iron | 250 | 6 times |
 | Steel | 500 | 8 times |
 
-The tools here are made of wood. Use cobblestone in place of the planks and you get stone ones, which are better:
+The picture below shows how to make each tool from wood. If you use cobblestone in place of the planks, you get the stone ones, which are better in every way and cost you nothing more than a little digging.
 
 ![Four tools, made of wood](tools.png)
 
-Metal tools are made at an anvil. A pickaxe or an axe takes 3 ingots, a hoe 2 and a shovel 1, with 2 sticks for the handle. Carry a spare pickaxe underground.
+Metal tools are made at an anvil. A pickaxe or an axe takes 3 ingots, a hoe takes 2 and a shovel takes 1, and each needs 2 sticks for its handle. When you go underground, take a second pickaxe with you, because it is a long walk back if your only one breaks.
 
 ## Mining
 
-Stone and ore are hard: with your bare hands, or a pickaxe that's too soft, they break slowly and drop nothing.
+Everything beyond wood and stone comes out of the ground. You can look for ore in the walls of caves, where it is often in plain sight, or dig down into the rock until you find some. Either way, you need a pickaxe that is hard enough. If yours is too soft, or if you use your bare hands, the ore breaks slowly and leaves you with nothing.
 
 ![What each ore looks like, and the softest pickaxe that works on it](ores.png)
 
-Look for ore in the walls of caves, or dig down into the rock. Each kind lies at its own depth. Press F3 to see where you are: the middle number after XYZ is your height, and the sea is at 40.
+Each kind of ore lies at its own depth, so it helps to know how deep you are. Press F3 and look at the numbers after XYZ. The middle one is your height, and the sea is at 40.
 
 | Ore | Height | Each block gives | Good for |
 |---|---|---|---|
@@ -451,29 +471,29 @@ Look for ore in the walls of caves, or dig down into the rock. Each kind lies at
 | Silver | 4 to 36 | 1 | plates, rods and fine parts |
 | Gold | 2 to 30 | 1 | plates, rods and fine parts |
 
-When you mine some out, new ore slowly grows in the rock nearby. It takes about half an hour, and longer for silver and gold.
+When you have mined an area out, new ore slowly grows in the rock nearby. It takes about half an hour, or around twice that for silver and gold. Clay and gravel lie closer to the surface. Clay is soft and grey, and you will find it under shallow water and on low banks. Gravel lies along the water too, and high in the mountains.
 
-Clay is soft and grey, and lies under shallow water and on low banks. Gravel lies high in the mountains and along the water.
+### Getting down safely
 
-**It's easy to get lost.** The deeper passages wind, split and meet again. Put your torches on the right-hand wall on your way in, and keep them on your left on your way out.
-
-**Never dig straight down.** You can't see what's under you, and you can't climb back out. A fall of more than 3 blocks hurts, and a long one can kill you. Cut stairs instead:
+Never dig straight down. You can't see what is under the block you are standing on, and it may be a cave or a long drop. A fall of more than 3 blocks hurts, and a long one can kill you. Even if you land safely, you will be at the bottom of a shaft that you can't climb. Cut a staircase instead, and leave a torch every few steps.
 
 ![Stairs down to the ore, with torches on the way](stairs.png)
 
-**Before you go down**: two pickaxes, a dozen torches, a full flask, something cooked, a bandage and a few blocks to wall off a passage behind you.
+Take two pickaxes, a dozen torches, a full flask, some cooked food and a bandage. Bring a few blocks of stone or dirt as well, so that you can wall off a passage if something is coming along it.
+
+### Finding your way back
+
+The deeper caves wind, split and join up again, and one passage looks much like another. The simplest way to keep track is to put your torches only on the right-hand wall as you go in. When you want to come out, walk so that the torches are on your left, and they will lead you back to the entrance.
 
 ## Crafting
 
-Right-click a crafting table to use it. Put the ingredients on the grid in the shape of the recipe, and take what you've made from the slot on the right.
+Right-click a crafting table to use it. Arrange the ingredients on the grid in the shape of the recipe, and take the finished thing from the slot on the right.
 
-Any kind of planks will do, from any kind of tree. You get plant fibre by breaking tall grass, about one time in three, and wool from sheep.
-
-Press E and open the Recipes tab to see every recipe there is, with a search box at the top. These are the ones to start with:
+You don't have to learn the recipes by heart. Press E and open the Recipes tab to see all of them, with a search box at the top. These are the ones that you will use first. Planks from any kind of tree will do. Plant fibre comes from breaking tall grass, about one time in three, and wool comes from sheep.
 
 ![Planks, sticks and other basics](basics.png)
 
-Some things aren't made on the crafting table, but at a workbench of their own. With the ingredients in your inventory, right-click the workbench and choose what to make.
+Finer work is done at special workbenches. You don't need to arrange anything there. With the ingredients in your inventory, right-click the workbench and choose what you want to make.
 
 | Workbench | What it makes |
 |---|---|
@@ -484,11 +504,11 @@ Some things aren't made on the crafting table, but at a workbench of their own. 
 | Quern | flour from grain |
 | Dye vat | dyed wool and other colours |
 
-You make the workbenches themselves on the crafting table:
+The workbenches themselves are made on the crafting table. The carpenter's bench is a good one to begin with, since beds, chests and doors all come from it.
 
 ![The furnace, the kiln and the workbenches](stations.png)
 
-These are the things you'll want most from them:
+These are the things that you are most likely to want from them:
 
 | | What it takes | Where |
 |---|---|---|
@@ -510,11 +530,11 @@ These are the things you'll want most from them:
 
 ## Furnaces and Metal
 
-A furnace turns ore into metal and sand into glass. With the ore and a piece of fuel in your inventory, right-click the furnace and choose what to make. It takes a few seconds.
+A furnace turns ore into metal, and sand into glass. Have the ore and some fuel in your inventory, right-click the furnace, and choose what to make. It takes a few seconds.
 
-- One piece of fuel melts 1 piece of ore, or 8 at once. Do 8, so that you don't waste fuel.
-- Fuel is coal or charcoal. No coal? A kiln turns 2 logs into 2 charcoal, and burns nothing else to do it.
-- A kiln also fires clay into bricks.
+One piece of fuel can melt a single piece of ore, or 8 pieces at once. It pays to save up your ore until you have 8, so that you don't waste coal. If you have no coal at all, a kiln will turn 2 logs into 2 pieces of charcoal, which burn just as well, and it needs no fuel of its own to do it. The kiln is also where you fire clay into bricks.
+
+Some metals are made by melting others together:
 
 | Metal | What goes in, besides fuel |
 |---|---|
@@ -522,38 +542,38 @@ A furnace turns ore into metal and sand into glass. With the ore and a piece of 
 | Brass | 2 copper ingots and 1 zinc ingot make 3 |
 | Steel | 1 iron ingot and 1 coal make 1 |
 
-**Spend your first iron well.** One ingot goes on flint and steel, so that a dead fire is never the end of you. Seven make the anvil. Three more make a pickaxe that's good for 250 blocks, and one makes sixteen nails, which is eight doors.
+To make your first iron tool, dig out some iron ore with a stone pickaxe, melt it into ingots in a furnace, and take the ingots to an anvil along with 2 sticks for the handle.
 
-An iron tool, from start to finish: mine iron ore with a stone pickaxe or better, melt it in a furnace, and hammer the ingots into a tool at an anvil, with 2 sticks for the handle.
+Your first iron will not go far, so think about how you spend it. Use one ingot for flint and steel, so that you can always light a fire again. Seven more make the anvil, which you need for everything else. After that, three make a pickaxe that is good for 250 blocks, and a single ingot makes sixteen nails, which is eight doors.
 
 ## Wood
 
-A sapling drops now and then from the leaves you break. Plant it on grass or dirt and it's a tree again in an hour or two. Plant one for each tree you cut near home, or you'll soon be walking a long way for firewood.
+You will use more wood than anything else, and the trees nearest your home will be the first to go. When you break the leaves of a tree, a sapling sometimes drops. Plant it on grass or dirt, and it will be a full tree again in an hour or two. If you plant one for each tree that you cut, you will always have firewood close by.
 
-In high wind, old trees come down by themselves. They're free wood once the storm is over, and a good reason not to camp under them before it.
+Old trees sometimes come down by themselves in a high wind. You can cut them up once the storm has passed, but don't make your camp underneath one.
 
 ## Carrying More
 
-You can carry 9 different things. To carry more, wear something on your back: press E and put it in the slot for it.
+You can carry 9 different things at first, which is very little when you are far from home. For more room, wear something on your back. Press E and put it in the slot for it.
 
 | | Extra slots | What it's made of |
 |---|---|---|
 | Fibre pouch | 9 | 8 plant fibres |
 | Backpack | 27 | a fibre pouch and 8 wool |
 
-Put what you don't need in a chest.
+The pouch costs almost nothing, so make one on your first or second day. Leave whatever you don't need in a chest at home, and you will have space for what you find.
 
 ## Travelling
 
-Sooner or later you'll have to leave: for tin, for wool, for seeds that don't grow at home. Go in the morning, in clear weather, on a full stomach.
+However good a place you have chosen, it won't have everything. You may have to go a long way for tin, for wool, or for seeds that don't grow nearby. Leave in the morning, in clear weather, and eat well before you go.
 
-**Take** a bedroll, two flasks, cooked food for two days, a stone axe, a pickaxe, ten torches, two bandages, and a log and three sticks for a fire.
+Take a bedroll, two full flasks and enough cooked food for two days. Add a stone axe, a pickaxe, ten torches and two bandages, and bring a log and three sticks so that you can make a fire wherever you stop.
 
-- **Follow water.** A river is a road, and you can drink from it.
-- **Leave marks.** Set a torch or a pillar of dirt on each hill you cross, where you can see the last one.
-- **Write down home.** Press F3 and note the numbers after XYZ. When you're lost, walk until they match.
-- **Stop early.** Dig in while the sun is still above the trees. You sleep where you dig, so that's where you wake if the worst happens.
-- **Swim only what you must.** You're half as fast in water, you come out wet, and in warm rivers you aren't alone.
+Before you leave, press F3 at your front door and write down the numbers after XYZ. If you get lost, you can walk until they match again. On the way, leave a torch or a pillar of dirt on top of each hill, close enough that you can always see the last one from the next. Where there is a river going your way, follow it, because it is easy to find again and you will never be far from water.
+
+Avoid swimming if there is a way around. You move at half your usual speed, you come out wet and cold, and in warm country there may be crocodiles in the water with you.
+
+Stop for the night earlier than you would at home, while the sun is still above the trees, so that you have time to dig in. Bear in mind that wherever you sleep is where you will wake if you die.
 
 ## Keys
 
@@ -575,9 +595,11 @@ Sooner or later you'll have to leave: for tin, for wool, for seeds that don't gr
 
 ## When It All Goes Wrong
 
-- **Lost in the dark.** Stop walking. Dig into the ground or a hillside, close it over, and wait for light.
-- **Out of food.** Break grass and leaves, look under trees, and fish. Don't run.
-- **Out of water, no fire.** Drink from the river by hand, a sip at a time. Sick is better than dead.
-- **Freezing.** Out of the wind first, then fire, then dry. In that order.
-- **Cornered.** Put a wall two blocks high between you and it. None of them can climb that.
-- **Dead.** It happens. You're back where you last slept with all your things. Work out which small thing you left too long, and don't leave it again.
+Everyone who lives out here long enough has a bad night. When yours comes, stop and think before you move, because most of what goes wrong after the first mistake is caused by hurrying.
+
+- **If you are lost in the dark,** stop walking. Dig into a hillside or into the ground, close the hole over you, and wait for daylight.
+- **If you have no food,** break grass and leaves, look under the trees, and fish if there is water nearby. Walk rather than run, so that what you have eaten lasts longer.
+- **If you have no clean water and no fire,** drink from a river with your hands, a sip at a time. You may get sick, but you will recover from that, and you won't recover from thirst.
+- **If you are freezing,** get under a roof first, then light a fire, and stay beside it until you are dry.
+- **If an animal has you cornered,** put a wall two blocks high between you and it. None of them can climb that.
+- **If you die,** you will wake where you last slept, with all of your things. Think back over how it happened. There is usually one small thing that you could have seen to earlier, and next time you will.

@@ -129,7 +129,7 @@ function ground(m) {
 }
 
 /** All of it: the country with its names, k pixels to a block of it. ratio: how wide it is for how high; what doesn't fit is left off at the edges. */
-function paint(m, k, ratio) {
+export function paint(m, k, ratio) {
   m.ground ??= ground(m);
   const w = Math.min(m.w, Math.round(m.h * ratio));
   const h = Math.min(m.h, Math.round(m.w / ratio));

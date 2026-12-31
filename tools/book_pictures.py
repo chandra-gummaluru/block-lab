@@ -49,6 +49,52 @@ KINDS = [
 ]
 
 
+def site():
+    """The house, the cellar and the valley of the world the labs are in, as they are: for the pictures at the start of
+    Lab 1.
+    """
+    from blocklab.room import Room
+
+    tmp = Path(tempfile.mkdtemp())
+    shutil.copy(ROOT / 'sites' / 'wired-to-survive-hut.json', tmp / 'hut.json')
+    r = Room(tmp, ROOT / 'mods', log=lambda *a: None)
+    r.open('hut')
+    w, name = r.world, lambda *p: w.reg.blocks[w.get_block(*p)].name
+
+    def cut(x0, y0, z0, x1, y1, z1):
+        return [
+            [x - x0, y - y0, z - z0, name(x, y, z), w.get_meta(x, y, z)]
+            for x in range(x0, x1 + 1)
+            for y in range(y0, y1 + 1)
+            for z in range(z0, z1 + 1)
+            if name(x, y, z) != 'air'
+        ]
+
+    m = w.settings['map']
+    x0, z0, x1, z1 = m['area']
+    names, ids, high = {}, [], []
+    for cz in range(z0 >> 4, (z1 >> 4) + 1):
+        for cx in range(x0 >> 4, (x1 >> 4) + 1):
+            w.chunk(cx, cz)
+    for z in range(z0, z1):
+        for x in range(x0, x1):
+            y = next(y for y in range(127, 0, -1) if (b := w.reg.blocks[w.get_block(x, y, z)]).name != 'air' and not b.cross)
+            ids.append(names.setdefault(name(x, y, z), len(names)))
+            high.append(y)
+    out = {
+        'air': cut(-22, 48, -35, 25, 68, 12),
+        'outside': cut(-9, 56, -34, 9, 69, -15),
+        'inside': cut(-5, 57, -32, 5, 60, -20),
+        'cellar': cut(-14, 49, -29, 9, 52, -19),
+        'map': {
+            'x': x0, 'z': z0, 'w': x1 - x0, 'h': z1 - z0, 'names': list(names), 'ids': ids, 'high': high,
+            'places': m['places'],
+        },
+    }
+    shutil.rmtree(tmp, ignore_errors=True)
+    return out
+
+
 def data():
     from fabricator import COSTS, ITEM_OF, MENU
     from devices import SEGMENTS
@@ -76,7 +122,7 @@ def data():
             shown if shown.split()[0].isupper() else shown[0].lower() + shown[1:]
         ).replace('d flip', 'D flip').replace(' (LED)', '')
         parts.append({'block': item, 'name': name, 'cost': cost})
-    return {'parts': parts, 'items': ITEM_OF, 'segments': SEGMENTS, 'camera': CAMERA, 'kinds': KINDS}
+    return {'parts': parts, 'items': ITEM_OF, 'segments': SEGMENTS, 'camera': CAMERA, 'kinds': KINDS, 'site': site()}
 
 
 async def draw():
