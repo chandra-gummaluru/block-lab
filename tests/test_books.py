@@ -321,12 +321,43 @@ class BooksTest(unittest.TestCase):
         self.msg(ann, t='leave')
         self.assertFalse(self.got(self.student('ann')), 'the first time only')
 
+    def test_staff_change_the_books_that_come_with_a_world(self):
+        do = lambda **m: self.msg(self.prof, world='lab', book=MANUAL, **m)
+        get = lambda ch='lab1': do(t='chapterGet', chapter=ch)
+        listed = lambda: next(
+            b for b in self.srv.course_lobby(self.prof)['course']['worlds'][0]['books'] if b['id'] == MANUAL
+        )
+        was = get()[0]
+        self.assertFalse(was['edited'])
+        ann = self.student('ann')
+        self.gives((-1, 'lab1'))
+        name = do(t='bookPicture', name='dot.png', data=DOT)[0]['name']
+        do(t='chapterSave', chapter='lab1', text=f'# Lab 1: Ours\n\n![A dot]({name})')
+        self.assertEqual(listed()['chapters'][0]['title'], 'Lab 1: Ours')
+        self.assertTrue(get()[0]['edited'])
+        got = self.read(ann)
+        self.assertEqual((got['text'][:14], list(got['pictures'])), ('# Lab 1: Ours\n', ['dot.png']))
+        for ch in ('../../world', 'nope', None):
+            self.assertIn('any more', do(t='chapterSave', chapter=ch, text='x'))
+        self.assertIn('any more', do(t='bookRemove', chapter='nope'))
+        do(t='chapterReset', chapter='lab1')
+        self.assertIn('already', do(t='chapterReset', chapter='lab1'))
+        now = get()[0]
+        self.assertEqual((now['text'], now['edited']), (was['text'], False), 'the original again')
+        # one of the set can go, and come back
+        do(t='bookRemove', chapter='lab2')
+        self.assertNotIn('lab2', [c['id'] for c in listed()['chapters']])
+        self.assertEqual([c['id'] for c in listed()['gone']], ['lab2'])
+        self.assertIsInstance(get('lab2'), str)
+        do(t='bookRestore', chapter='lab2')
+        self.assertEqual(([c['id'] for c in listed()['chapters']][:3], listed()['gone']), (['lab1', 'lab2', 'lab3'], []))
+
     def test_a_new_template_keeps_what_was_given(self):
         f = self.c.world_dir('lab') / 'template.json'
         d = json.loads(f.read_text())
         d['books'] = {'everyone': [[1, f'book.{MANUAL}.lab2', 1]]}
         f.write_text(json.dumps(d))
-        self.c.replace_template('lab', 'wired-to-survive-hut')
+        self.c.replace_template('lab', {'format': 'blocklab-world', 'edits': {}})
         self.assertEqual(json.loads(f.read_text())['books'], d['books'])
 
     def test_on_your_own_everything_is_open(self):

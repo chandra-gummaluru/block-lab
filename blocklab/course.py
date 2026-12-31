@@ -61,7 +61,6 @@ TIME_RE = re.compile(r'^([01]?\d|2[0-3]):([0-5]\d)$')
 COMMAND_RE = re.compile(r'^[a-z][a-z0-9_-]{0,30}$')
 SECTION_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9 _.-]{0,39}$')
 DEFAULT_TZ = 'America/Toronto'  # for courses that never chose a time zone
-SITES = Path(__file__).resolve().parent.parent / 'sites'  # ready-made starting worlds
 MAX_TEMPLATE_COMMANDS = 200  # how many commands run in the template are kept for copies that aren't open
 
 
@@ -572,7 +571,6 @@ class Course:
         self.codes = {}  # email -> {hash, expires, tries, sent}
         self._roster = (None, {})
         self._mods = {}  # world id -> (when its template changed, its mods)
-        self._stamps = {}
         self._groups = {}  # world id -> (mtime, {email: group})
         self._everyone = None  # (when, every email in any world's groups)
         self.sessions = {
@@ -858,7 +856,7 @@ class Course:
 
     def delete_world(self, wid):
         """Take a world off the server: its template, its groups and every group's copy go into deleted-worlds, whole,
-        so it can be put back.
+        so nothing is lost: moved back into worlds, the folder is the world again.
         """
         w = self.world(wid)
         ch, names = self._student_changes(), self.roster()  # students we only know from its groups stay students
@@ -879,36 +877,6 @@ class Course:
         self._everyone = None
         return w.get('title', wid)
 
-    def deleted_worlds(self):
-        """[{key, title, at, groups}] for the worlds that can be put back, the latest first."""
-        out = []
-        for f in (self.dir / 'deleted-worlds').glob('*/world.json'):
-            w = read_json(f, {})
-            out.append(
-                {
-                    'key': f.parent.name,
-                    'title': w.get('title', f.parent.name),
-                    'at': w.get('deleted', 0),
-                    'groups': len(list((f.parent / 'copies').glob('*.json'))),
-                }
-            )
-        return sorted(out, key=lambda x: -x['at'])
-
-    def restore_world(self, key):
-        """Put a deleted world back, hidden from students. Returns its title."""
-        got = next((x for x in self.deleted_worlds() if x['key'] == key), None)
-        if not got:
-            raise CourseError('That world isn\'t among the deleted ones any more.')
-        wid = self.new_world_id(got['title'])
-        shutil.move(str(self.dir / 'deleted-worlds' / got['key']), str(self.world_dir(wid)))
-        w = self.world(wid)
-        w.pop('deleted', None)
-        w['hidden'] = True
-        self.save_world(wid, w)
-        self._groups.pop(wid, None)
-        self._everyone = None
-        return got['title']
-
     def world_mods(self, wid):
         """The ids of the mods turned on in a world (besides what every world has)."""
         return self._template_facts(wid)[1]
@@ -926,12 +894,12 @@ class Course:
         return self._template_facts(wid)[4]
 
     def _template_facts(self, wid):
-        """(when its template changed, its mods, its land, its story, what can't be crafted). Read again only when the file changes."""
+        """(when its template changed, its mods, its land, its story, what can't be crafted, whether anybody has started on it). Read again only when the file changes."""
         f = self.world_dir(wid) / 'template.json'
         try:
             when = f.stat().st_mtime
         except OSError:
-            return (0, [], None, None, [])
+            return (0, [], None, None, [], False)
         got = self._mods.get(wid)
         if not got or got[0] != when:
             data = read_json(f, {})
@@ -942,6 +910,7 @@ class Course:
                 settings.get('land'),
                 settings.get('story'),
                 settings.get('uncraftable') or [],
+                any(data.get(k) for k in ('edits', 'players', 'boxes', 'signs', 'conduits')),
             )
         return got
 
@@ -1014,80 +983,52 @@ class Course:
         self._mods.pop(wid, None)
         return n
 
-    # ----- starting worlds that come with BlockLab, and swapping a template for one -----
-    def sites(self):
-        """The ready-made starting worlds in sites/: {name: title}."""
-        out = {}
-        for f in sorted(SITES.glob('*.json')):
-            d = read_json(f, None)
-            if isinstance(d, dict) and d.get('format') == 'blocklab-world':
-                out[f.stem] = str(d.get('title') or f.stem)
-        return out
-
-    def site_stamp(self, site):
-        """Which version of a ready-made world this is: a short hash of its file."""
-        f = SITES / f'{site}.json'
-        t = f.stat().st_mtime_ns
-        if self._stamps.get(site, (0,))[0] != t:
-            self._stamps[site] = (t, hashlib.sha256(f.read_bytes()).hexdigest()[:12])
-        return self._stamps[site][1]
-
-    def template_update(self, w):
-        """The ready-made world this world's template can be updated from: {'site', 'new'}, or None if it isn't made
-        from one. A world that was given its template before this was written down is known by its name ("Wired to
-        Survive" comes from "Wired to Survive: the hut").
+    # ----- swapping a template for a world file -----
+    def template_made(self, wid):
+        """Whether anybody has started on a world's template: it has been in, or something is built in it. A new world's
+        is only bare land.
         """
-        sites, was = self.sites(), w.get('site') or {}
-        site = was.get('name')
-        if site not in sites:
-            title = str(w.get('title', '')).strip().lower()
-            site = next((k for k, t in sites.items() if title and title == t.split(':')[0].strip().lower()), None)
-        return {'site': site, 'new': was.get('stamp') != self.site_stamp(site)} if site else None
+        return bool(self.world(wid).get('made')) or self._template_facts(wid)[5]
 
-    def can_undo_template(self, wid):
-        return (self.world_dir(wid) / 'template-before.json').exists()
-
-    def replace_template(self, wid, site=None):
-        """Put a ready-made world in place of a world's template, or with site=None put back the one it replaced. The
-        template may not be open. The old one is kept: template-before.json, and a dated copy in old-templates/.
-        Groups that have started keep their copies. The date the story starts, how many people there are and what
-        has been given out carry over, because staff set those in the template.
-        """
+    def start_template(self, wid):
         w = self.world(wid)
+        if not w.get('made'):
+            w['made'] = True
+            self.save_world(wid, w)
+
+    def replace_template(self, wid, new):
+        """Put a world file (what's in one) in place of a world's template. The template may not be open. The old one is
+        kept in old-templates/, with the date. Groups that have started keep their copies. The date the story starts,
+        how many people there are and what has been given out carry over, because staff set those in the template.
+        """
+        self.world(wid)
         d = self.world_dir(wid)
-        now, before = d / 'template.json', d / 'template-before.json'
-        src = before if site is None else SITES / f'{site}.json'
-        if site is not None and site not in self.sites():
-            raise CourseError('There is no such starting world.')
-        new = read_json(src, None)
+        now = d / 'template.json'
         if not isinstance(new, dict) or new.get('format') != 'blocklab-world':
-            raise CourseError('There is no earlier template to put back.')
+            raise CourseError('That is not a BlockLab world file.')
+        new = json.loads(json.dumps(new))
         old = read_json(now, {})
-        if site is not None:
-            new.pop('title', None)
-            had = (old.get('modData') or {}).get('outpost') or {}
-            has = new.setdefault('modData', {}).setdefault('outpost', {})
-            for k in ('epoch', 'people'):
-                if k in had:
-                    has[k] = had[k]
-            new['eventsDone'] = old.get('eventsDone', [])
-            # what has been given out
-            if 'books' in old:
-                new['books'] = old['books']
+        new.pop('title', None)
+        had = (old.get('modData') or {}).get('outpost') or {}
+        for k in ('epoch', 'people'):
+            if k in had:
+                new.setdefault('modData', {}).setdefault('outpost', {})[k] = had[k]
+        new['eventsDone'] = old.get('eventsDone', [])
+        # what has been given out
+        if 'books' in old:
+            new['books'] = old['books']
         if now.exists():
             keep = d / 'old-templates'
             keep.mkdir(exist_ok=True)
-            shutil.copyfile(now, keep / f'{time.strftime("%Y%m%d-%H%M%S")}.json')
-            shutil.copyfile(now, d / 'template-before.tmp')
+            stamp, n = time.strftime('%Y%m%d-%H%M%S'), 1
+            while (keep / f'{stamp}{"" if n == 1 else f"-{n}"}.json').exists():
+                n += 1
+            shutil.copyfile(now, keep / f'{stamp}{"" if n == 1 else f"-{n}"}.json')
         tmp = d / 'template.tmp'
         tmp.write_text(json.dumps(new, separators=(',', ':')), encoding='utf-8')
-        if now.exists():
-            os.replace(d / 'template-before.tmp', before)
         os.replace(tmp, now)
-        made = w.get('siteBefore') if site is None else {'name': site, 'stamp': self.site_stamp(site)}
-        w['siteBefore'], w['site'] = w.get('site'), made
-        self.save_world(wid, w)
         self._mods.pop(wid, None)
+        self.start_template(wid)
 
     def save_world(self, wid, w):
         write_json(self.world_dir(wid) / 'world.json', {k: v for k, v in w.items() if k != 'id'})
@@ -1105,7 +1046,24 @@ class Course:
 
     def shelf(self, wid, found):
         """A world's books. found: the mods on disk, {id: (folder, manifest)}."""
-        return books.shelf(found, [*mods.ORDER, *self.world_mods(wid)], self.own_books(wid), self.world_story(wid))
+        return books.shelf(
+            found,
+            [*mods.ORDER, *self.world_mods(wid)],
+            self.own_books(wid),
+            self.world_story(wid),
+            self.book_edits(wid),
+        )
+
+    def book_edits(self, wid):
+        """Where a world keeps what staff changed in the books that came with it."""
+        return self.world_dir(wid) / 'book-edits'
+
+    def came_with(self, wid, bid, found):
+        """(a book that came with a world, the folder for this world's version of it)."""
+        b = next((b for b in self.shelf(wid, found) if b.id == bid and not b.own), None)
+        if not b:
+            raise CourseError('That book isn\'t here any more.')
+        return b, books.edits_of(self.book_edits(wid), b.id)
 
     def book_settings(self, wid):
         return self.world(wid).get('books') or {}
@@ -1171,6 +1129,7 @@ class Course:
                     'first': bool(c.get('first', b.always)),
                     'volumes': b.volumes,
                     'chapters': b.chapters(),
+                    'gone': [{'id': k, 'title': books.heading(f) or k} for k, f in b.gone.items()],
                 }
             )
         return out
@@ -1202,17 +1161,29 @@ class Course:
         write_json(self.own_books(wid) / bid / 'book.json', meta)
         return bid
 
-    def save_chapter(self, wid, bid, chapter, text):
-        """Write a chapter of a book staff added (chapter None: a new one, at the end). Its first line is its title.
-        Returns its id.
-        """
-        d, meta = self.own_book(wid, bid)
+    def chapter_text(self, text):
+        """(a chapter as it's kept, its title)."""
         text = str(text or '').replace('\r\n', '\n').strip()
         title = books.title_of(text)
         if not title:
             raise CourseError('Write something first. The first line is the chapter\'s title.')
         if len(text) > 400_000:
             raise CourseError('That chapter is too long.')
+        return text + '\n', title
+
+    def save_chapter(self, wid, bid, chapter, text, found):
+        """Write a chapter (None: a new one, at the end, in a book staff added). Its first line is its title. One in a
+        book that came with the world is changed in this world only. Returns its id.
+        """
+        text, title = self.chapter_text(text)
+        if ':' in str(bid):
+            b, d = self.came_with(wid, bid, found)
+            if chapter not in b.files:
+                raise CourseError('That chapter isn\'t here any more.')
+            d.mkdir(parents=True, exist_ok=True)
+            (d / f'{chapter}.md').write_text(text, encoding='utf-8')
+            return chapter
+        d, meta = self.own_book(wid, bid)
         have = [k for k in meta.get('order', []) if (d / f'{k}.md').is_file()]
         if chapter is None:
             if len(have) >= 60:
@@ -1221,9 +1192,33 @@ class Course:
             have.append(chapter)
         elif chapter not in have:
             raise CourseError('That chapter isn\'t here any more.')
-        (d / f'{chapter}.md').write_text(text + '\n', encoding='utf-8')
+        (d / f'{chapter}.md').write_text(text, encoding='utf-8')
         write_json(d / 'book.json', {**meta, 'order': have})
         return chapter
+
+    def reset_chapter(self, wid, bid, chapter, found):
+        """Put a chapter of a book that came with the world back as it was. The changed one is kept, in removed-chapters/."""
+        b, d = self.came_with(wid, bid, found)
+        if chapter not in b.edited:
+            raise CourseError('That one is as it was already.')
+        self.put_away(wid, d / f'{chapter}.md', d.name, chapter)
+
+    def put_away(self, wid, f, book, chapter):
+        keep = self.world_dir(wid) / 'removed-chapters'
+        keep.mkdir(exist_ok=True)
+        stamp, n = f'{time.strftime("%Y%m%d-%H%M%S")}-{book}-{chapter}', 1
+        while (keep / f'{stamp}{"" if n == 1 else f"-{n}"}.md').exists():
+            n += 1
+        shutil.move(str(f), str(keep / f'{stamp}{"" if n == 1 else f"-{n}"}.md'))
+
+    def delete_volume(self, wid, bid, chapter, found, gone=True):
+        """Take one volume of a set that came with the world away from it, or (gone=False) put it back."""
+        b, d = self.came_with(wid, bid, found)
+        if not b.volumes or chapter not in (b.files if gone else b.gone):
+            raise CourseError('That book isn\'t here any more.')
+        now = [*b.gone, chapter] if gone else [k for k in b.gone if k != chapter]
+        d.mkdir(parents=True, exist_ok=True)
+        write_json(d / 'edits.json', {'gone': now})
 
     def move_chapter(self, wid, bid, chapter, by):
         d, meta = self.own_book(wid, bid)
@@ -1235,9 +1230,9 @@ class Course:
         order[i], order[j] = order[j], order[i]
         write_json(d / 'book.json', {**meta, 'order': order})
 
-    def save_picture(self, wid, bid, name, data):
-        """A picture for a book staff added. Returns the name chapters use for it."""
-        d, _ = self.own_book(wid, bid)
+    def save_picture(self, wid, bid, name, data, found):
+        """A picture for a book. Returns the name chapters use for it."""
+        d = (self.came_with(wid, bid, found) if ':' in str(bid) else self.own_book(wid, bid)[::-1])[1]
         name = re.sub(r'[^A-Za-z0-9_.-]+', '-', Path(str(name)).name).strip('-.')[-80:]
         if not books.NAME_RE.match(name) or '..' in name or Path(name).suffix.lower() not in books.PICTURES:
             raise CourseError(f'{str(name)[:60]} isn\'t a picture. Use PNG, JPEG, GIF or WebP.')
@@ -1245,6 +1240,7 @@ class Course:
             raise CourseError(f'{name} is too large. Pictures can be up to 5 MB.')
         if sum(f.stat().st_size for f in d.glob('*')) > 60_000_000:
             raise CourseError('That book\'s pictures take up too much room.')
+        d.mkdir(parents=True, exist_ok=True)
         (d / name).write_bytes(data)
         return name
 
@@ -1261,9 +1257,7 @@ class Course:
         f = d / f'{chapter}.md'
         if chapter not in meta.get('order', []) or not f.is_file():
             raise CourseError('That chapter isn\'t here any more.')
-        keep = self.world_dir(wid) / 'removed-chapters'
-        keep.mkdir(exist_ok=True)
-        shutil.move(str(f), str(keep / f'{time.strftime("%Y%m%d-%H%M%S")}-{bid}-{chapter}.md'))
+        self.put_away(wid, f, bid, chapter)
         write_json(d / 'book.json', {**meta, 'order': [k for k in meta['order'] if k != chapter]})
 
     # ----- scheduled changes: things that happen to a world at a date and time -----

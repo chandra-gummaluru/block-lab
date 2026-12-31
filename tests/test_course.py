@@ -129,13 +129,23 @@ class CourseTest(unittest.TestCase):
         self.assertEqual((c.student_rules(wid)['chat'], c.student_rules(wid)['console']), (True, False))
         self.assertFalse(Course(self.tmp / 'course').student_settings()['commands'])
 
-    def test_a_ready_made_world_replaces_the_template(self):
+    def test_a_world_file_replaces_the_template(self):
         c = self.course
         wid = 'lab-1'
         boss = self.conn()
         self.msg(boss, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
         self.msg(boss, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'})
         d = c.world_dir(wid)
+        made = lambda: self.msg(boss, t='worlds')[-1]['course']['worlds'][0]['made']
+        self.assertFalse(made(), 'only bare land so far')
+        self.msg(boss, t='join', world=wid, group='__template__')
+        self.msg(boss, t='leave')
+        self.assertTrue(made())
+        for r in self.srv.rooms.values():
+            r.close()
+        self.srv.rooms.clear()
+        self.assertTrue(made(), 'and once it is saved')
+        hut = json.loads((ROOT / 'sites' / 'wired-to-survive-hut.json').read_text(encoding='utf-8'))
         old = {
             'format': 'blocklab-world',
             'version': 1,
@@ -148,32 +158,25 @@ class CourseTest(unittest.TestCase):
         read = lambda: json.loads((d / 'template.json').read_text())
         # only the owner, never while someone is in it
         ta = self.sign_in_student('ann.lee@mail.utoronto.ca')
-        self.assertIsInstance(self.msg(ta, t='templateReplace', world=wid, site='wired-to-survive-hut'), str)
+        self.assertIsInstance(self.msg(ta, t='templateReplace', world=wid, data=hut), str)
         self.assertEqual(read(), old)
         self.srv.rooms[(wid, '')] = mock.Mock(players={1: {}})
-        self.assertIn('right now', self.msg(boss, t='templateReplace', world=wid, site='wired-to-survive-hut'))
+        self.assertIn('right now', self.msg(boss, t='templateReplace', world=wid, data=hut))
         self.assertEqual(read(), old)
         self.srv.rooms.clear()
-        self.assertIn('no such', self.msg(boss, t='templateReplace', world=wid, site='../groups'))
-        self.assertFalse(c.can_undo_template(wid))
-        self.assertIsInstance(self.msg(boss, t='templateReplace', world=wid, site='wired-to-survive-hut'), list)
+        for bad in (None, 'x', {'format': 'other'}):
+            self.assertIn('not a BlockLab world', self.msg(boss, t='templateReplace', world=wid, data=bad))
+        self.assertEqual(read(), old)
+        self.assertIsInstance(self.msg(boss, t='templateReplace', world=wid, data=hut), list)
+        self.assertTrue(made())
         new = read()
         o = new['modData']['outpost']
         self.assertEqual(
             (o['epoch'], o['people'], new['eventsDone'], new['settings']['land']), (123.0, 7, ['e1'], 'wilds')
         )
         self.assertNotEqual(o.get('robot'), 'old')
-        # it knows which one it came from, and offers it again only when that one has changed
-        self.assertEqual(c.template_update(c.world(wid)), {'site': 'wired-to-survive-hut', 'new': False})
-        with mock.patch.object(c, 'site_stamp', return_value='newer'):
-            self.assertTrue(c.template_update(c.world(wid))['new'])
-        self.assertTrue(c.template_update({'title': 'Wired to Survive'})['new'])
-        self.assertIsNone(c.template_update({'title': 'Test World'}))
-        self.assertTrue(c.can_undo_template(wid))
-        self.assertEqual(len(list((d / 'old-templates').iterdir())), 1)
-        self.msg(boss, t='templateReplace', world=wid, site=None)
-        self.assertEqual(read(), old)
-        self.assertIsNone(c.template_update(c.world(wid)))
+        kept = list((d / 'old-templates').iterdir())
+        self.assertEqual([json.loads(f.read_text()) for f in kept], [old])
 
     def test_roster_and_codes(self):
         c = self.course
@@ -514,23 +517,12 @@ class CourseTest(unittest.TestCase):
         self.assertEqual((c.worlds(), out[-1]['course']['worlds']), ([], []))
         self.assertIn('only.here@mail.utoronto.ca', {s['email'] for s in c.students()})
         self.assertIsInstance(self.msg(owner, t='groups', world=wid), str)
-        # a new one can have its name; put back, the old one has everything it had
+        # a new one can have its name, and the old one's folder has everything it had
         self.msg(owner, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'})
-        (gone,) = out[-1]['course']['deleted']
-        self.assertEqual((gone['title'], gone['groups']), ('Lab 1', 1))
-        self.assertIsInstance(self.msg(owner, t='worldRestore', key='../worlds/lab-1'), str)
-        self.msg(owner, t='worldRestore', key=gone['key'])
-        self.assertEqual(len(c.worlds()), 2)
-        back = next(w['id'] for w in c.worlds() if w['id'] != wid)
-        self.assertEqual(
-            (
-                c.groups(back)[ann],
-                (c.world_dir(back) / 'copies' / 'g01.json').read_text(),
-                c.world(back)['hidden'],
-                c.deleted_worlds(),
-            ),
-            ('g01', '{"their": "work"}', True, []),
-        )
+        (gone,) = (c.dir / 'deleted-worlds').iterdir()
+        self.assertEqual((gone / 'copies' / 'g01.json').read_text(), '{"their": "work"}')
+        shutil.move(gone, c.world_dir('old-lab'))
+        self.assertEqual((len(c.worlds()), c.groups('old-lab')[ann]), (2, 'g01'))
 
     def test_the_course_sections_and_each_students(self):
         c = self.course

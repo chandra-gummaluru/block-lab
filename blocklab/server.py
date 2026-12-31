@@ -473,8 +473,7 @@ class Server:
                         'timezone': c.tz_name(w['id']),
                         'mods': c.world_mods(w['id']),
                         'land': c.world_land(w['id']),
-                        'canUndo': c.can_undo_template(w['id']),
-                        'update': c.template_update(w),
+                        'made': c.template_made(w['id']),
                         'sections': sorted({g['section'] for g in gl if g['section']}),
                         'noSection': sum(not g['section'] for g in gl),
                         'events': w.get('events') or [],
@@ -491,7 +490,6 @@ class Server:
                 {'name': k, 'help': v} for k, v in BUILTIN_COMMANDS.items()
             ] + self.mod_commands()
         if s['role'] == 'owner':
-            m['course']['deleted'] = c.deleted_worlds()
             m['course']['staff'] = c.staff_list()
             m['course']['email'] = c.email_settings()
             m['course']['timezone'] = c.tz_name()
@@ -596,7 +594,7 @@ class Server:
     def with_books(self, r, wid, group):
         """What a copy has to know about its course: its books, and what can't be crafted."""
         c = self.course
-        r.books.own = c.own_books(wid)
+        r.books.own, r.books.edits = c.own_books(wid), c.book_edits(wid)
         r.books.course, r.books.settings = True, lambda: c.book_settings(wid)
         r.uncraftable_here = c.rules(wid)['uncraftable']
         r.group = group
@@ -867,6 +865,8 @@ class Server:
                         + (f' {acc["text"]}.' if acc['text'] != 'Closed' else '')
                     )
             r = self.course_room(wid, None if group is None else str(group))
+            if group is None:
+                c.start_template(wid)
             # already in there from another tab, or from a connection that dropped a moment ago: that one goes, so
             # there's one of you with one set of things
             for p in list(r.players.values()):
@@ -976,13 +976,22 @@ class Server:
                 f.rename(f.with_suffix(f'.reset-{int(time.time())}.json.bak'))
             send({'t': 'notice', 'message': f'Group {group} starts fresh from the template next time.'})
             return
-        # a world's own books; any staff
-        if t in ('bookSave', 'chapterGet', 'chapterSave', 'chapterMove', 'bookPicture', 'bookRemove', 'bookRestore'):
+        # a world's books; any staff
+        if t in (
+            'bookSave',
+            'chapterGet',
+            'chapterSave',
+            'chapterReset',
+            'chapterMove',
+            'bookPicture',
+            'bookRemove',
+            'bookRestore',
+        ):
             wid = str(msg.get('world', ''))
-            w = c.world(wid)
+            w, found = c.world(wid), self.room.mods_on_disk()
             bid, ch, note = msg.get('book'), msg.get('chapter'), ''
             if t == 'chapterGet':
-                b = next((b for b in c.shelf(wid, self.room.mods_on_disk()) if b.id == bid), None)
+                b = next((b for b in c.shelf(wid, found) if b.id == bid), None)
                 text = b and b.text(ch)
                 if text is None:
                     raise CourseError('That chapter isn\'t here any more.')
@@ -994,6 +1003,7 @@ class Server:
                         'chapter': ch,
                         'text': text,
                         'pictures': b.pictures(text),
+                        'edited': ch in b.edited,
                     }
                 )
                 return
@@ -1001,8 +1011,11 @@ class Server:
                 bid = c.save_book(wid, bid, msg.get('title'), msg.get('color'))
                 note = '' if msg.get('book') else 'Added.'
             elif t == 'chapterSave':
-                ch = c.save_chapter(wid, bid, ch, msg.get('text'))
+                ch = c.save_chapter(wid, bid, ch, msg.get('text'), found)
                 note = 'Saved.'
+            elif t == 'chapterReset':
+                c.reset_chapter(wid, bid, ch, found)
+                note = 'It\'s as it was.'
             elif t == 'chapterMove':
                 c.move_chapter(wid, bid, ch, 1 if msg.get('by') == 1 else -1)
             elif t == 'bookPicture':
@@ -1015,15 +1028,18 @@ class Server:
                         't': 'bookPicture',
                         'world': wid,
                         'book': bid,
-                        'name': c.save_picture(wid, bid, msg.get('name'), data),
+                        'name': c.save_picture(wid, bid, msg.get('name'), data, found),
                     }
                 )
                 return
+            elif ch and ':' in str(bid):
+                c.delete_volume(wid, bid, ch, found, t == 'bookRemove')
+                note = 'Deleted.' if t == 'bookRemove' else 'It\'s back.'
             elif t == 'bookRemove' and ch:
                 c.remove_chapter(wid, bid, ch)
                 note = 'Removed.'
             elif t in ('bookRemove', 'bookRestore'):
-                c.delete_book(wid, bid, self.room.mods_on_disk(), t == 'bookRemove')
+                c.delete_book(wid, bid, found, t == 'bookRemove')
                 note = 'Deleted.' if t == 'bookRemove' else 'It\'s back.'
             self.log(f'[course] {s["email"]} changed the books of {wid} ({t}: {bid}{"/" + str(ch) if ch else ""})')
             self.books_changed(wid)
@@ -1115,31 +1131,24 @@ class Server:
             )
             send(self.course_lobby(conn))
             return
-        # a ready-made world in place of the template (or, with no site, the one it replaced)
-        if t == 'templateReplace':
+        if t == 'templateReplace':  # a world file in place of the template
             wid = str(msg.get('world', ''))
             w = c.world(wid)
-            site = msg.get('site')
-            site = None if site is None else str(site)
+            data = msg.get('data')
+            if not isinstance(data, dict) or data.get('format') != 'blocklab-world':
+                raise CourseError('That is not a BlockLab world file.')
             open_ = [(k, r) for k, r in self.rooms.items() if k[0] == wid and not k[1]]
             if any(r.players for _, r in open_):
                 raise CourseError(f"Someone is in {w.get('title', wid)}'s template right now. Do this when nobody is.")
             for k, r in open_:
                 r.close()
                 self.rooms.pop(k)
-            c.replace_template(wid, site)
-            self.log(
-                f'[course] {s["email"]} {"put back the earlier template of" if site is None else "put " + site + " in as the template of"} {wid}'
-            )
+            c.replace_template(wid, data)
+            self.log(f'[course] {s["email"]} uploaded a new template for {wid}')
             send(
                 {
                     't': 'notice',
-                    'message': (
-                        'The earlier template is back.'
-                        if site is None
-                        else 'The template is updated. The old one is kept.'
-                    )
-                    + ' Groups that have already started are unchanged.',
+                    'message': 'The new template is in. Groups that have already started are unchanged.',
                 }
             )
             send(self.course_lobby(conn))
@@ -1237,13 +1246,7 @@ class Server:
                 self.rooms.pop(k)
             c.delete_world(wid)
             self.log(f'[course] {s["email"]} deleted the world {wid}')
-            send({'t': 'notice', 'message': f'Deleted "{title}". You can put it back under Settings.'})
-            send(self.course_lobby(conn))
-            return
-        if t == 'worldRestore':
-            title = c.restore_world(str(msg.get('key', '')))
-            self.log(f'[course] {s["email"]} put back the world {title}')
-            send({'t': 'notice', 'message': f'"{title}" is back. It is hidden from students until you show it.'})
+            send({'t': 'notice', 'message': f'Deleted "{title}".'})
             send(self.course_lobby(conn))
             return
         if t == 'invite':

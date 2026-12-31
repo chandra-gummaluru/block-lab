@@ -326,6 +326,22 @@ input[type=range]:hover::-webkit-slider-thumb { background: #a5a3b5; }
   background: #17161c; color: var(--text, #eee); box-shadow: 0 0 0 3px #0c0b10, inset 3px 3px 0 #000; cursor: pointer;
 }
 :is(#course,#coursePage) select option { background: #17161c; color: #eee; }
+/* the list a menu opens, drawn like the rest (browsers that can't do this show their own) */
+@supports (appearance: base-select) {
+  :is(#course,#coursePage) select { appearance: base-select; display: inline-flex; align-items: center; }
+  :is(#course,#coursePage) select::picker(select) {
+    appearance: base-select; box-sizing: border-box; max-height: min(340px, 60vh); margin: 6px 0; padding: 4px; border: 0; border-radius: 0; overflow-y: auto;
+    background: #17161c; color: var(--text); box-shadow: 0 0 0 3px #0c0b10, inset 3px 3px 0 #000; scrollbar-color: #5a5963 #0c0b10;
+  }
+  :is(#course,#coursePage) select::picker-icon { content: ''; flex: none; width: 12px; height: 6px; margin-left: auto; background: var(--gold);
+    clip-path: polygon(0 0, 100% 0, 100% 33%, 83% 33%, 83% 67%, 67% 67%, 67% 100%, 33% 100%, 33% 67%, 17% 67%, 17% 33%, 0 33%); }
+  :is(#course,#coursePage) select:open::picker-icon { transform: scaleY(-1); }
+  :is(#course,#coursePage) select option { min-height: 34px; padding: 4px 10px; border-radius: 0; font-size: 15px; background: none; color: var(--text); cursor: pointer; }
+  :is(#course,#coursePage) select option::checkmark { display: none; }
+  :is(#course,#coursePage) select option:is(:hover, :focus-visible) { background: #45444e; outline: none; }
+  :is(#course,#coursePage) select option:checked { background: var(--gold); color: #2a1f08; text-shadow: none; }
+  :is(#course,#coursePage) select hr { margin: 4px 0; border: 0; height: 3px; background: #0c0b10; }
+}
 :is(#course,#coursePage) a { color: var(--gold, #e3b448); text-decoration: underline; text-underline-offset: 3px; }
 :is(#course,#coursePage) a:hover { color: #ffde82; }
 :is(#course,#coursePage) .worldRow > button { flex: none; }
@@ -892,13 +908,16 @@ button.sideItem[aria-current] { background: #55556a var(--dsl) 0 0/48px 48px; bo
   background: #e3b448; color: #1d1c22; text-shadow: none; box-shadow: inset -3px -3px 0 #a77d1f, inset 3px 3px 0 #ffde82, 0 0 0 3px #0c0b10;
 }
 .box .worldRow { background: rgba(0, 0, 0, 0.25); }
+.evState { flex: none; display: flex; color: var(--muted); }
+.evState.done { color: #9fe08a; }
+.evState .mi { width: 20px; height: 20px; filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, 0.6)); }
 .evTime { flex: none; width: 170px; color: #c9c1ae; font-size: 15px; }
 .box .worldRow .wname { color: var(--text); }
 .evEdit {
   padding: 2px 12px 14px; margin: -8px 0 8px; background: rgba(0, 0, 0, 0.25); display: flex; flex-direction: column; gap: 8px;
 }
 .cform textarea {
-  box-sizing: border-box; width: calc(100% - 6px); margin: 3px; padding: 10px 12px; resize: vertical; border: 0;
+  box-sizing: border-box; width: calc(100% - 6px); margin: 3px; padding: 10px 12px; resize: none; border: 0;
   font: 15px/1.5 "Pixelify Sans", ui-monospace, monospace; background: #17161c; color: var(--text);
   box-shadow: 0 0 0 3px #0c0b10, inset 3px 3px 0 #000;
 }

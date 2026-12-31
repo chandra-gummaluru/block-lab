@@ -10,6 +10,9 @@ In the game a book is a thing, to carry, read, and put away on a bookshelf. Some
 ("volumes": true in mod.json: a book for every lab), and the rest one volume for all of it. /give hands them out: staff
 type it, or the Schedule runs it on its date. What's given to everyone is also for those who come in later.
 
+Staff can change the books that come with a world too. The world keeps its own version of each chapter they change (and
+the pictures they add) in book-edits/<book>/, with an edits.json that says which volumes were deleted ("gone").
+
 What nobody in a world has been given isn't sent: a student's browser gets the text and pictures of a book only once
 there is one in their group's world. Staff can read everything, and so can everyone in a world that isn't part of a
 course.
@@ -53,15 +56,29 @@ def short(title, n):
 class Book:
     """One book on disk."""
 
-    def __init__(self, id, title, folder, color=None, own=False, order=(), volumes=False, always=False):
+    def __init__(self, id, title, folder, color=None, own=False, order=(), volumes=False, always=False, edits=None):
         self.volumes, self.always = bool(volumes), bool(always)
         self.id, self.title, self.dir, self.own = id, title, Path(folder), own
         self.color = color if re.fullmatch(r'#[0-9a-fA-F]{6}', str(color or '')) else COLORS[0]
         found = {f.stem: f for f in self.dir.glob('*.md') if f.is_file()}
-        self.files = {
+        # this world's version of it, where staff changed something
+        self.edits = Path(edits) if edits and Path(edits).is_dir() else None
+        self.edited, self.gone = set(), {}
+        gone = ()
+        if self.edits:
+            mine = {k: self.edits / f'{k}.md' for k in found if (self.edits / f'{k}.md').is_file()}
+            self.edited = set(mine)
+            found.update(mine)
+            try:
+                gone = json.loads((self.edits / 'edits.json').read_text(encoding='utf-8')).get('gone') or ()
+            except (OSError, ValueError, AttributeError):
+                pass
+        files = {
             k: found[k]
             for k in [*(k for k in order if k in found), *sorted((k for k in found if k not in order), key=natural)]
         }
+        self.gone = {k: f for k, f in files.items() if k in gone}
+        self.files = {k: f for k, f in files.items() if k not in gone}
 
     def text(self, chapter):
         f = self.files.get(chapter)
@@ -79,8 +96,12 @@ class Book:
         """The pictures a chapter shows, as data: URLs, so that they're only ever sent with it."""
         out = {}
         for name in set(re.findall(r'!\[[^\]]*\]\(([^)\s]+)\)', text)):
+            if not NAME_RE.match(name) or '..' in name:
+                continue
             f = self.dir / name
-            if NAME_RE.match(name) and '..' not in name and f.suffix.lower() in PICTURES and f.is_file():
+            if self.edits and (self.edits / name).is_file():
+                f = self.edits / name
+            if f.suffix.lower() in PICTURES and f.is_file():
                 out[name] = f'data:{PICTURES[f.suffix.lower()]};base64,{base64.b64encode(f.read_bytes()).decode()}'
         return out
 
@@ -98,11 +119,17 @@ def heading(f):
     return got[1]
 
 
-def shelf(mods, on, own=None, story=None):
+def edits_of(folder, bid):
+    """Where a world keeps its version of a book that came with it."""
+    return Path(folder) / bid.replace(':', '--') if folder else None
+
+
+def shelf(mods, on, own=None, story=None, edits=None):
     """A world's books: the ones its mods bring (mods: {id: (folder, manifest)}, on: the ids that are turned on), its
     own, and the Survival Guide, which every world has. A book that belongs to a story is only in worlds that tell it.
+    edits: the folder with what staff changed in the ones that aren't its own.
     """
-    out = [Book('game:guide', 'Survival Guide', GUIDE, '#6a4a2e', always=True)]
+    out = [Book('game:guide', 'Survival Guide', GUIDE, '#6a4a2e', always=True, edits=edits_of(edits, 'game:guide'))]
     for mid in on:
         folder, manifest = mods.get(mid, (None, {}))
         for b in manifest.get('books') or []:
@@ -117,6 +144,7 @@ def shelf(mods, on, own=None, story=None):
                         b.get('color'),
                         volumes=b.get('volumes'),
                         always=b.get('open'),
+                        edits=edits_of(edits, f'{mid}:{b["id"]}'),
                     )
                 )
             except (KeyError, TypeError):
@@ -153,6 +181,7 @@ class Books:
     def __init__(self, room):
         self.room = room
         self.own = None  # the folder with the world's own books, if it has any
+        self.edits = None  # and the one with what staff changed in the others
         self.course = False  # part of a course: students read what they've been given
         # fn() -> {book: {'off': it isn't in this world, 'first': whether everybody gets it when they first come in}}
         self.settings = None
@@ -217,7 +246,7 @@ class Books:
     def shelf(self):
         """The books of this world."""
         set_ = self.settings() if self.settings else {}
-        all_ = shelf(self.room.available_mods, self.room.mod_ids, self.own, self.room.story)
+        all_ = shelf(self.room.available_mods, self.room.mod_ids, self.own, self.room.story, self.edits)
         return [b for b in all_ if b.files and not (set_.get(b.id) or {}).get('off')]
 
     def volumes(self):

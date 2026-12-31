@@ -120,12 +120,13 @@ On the title screen, pick **Staff** and sign in with your email and password. Do
 As the owner, press **+ New world** on the left: give it a name (e.g. `Lab 1: Logic gates`) and pick normal,
 flat or empty, or **From a world file** to start from a world you built playing alone (it's in the `worlds` folder).
 
-New worlds start **hidden** from students. Use **Edit template** on the **World** tab to go into the template and build the lab (place the
+New worlds start **hidden** from students. Use **Create template** on the **World** tab to go into the template and build the lab (place the
 circuits, signs and so on). Then put students in groups on the world's **Groups** tab:
 
 - **Not in a group** lists the server's students who aren't in one yet. Type a group (like `g01`; a new one is made if
   it doesn't exist) and press Enter, which also moves to the next student. The **×** next to a name takes them out.
-- **Groups file**, **Upload a file**: adds everyone in the file (tick **Replace all the groups there are now** to start over). Either form
+- **+ Add**, under the groups: a new group, with its name and its students' emails (or names, for students who are on the server).
+- **Upload a groups file**: every group at once. If there are groups already, it asks whether to add to them or replace them all. Either form
   works:
 
   ```json
@@ -139,7 +140,7 @@ circuits, signs and so on). Then put students in groups on the world's **Groups*
   be for one section, so each group can only play in its own. In a groups file, give a group a section with
   `{"g01": {"section": "PRA0101", "members": ["ann.lee@mail.utoronto.ca"]}}`.
 - **Download** saves the world's groups as a file, to keep or to upload to another world.
-- **Teams file**: upload a teams file with every evaluation's teams (see [TEAMS.md](TEAMS.md)). The current
+- **Teams file**: with the same button, upload a teams file with every evaluation's teams (see [TEAMS.md](TEAMS.md)). The current
   evaluation's teams become the groups now, and each later evaluation's teams take over at its start. A team that
   carries on under a new name keeps its copy of the world.
 
@@ -179,10 +180,11 @@ blocks, and never open the script console.) Type those as a list, one on each li
 **Can't be crafted**, also under Permissions, shows everything there's a recipe for, as pictures. The ones with a red cross can't be made at a
 crafting table or workstation in this world: click one to cross it out, and again to allow it. It counts for staff too, and reaches every group when you save. **Back to the list it came with** undoes your changes.
 
-**World**: its name and **Students can see this world** (new worlds start hidden). **Template** has **Edit template**.
-For owners, a world that comes with BlockLab (one named *Wired to Survive*) also gets **Update template** when BlockLab
-has a newer version of it: that replaces the template and anything built in it, keeps the old one (**Undo update** puts it
-back), and leaves groups that have started alone. Owners also have the mods here.
+**World**: its name and **Students can see this world** (new worlds start hidden). **Template** has **Edit template**
+(**Create template** until somebody has been in it) and, for owners, **Upload template**, which puts a world file in its place: one you built
+playing alone (in the `worlds` folder), or one that comes with BlockLab (in `sites`, like *Wired to Survive*). It replaces everything built in the
+template and leaves groups that have started alone. The start of the story, how many people there are and the books that were given carry over. The old
+template is kept in `old-templates` in the world's folder. Owners also have the mods here.
 
 **The tutorial** is a world that's always there: it's at the end of every student's list, in the menu on the left for staff, and on the title
 screen when you play alone or join a shared world. Anybody can go in as often as they like. It leads them through the game a step at a time:
@@ -192,7 +194,7 @@ they do there is only in their own browser: it isn't saved, and nobody else is i
 
 **Deleting a world** (owners only): at the bottom of the **World** tab, type the world's name and press **Delete world**. It
 can't be done while someone is playing in it. The world, with its template and its groups, is moved to the course's
-`deleted-worlds` folder; **Settings**, **Deleted worlds** has a button to put it back.
+`deleted-worlds` folder. To get one back, move its folder into `worlds` and restart BlockLab.
 
 Changes apply straight away, also to students who are playing. Staff are never limited. The server enforces the
 schedule, chat, commands and building; the game mode and the script console are applied in each player's browser.
@@ -224,7 +226,7 @@ is kept in the copies folder as a `.bak` file. Changes to the template only affe
 ## Adding and removing mods in a world that already exists
 
 A world keeps the mods it was made with. To add more later (for example CSC258, with the
-test benches for its labs and assembly for the computer), the owner opens the **World** tab, presses **+ Add a mod** under **Mods**, and **Add** beside the one to add. It goes into the
+test benches for its labs and assembly for the computer), the owner opens the **World** tab, presses **+ Add** under **Mods**, and **Add** beside the one to add. It goes into the
 template and every group's copy straight away, when nobody is playing.
 
 **Remove** beside a mod works the same way, and takes the blocks and items it added out of those worlds. The files are kept first, as they
@@ -271,9 +273,12 @@ They read it with **B**, or by right-clicking with it in their hand. The house i
 - **Giving one now**: in the chat, `/give everyone lab 3`. In the template it goes to every group; in one group's world, only to them.
 - **Someone lost theirs**: join their world (**Groups**, **Enter**) and type `/give Ann lab 3`. If they aren't there, they get it when they come in.
 - **The Survival Guide**: everybody has it from when they first join, in every world.
-- **Writing one**: give it a title under **Write a book**, press **Edit**, and add chapters. They're written in Markdown, and you can upload
+- **Changing one**: press **Edit** beside it. That works for the Survival Guide and the lab books too: what you change is for that world only, and
+  **Back to the original** undoes it. A book you've changed doesn't get what a newer BlockLab changes in it.
+- **Deleting one**: press **Delete** beside it. It's gone for everyone in that world, and **Deleted books** has a button to put it back.
+- **Writing one**: press **+ Add** under the books, give it a title, and add chapters. They're written in Markdown, and you can upload
   `.md` files and pictures. The first line of a chapter is its title. Students don't have a book until you give it to them, and they see what
-  you change in it later. A chapter you remove is kept in the world's `removed-chapters` folder, and a deleted book can be put back.
+  you change in it later. A chapter you remove is kept in the world's `removed-chapters` folder.
 
 `/give` works for anything: `/give Ann torch 5`, `/give everyone iron ingot 10`.
 
