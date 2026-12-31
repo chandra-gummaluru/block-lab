@@ -581,109 +581,99 @@ export function craftsArrived(items) {
   waiting.splice(0).forEach(f => f());
 }
 
-/** Everything there's a recipe for, as pictures: click one to say it can't be crafted, and again to let it be. list: the names of
- *  those that can't. set(list) when it changes. */
-export function craftPicker(list, set) {
+/** What can't be crafted, as a list with pictures and names; + Add opens everything else there's a recipe for, to search or go
+ *  through page by page. list: the names of those that can't. set(list) when it changes. extra: a button to go beside + Add. */
+export function craftPicker(list, set, extra) {
   const not = new Set(list);
-  const tabs = el('div', { className: 'guide-tabs craftTabs' });
-  const grid = el('div', { className: 'craftGrid' });
-  const say = el('span', { className: 'craftSay' });
-  const find = el('input', { type: 'search', placeholder: 'Search', autocomplete: 'off' });
-  find.setAttribute('aria-label', 'Search everything that can be crafted');
-  const NOT = "Can't be crafted";
-  let tab = not.size ? NOT : null;
-  let shown = [];
+  const root = el('div', { className: 'crafts' });
   const nameOf = k => crafts?.find(([i]) => i === k)?.[1] || cap(k.replace(/^.*:/, '').replace(/_/g, ' '));
-  const about = k => {
-    say.textContent = k ? `${nameOf(k)}: ${not.has(k) ? "can't be crafted" : 'can be crafted'}` : '';
-  };
-  const drawTabs = () => {
-    const pages = new Set((crafts || []).filter(([k]) => ITEMS[k]).map(([k]) => pageOf(k)));
-    tabs.replaceChildren(
-      ...[NOT, ...TABS.filter(t => pages.has(t))].map(t => {
-        const b = button(t === NOT ? `${NOT} (${not.size})` : t, 'gtab', () => {
-          tab = t;
-          find.value = '';
-          draw();
-          grid.scrollTop = 0;
-        });
-        b.setAttribute('aria-pressed', String(!find.value.trim() && t === tab));
-        return b;
-      }),
-    );
-  };
-  const mark = b => {
-    const off = not.has(b.dataset.n);
-    b.classList.toggle('not', off);
-    b.setAttribute('aria-pressed', String(off));
-  };
+  const picture = k => (ITEMS[k] ? el('img', { src: icon(k), alt: '' }) : el('i'));
+  const byName = (a, b) => nameOf(a).localeCompare(nameOf(b));
+  let adding = false;
+  let page = '';
+  let shown = [];
   const change = (ks, off) => {
     for (const k of ks) not[off ? 'add' : 'delete'](k);
     set([...not]);
-    grid.querySelectorAll('button').forEach(mark);
-    drawTabs();
+    drawList();
+    drawFound();
   };
-  const draw = () => {
-    tab ||= TABS[0];
+  const chosen = el('div', { className: 'craftList' });
+  const drawList = () => {
+    chosen.replaceChildren(
+      ...[...not].sort(byName).map(k => {
+        const x = button('×', 'x', () => change([k], false));
+        x.title = `Let ${nameOf(k)} be crafted again`;
+        x.setAttribute('aria-label', x.title);
+        return el('span', { className: 'craftChip' }, picture(k), el('span', { textContent: nameOf(k) }), x);
+      }),
+    );
+    if (!not.size) chosen.append(el('p', { className: 'small', textContent: 'Everything can be crafted.' }));
+  };
+  const find = el('input', { type: 'search', placeholder: 'Search', autocomplete: 'off', oninput: () => drawFound() });
+  find.setAttribute('aria-label', 'Search everything that can be crafted');
+  const pages = el('select', {
+    onchange: () => {
+      page = pages.value;
+      drawFound();
+    },
+  });
+  pages.setAttribute('aria-label', 'Kind of thing');
+  const found = el('div', { className: 'craftFound' });
+  const all = button('Add all of these', '', () => change(shown, true));
+  const drawFound = () => {
     const q = find.value.trim().toLowerCase();
-    drawTabs();
-    // (one that isn't in any mod here any more stays on the list, by its name)
-    const all = [
-      ...(crafts || []),
-      ...[...not].filter(k => crafts && !crafts.some(([i]) => i === k)).map(k => [k, nameOf(k)]),
-    ];
-    shown = all
-      .filter(([k, n]) => (q ? n.toLowerCase().includes(q) : tab === NOT ? not.has(k) : ITEMS[k] && pageOf(k) === tab))
-      .map(([k]) => k);
-    grid.replaceChildren(
+    const can = (crafts || []).filter(([k]) => ITEMS[k] && !not.has(k));
+    const kinds = new Set(can.map(([k]) => pageOf(k)));
+    if (page && !kinds.has(page)) page = '';
+    pages.replaceChildren(
+      ...['', ...TABS.filter(t => kinds.has(t))].map(t =>
+        el('option', { value: t, textContent: t || 'Everything', selected: t === page }),
+      ),
+    );
+    shown = can
+      .filter(([k, n]) => n.toLowerCase().includes(q) && (!page || pageOf(k) === page))
+      .map(([k]) => k)
+      .sort(byName);
+    found.replaceChildren(
       ...shown.map(k => {
-        const b = button('', 'slot craftItem', () => {
-          change([k], !not.has(k));
-          about(k);
-        });
-        b.dataset.n = k;
-        b.title = nameOf(k);
-        b.setAttribute('aria-label', nameOf(k));
-        b.append(ITEMS[k] ? el('img', { src: icon(k), alt: '' }) : el('small', { textContent: nameOf(k) }));
-        b.onpointerenter = b.onfocus = () => about(k);
-        mark(b);
+        const b = button('', 'craftPick', () => change([k], true));
+        b.append(picture(k), el('span', { textContent: nameOf(k) }));
         return b;
       }),
     );
     if (!shown.length)
-      grid.append(
-        el('p', {
-          className: 'small',
-          textContent: !crafts
-            ? 'Loading…'
-            : q
-              ? 'Nothing by that name.'
-              : 'Nothing yet. Pick a page, then click what to turn off.',
-        }),
-      );
-    about();
+      found.append(el('p', { className: 'small', textContent: crafts ? 'Nothing by that name.' : 'Loading…' }));
+    all.textContent = `Add all ${shown.length}`;
+    // (not the whole game at one click)
+    all.hidden = shown.length < 2 || (!q && !page);
   };
-  find.oninput = draw;
+  const adder = el(
+    'div',
+    { className: 'craftAdd' },
+    el('div', { className: 'craftTools' }, find, pages),
+    found,
+    el('div', { className: 'btns' }, all),
+  );
+  const open = button('+ Add', 'primary', () => {
+    adding = !adding;
+    open.textContent = adding ? 'Done' : '+ Add';
+    adder.hidden = !adding;
+    if (adding) find.focus();
+  });
+  adder.hidden = true;
+  const draw = () => {
+    drawList();
+    drawFound();
+  };
   // (its pictures may have come while something else was open)
   if (!crafts || crafts.some(([k]) => !ITEMS[k])) {
     waiting.push(draw);
     send({ t: 'crafts' });
   }
   draw();
-  return el(
-    'div',
-    { className: 'crafts' },
-    find,
-    tabs,
-    grid,
-    el(
-      'div',
-      { className: 'craftFoot' },
-      say,
-      button('Block all of these', '', () => change(shown, true)),
-      button('Allow all of these', '', () => change(shown, false)),
-    ),
-  );
+  root.append(chosen, adder, el('div', { className: 'btns' }, open, extra || ''));
+  return root;
 }
 
 // ----- a course server: sign in, then your worlds (students) or every group's copy (staff) -----
@@ -787,6 +777,7 @@ function renderCourse() {
   ];
   if (user.role === 'student') {
     $('titleBtns').append(...out);
+    const can = L.course.can || {};
     if (!worlds.length)
       box.append(
         el('p', {
@@ -805,16 +796,20 @@ function renderCourse() {
             w.title,
             el('small', {
               className: 'when',
-              textContent: w.group ? `Group ${w.group}${w.section ? ` · ${w.section}` : ''}` : 'Not in a group',
+              textContent: w.mine
+                ? 'You made this'
+                : w.group ? `Group ${w.group}${w.section ? ` · ${w.section}` : ''}` : 'Not in a group',
             }),
             w.when ? el('small', { className: 'when' + (w.open ? ' open' : ''), textContent: w.when }) : null,
           ),
+          w.mine ? button(C.mine === w.id ? 'Close' : 'Manage', '', () => manage(w.id)) : null,
           !w.group
             ? el('span', { className: 'dim', textContent: 'Ask course staff' })
             : w.open
               ? button('Join', 'primary', () => send({ t: 'join', world: w.id }))
               : Object.assign(button('Closed', '', null), { disabled: true, title: w.when || 'Not open right now' }),
         ),
+        ...(w.mine && C.mine === w.id ? [myWorld(w, can)] : []),
       );
     if (L.course.tutorial)
       box.append(
@@ -825,14 +820,112 @@ function renderCourse() {
             'span',
             { className: 'wname' },
             'Tutorial',
-            el('small', { className: 'when', textContent: 'How to move, build, craft and mine' }),
+            el('small', { className: 'when', textContent: 'How to play, and how to stay alive' }),
           ),
           button('Join', 'primary', () => hooks.startTutorial()),
         ),
       );
+    if (can.worlds) box.append(C.making ? newWorldForm() : button('+ New world', 'primary wide', () => making(true)));
     return;
   }
   renderStaff();
+}
+
+const manage = id => {
+  C.mine = C.mine === id ? null : id;
+  C.making = false;
+  renderTitle();
+};
+
+const making = on => {
+  C.making = on;
+  C.mine = null;
+  renderTitle();
+};
+
+/** A student's own new world. */
+function newWorldForm() {
+  const name = el('input', { placeholder: 'My world', maxLength: 60 });
+  const choose = (label, options) => {
+    const s = el('select', {}, ...options.map(([v, t]) => el('option', { value: v, textContent: t })));
+    s.setAttribute('aria-label', label);
+    return s;
+  };
+  const land = choose('Land', [
+    ['normal', 'Normal'],
+    ['flat', 'Flat'],
+    ['empty', 'Empty'],
+  ]);
+  const mode = choose('Play in', [
+    ['survival', 'Survival'],
+    ['creative', 'Creative'],
+  ]);
+  return el(
+    'div',
+    { className: 'cform inset' },
+    field('Name', name),
+    field('Land', land),
+    field('Play in', mode),
+    formMsg(),
+    el(
+      'div',
+      { className: 'btns' },
+      button('Create', 'primary', () => {
+        if (!name.value.trim()) return void formError('Give the world a name.');
+        C.making = false;
+        send({ t: 'worldCreate', title: name.value.trim(), mode: mode.value, settings: { worldType: land.value } });
+      }),
+      button('Cancel', '', () => making(false)),
+    ),
+  );
+}
+
+/** Who's in a world a student made, and a button to delete it. */
+function myWorld(w, can) {
+  const me = net.lobby.course.user.email;
+  const email = el('input', { placeholder: 'ann.lee@mail.utoronto.ca', type: 'email' });
+  const group = el('input', { placeholder: 'g01', maxLength: 40, value: 'g01' });
+  const del = button('Delete world', '', () => {
+    if (del.dataset.sure) {
+      C.mine = null;
+      send({ t: 'worldDelete', world: w.id });
+    } else {
+      del.dataset.sure = '1';
+      del.textContent = 'Delete it for everyone?';
+    }
+  });
+  const people = w.groups.flatMap(g => g.members.map(m => [g.id, m]));
+  return el(
+    'div',
+    { className: 'cform inset' },
+    el('p', { className: 'small', textContent: 'Each group has its own copy. Put people in the same group to play together.' }),
+    ...people.map(([g, m]) =>
+      el(
+        'div',
+        { className: 'worldRow' },
+        el('span', { className: 'wname' }, m, el('small', { className: 'when', textContent: `Group ${g}` })),
+        can.groups && m !== me
+          ? button('Remove', '', () => send({ t: 'groupRemove', world: w.id, email: m }))
+          : null,
+      ),
+    ),
+    ...(can.groups
+      ? [
+          field('Email', email),
+          field('Group', group),
+          formMsg(),
+          el(
+            'div',
+            { className: 'btns' },
+            button('Add', 'primary', () => {
+              if (!email.value.trim()) return void formError('Write the email they sign in with.');
+              send({ t: 'groupSet', world: w.id, email: email.value.trim(), group: group.value.trim() || 'g01' });
+            }),
+            del,
+          ),
+        ]
+      : [el('div', { className: 'btns' }, del)]),
+  );
 }
 
 /** What went wrong goes right under the form's button, on a line kept free for it, so nothing moves. It clears as soon as they try again. False if there's no form. */

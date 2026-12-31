@@ -111,9 +111,10 @@ On the title screen, pick **Staff** and sign in with your email and password. Do
   their groups, even if they're on the roster file. What you change here is kept in `students.json`; the roster file
   itself isn't touched.
 - **Settings** (owners only): the course's name, the time zone new worlds start with, its sections (like `PRA0101`), email, and what
-  students can do on the whole server: play the tutorial, chat, use chat commands. What's off here is off in every
-  world. Making, changing and deleting worlds isn't something you
-  can give students: the server refuses it from anyone but an owner.
+  students can do on the whole server: make new worlds, play the tutorial, and manage groups in their own worlds. The first and the last are off until you turn them on.
+  With **Make new worlds** on, a student can have up to three worlds of their own, which only they and the people they add can see. They can
+  delete those, and with **Manage groups** on, say who's in them: only people who are students here already. The course's own worlds stay
+  yours: the server refuses any change to them from a student. Students can always build and chat, and use the commands each world allows.
 
 ## 5. Worlds and groups
 
@@ -177,8 +178,9 @@ blocks, and never open the script console.) Type those as a list, one on each li
 `/season`, `/mode`), and any that the world's mods add. Students can't use commands that are only for staff (`/give`, `/ores`, and
 `/outpost` with anything after it), even if they're in the list.
 
-**Can't be crafted**, also under Permissions, shows everything there's a recipe for, as pictures. The ones with a red cross can't be made at a
-crafting table or workstation in this world: click one to cross it out, and again to allow it. It counts for staff too, and reaches every group when you save. **Back to the list it came with** undoes your changes.
+**Can't be crafted**, also under Permissions, lists what can't be made at a crafting table or workstation in this world. **+ Add** opens everything
+else there's a recipe for, to search or go through kind by kind: click one to add it. The **×** beside one on the list lets it be made again. It
+counts for staff too, and reaches every group when you save. **Back to the original list** undoes your changes.
 
 **World**: its name and **Students can see this world** (new worlds start hidden). **Template** has **Edit template**
 (**Create template** until somebody has been in it) and, for owners, **Upload template**, which puts a world file in its place: one you built
@@ -187,9 +189,10 @@ template and leaves groups that have started alone. The start of the story, how 
 template is kept in `old-templates` in the world's folder. Owners also have the mods here.
 
 **The tutorial** is a world that's always there: it's at the end of every student's list, in the menu on the left for staff, and on the title
-screen when you play alone or join a shared world. Anybody can go in as often as they like. It leads them through the game a step at a time:
-moving, digging and building, crafting a pickaxe, and mining with it. Each step allows only what it's about, and waits until it's done. At the
-end they can leave, or stay and do as they like. It's a real piece of country (the one behind the title screen, `web/js/meadow.js`), but what
+screen when you play alone or join a shared world. Anybody can go in as often as they like. It leads them through a first day of survival a step at a time:
+moving, digging and building, crafting a pickaxe, mining and smelting iron, bandaging a cut, water and fire, finding, hunting and cooking food, growing it, keeping animals, and
+getting a hut ready for a storm and sleeping through it. After it, the *Survival Guide* is for looking things up. Each step allows only what it's
+about, and waits until it's done; **K** skips the part they're on. At the end they can leave, or stay and do as they like. It's a real piece of country (the one behind the title screen, `web/js/meadow.js`), but what
 they do there is only in their own browser: it isn't saved, and nobody else is in it.
 
 **Deleting a world** (owners only): at the bottom of the **World** tab, type the world's name and press **Delete world**. It

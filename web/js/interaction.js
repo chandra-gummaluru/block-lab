@@ -713,6 +713,8 @@ function consume(s, it) {
     );
 }
 
+const fire = m => (G.away ? hooks.campfire(m) : send(m));
+
 /** A campfire: more wood on it, flint and steel to light it, and a click with anything that isn't to be put down puts it out. */
 function tend(name, at) {
   const it = G.inv[G.selected]?.item;
@@ -724,11 +726,11 @@ function tend(name, at) {
       /(^|_)(log|planks)$/.test(it) ||
       ['stick', 'coal', 'charcoal'].includes(it));
   if (buildingOff()) return true;
-  if (it === 'flint_and_steel' && name === 'campfire_out') send({ t: 'fire', op: 'light', at });
-  else if (wood) send({ t: 'fire', op: 'add', at, item: it });
+  if (it === 'flint_and_steel' && name === 'campfire_out') fire({ t: 'fire', op: 'light', at });
+  else if (wood) fire({ t: 'fire', op: 'add', at, item: it });
   else if (it && ITEMS[it].block !== undefined) return false;
   else if (name === 'campfire') {
-    if (mouse.rightEdge) send({ t: 'fire', op: 'out', at });
+    if (mouse.rightEdge) fire({ t: 'fire', op: 'out', at });
   } else toast('Right-click with wood to add some, or with flint and steel to light it');
   mouse.placeCd = 0.5;
   return true;

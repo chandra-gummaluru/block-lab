@@ -1337,8 +1337,6 @@ function permissionsTab(w, d) {
     r[k] = v;
     bar();
   };
-  const S = course().students || {};
-  const OFF = 'Turned off for the whole server, under Settings';
   // typed as a list, so that it can have any command a mod adds
   const known = (course().commands || []).filter(c => !c.mod || w.mods.includes(c.mod)).map(c => c.name);
   const unknown = note('');
@@ -1353,7 +1351,6 @@ function permissionsTab(w, d) {
     value: r.commands.map(k => '/' + k).join('\n'),
     placeholder: '/who\n/weather',
     spellcheck: false,
-    disabled: S.commands === false,
     oninput: () => {
       const names = commands.value
         .split(/[\n,]|\s(?=\/)/)
@@ -1376,23 +1373,24 @@ function permissionsTab(w, d) {
   // the world comes with a list of its own, and staff can choose another
   const crafting = el('div');
   const drawCrafting = () => {
-    const back = button('Back to the list it came with', '', () => {
+    const back = button('Back to the original list', '', () => {
       set('uncraftable', null);
       drawCrafting();
     });
-    back.disabled = !r.uncraftable;
+    back.hidden = !r.uncraftable;
     crafting.replaceChildren(
       box(
         "Can't be crafted",
-        note(
-          'At a crafting table or any workstation. Players can still find these, be given them, or print the ones the Fabricator makes. It counts for staff too, and changes in every group as soon as you save.',
+        note('Players can still find these, be given them, or print them with the Fabricator. It counts for staff too.'),
+        craftPicker(
+          r.uncraftable || w.uncraftable,
+          v => {
+            const same = v.length === w.uncraftable.length && v.every(k => w.uncraftable.includes(k));
+            set('uncraftable', same ? null : [...v].sort());
+            back.hidden = same;
+          },
+          back,
         ),
-        craftPicker(r.uncraftable || w.uncraftable, v => {
-          const same = v.length === w.uncraftable.length && v.every(k => w.uncraftable.includes(k));
-          set('uncraftable', same ? null : [...v].sort());
-          back.disabled = same;
-        }),
-        el('div', { className: 'btns' }, back),
       ),
     );
   };
@@ -1428,11 +1426,7 @@ function permissionsTab(w, d) {
           'Commands students can use',
           field('One on each line', commands),
           unknown,
-          note(
-            S.commands === false
-              ? OFF
-              : "Commands from this world's mods work too. Type /help in the world to see them all.",
-          ),
+          note("Commands from this world's mods work too. Type /help in the world to see them all."),
         ),
       ),
     ),
@@ -1459,6 +1453,7 @@ function worldTab(w, d) {
       d.hidden = !on;
       bar();
     }),
+    w.by ? note(`Made by ${w.by}, a student.`) : null,
   );
   // the world every group starts from: go into it, or put a file in its place (which asks first when there's one already)
   const edit = button(w.made ? 'Edit template' : 'Create template', 'primary', () =>
@@ -2011,14 +2006,10 @@ function settingsPage() {
     ),
     box(
       'Students',
-      note(
-        "What's off here is off in every world.",
-      ),
-      onOff('Make new worlds', 'Never: only owners can make, change or delete a world', false, () => {}, true),
       ...[
+        ['worlds', 'Make new worlds', 'Up to three each, to share with classmates. They never change yours'],
         ['tutorial', 'Play the tutorial', "It's in their list of worlds"],
-        ['chat', 'Chat', 'With the others in their world'],
-        ['commands', 'Use chat commands', 'The ones each world allows'],
+        ['groups', 'Manage groups in their own worlds', 'Who can join the worlds they made'],
       ].map(([k, label, hint]) =>
         onOff(label, hint, d.students[k], v => {
           d.students[k] = v;

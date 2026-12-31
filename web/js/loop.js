@@ -73,7 +73,7 @@ export function tick() {
   burnTorches();
   if (settings.animals) {
     updateAnimals(TICK);
-    if (net.single) {
+    if (net.single || G.away) {
       moreAnimals(TICK);
       nightSpawns(TICK);
     }

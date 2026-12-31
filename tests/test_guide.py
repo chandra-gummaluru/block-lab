@@ -183,6 +183,97 @@ class GuideTest(unittest.TestCase):
         self.assertEqual(max(warm, key=warm.get), 'wool_cloak')
         self.assertEqual(len(warm), 4)
 
+    def rows(self, head):
+        """The rows of every table that starts with this line, as lists of cells."""
+        out = []
+        for part in f'\n{TEXT}'.split(f'\n{head}\n')[1:]:
+            for l in part.split('\n')[1:]:
+                if not l.startswith('|'):
+                    break
+                out.append([c.strip() for c in l[1:-1].split('|')])
+        self.assertTrue(out, head)
+        return out
+
+    def test_every_food(self):
+        said = {r[0].lower(): r[1:] for r in self.rows('| | Fills | Water | Keeps for |')}
+        told = {'flask_dirty', 'flask_salt', 'flask_clean', 'mushroom_red', 'rotten_food', 'beans'}  # elsewhere in it
+        for n, i in self.g.items.items():
+            f = i.get('food')
+            if not f or n in told or n == 'ration':
+                continue
+            keeps = f'{f["spoil"] * 10:g} minutes' if f.get('spoil') else 'for good'
+            drink = f'{f["drink"] * 5}%' if f.get('drink') else ''
+            self.assertEqual(said.pop(i['display'].lower()), [f'{f.get("food", 0) * 5}%', drink, keeps], n)
+        self.assertEqual(said, {})
+        self.assertIn('DAY_LENGTH = 600', js('engine'))
+        drinks = [self.g.items[n]['food']['drink'] * 5 for n in ('flask_dirty', 'flask_clean', 'milk_pail')]
+        self.assertEqual(drinks, [35, 45, 30])
+        self.says('| 35% | **From a flask', '| 45% | **Boiled', '| 15% | **By hand', 'a pail of milk gives 30%')
+
+    def test_every_dish(self):
+        """Each thing the kitchen makes is there, with as many ingredients as it takes."""
+        for head, station in (
+            ('On the counter', 'kitchen_counter'),
+            ('On the stove', 'stove'),
+            ('In the oven', 'oven'),
+        ):
+            part = TEXT.split(f'### {head}\n')[1].split('\n#')[0]
+            for r in self.g.recipes:
+                if r.get('station') != station or r['out'][0] in ('cooked_meat', 'cooked_fish', 'baked_potato', 'flask_clean'):
+                    continue
+                name = self.g.items[r['out'][0]]['display'].lower().rstrip('y')
+                row = next((l for l in part.split('\n') if re.match(rf'\| (\d+ )?{name}', l.lower())), None)
+                self.assertTrue(row, r['out'])
+                self.assertEqual(len(row.split('|')[2].split(',')), len([i for i in r['in'] if i[0] != 'fuel']), row)
+
+    def test_where_ore_lies(self):
+        said = {r[0].lower(): r[1:3] for r in self.rows('| Ore | Height | Each block gives | Good for |')}
+        for ore, lo, hi, _ in self.g.ore_veins:
+            k = ore.removesuffix('_ore')
+            self.assertEqual(said[k][0], f'{lo} to {hi}')
+            _, least, most, _ = self.block(ore).drops[0]
+            self.assertEqual(re.findall(r'\d+', said[k][1]), [str(least), str(most)][: 1 + (least != most)], k)
+        self.assertIn('const SEA = 40', js('engine'))
+        self.says('the sea is at 40', '| Iron | below 40 |')
+
+    def test_what_grows_wild(self):
+        said = {r[0]: r[1] for r in self.rows('| Where you are | What grows wild there |')}
+        for place, biome in (
+            ('Plains', 'plains'),
+            ('Forests', 'forest'),
+            ('Cold forests', 'taiga'),
+            ('Savanna', 'savanna'),
+            ('Jungle', 'jungle'),
+        ):
+            for c in self.g.wild_crops[biome]:
+                self.assertIn(c.removesuffix('_crop_3').replace('_', ' ')[:6], said[place], (place, c))
+            self.assertEqual(len(said[place].split(', ')), len(self.g.wild_crops[biome]), place)
+
+    def test_fighting_and_clothes(self):
+        self.assertIn("tool.type === 'axe' ? 3 + tool.tier", js('animals'))
+        hit = 3 + self.g.items['stone_axe']['tool']['tier']
+        hp = {
+            k: int(re.search(rf'\b{k}: (?:\{{|recoloured\( SPECIES\.\w+, .*?\}}, \{{) name: .*?hp: (\d+)', js('species'))[1])
+            for k in ('wolf', 'bear', 'crocodile', 'snake', 'lion', 'polar_bear')
+        }
+        for r in self.rows('| Animal | Where it lives | A bite costs | Hits with a stone axe |'):
+            self.assertEqual(int(r[3]), -(-hp[r[0].lower().replace(' ', '_')] // hit), r[0])
+        total = 0
+        for r in self.rows('| | Warmth | Wool |'):
+            n = r[0].lower().replace(' ', '_')
+            wool = sum(x == 'wool' for row in self.makes(n)[0]['pattern'] for x in row)
+            self.assertEqual((r[1], r[2]), (f'{self.g.items[n]["warmth"]}°C', str(wool)))
+            total += wool
+        self.says(f'You need {total} wool for all four')
+
+    def test_first_iron(self):
+        n = lambda out, station=None: self.makes(out, station)[0]
+        self.assertEqual(sum(x == 'iron_ingot' for row in n('anvil')['pattern'] for x in row), 7)
+        self.assertEqual(n('iron_pickaxe', 'anvil')['in'][0], ['iron_ingot', 3])
+        self.assertEqual((n('iron_rod', 'anvil')['out'][1], n('iron_nails', 'anvil')['out'][1]), (2, 8))
+        self.assertIn(['iron_nails', 2], n('oak_door', 'carpenters_bench')['in'])
+        self.says('sixteen nails, which is eight doors')
+
     def test_it_is_about_every_world(self):
         """Nothing in it is about one world in particular."""
         for w in (

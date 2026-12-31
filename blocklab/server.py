@@ -444,6 +444,10 @@ class Server:
                 continue
             if s['role'] == 'student':
                 group = c.groups(w['id']).get(s['email'])
+                mine = w.get('by') == s['email']
+                # (what other students made for themselves is theirs)
+                if w.get('by') and not mine and not group:
+                    continue
                 section = c.sections(w['id']).get(group, '')
                 acc = c.access(w['id'], section=section)
                 worlds.append(
@@ -454,6 +458,7 @@ class Server:
                         'section': section,
                         'open': acc['open'],
                         'when': acc['text'],
+                        **({'mine': True, 'groups': [{'id': g['id'], 'members': g['members']} for g in c.group_list(w['id'])]} if mine else {}),
                     }
                 )
             else:
@@ -463,6 +468,7 @@ class Server:
                         'id': w['id'],
                         'title': w.get('title', w['id']),
                         'hidden': bool(w.get('hidden')),
+                        'by': c.student_name(w['by']) if w.get('by') else None,
                         'groups': len(gl),
                         'started': sum(g['started'] for g in gl),
                         'online': sum(online.get(w['id'], {}).values()),
@@ -483,7 +489,9 @@ class Server:
         m['course']['worlds'] = worlds
         allowed = c.student_settings()
         m['course']['tutorial'] = s['role'] != 'student' or allowed['tutorial']
-        if s['role'] != 'student':
+        if s['role'] == 'student':
+            m['course']['can'] = {k: allowed[k] for k in ('worlds', 'groups')}
+        else:
             m['course']['students'] = allowed
             m['course']['sections'] = c.course_sections()
             m['course']['commands'] = [
@@ -494,6 +502,108 @@ class Server:
             m['course']['email'] = c.email_settings()
             m['course']['timezone'] = c.tz_name()
         return m
+
+    def student_message(self, conn, s, msg):
+        """What a student can do besides play, if the course lets them: make worlds of their own, and say who's in those."""
+        c, t, me = self.course, msg['t'], s['email']
+        send = conn['send']
+        wid = str(msg.get('world', ''))
+        if t == 'worldCreate':
+            c.may_make_world(me)
+            title = ' '.join(str(msg.get('title', '')).split())[:60]
+            if not title:
+                raise CourseError('Give the world a name.')
+            land = (msg.get('settings') or {}).get('worldType') if isinstance(msg.get('settings'), dict) else None
+            wid = self.make_world(
+                title,
+                {
+                    'mode': 'creative' if msg.get('mode') == 'creative' else 'survival',
+                    'settings': {'worldType': land if land in ('normal', 'flat', 'empty') else 'normal'},
+                },
+                by=me,
+                hidden=False,
+            )
+            c.set_group(wid, me, 'g01')
+            note = f'Made "{title}".'
+        elif t == 'worldDelete':
+            title = c.own_world(wid, me).get('title', wid)
+            open_ = [(k, r) for k, r in self.rooms.items() if k[0] == wid]
+            if any(r.players for _, r in open_):
+                raise CourseError('Someone is playing in that world right now.')
+            for k, r in open_:
+                r.close()
+                self.rooms.pop(k)
+            c.delete_world(wid)
+            note = f'Deleted "{title}".'
+        elif t == 'groupSet':
+            email = str(msg.get('email', '')).strip()
+            group = str(msg.get('group', '')).strip()
+            c.own_group(wid, me, email, group)
+            note = f'{email} is in group {group}.'
+        elif t == 'groupRemove':
+            c.own_world(wid, me)
+            if not c.student_settings()['groups']:
+                raise CourseError('Only course staff can do that.')
+            if str(msg.get('email', '')).strip().lower() == me:
+                raise CourseError('You made this world, so you stay in it.')
+            c.remove_from_groups(wid, msg.get('email', ''))
+            note = f'Took {msg.get("email")} out of it.'
+        else:
+            raise CourseError('Only course staff can do that.')
+        self.log(f'[course] {me} (student): {note}')
+        send({'t': 'notice', 'message': note})
+        send(self.course_lobby(conn))
+
+    def make_world(self, title, msg, **extra):
+        """A new world of the course, from a world file (msg['data']) or made from its settings. extra: more to keep in
+        its world.json. Returns its id.
+        """
+        c = self.course
+        wid = c.new_world_id(title)
+        wd = c.world_dir(wid)
+        data = msg.get('data')
+        # the browser's, to start with
+        try:
+            zone = c.clean_tz(msg.get('timezone'))
+        except CourseError:
+            zone = None
+        if c.cfg.get('timezone') or not zone:
+            zone = c.tz_name()
+        if data is not None:  # from a world file
+            if not isinstance(data, dict) or data.get('format') != 'blocklab-world':
+                raise CourseError('That is not a BlockLab world file.')
+            wd.mkdir(parents=True, exist_ok=True)
+            (wd / 'template.json').write_text(json.dumps(data), encoding='utf-8')
+        else:
+            r = Room(wd, self.mods_dir, mod_ids=self.mod_ids, log=self.log)
+            r.open(
+                'template',
+                create={
+                    'seed': msg.get('seed'),
+                    'mode': msg.get('mode', 'survival'),
+                    'settings': msg.get('settings'),
+                    'mods': msg.get('mods'),
+                },
+            )
+            # note its mods' commands
+            self.rooms[('__new__', '')] = r
+            self.mod_commands()
+            self.rooms.pop(('__new__', ''))
+            r.close()
+        c.save_world(
+            wid,
+            {
+                'title': title,
+                'hidden': True,
+                'created': time.time(),
+                'timezone': zone,
+                'rules': {
+                    'mode': msg.get('mode', 'survival') if msg.get('mode') in ('creative', 'survival') else None
+                },
+                **extra,
+            },
+        )
+        return wid
 
     def mod_commands(self):
         """Chat commands that mods add and students can be allowed to use, each with its mod (for the permissions
@@ -886,7 +996,8 @@ class Server:
             conn['player'].conn = conn
             return
         if not staff:
-            raise CourseError('Only course staff can do that.')
+            self.student_message(conn, s, msg)
+            return
         if t == 'crafts':
             send(self.crafts())
             return
@@ -1187,49 +1298,7 @@ class Server:
             title = str(msg.get('title', '')).strip()[:60]
             if not title:
                 raise CourseError('Give the world a title.')
-            wid = c.new_world_id(title)
-            wd = c.world_dir(wid)
-            data = msg.get('data')
-            # the browser's, to start with
-            try:
-                zone = c.clean_tz(msg.get('timezone'))
-            except CourseError:
-                zone = None
-            if c.cfg.get('timezone') or not zone:
-                zone = c.tz_name()
-            if data is not None:  # from a world file
-                if not isinstance(data, dict) or data.get('format') != 'blocklab-world':
-                    raise CourseError('That is not a BlockLab world file.')
-                wd.mkdir(parents=True, exist_ok=True)
-                (wd / 'template.json').write_text(json.dumps(data), encoding='utf-8')
-            else:
-                r = Room(wd, self.mods_dir, mod_ids=self.mod_ids, log=self.log)
-                r.open(
-                    'template',
-                    create={
-                        'seed': msg.get('seed'),
-                        'mode': msg.get('mode', 'survival'),
-                        'settings': msg.get('settings'),
-                        'mods': msg.get('mods'),
-                    },
-                )
-                # note its mods' commands
-                self.rooms[('__new__', '')] = r
-                self.mod_commands()
-                self.rooms.pop(('__new__', ''))
-                r.close()
-            c.save_world(
-                wid,
-                {
-                    'title': title,
-                    'hidden': True,
-                    'created': time.time(),
-                    'timezone': zone,
-                    'rules': {
-                        'mode': msg.get('mode', 'survival') if msg.get('mode') in ('creative', 'survival') else None
-                    },
-                },
-            )
+            self.make_world(title, msg)
             send({'t': 'notice', 'message': f'Made "{title}". It is hidden from students until you show it.'})
             send(self.course_lobby(conn))
             return

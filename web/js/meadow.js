@@ -1,7 +1,7 @@
 // The tutorial's world: a meadow in the hills, with old trees and a dry gully that shows the rock under it. It's a
 // piece of the ordinary country that the title screen looks out over, which the server makes for anybody (seed 2024,
 // 'preview' in server.py), so it's as natural as any world and goes on in every direction. All that's put there is a
-// little camp. What a player does in it stays in their browser and is gone when they leave. What there is to do at
+// little camp, a pond, a few things to pick, and a hut that isn't finished. What a player does in it stays in their browser and is gone when they leave. What there is to do at
 // each place is in tutorial.js, and tests/test_tutorial.py checks that the ground there is still as it's described
 // here.
 export const START = [250.5, 51, 55.5];
@@ -21,15 +21,81 @@ export const SPOTS = {
     [239, 50, 13],
     [239, 49, 13],
   ],
+  coal: [238, 50, 13],
+  iron: [240, 50, 13],
+  furnace: [238, 52, 22],
+  fire: [241, 52, 22],
+  pond: [247, 49, 30],
+  bush: [241, 51, 26],
+  grass: [
+    [245, 50, 33],
+    [246, 50, 33],
+    [247, 50, 33],
+  ],
+  plot: [245, 49, 30],
+  hen: [242, 51, 31],
+  sheep: [251, 51, 31],
+  // the hut: what's missing from its wall, where the light goes, the bed, and the doorway
+  gaps: [
+    [251, 52, 26],
+    [252, 52, 26],
+    [251, 53, 26],
+    [252, 53, 26],
+  ],
+  light: [253, 52, 25],
+  bed: [252, 52, 23],
+  door: [
+    [250, 52, 24],
+    [250, 53, 24],
+  ],
 };
 
-/** The camp: a crafting table by a fire that's burnt down, and logs to sit on. [x, y, z, block, meta] */
+/** The hut is five blocks square, on level ground (its floor's the grass at y 51), with a room three square inside. */
+const HUT = { x: 250, y: 52, z: 22 };
+
+function hut() {
+  const out = [];
+  const open = new Set([...SPOTS.gaps, ...SPOTS.door].map(String));
+  for (let i = 0; i < 5; i++)
+    for (let k = 0; k < 5; k++) {
+      const [x, z] = [HUT.x + i, HUT.z + k];
+      const edge = i % 4 === 0 || k % 4 === 0;
+      const corner = i % 4 === 0 && k % 4 === 0;
+      for (let y = HUT.y; y < HUT.y + 2; y++)
+        out.push([x, y, z, edge && !open.has(String([x, y, z])) ? (corner ? 'log' : 'planks') : 'air', 0]);
+      out.push([x, HUT.y + 2, z, 'planks', 0]);
+    }
+  const [x, y, z] = SPOTS.bed;
+  // a window, to see the storm from
+  out.push([HUT.x + 4, HUT.y + 1, HUT.z + 2, 'glass', 0]);
+  return [...out, [x, y, z, 'bedroll', 1], [x + 1, y, z, 'bedroll', 9]];
+}
+
+/** Whether a place is inside it. */
+export const indoors = p =>
+  p.x > HUT.x + 1 && p.x < HUT.x + 4 && p.z > HUT.z + 1 && p.z < HUT.z + 4 && p.y > HUT.y - 0.5 && p.y < HUT.y + 2;
+
+/** The pond: a block deep, and two in the middle. */
+const pond = () => {
+  const out = [[247, 48, 30, 'water', 0]];
+  for (let x = 246; x <= 248; x++) for (let z = 29; z <= 31; z++) out.push([x, 49, z, 'water', 0], [x, 50, z, 'air', 0]);
+  return out;
+};
+
+/** The camp: a crafting table and a furnace by a fire that's burnt down, and logs to sit on; and the rest. [x, y, z, block, meta] */
 export const CAMP = [
   [...SPOTS.table, 'crafting_table', 0],
-  [241, 52, 22, 'campfire_out', 0],
+  [...SPOTS.fire, 'campfire_out', 0],
   [242, 52, 21, 'log', 8],
   [242, 52, 22, 'log', 8],
   [241, 52, 20, 'log', 4],
+  ...hut(),
+  ...pond(),
+  [...SPOTS.coal, 'coal_ore', 0],
+  [...SPOTS.iron, 'iron_ore', 0],
+  [...SPOTS.furnace, 'furnace', 2],
+  [...SPOTS.bush, 'raspberry_bush', 0],
+  ...SPOTS.grass.map(p => [...p, 'tall_grass', 0]),
   // and the grass trodden down where there's something to do
   ...[
     [243, 52, 21],
@@ -50,6 +116,51 @@ export const CAMP = [
     [235, 53, 26],
     [235, 53, 23],
     [234, 53, 25],
+    [245, 50, 30],
+    [249, 52, 24],
+    [248, 52, 24],
+    [247, 51, 24],
+    [251, 52, 27],
+    [252, 52, 27],
+    [239, 51, 27],
+    [239, 51, 28],
+    [239, 53, 20],
+    [240, 51, 24],
+    [240, 51, 27],
+    [241, 51, 27],
+    [241, 51, 28],
+    [241, 51, 32],
+    [242, 51, 26],
+    [242, 51, 28],
+    [242, 52, 20],
+    [243, 50, 29],
+    [243, 51, 25],
+    [243, 51, 27],
+    [243, 51, 31],
+    [243, 51, 32],
+    [244, 50, 29],
+    [244, 50, 30],
+    [244, 50, 31],
+    [244, 50, 32],
+    [244, 51, 34],
+    [244, 51, 35],
+    [248, 50, 32],
+    [248, 51, 26],
+    [248, 51, 28],
+    [248, 51, 34],
+    [249, 51, 27],
+    [249, 51, 28],
+    [249, 51, 33],
+    [249, 52, 22],
+    [250, 51, 27],
+    [250, 51, 30],
+    [250, 51, 31],
+    [250, 51, 32],
+    [250, 51, 33],
+    [251, 51, 30],
+    [251, 51, 31],
+    [252, 51, 32],
+    [252, 52, 28],
   ].map(p => [...p, 'air', 0]),
 ];
 
@@ -61,6 +172,10 @@ export const AREAS = {
   build: [[244, 24], [244, 20], 4],
   camp: [[244, 21], [236, 24], 4.5],
   rock: [[239, 23], [240, 18], [240, 14], 3.5],
+  // from here on, the whole of the camp and the meadow by the pond
+  home: [[240, 18], [243, 24], [247, 28], [248, 31], 9],
+  // shut in for the night
+  hut: [[252, 24], [253, 24], 1.1],
 };
 
 /** The nearest place to (x, z) that's within an area. */

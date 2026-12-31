@@ -52,9 +52,10 @@ DEFAULT_RULES = {
     'schedule': {'limit': False, 'sessions': [], 'from': '', 'until': ''},
     'uncraftable': None,  # what can't be crafted, by name (None: what the world itself says)
 }
-# What the whole server lets students do. Off here is off in every world, whatever the world's own rules say. (Making,
-# changing and deleting worlds isn't here: that's never for students.)
-STUDENTS = {'tutorial': True, 'chat': True, 'commands': True}
+# What the whole server lets students do. Worlds: make some of their own (never change the course's). Groups: say who's in
+# those. Chat and the commands each world allows aren't here: students always have them.
+STUDENTS = {'worlds': False, 'tutorial': True, 'groups': False}
+MAX_OWN_WORLDS, MAX_OWN_MEMBERS = 3, 30  # how many worlds a student can have, and how many people in one
 DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 ITEM_RE = re.compile(r'^[a-z0-9_:-]{1,80}$')
 TIME_RE = re.compile(r'^([01]?\d|2[0-3]):([0-5]\d)$')
@@ -807,14 +808,38 @@ class Course:
         return {k: bool(got.get(k, v)) for k, v in STUDENTS.items()}
 
     def student_rules(self, wid):
-        """What students can do in a world: its own rules, less what's turned off for the whole server. They can always
-        build, and never use the script console.
-        """
-        r, s = self.rules(wid), self.student_settings()
-        r.update(build=True, chat=s['chat'], console=False)
-        if not s['commands']:
-            r['commands'] = []
+        """What students can do in a world: its own rules. They can always build and chat, and never use the script console."""
+        r = self.rules(wid)
+        r.update(build=True, chat=True, console=False)
         return r
+
+    # ----- worlds students make for themselves -----
+    def may_make_world(self, email):
+        """Raises CourseError with the reason if a student can't make a(nother) world."""
+        if not self.student_settings()['worlds']:
+            raise CourseError('Only course staff can do that.')
+        if sum(w.get('by') == email for w in self.worlds()) >= MAX_OWN_WORLDS:
+            raise CourseError(f'You can have {MAX_OWN_WORLDS} worlds. Delete one to make another.')
+
+    def own_world(self, wid, email):
+        """A world this student made. Raises CourseError for any other."""
+        w = self.world(wid)
+        if not email or w.get('by') != email:
+            raise CourseError('Only course staff can do that.')
+        return w
+
+    def own_group(self, wid, by, email, group):
+        """A student puts someone in a group of the world they made: only people who are students here already."""
+        self.own_world(wid, by)
+        if not self.student_settings()['groups']:
+            raise CourseError('Only course staff can do that.')
+        email = norm_email(email)
+        if not self.may_sign_in(email):
+            raise CourseError(f'{email[:80] or "That"} isn\'t a student here. Use the email they sign in with.')
+        have = self.groups(wid)
+        if email not in have and len(have) >= MAX_OWN_MEMBERS:
+            raise CourseError(f'That\'s as many people as one of your worlds can have ({MAX_OWN_MEMBERS}).')
+        return self.set_group(wid, email, group)
 
     def set_info(self, name=None, timezone=None, sections=None, students=None):
         if name is not None:

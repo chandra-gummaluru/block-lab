@@ -70,6 +70,42 @@ class MeadowTest(unittest.TestCase):
             self.assertTrue(self.open(x, y, z + 1), 'it shows')
         self.assertEqual(self.at(s['table'][0], s['table'][1], s['table'][2]), 'crafting_table')
         self.assertFalse(self.open(s['table'][0], s['table'][1] - 1, s['table'][2]))
+        for k in ('coal', 'iron'):
+            self.assertEqual(self.at(*s[k]), f'{k}_ore')
+            self.assertTrue(self.open(s[k][0], s[k][1], s[k][2] + 1), 'it shows')
+        self.assertEqual(self.at(*s['furnace']), 'furnace')
+        self.assertFalse(self.open(s['furnace'][0], s['furnace'][1] - 1, s['furnace'][2]))
+        self.assertTrue(self.stand(s['furnace'][0], s['furnace'][1], s['furnace'][2] + 1) or self.stand(s['furnace'][0], s['furnace'][1] - 1, s['furnace'][2] + 1))
+
+    def test_the_meadow_and_the_hut(self):
+        s = self.m['SPOTS']
+        up = lambda p: (p[0], p[1] + 1, p[2])
+        # the pond holds its water
+        pond = [p for p, b in self.put.items() if b == 'water']
+        for x, y, z in pond:
+            for q in ((x + 1, y, z), (x - 1, y, z), (x, y, z + 1), (x, y, z - 1), (x, y - 1, z)):
+                self.assertTrue(q in pond or not self.open(*q), q)
+        # soil for the field, beside it
+        self.assertEqual(self.at(*s['plot']), 'grass')
+        self.assertTrue(self.open(*up(s['plot'])))
+        self.assertTrue(any(abs(x - s['plot'][0]) + abs(z - s['plot'][2]) <= 4 for x, _, z in pond))
+        for p in (s['bush'], *s['grass']):
+            self.assertFalse(self.open(p[0], p[1] - 1, p[2]), p)
+        for p in (s['hen'], s['sheep']):
+            self.assertTrue(self.stand(*p), p)
+        # the hut: a floor, a roof, and walls with nothing missing but what they fill
+        x0, y0, z0 = s['door'][0][0], s['door'][0][1], s['door'][0][2] - 2
+        holes = {tuple(p) for p in (*s['gaps'], *s['door'])}
+        for i in range(5):
+            for k in range(5):
+                self.assertFalse(self.open(x0 + i, y0 - 1, z0 + k), 'the floor')
+                self.assertFalse(self.open(x0 + i, y0 + 2, z0 + k), 'the roof')
+                for y in (y0, y0 + 1):
+                    p = (x0 + i, y, z0 + k)
+                    if i in (0, 4) or k in (0, 4):
+                        self.assertEqual(self.open(*p), p in holes, p)
+        self.assertTrue(self.open(*s['light']))
+        self.assertEqual(self.at(*s['bed']), 'bedroll')
 
     def test_every_place_is_within_where_they_can_go(self):
         s, a = self.m['SPOTS'], self.m['AREAS']
@@ -95,6 +131,9 @@ class MeadowTest(unittest.TestCase):
             ('camp', s['tree'], 1),
             ('camp', s['table'], 1),
             ('rock', s['rock'][0], 1),
+            *(('rock', s[k], 1) for k in ('coal', 'iron', 'table', 'furnace')),
+            *(('home', s[k], 0) for k in ('fire', 'pond', 'bush', 'plot', 'hen', 'sheep', 'light', 'bed', 'table')),
+            ('hut', s['light'], 1),
         ):
             self.assertTrue(near(a[area], p, reach), area)
         x, z = self.m['out']
@@ -132,6 +171,11 @@ class MeadowTest(unittest.TestCase):
         self.assertTrue(go((244, 51, 25), (244, 0, 21, 0), a['run'], a['build']))
         self.assertTrue(go((244, 52, 21), (s['tree'][0], 0, s['tree'][2], 1), a['camp']))
         self.assertTrue(go((237, 52, 23), (s['rock'][0][0], 0, s['rock'][0][2] + 1, 0), a['camp'], a['rock']))
+        # and back up out of the rocks, to all there is in the meadow
+        self.assertTrue(go((s['rock'][0][0], 49, s['rock'][0][2] + 1), (243, 0, 21, 0), a['rock'], a['home']))
+        for k in ('fire', 'pond', 'bush', 'plot', 'hen', 'sheep'):
+            self.assertTrue(go((243, 52, 21), (s[k][0], 0, s[k][2], 2), a['home']), k)
+        self.assertTrue(go((243, 52, 21), (252, 0, 24, 0), a['home']), 'into the hut')
 
 
 if __name__ == '__main__':

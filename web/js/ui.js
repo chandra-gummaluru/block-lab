@@ -1105,11 +1105,13 @@ function takeItems(name, n) {
 
 const batches = r => (G.mode === 'creative' ? 64 : Math.min(...r.in.map(([it, n]) => Math.floor(haveCount(it) / n))));
 
+const ask = m => (G.away ? hooks.furnace(m) : send(m));
+
 export function openStation(id, at) {
   station = id;
   stationAt = at || null;
   job = null;
-  if (stationAt) send({ t: 'stationGet', at: stationAt });
+  if (stationAt) ask({ t: 'stationGet', at: stationAt });
   clearInterval(jobTimer);
   jobTimer = setInterval(showJob, 250);
   const info = STATIONS[id] || { name: id, about: '' };
@@ -1176,7 +1178,7 @@ $('stationJob').addEventListener('click', e => {
     toast('Make room first: ' + (packSlots() ? 'your backpack is full' : 'your hotbar is full'));
     return;
   }
-  send({ t: 'stationTake', at: stationAt });
+  ask({ t: 'stationTake', at: stationAt });
 });
 
 function renderStation() {
@@ -1231,13 +1233,14 @@ $('stationList').addEventListener('click', e => {
   const b = e.target.closest('button[data-make]');
   if (!b) return;
   const r = RECIPES[+b.dataset.make];
+  if (!hooks.may('craft', r.out[0])) return;
   let n = Math.min(+b.dataset.n, batches(r));
   if (r.time && G.mode !== 'creative' && stationAt) {
     // fired or smelted: the items go in, and it takes time
     if (job || n < 1) return;
     for (const [it, k] of r.in) takeItems(it, k * n);
     if (r.back) addItem(r.back[0], r.back[1] * n); // the flask or pail the water or milk came in
-    send({ t: 'stationStart', at: stationAt, out: r.out[0], in: r.in, batches: n });
+    ask({ t: 'stationStart', at: stationAt, out: r.out[0], in: r.in, batches: n, makes: r.out[1] * n, time: r.time * n });
     toast(`${STATIONS[station]?.name || 'It'} is making ${r.out[1] * n} ${itemName(r.out[0])}`);
     return;
   }

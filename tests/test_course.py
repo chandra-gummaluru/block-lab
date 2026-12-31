@@ -79,7 +79,7 @@ class CourseTest(unittest.TestCase):
             {'t': 'worldSet', 'world': 'lab-1', 'title': 'Mine', 'rules': {}},
             {'t': 'worldDelete', 'world': 'lab-1', 'name': 'Lab 1'},
             {'t': 'worldMods', 'world': 'lab-1', 'mods': ['outpost']},
-            {'t': 'courseSet', 'name': 'Mine', 'students': {'chat': False}},
+            {'t': 'courseSet', 'name': 'Mine', 'students': {'worlds': True}},
             {'t': 'groupSet', 'world': 'lab-1', 'email': 'ann.lee@mail.utoronto.ca', 'group': 'g9'},
             {'t': 'emailSet', 'settings': {}},
         ):
@@ -114,20 +114,56 @@ class CourseTest(unittest.TestCase):
             (p.rules['chat'], p.rules['console'], sorted(p.rules['commands'])), (True, False, ['time', 'who'])
         )
         self.assertTrue(p.rules['build'], 'students can always build')
-        off = {'tutorial': False, 'chat': False, 'commands': False, 'worlds': True}
-        got = self.msg(boss, t='courseSet', students=off)
-        self.assertEqual(got[-1]['course']['students'], {k: False for k in ('tutorial', 'chat', 'commands')})
-        # at once, for whoever is playing
-        self.assertEqual(
-            (p.rules['chat'], p.rules['console'], p.rules['commands'], p.rules['build']), (False, False, [], True)
-        )
-        # and the world's own rules are as they were
-        self.assertEqual(sorted(c.rules(wid)['commands']), ['time', 'who'])
+        # the rest is the world's to say, whatever was turned off before there were fewer of these
+        c.cfg['students'] = {'chat': False, 'commands': False}
+        self.assertEqual(c.student_settings(), {'worlds': False, 'tutorial': True, 'groups': False})
+        self.assertEqual((c.student_rules(wid)['chat'], len(c.student_rules(wid)['commands'])), (True, 2))
+        got = self.msg(boss, t='courseSet', students={'tutorial': False, 'chat': False})
+        self.assertEqual(got[-1]['course']['students'], {'worlds': False, 'tutorial': False, 'groups': False})
         self.msg(ann, t='leave')
         self.assertFalse(lobby()['tutorial'])
-        self.msg(boss, t='courseSet', students={'chat': True})
-        self.assertEqual((c.student_rules(wid)['chat'], c.student_rules(wid)['console']), (True, False))
-        self.assertFalse(Course(self.tmp / 'course').student_settings()['commands'])
+        self.assertFalse(Course(self.tmp / 'course').student_settings()['tutorial'])
+
+    def test_students_make_worlds_of_their_own(self):
+        c = self.course
+        ann, bob, cat = (f'{n}@mail.utoronto.ca' for n in ('ann.lee', 'bob.ng', 'cat.wu'))
+        boss = self.conn()
+        self.msg(boss, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(boss, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'})
+        a, b, k = (self.sign_in_student(e) for e in (ann, bob, cat))
+        make = lambda who, **m: self.msg(who, t='worldCreate', title='Ours', settings={'worldType': 'flat'}, **m)
+        self.assertIn('Only course staff', make(a))
+        self.msg(boss, t='courseSet', students={'worlds': True})
+        lobby = lambda who: {w['id']: w for w in self.msg(who, t='worlds')[-1]['course']['worlds']}
+        make(a, data={'format': 'blocklab-world'}, hidden=True)
+        self.assertEqual((lobby(a)['ours']['mine'], lobby(a)['ours']['group'], lobby(b)), (True, 'g01', {}))
+        self.assertIsInstance(self.msg(a, t='join', world='ours'), list)
+        self.assertFalse(a['player'].rules['console'], 'still a student in it')
+        self.assertIn('playing', self.msg(boss, t='worldDelete', world='ours', name='Ours'))
+        self.msg(a, t='leave')
+        # who's in it: only if that's on too, only people who are here already, and only in their own
+        put = lambda who, w, e: self.msg(who, t='groupSet', world=w, email=e, group='g01')
+        self.assertIn('Only course staff', put(a, 'ours', bob))
+        self.msg(boss, t='courseSet', students={'groups': True})
+        self.assertIn('student here', put(a, 'ours', 'stranger@gmail.com'))
+        self.assertFalse(c.may_sign_in('stranger@gmail.com'))
+        for w in ('lab-1', 'nope'):
+            self.assertIsInstance(put(a, w, ann), str)
+        self.assertIn('Only course staff', put(b, 'ours', bob))
+        self.assertIsInstance(put(a, 'ours', bob), list)
+        self.assertEqual(('mine' in lobby(b)['ours'], 'groups' in lobby(b)['ours'], lobby(k)), (False, False, {}))
+        self.assertIn('stay in it', self.msg(a, t='groupRemove', world='ours', email=ann))
+        for m in ({'t': 'worldSet', 'rules': {}}, {'t': 'worldMods', 'mods': []}, {'t': 'groups'}, {'t': 'copyReset'}):
+            self.assertIn('Only course staff', self.msg(a, world='ours', **m))
+        self.assertIsInstance(self.msg(a, t='groupRemove', world='ours', email=bob), list)
+        self.assertEqual(lobby(b), {})
+        # a few each, and theirs to delete
+        make(a), make(a)
+        self.assertIn('3 worlds', make(a))
+        self.assertIn('Only course staff', self.msg(b, t='worldDelete', world='ours'))
+        self.assertIn('Only course staff', self.msg(a, t='worldDelete', world='lab-1'))
+        self.assertIsInstance(self.msg(a, t='worldDelete', world='ours'), list)
+        self.assertEqual(len(lobby(a)), 2)
 
     def test_a_world_file_replaces_the_template(self):
         c = self.course

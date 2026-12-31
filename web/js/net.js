@@ -140,7 +140,7 @@ export function connect() {
 
 hooks.use = (x, y, z) => send({ t: 'use', at: [x, y, z] });
 hooks.toast = m => toast(m);
-hooks.slept = () => send({ t: 'sleep' });
+hooks.slept = () => G.online && send({ t: 'sleep' });
 
 function placeChunk(kind, ch) {
   net.requested.delete(key(ch.cx, ch.cz));
@@ -349,7 +349,20 @@ export function stepOut(put, spawn) {
     setSigns({});
     setConduits({}, []);
     for (const k of Object.keys(settings)) if (settings[k] === true) settings[k] = false;
-    Object.assign(settings, { animals: true, torchMinutes: 0, dayLength: 0, worldType: 'normal', uncraftable: [] });
+    // survival, as in any world: but the day and the weather are the tutorial's to say, and nothing hunts them yet
+    Object.assign(settings, {
+      animals: true,
+      hunger: true,
+      thirst: true,
+      temperature: true,
+      fatigue: true,
+      injuries: true,
+      durability: true,
+      torchMinutes: 0,
+      dayLength: 0,
+      worldType: 'normal',
+      uncraftable: [],
+    });
     limitRecipes();
     G.away = { settings: was, put };
     G.rules = null;
