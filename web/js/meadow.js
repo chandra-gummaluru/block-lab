@@ -16,14 +16,21 @@ export const SPOTS = {
   dirt: [245, 51, 20],
   put: [244, 52, 20],
   tree: [235, 53, 25],
+  tree2: [245, 50, 28],
   table: [239, 52, 22],
   rock: [
     [239, 50, 13],
     [239, 49, 13],
+    [240, 49, 13],
   ],
-  coal: [238, 50, 13],
+  coal: [
+    [238, 50, 13],
+    [238, 51, 13],
+  ],
   iron: [240, 50, 13],
   furnace: [238, 52, 22],
+  bench: [237, 53, 22],
+  anvil: [236, 53, 22],
   fire: [241, 52, 22],
   pond: [247, 49, 30],
   bush: [241, 51, 26],
@@ -33,6 +40,7 @@ export const SPOTS = {
     [247, 50, 33],
   ],
   plot: [245, 49, 30],
+  wild: [243, 51, 30],
   hen: [242, 51, 31],
   sheep: [251, 51, 31],
   // the hut: what's missing from its wall, where the light goes, the bed, and the doorway
@@ -82,18 +90,22 @@ const pond = () => {
   return out;
 };
 
-/** The camp: a crafting table and a furnace by a fire that's burnt down, and logs to sit on; and the rest. [x, y, z, block, meta] */
+/** The camp: a crafting table and the workbenches, logs to sit on round the place for a fire; and the rest. [x, y, z, block, meta] */
 export const CAMP = [
   [...SPOTS.table, 'crafting_table', 0],
-  [...SPOTS.fire, 'campfire_out', 0],
+  [...SPOTS.fire, 'air', 0],
   [242, 52, 21, 'log', 8],
   [242, 52, 22, 'log', 8],
   [241, 52, 20, 'log', 4],
   ...hut(),
   ...pond(),
-  [...SPOTS.coal, 'coal_ore', 0],
+  ...SPOTS.coal.map(p => [...p, 'coal_ore', 0]),
   [...SPOTS.iron, 'iron_ore', 0],
   [...SPOTS.furnace, 'furnace', 2],
+  [...SPOTS.bench, 'carpenters_bench', 2],
+  [...SPOTS.anvil, 'anvil', 2],
+  ...SPOTS.rock.map(p => [...p, 'stone', 0]),
+  [...SPOTS.wild, 'potato_crop_3', 0],
   [...SPOTS.bush, 'raspberry_bush', 0],
   ...SPOTS.grass.map(p => [...p, 'tall_grass', 0]),
   // and the grass trodden down where there's something to do

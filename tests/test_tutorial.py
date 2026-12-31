@@ -70,11 +70,19 @@ class MeadowTest(unittest.TestCase):
             self.assertTrue(self.open(x, y, z + 1), 'it shows')
         self.assertEqual(self.at(s['table'][0], s['table'][1], s['table'][2]), 'crafting_table')
         self.assertFalse(self.open(s['table'][0], s['table'][1] - 1, s['table'][2]))
-        for k in ('coal', 'iron'):
-            self.assertEqual(self.at(*s[k]), f'{k}_ore')
-            self.assertTrue(self.open(s[k][0], s[k][1], s[k][2] + 1), 'it shows')
-        self.assertEqual(self.at(*s['furnace']), 'furnace')
-        self.assertFalse(self.open(s['furnace'][0], s['furnace'][1] - 1, s['furnace'][2]))
+        for k in range(5):
+            self.assertEqual(self.at(s['tree2'][0], s['tree2'][1] + k, s['tree2'][2]), 'walnut_log')
+        for p, b in (*((p, 'coal_ore') for p in s['coal']), (s['iron'], 'iron_ore')):
+            self.assertEqual(self.at(*p), b)
+            self.assertTrue(self.open(p[0], p[1], p[2] + 1), 'it shows')
+        for k, b in (('furnace', 'furnace'), ('bench', 'carpenters_bench'), ('anvil', 'anvil')):
+            self.assertEqual(self.at(*s[k]), b)
+            self.assertFalse(self.open(s[k][0], s[k][1] - 1, s[k][2]), k)
+            self.assertTrue(self.open(s[k][0], s[k][1], s[k][2] + 1), k)
+        # the fire goes on the ground
+        self.assertEqual(self.at(*s['fire']), 'air')
+        self.assertFalse(self.open(s['fire'][0], s['fire'][1] - 1, s['fire'][2]))
+        self.assertFalse(self.open(s['wild'][0], s['wild'][1] - 1, s['wild'][2]))
         self.assertTrue(self.stand(s['furnace'][0], s['furnace'][1], s['furnace'][2] + 1) or self.stand(s['furnace'][0], s['furnace'][1] - 1, s['furnace'][2] + 1))
 
     def test_the_meadow_and_the_hut(self):
@@ -131,8 +139,12 @@ class MeadowTest(unittest.TestCase):
             ('camp', s['tree'], 1),
             ('camp', s['table'], 1),
             ('rock', s['rock'][0], 1),
-            *(('rock', s[k], 1) for k in ('coal', 'iron', 'table', 'furnace')),
-            *(('home', s[k], 0) for k in ('fire', 'pond', 'bush', 'plot', 'hen', 'sheep', 'light', 'bed', 'table')),
+            ('rock', s['coal'][0], 1),
+            ('rock', s['coal'][1], 1),
+            *(('rock', s[k], 1) for k in ('iron', 'table', 'furnace', 'bench', 'anvil')),
+            *(('home', s[k], 0) for k in (
+                'fire', 'pond', 'bush', 'plot', 'hen', 'sheep', 'light', 'bed', 'table', 'bench', 'anvil', 'tree', 'tree2', 'wild'
+            )),
             ('hut', s['light'], 1),
         ):
             self.assertTrue(near(a[area], p, reach), area)
@@ -173,7 +185,7 @@ class MeadowTest(unittest.TestCase):
         self.assertTrue(go((237, 52, 23), (s['rock'][0][0], 0, s['rock'][0][2] + 1, 0), a['camp'], a['rock']))
         # and back up out of the rocks, to all there is in the meadow
         self.assertTrue(go((s['rock'][0][0], 49, s['rock'][0][2] + 1), (243, 0, 21, 0), a['rock'], a['home']))
-        for k in ('fire', 'pond', 'bush', 'plot', 'hen', 'sheep'):
+        for k in ('fire', 'pond', 'bush', 'plot', 'hen', 'sheep', 'tree', 'tree2', 'wild', 'bench', 'anvil'):
             self.assertTrue(go((243, 52, 21), (s[k][0], 0, s[k][2], 2), a['home']), k)
         self.assertTrue(go((243, 52, 21), (252, 0, 24, 0), a['home']), 'into the hut')
 

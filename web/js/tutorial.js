@@ -10,7 +10,20 @@
 import { G } from './state.js';
 import './loop.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
-import { B, BLOCKS, CROSS, ITEMS, SOLID, biomeAtPos, getBlock, getChunk, hooks, setBlock, settings } from './engine.js';
+import {
+  B,
+  BLOCKS,
+  CROSS,
+  ITEMS,
+  SOLID,
+  biomeAtPos,
+  getBlock,
+  getChunk,
+  getMeta,
+  hooks,
+  setBlock,
+  settings,
+} from './engine.js';
 import { AREAS, CAMP, SPOTS, START, indoors, within } from './meadow.js';
 import { animals, spawnAnimal } from './animals.js';
 import { isNight } from './interaction.js';
@@ -23,6 +36,7 @@ import { addItem, selectSlot, torchesBurn } from './inventory.js';
 import { setWeather, uiClick } from './weather.js';
 import { $, forceWeather } from './ui.js';
 import { ask } from './mods.js';
+import { icon } from './icons.js';
 
 const survival = () => G.mode === 'survival';
 const inPack = () => G.state === 'inventory' && !G.craftSize && !G.box;
@@ -85,25 +99,67 @@ when('tick', () => {
   }
 });
 
-const trunk = () => {
-  const [x, y, z] = SPOTS.tree;
+const trunk = ([x, y, z], high = 4) => {
   const out = [];
-  for (let k = 0; k < 4; k++) if (there([x, y + k, z], 'log')) out.push([x, y + k, z]);
+  for (let k = 0; k < high; k++) if (isLog(nameAt([x, y + k, z]))) out.push([x, y + k, z]);
   return out;
 };
+const wood = () => [...trunk(SPOTS.tree2, 5), ...trunk(SPOTS.tree)];
 
-/** If they've used up what a step needs, they get it back. */
+/** What they've been handed, that they didn't get for themselves: { item, n, t: when, now: at the step they're at }. */
+let gifts = [];
 const late = () => performance.now() - m.since > 9000;
 
+/** If they haven't got what a step needs (they've used it up, or skipped to here) they're handed it, and the card says so. */
 const need = (test, n, item) => {
   const k = n - count(test);
-  if (k > 0) addItem(item, k);
+  if (k <= 0) return;
+  addItem(item, k);
+  gifts.push({ item, n: k, t: performance.now(), now: true });
 };
+
+const isHoe = n => ITEMS[n]?.tool?.type === 'hoe';
+const isDoor = n => /_door$/.test(n);
+const doorIs = open => isDoor(nameAt(SPOTS.door[0])) && !!(getMeta(...SPOTS.door[0]) & 4) === open;
+const atDoor = t => !!t && isDoor(BLOCKS[t.id].name);
+
+/** Steps that come up over and over. Made on the crafting table: test, what it makes; parts, what goes in: [test, how many, item]. */
+const craft = (text, test, more, parts, n = 1) => ({
+  text,
+  keys: ['right'],
+  inside: 'table',
+  table: true,
+  make: test,
+  mark: SPOTS.table,
+  show: '#craftWrap',
+  more,
+  fix: () => {
+    if (count(test) < n) for (const p of parts) need(...p);
+  },
+  done: () => count(test) >= n,
+});
+
+/** And at one of the workbenches, which show what they make in a list. */
+const bench = (where, text, test, more, parts, n = 1) => ({
+  text,
+  keys: ['left'],
+  inside: where,
+  use: t => !!t && same(cell(t), SPOTS[where]),
+  make: test,
+  mark: SPOTS[where],
+  more,
+  fix: () => {
+    if (count(test) < n) for (const p of parts) need(...p);
+  },
+  done: () => count(test) >= n,
+});
+
+const close = () => ({ text: 'Close it', keys: ['E'], done: () => G.state === 'playing' });
 
 // A part: { id, title, steps, from: where to stand if they skip to it, ready: what they need by then }. A step: text, and more (a line of detail); keys, what to press ('mouse', 'left' and
 // 'right' draw the mouse); done(m): is it done, given what the player did since the step began; start: what happens
 // as it begins; mark: where the arrow points; show: what on the screen it's about; inside: it's done in this screen
-// ('pack' or 'table'), so when it's closed the keys are the ones that open it. What they're allowed: learn, a way of
+// ('pack', 'table' or the name of a workbench in SPOTS), so when it's closed the keys are the ones that open it. What they're allowed: learn, a way of
 // moving that they have from now on; area, where they can go (AREAS in meadow.js), from now on; cells(), the blocks
 // they can break, with: only holding this; put, where they can put what they hold; make, what they can craft; fix:
 // puts right what they've wasted; hold, what has to be in their hand, and name, what the card calls it; use(t), what
@@ -196,10 +252,10 @@ const PARTS = [
         keys: ['left'],
         more: 'Hold the button down on the trunk, and pick up what falls out.',
         area: 'camp',
-        cells: trunk,
+        cells: () => trunk(SPOTS.tree),
         mark: SPOTS.tree,
         fix: () => {
-          if (!trunk().length && late()) need(isLog, 2, 'log');
+          if (!trunk(SPOTS.tree).length && late()) need(isLog, 2, 'log');
         },
         done: () => count(isLog) >= 2,
       },
@@ -211,10 +267,11 @@ const PARTS = [
         more: 'Click them, then click the square',
         done: m => m.moved,
       },
-      { text: 'Close it', keys: ['E'], done: () => G.state === 'playing' },
+      close(),
       {
         text: 'Open the crafting table',
         keys: ['right'],
+        more: 'Somebody camped here before you and left their workbenches. In a world of your own, you start with a crafting table.',
         table: true,
         mark: SPOTS.table,
         done: () => G.state === 'inventory' && G.craftSize === 3,
@@ -255,7 +312,7 @@ const PARTS = [
         },
         done: () => count(isPick) > 0,
       },
-      { text: 'Close it', keys: ['E'], done: () => G.state === 'playing' },
+      close(),
     ],
   },
   {
@@ -265,8 +322,20 @@ const PARTS = [
     ready: () => need(isPick, 1, 'wooden_pickaxe'),
     steps: [
       {
-        text: 'Hold your pickaxe',
+        text: 'Put on the backpack',
+        keys: ['left'],
+        inside: 'pack',
+        pack: true,
         area: 'camp',
+        more: "It was left at the camp too. Hold Shift and click it: it gives you 27 more squares. You'd make one from plant fibre and wool",
+        fix: () => {
+          if (!G.equip.back) need(is('backpack'), 1, 'backpack');
+        },
+        done: () => !!G.equip.back,
+      },
+      close(),
+      {
+        text: 'Hold your pickaxe',
         start: () => {
           if (isPick(held())) selectSlot(8);
         },
@@ -275,9 +344,9 @@ const PARTS = [
         done: () => isPick(held()),
       },
       {
-        text: 'Mine the marked stone',
+        text: 'Mine the three marked stones',
         keys: ['left'],
-        more: 'You need a pickaxe for stone. Hold the button down until it breaks.',
+        more: 'You need a pickaxe for stone. Hold the button down until each one breaks, and pick up the cobblestone.',
         area: 'rock',
         cells: () => SPOTS.rock.filter(c => getBlock(...c)),
         with: isPick,
@@ -287,14 +356,14 @@ const PARTS = [
       {
         text: 'Mine the coal beside it',
         keys: ['left'],
-        more: "Black specks in rock are coal, for torches and furnaces.",
-        cells: () => (there(SPOTS.coal, 'coal_ore') ? [SPOTS.coal] : []),
+        more: 'Black specks in rock are coal, for torches and furnaces. You need two pieces.',
+        cells: () => SPOTS.coal.filter(p => there(p, 'coal_ore')),
         with: isPick,
-        mark: SPOTS.coal,
+        mark: () => SPOTS.coal.find(p => there(p, 'coal_ore')) || SPOTS.coal[0],
         fix: () => {
-          if (late() && !there(SPOTS.coal, 'coal_ore')) need(is('coal'), 1, 'coal');
+          if (late() && !SPOTS.coal.some(p => there(p, 'coal_ore'))) need(is('coal'), 2, 'coal');
         },
-        done: () => count(is('coal')) > 0,
+        done: () => count(is('coal')) >= 2,
       },
       {
         text: 'Make a stone pickaxe',
@@ -313,7 +382,7 @@ const PARTS = [
         },
         done: () => count(is('stone_pickaxe')) > 0,
       },
-      { text: 'Close it', keys: ['E'], done: () => G.state === 'playing' },
+      close(),
       {
         text: 'Mine the iron',
         keys: ['left'],
@@ -329,30 +398,16 @@ const PARTS = [
         done: () => count(is('raw_iron')) > 0,
       },
       {
-        text: 'Bandage your hand',
-        keys: ['right'],
-        more: "You've cut it on the rock. Bleeding takes half your health in 40 seconds, and a bite can start it too. Here is a bandage: three plant fibres make one.",
-        start: () => {
-          need(is('bandage'), 1, 'bandage');
-          player.health = Math.min(player.health, 16);
-          player.bleed = 40;
-        },
-        hold: is('bandage'),
-        name: 'the bandage',
-        use: t => !(t && [B.crafting_table, B.furnace].includes(t.id)) && is('bandage')(held()),
-        done: () => !count(is('bandage')),
-      },
-      {
         text: 'Melt the iron in the furnace',
         keys: ['left'],
         inside: 'furnace',
-        use: t => !!t && t.id === B.furnace,
+        use: t => !!t && same(cell(t), SPOTS.furnace),
         make: is('iron_ingot'),
         mark: SPOTS.furnace,
         more: () =>
           jobs.size
             ? 'It takes ten seconds. Then take it out'
-            : 'Press Start by the iron ingot. The ore and a piece of coal go in together',
+            : 'Press Start by the iron ingot. The ore and a piece of coal go in together. To make a furnace, you need eight cobblestone',
         fix: () => {
           if (jobs.size || count(is('iron_ingot'))) return;
           need(is('raw_iron'), 1, 'raw_iron');
@@ -360,7 +415,23 @@ const PARTS = [
         },
         done: () => count(is('iron_ingot')) > 0,
       },
-      { text: 'Close it', keys: ['E'], done: () => G.state === 'playing' },
+      close(),
+      bench(
+        'anvil',
+        'Hammer the iron into rods',
+        is('iron_rod'),
+        'Iron is worked at an anvil. Press Make by the iron rod. An anvil of your own takes seven ingots',
+        [[is('iron_ingot'), 1, 'iron_ingot']],
+      ),
+      bench(
+        'anvil',
+        'Make nails from a rod',
+        is('iron_nails'),
+        "Press Make by the iron nails. They're for a door, which you'll want before tonight",
+        [[is('iron_rod'), 1, 'iron_rod']],
+        2,
+      ),
+      close(),
     ],
   },
   {
@@ -368,7 +439,13 @@ const PARTS = [
     title: 'Water and fire',
     from: [243, 52, 21],
     ready: () => {
-      G.equip.back ||= { item: 'backpack', count: 1 };
+      if (!G.equip.back) {
+        G.equip.back = { item: 'backpack', count: 1 };
+        // (they may have skipped putting it on)
+        const i = G.inv.findIndex(s => s?.item === 'backpack');
+        if (i >= 0) G.inv[i] = null;
+        else gifts.push({ item: 'backpack', n: 1, t: performance.now(), now: true });
+      }
       player.thirst = Math.min(player.thirst, 8);
       player.hunger = Math.min(player.hunger, 9);
       G.invDirty = true;
@@ -382,11 +459,74 @@ const PARTS = [
         read: 9,
       },
       {
+        text: 'Get six more logs',
+        keys: ['left'],
+        more: 'Both marked trees will do. You need wood for a fire and a flask, and later for a hoe, a wall and a door.',
+        cells: wood,
+        mark: () => wood()[0] || SPOTS.tree2,
+        fix: () => {
+          if (!wood().length && late()) need(isLog, 6, 'log');
+        },
+        done: () => count(isLog) >= 6,
+      },
+      craft(
+        'Make sticks',
+        isStick,
+        'Two planks, one above the other, as before. A fire takes three sticks',
+        [[isPlank, 2, 'planks']],
+        3,
+      ),
+      craft('Make a campfire', is('campfire'), 'A log in the middle, with a stick above it and one on each side', [
+        [isStick, 3, 'stick'],
+        [isLog, 1, 'log'],
+      ]),
+      {
+        ...craft(
+          'Make the other logs into planks',
+          isPlank,
+          'Put them in the grid, and Shift-click the planks. Different kinds of log go in one at a time',
+          [],
+        ),
+        fix: () => {
+          if (!count(isLog)) need(isPlank, 4, 'planks');
+        },
+        done: () => !count(isLog) && count(isPlank) >= 4,
+      },
+      craft('Make a flask', isFlask, 'Three planks in a V: two with a gap between them, and one below the gap', [
+        [isPlank, 3, 'planks'],
+      ]),
+      close(),
+      {
+        text: 'Put the campfire in the marked spot',
+        keys: ['right'],
+        more: 'Look at the ground there. A new fire is already burning.',
+        spots: () => [SPOTS.fire],
+        mark: SPOTS.fire,
+        fix: () => {
+          if (!isFire({ id: getBlock(...SPOTS.fire) })) need(is('campfire'), 1, 'campfire');
+        },
+        hold: is('campfire'),
+        name: 'the campfire',
+        use: t => goesIn(t, [SPOTS.fire]) && is('campfire')(held()),
+        done: () => there(SPOTS.fire, 'campfire'),
+      },
+      {
+        text: 'Put some wood on it',
+        keys: ['right'],
+        more: 'It has three minutes of wood to begin with. Logs, planks, sticks and coal all burn. If a fire goes out, flint and steel lights it again.',
+        mark: SPOTS.fire,
+        fix: () => need(n => next().hold(n), 1, 'planks'),
+        hold: n => isLog(n) || isPlank(n) || isStick(n),
+        name: 'some planks',
+        use: t => isFire(t) && next().hold(held()),
+        done: m => m.wood,
+      },
+      {
         text: 'Fill your flask at the pond',
         keys: ['right'],
-        more: "Look at the water. You have a flask now, and a backpack: it's in your inventory, with room for much more.",
+        more: 'Look at the water.',
         mark: SPOTS.pond,
-        start: () => {
+        fix: () => {
           if (!count(isFlask)) need(is('flask_empty'), 1, 'flask_empty');
         },
         hold: is('flask_empty'),
@@ -395,35 +535,9 @@ const PARTS = [
         done: () => count(is('flask_dirty')) > 0,
       },
       {
-        text: 'Put wood on the campfire',
-        keys: ['right'],
-        more: 'River water can make you sick, so boil it. Logs, planks, sticks and coal all burn.',
-        mark: SPOTS.fire,
-        start: () => need(isLog, 1, 'log'),
-        hold: n => isLog(n) || isPlank(n) || isStick(n),
-        name: 'a log',
-        use: t => isFire(t) && next().hold(held()),
-        done: m => m.wood || there(SPOTS.fire, 'campfire'),
-      },
-      {
-        text: 'Light it',
-        keys: ['right'],
-        more: "Flint and steel makes the spark. That's what your iron was for: with a flint from some gravel, here it is.",
-        mark: SPOTS.fire,
-        start: () => {
-          const i = G.inv.findIndex(s => s?.item === 'iron_ingot');
-          if (i >= 0 && !count(is('flint_and_steel'))) G.inv[i] = null;
-          need(is('flint_and_steel'), 1, 'flint_and_steel');
-        },
-        hold: is('flint_and_steel'),
-        name: 'the flint and steel',
-        use: t => isFire(t) && is('flint_and_steel')(held()),
-        done: () => there(SPOTS.fire, 'campfire'),
-      },
-      {
         text: 'Boil the water',
         keys: ['right'],
-        more: 'Use the full flask on the fire.',
+        more: 'River water can make you sick, and boiling makes it safe. Use the full flask on the fire.',
         mark: SPOTS.fire,
         start: () => {
           burn();
@@ -451,7 +565,6 @@ const PARTS = [
     from: [243, 52, 21],
     ready: () => {
       burn();
-      need(isPick, 1, 'wooden_pickaxe');
       player.hunger = Math.min(player.hunger, 9);
     },
     steps: [
@@ -483,7 +596,7 @@ const PARTS = [
       {
         text: 'Hunt the chicken',
         keys: ['left'],
-        more: 'Berries won\'t fill you, but meat does. Hit it until it drops: it runs, so keep up. An axe hits hardest.',
+        more: "Berries won't fill you, but meat does. Hit it until it drops: it runs, so keep up. An axe hits hardest.",
         start: () => beast('chicken', SPOTS.hen, 5),
         mark: () => whereIs('chicken') || SPOTS.hen,
         prey: 'chicken',
@@ -526,21 +639,35 @@ const PARTS = [
     id: 'farm',
     title: 'Growing food',
     from: [244, 50, 31],
-    ready: () => {
-      need(n => ITEMS[n]?.tool?.type === 'hoe', 1, 'wooden_hoe');
-      need(is('potato'), 2, 'potato');
-    },
     steps: [
+      craft('Make some more sticks', isStick, 'Two planks, one above the other', [[isPlank, 2, 'planks']], 2),
+      craft('Make a hoe', isHoe, 'Two planks side by side at the top, and two sticks under the second one', [
+        [isPlank, 2, 'planks'],
+        [isStick, 2, 'stick'],
+      ]),
+      close(),
+      {
+        text: 'Dig up the wild potatoes',
+        keys: ['left'],
+        more: 'Many crops grow wild. One plant is enough to start a field.',
+        area: 'home',
+        cells: () => [SPOTS.wild].filter(p => getBlock(...p)),
+        mark: SPOTS.wild,
+        fix: () => {
+          if (late() && !getBlock(...SPOTS.wild)) need(is('potato'), 1, 'potato');
+        },
+        done: () => count(is('potato')) > 0,
+      },
       {
         text: 'Turn the marked grass into soil',
         keys: ['right'],
-        more: 'With a hoe: here is one. Crops grow three times as fast with water within four blocks.',
-        area: 'home',
+        more: 'Use your hoe. Crops grow three times as fast with water within four blocks.',
         spots: () => [SPOTS.plot],
         mark: SPOTS.plot,
-        hold: n => ITEMS[n]?.tool?.type === 'hoe',
+        fix: () => need(isHoe, 1, 'wooden_hoe'),
+        hold: isHoe,
         name: 'the hoe',
-        use: t => !!t && same(cell(t), SPOTS.plot) && ITEMS[held()]?.tool?.type === 'hoe',
+        use: t => !!t && same(cell(t), SPOTS.plot) && isHoe(held()),
         done: () => !!BLOCKS[getBlock(...SPOTS.plot)]?.farmland,
       },
       {
@@ -549,6 +676,9 @@ const PARTS = [
         more: 'Seeds go in the same way. You find them by breaking tall grass.',
         spots: () => [SPOTS.plot],
         mark: SPOTS.plot,
+        fix: () => {
+          if (!/^potato_crop/.test(nameAt(up(SPOTS.plot)))) need(is('potato'), 1, 'potato');
+        },
         hold: is('potato'),
         name: 'the potatoes',
         use: t => !!t && same(cell(t), SPOTS.plot) && is('potato')(held()),
@@ -569,20 +699,40 @@ const PARTS = [
       {
         text: 'Cut the tall grass',
         keys: ['left'],
-        more: 'It gives plant fibre, which sheep, cows and goats like to eat.',
+        more: 'About one in three has plant fibre in it. You need five: three for a bandage, and two for the sheep.',
         area: 'home',
         cells: () => SPOTS.grass.filter(p => there(p, 'tall_grass')),
         mark: SPOTS.grass[1],
-        // (only some of it has any)
+        // (what there wasn't in it)
         fix: () => {
-          if (!SPOTS.grass.some(p => there(p, 'tall_grass'))) need(is('plant_fiber'), 2, 'plant_fiber');
+          if (!SPOTS.grass.some(p => there(p, 'tall_grass'))) need(is('plant_fiber'), 5, 'plant_fiber');
         },
-        done: () => count(is('plant_fiber')) >= 2 && !SPOTS.grass.some(p => there(p, 'tall_grass')),
+        done: () => count(is('plant_fiber')) >= 5 && !SPOTS.grass.some(p => there(p, 'tall_grass')),
+      },
+      craft('Make a bandage', is('bandage'), 'Three plant fibres, anywhere in the grid', [
+        [is('plant_fiber'), 3, 'plant_fiber'],
+      ]),
+      close(),
+      {
+        text: 'Bandage your hand',
+        keys: ['right'],
+        more: "You cut it on the grass, and it's bleeding. Bleeding takes half your health in 40 seconds, and a bite can start it too, so always carry a bandage.",
+        start: () => {
+          player.health = Math.min(player.health, 16);
+          player.bleed = 40;
+        },
+        hold: is('bandage'),
+        name: 'the bandage',
+        use: t => !(t && (BLOCKS[t.id].station || t.id === B.crafting_table)) && is('bandage')(held()),
+        done: () => !count(is('bandage')),
       },
       {
         text: 'Feed a sheep',
         keys: ['right'],
-        more: 'Walk up to it slowly. Every animal has its own favourite food.',
+        fix: () => {
+          if (!fed()) need(is('plant_fiber'), 1, 'plant_fiber');
+        },
+        more: 'They like plant fibre. Walk up slowly. Every animal has its own favourite food.',
         mark: () => whereIs('sheep', h => !h.fed) || SPOTS.sheep,
         hold: is('plant_fiber'),
         name: 'the plant fibre',
@@ -592,7 +742,9 @@ const PARTS = [
         text: 'Feed the other one too',
         keys: ['right'],
         mark: () => whereIs('sheep', h => !h.fed) || SPOTS.sheep,
-        fix: () => need(is('plant_fiber'), 1, 'plant_fiber'),
+        fix: () => {
+          if (fed() < 2) need(is('plant_fiber'), 1, 'plant_fiber');
+        },
         hold: is('plant_fiber'),
         name: 'the plant fibre',
         done: () => fed() > 1,
@@ -613,12 +765,6 @@ const PARTS = [
     id: 'storm',
     title: 'A storm is coming',
     from: [243, 52, 21],
-    ready: () => {
-      need(is('coal'), 1, 'coal');
-      need(isStick, 1, 'stick');
-      need(isPlank, 6, 'planks');
-      need(isPick, 1, 'wooden_pickaxe');
-    },
     steps: [
       {
         text: 'Get ready for the night',
@@ -628,23 +774,22 @@ const PARTS = [
         time: 0.36,
         read: 9,
       },
-      {
-        text: 'Make torches at the crafting table',
-        keys: ['right'],
-        inside: 'table',
-        table: true,
-        make: is('torch'),
-        mark: SPOTS.table,
-        more: 'One coal above one stick makes four. Then Shift-click them',
-        fix: () => {
-          if (!count(is('torch'))) {
-            need(is('coal'), 1, 'coal');
-            need(isStick, 1, 'stick');
-          }
-        },
-        done: () => count(is('torch')) > 0,
-      },
-      { text: 'Close it', keys: ['E'], done: () => G.state === 'playing' },
+      craft('Make torches', is('torch'), 'One coal above one stick makes four. Then Shift-click them', [
+        [is('coal'), 1, 'coal'],
+        [isStick, 1, 'stick'],
+      ]),
+      close(),
+      bench(
+        'bench',
+        'Make a door',
+        isDoor,
+        "Type door in the search box, and press Make by the oak door. It takes six planks and two of your nails. A carpenter's bench of your own takes four planks and four sticks",
+        [
+          [isPlank, 6, 'planks'],
+          [is('iron_nails'), 2, 'iron_nails'],
+        ],
+      ),
+      close(),
       {
         text: 'Fill the gaps in the hut',
         keys: ['right'],
@@ -660,30 +805,49 @@ const PARTS = [
         done: () => SPOTS.gaps.every(p => getBlock(...p)),
       },
       {
+        text: 'Put the door in the doorway',
+        keys: ['right'],
+        more: 'Stand outside, and look at the ground in the doorway.',
+        spots: () => SPOTS.door.filter(p => !getBlock(...p)),
+        mark: SPOTS.door[0],
+        fix: () => {
+          if (!isDoor(nameAt(SPOTS.door[0]))) need(isDoor, 1, 'oak_door');
+        },
+        hold: isDoor,
+        name: 'the door',
+        use: t => goesIn(t, [SPOTS.door[0]]) && isDoor(held()),
+        done: () => isDoor(nameAt(SPOTS.door[0])),
+      },
+      {
+        text: 'Open the door',
+        keys: ['right'],
+        mark: SPOTS.door[0],
+        use: atDoor,
+        done: () => doorIs(true),
+      },
+      {
         text: 'Go in and put a torch in the corner',
         keys: ['right'],
         more: 'Animals that hunt stay away from light.',
         time: 0.46,
         spots: () => [SPOTS.light],
         mark: () => (indoors(player.pos) ? SPOTS.light : SPOTS.door[0]),
-        fix: () => need(is('torch'), 1, 'torch'),
+        fix: () => {
+          if (!there(SPOTS.light, 'torch')) need(is('torch'), 1, 'torch');
+        },
         hold: is('torch'),
         name: 'a torch',
-        use: t => indoors(player.pos) && goesIn(t, [SPOTS.light]) && is('torch')(held()),
+        use: t => atDoor(t) || (indoors(player.pos) && goesIn(t, [SPOTS.light]) && is('torch')(held())),
         done: () => there(SPOTS.light, 'torch') && indoors(player.pos),
       },
       {
-        text: 'Close the doorway behind you',
+        text: 'Close the door behind you',
         keys: ['right'],
-        more: 'Two planks, one on top of the other. You can make a door later, with iron nails.',
+        more: 'With no door, fill the doorway with two blocks and dig them out in the morning.',
         area: 'hut',
-        spots: () => SPOTS.door.filter(p => !getBlock(...p)),
-        mark: () => SPOTS.door.find(p => !getBlock(...p)) || SPOTS.door[0],
-        fix: () => need(isPlank, SPOTS.door.filter(p => !getBlock(...p)).length, 'planks'),
-        hold: isPlank,
-        name: 'the planks',
-        use: t => goesIn(t, SPOTS.door) && isPlank(held()),
-        done: () => SPOTS.door.every(p => getBlock(...p)),
+        mark: SPOTS.door[0],
+        use: atDoor,
+        done: () => doorIs(false),
       },
       {
         text: 'Watch the storm from the window',
@@ -696,7 +860,7 @@ const PARTS = [
       {
         text: 'Sleep until morning',
         keys: ['right'],
-        more: "Use the bedroll. Sleep fills your energy, and it's where you wake up if you die. A bedroll takes three wool.",
+        more: "Somebody left a bedroll in here. To make one, you need three wool. Sleep fills your energy, and it's where you wake up if you die.",
         mark: SPOTS.bed,
         start: () => {
           if (!isNight()) G.dayTime = 0.6;
@@ -705,23 +869,24 @@ const PARTS = [
         done: () => G.dayTime < 0.3,
       },
       {
-        text: 'Open the doorway',
-        keys: ['left'],
+        text: 'Open the door',
+        keys: ['right'],
         more: 'The storm has passed.',
         sky: ['clear', 0.5],
         start: () => {
           const p = up(SPOTS.plot);
           if (/^potato_crop/.test(nameAt(p))) setBlock(...p, B.potato_crop_3);
         },
-        cells: () => SPOTS.door.filter(p => getBlock(...p)),
-        mark: () => SPOTS.door.find(p => getBlock(...p)) || SPOTS.door[0],
-        done: () => SPOTS.door.every(p => !getBlock(...p)),
+        mark: SPOTS.door[0],
+        use: atDoor,
+        done: () => doorIs(true),
       },
       {
         text: 'Dig up your potatoes',
         keys: ['left'],
         more: "They're ripe when they look like this. Eat some, and plant the rest.",
         area: 'home',
+        use: atDoor,
         start: () => {
           const p = up(SPOTS.plot);
           if (/^potato_crop/.test(nameAt(p))) return;
@@ -788,13 +953,9 @@ let low = new Set();
 let goal = null;
 const on = () => at >= 0;
 const next = () => steps[n];
-const REOPEN = { pack: ['E'], table: ['right'], furnace: ['right'] };
+const REOPEN = { pack: ['E'] };
 const open = name =>
-  name === 'pack'
-    ? inPack()
-    : name === 'furnace'
-      ? G.state === 'station'
-      : G.state === 'inventory' && G.craftSize === 3;
+  name === 'pack' ? inPack() : name === 'table' ? G.state === 'inventory' && G.craftSize === 3 : G.state === 'station';
 const fresh = () => ({ since: performance.now(), turned: 0, walked: 0, ran: 0, out: [] });
 
 function step(i, k) {
@@ -804,6 +965,8 @@ function step(i, k) {
   }
   if (i >= PARTS.length) return finish();
   const part = PARTS[i];
+  // (long enough to be read, if the step was over at once)
+  gifts = gifts.filter(g => performance.now() - g.t < 5000).map(g => ({ ...g, now: false }));
   if (!k) {
     part.ready?.();
     G.spawn = stand(part.from);
@@ -871,6 +1034,7 @@ hooks.startTutorial = async () => {
   can = new Set();
   herd = [];
   jobs.clear();
+  gifts = [];
   been = true;
   await stepOut(CAMP, START);
   if (G.away) {
@@ -891,7 +1055,7 @@ async function finish() {
   if (G.state === 'playing') setWeather('clear');
   const r = await ask('tutorial', {
     title: "That's the tutorial",
-    text: "You've lasted a day and a night: water, fire, food, animals, tools, and a roof over your head. Next, melt enough iron for an anvil, and make iron tools on it. The Survival Guide has every recipe and number when you need one: press B to read it. Q drops what you're holding, and T is for talking to the others in your world.",
+    text: "You've lasted a day and a night: water, fire, food, animals, tools, and a roof over your head. In a world of your own nobody has left you any workbenches, so make those next: a furnace, a carpenter's bench, and an anvil once you have seven iron ingots. The Survival Guide has every recipe and number when you need one: press B to read it. Q drops what you're holding, and T is for talking to the others in your world.",
     buttons: ['Leave', 'Stay a while'],
   });
   if (G.away && r?.button === 'Leave') quitToTitle();
@@ -910,9 +1074,9 @@ const RULES = {
     s.use
       ? !!s.use(t)
       : !!t &&
-    (s.table
-      ? t.id === B.crafting_table
-      : !!s.put && s.with(held()) && same(s.put, [t.x + t.normal[0], t.y + t.normal[1], t.z + t.normal[2]])),
+        (s.table
+          ? t.id === B.crafting_table
+          : !!s.put && s.with(held()) && same(s.put, [t.x + t.normal[0], t.y + t.normal[1], t.z + t.normal[2]])),
   pack: s => !!s.pack,
   craft: (s, item) => !!s.make?.(item) && !s.done(m),
 };
@@ -1030,9 +1194,27 @@ function keyRow(keys = []) {
   return row;
 }
 
+const ended = t => t.replace(/([^.])$/, '$1.');
+
+/** What they've just been handed, with its picture. */
+function giftRow() {
+  const row = elt('div', 'lessonGift', 'Added to your inventory:');
+  const all = new Map();
+  for (const g of gifts) all.set(g.item, (all.get(g.item) || 0) + g.n);
+  for (const [item, k] of all) {
+    const e = elt('span', '');
+    const im = document.createElement('img');
+    im.src = icon(item);
+    im.alt = '';
+    e.append(im, `${k} ${ITEMS[item].display}`);
+    row.append(e);
+  }
+  return row;
+}
+
 const say = t => (typeof t === 'function' ? t() : t) || '';
 const empty = s => !!s.hold && G.state === 'playing' && !s.hold(held());
-const keysOf = s => (s.inside && !open(s.inside) ? REOPEN[s.inside] : empty(s) ? ['1', '–', '9'] : s.keys);
+const keysOf = s => (s.inside && !open(s.inside) ? REOPEN[s.inside] || ['right'] : empty(s) ? ['1', '–', '9'] : s.keys);
 const moreOf = s => (empty(s) ? `First hold ${s.name}: press the number of its square at the bottom.` : say(s.more));
 
 /** How much of the card shows: all of it while playing, one line over a screen that's open, nothing over the menus. */
@@ -1058,7 +1240,9 @@ function draw() {
     const v = $('vitals');
     card.style.top = `${v.classList.contains('hidden') ? 12 : v.offsetTop + v.offsetHeight + 16}px`;
   } else card.style.top = '';
-  const key = on() ? `${PARTS[at].id}|${n}|${!!good}|${how}|${moreOf(now) + keysOf(now)}` : `tip|${tip.id}`;
+  const key = on()
+    ? `${PARTS[at].id}|${n}|${!!good}|${how}|${moreOf(now) + keysOf(now)}|${gifts.map(g => g.item + g.n)}`
+    : `tip|${tip.id}`;
   if (key === shown) return;
   const same = shown.split('|').slice(0, 2).join() === key.split('|').slice(0, 2).join();
   shown = key;
@@ -1072,19 +1256,10 @@ function draw() {
     const row = elt('div', 'lessonRow next');
     row.append(
       ...(good ? [elt('i', 'lessonBox')] : []),
-      elt(
-        'span',
-        'lessonText',
-        good
-          ? 'Done!'
-          : [now.text, say(now.more)]
-              .filter(Boolean)
-              .join('. ')
-              .replace(/([^.])$/, '$1.'),
-      ),
+      elt('span', 'lessonText', good ? 'Done!' : ended([now.text, say(now.more)].filter(Boolean).join('. '))),
       ...(good ? [] : [keyRow(keysOf(now))]),
     );
-    card.replaceChildren(row);
+    card.replaceChildren(row, ...(gifts.length ? [giftRow()] : []));
     return;
   }
   const head = elt('h3', '', PARTS[at].title);
@@ -1097,7 +1272,13 @@ function draw() {
   row.append(...(good ? [elt('i', 'lessonBox')] : []), elt('span', 'lessonText', now.text), keyRow(keysOf(now)));
   const foot = elt('div', 'lessonFoot');
   foot.append(elt('kbd', '', 'Esc'), elt('span', '', 'Leave'), elt('kbd', '', 'K'), elt('span', '', 'Skip this part'));
-  card.replaceChildren(head, row, ...(moreOf(now) ? [elt('p', '', moreOf(now))] : []), foot);
+  card.replaceChildren(
+    head,
+    row,
+    ...(moreOf(now) ? [elt('p', '', ended(moreOf(now)))] : []),
+    ...(gifts.length ? [giftRow()] : []),
+    foot,
+  );
 }
 
 // ----- the marked blocks -----
@@ -1220,6 +1401,7 @@ setInterval(() => {
     else late0 = null;
   }
   for (const h of herd) if (h.a.love > 0) h.fed = true;
+  gifts = gifts.filter(g => g.now || t - g.t < 5000);
   const s = next();
   if (s.hold && G.state === 'playing') handy(s.hold);
   if (good) {

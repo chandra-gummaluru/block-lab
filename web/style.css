@@ -684,6 +684,9 @@ input::placeholder, textarea::placeholder { color: #6e6858; }
   50% { fill: #d9d3c2; }
 }
 #lesson p { margin: -3px 0 7px 26px; font-size: 15px; line-height: 1.3; color: var(--muted); }
+.lessonGift { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 4px 0 6px; font-size: 16px; color: var(--gold); }
+.lessonGift span { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
+.lessonGift img { width: 24px; height: 24px; image-rendering: pixelated; }
 #lesson.step { left: 50%; top: 14px; transform: translateX(-50%); width: min(520px, 94vw); padding: 14px 20px 12px; }
 #lesson.step h3 { font-size: 16px; margin-bottom: 6px; }
 #lesson.step .lessonRow { min-height: 44px; }
@@ -728,7 +731,9 @@ kbd {
 #lesson.line {
   left: 50%; top: 7px; transform: translateX(-50%); width: auto; max-width: 94vw; padding: 5px 14px; z-index: 40; animation: none;
 }
+#lesson.line { flex-wrap: wrap; }
 #lesson.line .lessonRow { min-height: 32px; }
+#lesson.line .lessonGift { flex-basis: 100%; margin: 0 0 4px; }
 #lessonArrow { position: fixed; left: 0; top: 0; z-index: 4; pointer-events: none; }
 #lessonArrow i {
   position: absolute;
