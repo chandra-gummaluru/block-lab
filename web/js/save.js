@@ -581,7 +581,7 @@ export function craftsArrived(items) {
   waiting.splice(0).forEach(f => f());
 }
 
-/** What can't be crafted, as a list with pictures and names; + Add opens everything else there's a recipe for, to search or go
+/** What can't be crafted, as a list to search, with a Remove button for each; + Add opens everything else there's a recipe for, to search or go
  *  through page by page. list: the names of those that can't. set(list) when it changes. extra: a button to go beside + Add. */
 export function craftPicker(list, set, extra) {
   const not = new Set(list);
@@ -598,19 +598,32 @@ export function craftPicker(list, set, extra) {
     drawList();
     drawFound();
   };
+  const look = el('input', { type: 'search', placeholder: 'Search', autocomplete: 'off', oninput: () => drawList() });
+  look.setAttribute('aria-label', "Search what can't be crafted");
   const chosen = el('div', { className: 'craftList' });
   const drawList = () => {
+    const q = look.value.trim().toLowerCase();
+    const rows = [...not].filter(k => nameOf(k).toLowerCase().includes(q)).sort(byName);
     chosen.replaceChildren(
-      ...[...not].sort(byName).map(k => {
-        const x = button('×', 'x', () => change([k], false));
-        x.title = `Let ${nameOf(k)} be crafted again`;
-        x.setAttribute('aria-label', x.title);
-        return el('span', { className: 'craftChip' }, picture(k), el('span', { textContent: nameOf(k) }), x);
+      ...rows.map(k => {
+        const b = button('Remove', '', () => change([k], false));
+        b.setAttribute('aria-label', `Remove ${nameOf(k)}`);
+        return el(
+          'div',
+          { className: 'worldRow' },
+          picture(k),
+          el('span', { className: 'wname', textContent: nameOf(k) }),
+          b,
+        );
       }),
     );
-    if (!not.size) chosen.append(el('p', { className: 'small', textContent: 'Everything can be crafted.' }));
+    if (!rows.length)
+      chosen.append(
+        el('p', { className: 'small', textContent: not.size ? 'Nothing on the list by that name.' : 'Everything can be crafted.' }),
+      );
+    look.hidden = !not.size;
   };
-  const find = el('input', { type: 'search', placeholder: 'Search', autocomplete: 'off', oninput: () => drawFound() });
+  const find = el('input', { type: 'search', placeholder: 'Search for something to add', autocomplete: 'off', oninput: () => drawFound() });
   find.setAttribute('aria-label', 'Search everything that can be crafted');
   const pages = el('select', {
     onchange: () => {
@@ -672,7 +685,7 @@ export function craftPicker(list, set, extra) {
     send({ t: 'crafts' });
   }
   draw();
-  root.append(chosen, adder, el('div', { className: 'btns' }, open, extra || ''));
+  root.append(look, chosen, adder, el('div', { className: 'btns' }, open, extra || ''));
   return root;
 }
 

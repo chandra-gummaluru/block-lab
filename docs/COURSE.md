@@ -179,7 +179,7 @@ blocks, and never open the script console.) Type those as a list, one on each li
 `/outpost` with anything after it), even if they're in the list.
 
 **Can't be crafted**, also under Permissions, lists what can't be made at a crafting table or workstation in this world. **+ Add** opens everything
-else there's a recipe for, to search or go through kind by kind: click one to add it. The **×** beside one on the list lets it be made again. It
+else there's a recipe for, to search or go through kind by kind: click one to add it. The list has a search of its own, and **Remove** beside a thing lets it be made again. It
 counts for staff too, and reaches every group when you save. **Back to the original list** undoes your changes.
 
 **World**: its name and **Students can see this world** (new worlds start hidden). **Template** has **Edit template**

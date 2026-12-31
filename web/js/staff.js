@@ -1381,7 +1381,7 @@ function permissionsTab(w, d) {
     crafting.replaceChildren(
       box(
         "Can't be crafted",
-        note('Players can still find these, be given them, or print them with the Fabricator. It counts for staff too.'),
+        note('Players can still find these or be given them. It counts for staff too.'),
         craftPicker(
           r.uncraftable || w.uncraftable,
           v => {
