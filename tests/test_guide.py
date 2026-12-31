@@ -119,6 +119,9 @@ class GuideTest(unittest.TestCase):
             (2 * fires.MINUTE, 3 * fires.MINUTE, 10 * fires.MINUTE),
         )
         self.says('A log burns for 2 minutes and coal for 3. It holds 10 minutes')
+        self.assertEqual((fires.PLACES, fires.COOK, fires.BOIL, fires.LEFT), (3, 8 * 20, 6 * 20, 30 * 20))
+        self.says('three things at once. Food takes about eight seconds and water six', 'half a minute more')
+        self.assertEqual(self.g.items['burnt_food']['food']['food'] * 5, 5)
         for n, word in (
             ('meat_stew', 'Meat stew'),
             ('vegetable_soup', 'Vegetable soup'),
@@ -196,7 +199,7 @@ class GuideTest(unittest.TestCase):
 
     def test_every_food(self):
         said = {r[0].lower(): r[1:] for r in self.rows('| | Fills | Water | Keeps for |')}
-        told = {'flask_dirty', 'flask_salt', 'flask_clean', 'mushroom_red', 'rotten_food', 'beans'}  # elsewhere in it
+        told = {'flask_dirty', 'flask_salt', 'flask_clean', 'mushroom_red', 'rotten_food', 'burnt_food', 'beans'}  # elsewhere in it
         for n, i in self.g.items.items():
             f = i.get('food')
             if not f or n in told or n == 'ration':

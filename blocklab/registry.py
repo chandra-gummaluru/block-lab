@@ -222,7 +222,7 @@ class Registry:
         for strict in (True, False):
             fits = (lambda a, b: a == b) if strict else self.fits
             for r in self.recipes:
-                # made at a workstation, not on the crafting grid
+                # made at a workstation, not on the worktable's grid
                 if 'station' in r:
                     continue
                 if 'shapeless' in r:

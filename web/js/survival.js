@@ -146,6 +146,7 @@ const hurtEl = document.getElementById('hurt');
 
 export function hurt(n, why) {
   if (G.mode === 'creative' || G.state === 'dead') return;
+  n = hooks.spares?.(n) ?? n; // (the tutorial never kills anybody)
   player.health -= n;
   hooks.hear('hurt');
   hurtEl.style.opacity = 1;

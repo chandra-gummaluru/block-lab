@@ -23,6 +23,11 @@ export const SPOTS = {
     [239, 49, 13],
     [240, 49, 13],
   ],
+  rock2: [
+    [239, 50, 12],
+    [239, 49, 12],
+    [239, 51, 13],
+  ],
   coal: [
     [238, 50, 13],
     [238, 51, 13],
@@ -52,6 +57,15 @@ export const SPOTS = {
   ],
   light: [253, 52, 25],
   bed: [252, 52, 23],
+  chest: [251, 52, 25],
+  window: [254, 53, 24],
+  // where a wolf comes from, and where they are at night: [x, z]
+  look: [246, 50, 34],
+  wolf: [244, 41],
+  pack: [
+    [260, 23],
+    [262, 26],
+  ],
   door: [
     [250, 52, 24],
     [250, 53, 24],
@@ -90,11 +104,23 @@ export const inHut = p =>
 /** The pond: a block deep, and two in the middle. */
 const pond = () => {
   const out = [[247, 48, 30, 'water', 0]];
-  for (let x = 246; x <= 248; x++) for (let z = 29; z <= 31; z++) out.push([x, 49, z, 'water', 0], [x, 50, z, 'air', 0]);
+  for (let x = 246; x <= 248; x++)
+    for (let z = 29; z <= 31; z++) out.push([x, 49, z, 'water', 0], [x, 50, z, 'air', 0]);
   return out;
 };
 
-/** The camp: a crafting table and the workbenches, logs to sit on round the place for a fire; and the rest. [x, y, z, block, meta] */
+/** Level ground outside the hut's window, so that what's out there at night can be seen. */
+const outside = () => {
+  const out = [];
+  for (let x = 255; x <= 263; x++)
+    for (let z = 20; z <= 29; z++) {
+      out.push([x, 50, z, 'dirt', 0], [x, 51, z, 'grass', 0]);
+      for (let y = 52; y <= 57; y++) out.push([x, y, z, 'air', 0]);
+    }
+  return out;
+};
+
+/** The camp: a worktable and the workbenches, logs to sit on round the place for a fire; and the rest. [x, y, z, block, meta] */
 export const CAMP = [
   [...SPOTS.table, 'crafting_table', 0],
   [...SPOTS.fire, 'air', 0],
@@ -102,13 +128,14 @@ export const CAMP = [
   [242, 52, 22, 'log', 8],
   [241, 52, 20, 'log', 4],
   ...hut(),
+  ...outside(),
   ...pond(),
   ...SPOTS.coal.map(p => [...p, 'coal_ore', 0]),
   [...SPOTS.iron, 'iron_ore', 0],
   [...SPOTS.furnace, 'furnace', 2],
   [...SPOTS.bench, 'carpenters_bench', 2],
   [...SPOTS.anvil, 'anvil', 2],
-  ...SPOTS.rock.map(p => [...p, 'stone', 0]),
+  ...[...SPOTS.rock, ...SPOTS.rock2].map(p => [...p, 'stone', 0]),
   [...SPOTS.wild, 'potato_crop_3', 0],
   [...SPOTS.bush, 'raspberry_bush', 0],
   ...SPOTS.grass.map(p => [...p, 'tall_grass', 0]),

@@ -1,8 +1,20 @@
-// UI: HUD, toasts, inventory and crafting screens, pause menu, keyboard and mouse handlers.
+// UI: HUD, toasts, inventory and the grid screens, pause menu, keyboard and mouse handlers.
 import { G } from './state.js';
 import './survival.js'; // load order: the module before this one runs first
 
-import { BLOCKS, DAY_LENGTH, ITEMS, RECIPES, STATIONS, toolDur, fits, hooks, matchRecipe, settings } from './engine.js';
+import {
+  BLOCKS,
+  DAY_LENGTH,
+  ITEMS,
+  RECIPES,
+  STATIONS,
+  toolDur,
+  fits,
+  hooks,
+  matchRecipes,
+  settings,
+  shapeOf,
+} from './engine.js';
 
 import { ICONS, icon } from './icons.js';
 import { buildSpiral } from './meshing.js';
@@ -243,7 +255,7 @@ function buildPalette() {
     pal.appendChild(d);
   }
   if (!used.has(page)) page = [...used][0];
-  // a tab for each page, after Inventory and Recipes
+  // a tab for each page, after Inventory
   document.querySelectorAll('.inv-tabs [data-page]').forEach(b => b.remove());
   document.querySelector('.inv-tabs').append(
     ...TABS.filter(t => used.has(t)).map(name => {
@@ -403,7 +415,7 @@ const boxSave = () => {
   if (boxAt) tell({ t: 'boxSet', at: boxAt, slots: G.box });
 };
 
-/** size: of the crafting grid. box: with a box open (openBox). bench: at a workbench (openStation). */
+/** size: of the grid things are made on (2: your own, 3: a table's or a bench's). box: with a box open (openBox). bench: at a workbench (openStation). */
 export function openInventory(size, box = false, bench = null) {
   if (!box) {
     boxAt = null;
@@ -412,18 +424,19 @@ export function openInventory(size, box = false, bench = null) {
   station = bench;
   G.station = bench;
   $('boxWrap').classList.toggle('hidden', !box);
-  $('stationWrap').classList.toggle('hidden', !bench);
   G.craftSize = size;
   G.craft = new Array(size * size).fill(null);
+  ghost = null;
+  pick = 0;
+  stopWork();
   G.state = 'inventory';
   mouse.left = mouse.right = false;
   keys.clear();
   if (document.pointerLockElement) document.exitPointerLock();
-  const win = !!size || box || !!bench;
+  const win = size === 3 || box;
   $('invCard').classList.toggle('boxed', win);
-  $('boxRecipes').classList.toggle('hidden', !size);
-  if (size) $('boxTitle').textContent = 'Crafting table';
-  // the inventory (E) has no crafting: that happens at a crafting table
+  $('boxRecipes').classList.toggle('hidden', size !== 3);
+  if (size === 3) $('boxTitle').textContent = bench ? STATIONS[bench]?.name || bench : 'Worktable';
   $('craftWrap').classList.toggle('hidden', !size);
   $('equipWrap').classList.toggle('hidden', win);
   const cg = $('craftGrid');
@@ -438,7 +451,6 @@ export function openInventory(size, box = false, bench = null) {
   invTab(creative ? 'palette' : 'items');
   $('invScreen').classList.remove('hidden');
   renderInv();
-  if (bench) renderStation();
 }
 
 function closeInventory() {
@@ -447,6 +459,8 @@ function closeInventory() {
   if (G.cursor) dropAtFeet(G.cursor.item, addItem(G.cursor.item, G.cursor.count, G.cursor.out));
   G.cursor = null;
   G.craft = [];
+  ghost = null;
+  stopWork();
   $('invScreen').classList.add('hidden');
   $('cursorStack').innerHTML = '';
   station = null;
@@ -555,39 +569,178 @@ function renderInv() {
     const s = G.inv[+d.dataset.i];
     setSlot(d, slotHTML(s));
   });
-  document
-    .querySelectorAll('#invScreen .slot[data-c="craft"]')
-    .forEach(d => setSlot(d, slotHTML(G.craft[+d.dataset.i])));
+  document.querySelectorAll('#invScreen .slot[data-c="craft"]').forEach(d => {
+    const s = G.craft[+d.dataset.i];
+    const g = !s && ghost?.cells[+d.dataset.i];
+    const at = g && inPack(g);
+    d.classList.toggle('lack', !!g && at < 0);
+    setSlot(
+      d,
+      g
+        ? `<img class="ghost" src="${icon(at < 0 ? kinds(g)[0] || g : G.inv[at].item)}" alt="${esc(itemName(g))}">`
+        : slotHTML(s),
+    );
+  });
   if (G.box)
     document.querySelectorAll('#invScreen .slot[data-c="box"]').forEach(d => {
       const s = G.box[+d.dataset.i];
       const ghost = !s && boxRules?.[+d.dataset.i]?.ghost;
       setSlot(d, ghost ? `<img class="ghost" src="${icon(ghost)}" alt="">` : slotHTML(s));
     });
-  const r = G.craftSize ? matchRecipe(G.craft, G.craftSize) : null;
-  setSlot($('craftOut'), r ? slotHTML({ item: r.out[0], count: r.out[1] }) : '');
+  renderMade();
   setSlot($('cursorStack'), slotHTML(G.cursor));
 }
 
-function takeCraft(shift) {
-  let made = false;
-  for (let n = 0; n < (shift ? 64 : 1); n++) {
-    const r = G.craftSize ? matchRecipe(G.craft, G.craftSize) : null;
-    if (!r) break;
-    const [item, count] = r.out;
-    if (!hooks.may('craft', item)) break;
-    if (shift) {
-      if (!canAdd(item, count)) break;
-    } else if (G.cursor && (G.cursor.item !== item || G.cursor.count + count > stackMax(item))) break;
-    for (let i = 0; i < G.craft.length; i++) if (G.craft[i] && --G.craft[i].count <= 0) G.craft[i] = null;
-    hooks.did?.('craft');
-    if (shift) addItem(item, count);
-    else if (G.cursor) G.cursor.count += count;
-    else G.cursor = { item, count };
-    made = true;
-  }
-  if (made) hooks.hear('place', null, 'wood');
+// ----- making things: on the worktable, or on a workbench's grid. A recipe picked from the list stands in the empty
+// squares of the grid, see-through, to be filled in; on a workbench it takes a moment of work -----
+let ghost = null; // { r, cells: what goes in each square }
+let pick = 0; // which of the things that what's in the grid could be
+let work = null; // { r, t, many }: what's being made, for how many seconds so far, and whether to go on after it
+const WORK = { sawbench: 1.2, masons_bench: 1.8, carpenters_bench: 2, anvil: 1.8, dye_vat: 2.5, quern: 1.5 }; // seconds
+const TOOL_SOUND = {
+  sawbench: 'wood',
+  masons_bench: 'stone',
+  carpenters_bench: 'wood',
+  anvil: 'metal',
+  quern: 'stone',
+};
+
+/** Where in the hotbar or the pack there's one of these (or of its kind), or -1. */
+const inPack = want => usableSlots().find(i => G.inv[i] && fits(want, G.inv[i].item)) ?? -1;
+
+function options() {
+  if (!G.craftSize) return [];
+  const all = matchRecipes(G.craft, G.craftSize, station).filter(
+    (r, i, l) => l.findIndex(q => q.out[0] === r.out[0]) === i,
+  );
+  if (ghost) all.sort((a, b) => (b.out[0] === ghost.r.out[0]) - (a.out[0] === ghost.r.out[0]));
+  return all;
 }
+
+const made = () => {
+  const all = options();
+  return all[pick % all.length] || null;
+};
+
+function renderMade() {
+  const all = options();
+  const r = all[pick % all.length];
+  $('craftOut').classList.toggle('making', !!work);
+  setSlot($('craftOut'), r ? slotHTML({ item: r.out[0], count: r.out[1] }) : '');
+  $('craftPick').classList.toggle('hidden', all.length < 2);
+  $('pickOf').textContent = `${(pick % all.length) + 1} of ${all.length}`;
+  $('craftNote').textContent = r
+    ? itemName(r.out[0])
+    : ghost
+      ? // (any planks will do, and it comes out in that wood)
+        `${itemName(ghost.r.out[0]).replace(shapeOf(ghost.r).flat().includes('planks') ? /^Oak / : '', '')}: click a square to fill it in`
+      : G.craftSize === 3
+        ? 'Press Recipes to see how something is laid out'
+        : 'Bigger things need a worktable';
+}
+
+for (const [id, step] of [
+  ['pickLast', -1],
+  ['pickNext', 1],
+])
+  $(id).onclick = () => {
+    const n = options().length;
+    pick = (pick + step + n) % n;
+    stopWork();
+    renderInv();
+  };
+
+/** Show a recipe in the empty squares of the grid, in the middle of it. */
+export function showRecipe(r) {
+  const n = G.craftSize;
+  if (!n || !r) {
+    ghost = null;
+    return;
+  }
+  const rows = shapeOf(r);
+  const w = Math.max(...rows.map(row => row.length));
+  if (w > n || rows.length > n) return;
+  const [x0, y0] = [(n - w) >> 1, (n - rows.length) >> 1];
+  const cells = new Array(n * n).fill(null);
+  rows.forEach((row, y) => row.forEach((it, x) => (cells[(y + y0) * n + x + x0] = it || null)));
+  ghost = { r, cells };
+  pick = 0;
+  invTab('items');
+  renderInv();
+}
+
+/** A click on an empty square that shows what goes in it: one of those, from what they carry. */
+function fillIn(i) {
+  const want = ghost?.cells[i];
+  if (!want || G.craft[i] || G.cursor) return false;
+  const k = inPack(want);
+  if (k < 0) {
+    toast(`You have no ${itemName(want).replace(/ \(.*/, '').toLowerCase()} left`);
+    return true;
+  }
+  G.craft[i] = { ...G.inv[k], count: 1 };
+  if (!--G.inv[k].count) G.inv[k] = null;
+  return true;
+}
+
+/** Take what a recipe uses out of the grid and hand over what it makes: into the inventory, or (shift not held) onto the mouse. False: there's no room. */
+function finish(r, shift) {
+  const [item, count] = r.out;
+  const onMouse = !shift && (!G.cursor || (G.cursor.item === item && G.cursor.count + count <= stackMax(item)));
+  if (!onMouse && !canAdd(item, count)) return false;
+  for (let i = 0; i < G.craft.length; i++) if (G.craft[i] && --G.craft[i].count <= 0) G.craft[i] = null;
+  if (!onMouse) addItem(item, count);
+  else if (G.cursor) G.cursor.count += count;
+  else G.cursor = { item, count };
+  if (r.back) addItem(r.back[0], r.back[1]);
+  hooks.did?.('craft');
+  G.invDirty = true;
+  return true;
+}
+
+function takeCraft(shift) {
+  if (work) return;
+  const r = made();
+  if (!r || !hooks.may('craft', r.out[0])) return;
+  if (station && G.mode !== 'creative') {
+    work = { r, t: 0, many: shift };
+    $('craftOut').classList.add('making');
+    return;
+  }
+  let any = false;
+  for (let n = 0; n < (shift ? 64 : 1); n++) {
+    const q = made();
+    if (!q || q.out[0] !== r.out[0] || !hooks.may('craft', q.out[0]) || !finish(q, shift)) break;
+    any = true;
+  }
+  if (any) hooks.hear('place', null, 'wood');
+}
+
+function stopWork() {
+  work = null;
+  $('craftBar').style.width = '0';
+  $('craftOut').classList.remove('making');
+}
+
+setInterval(() => {
+  if (!work) return;
+  // (they took something out of the grid)
+  if (G.state !== 'inventory' || made() !== work.r) return stopWork();
+  const long = WORK[station] || 1.5;
+  const was = work.t;
+  work.t += 0.05;
+  if (Math.floor(was / 0.45) !== Math.floor(work.t / 0.45) || !was) {
+    if (station === 'dye_vat') hooks.hear('drip');
+    else hooks.hear('place', null, TOOL_SOUND[station] || 'wood');
+  }
+  $('craftBar').style.width = `${Math.min(100, (work.t / long) * 100)}%`;
+  if (work.t < long) return;
+  const { r, many } = work;
+  stopWork();
+  if (!finish(r, many)) toast(packSlots() ? 'Your backpack is full' : 'No room: a pouch or a backpack carries more');
+  else if (many && made() === r && hooks.may('craft', r.out[0])) work = { r, t: 0, many };
+  renderInv();
+}, 50);
 
 function clickSlot(arr, i, button, shift) {
   const s = arr[i];
@@ -685,8 +838,9 @@ $('invScreen').addEventListener('mousedown', e => {
   e.preventDefault();
   const c = d.dataset.c;
   if (c === 'inv') clickSlot(G.inv, +d.dataset.i, e.button, e.shiftKey);
-  else if (c === 'craft') clickSlot(G.craft, +d.dataset.i, e.button, e.shiftKey);
-  else if (c === 'box' && G.box) clickSlot(G.box, +d.dataset.i, e.button, e.shiftKey);
+  else if (c === 'craft') {
+    if (!fillIn(+d.dataset.i)) clickSlot(G.craft, +d.dataset.i, e.button, e.shiftKey);
+  } else if (c === 'box' && G.box) clickSlot(G.box, +d.dataset.i, e.button, e.shiftKey);
   else if (c === 'eq') clickEquip(d.dataset.k, e.shiftKey);
   else if (c === 'out') takeCraft(e.shiftKey);
   else if (c === 'pal') {
@@ -874,9 +1028,9 @@ document.addEventListener(
   true,
 );
 
-// The inventory's Recipes tab: every recipe the world has (mods' too), drawn as the crafting-table shape, then what a
-// campfire cooks. Recipes that differ only in which kind of an ingredient they take (planks from any log) share one
-// card whose icons take turns.
+// The Recipes button of the worktable and the workbenches: what can be made there, each drawn as it's laid out.
+// Recipes that differ only in which kind of an ingredient they take (planks from any log) share one card whose icons
+// take turns.
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 // A recipe can ask for a kind of thing (a tag such as 'fuel' or 'planks') instead of one item.
 const kinds = it => (ITEMS[it] ? [it] : Object.keys(ITEMS).filter(k => ITEMS[k].tags?.includes(it)));
@@ -889,38 +1043,65 @@ const itemName = n =>
         .join(' or ')})`
     : n);
 
-const ingIcon = it => {
-  const v = kinds(it);
-  return `src="${icon(v[0] || it)}"${v.length > 1 ? ` data-v="${esc(v.join(','))}"` : ''}`;
-};
-
-function recipeCards() {
+/** One card for each thing made on the worktable (null) or a bench, with every recipe that makes it in that shape. */
+function recipeCards(bench) {
   const groups = new Map();
-  for (const r of RECIPES) {
-    if (!ITEMS[r.out[0]] || r.station) continue; // workstation recipes get their own sections
-    let w, cells;
-    if (r.shapeless) {
-      w = 0;
-      cells = [...r.shapeless].sort();
-    } else {
-      w = Math.max(...r.pattern.map(row => row.length));
-      cells = r.pattern.flatMap(row => [...row, ...Array(w - row.length).fill(null)]).map(x => x ?? null);
-    }
+  RECIPES.forEach((r, n) => {
+    if (!ITEMS[r.out[0]] || (r.station || null) !== bench) return;
+    const rows = r.shapeless ? [[...r.shapeless].sort()] : shapeOf(r);
+    const w = Math.max(...rows.map(row => row.length));
+    const cells = rows.flatMap(row => [...row, ...Array(w - row.length).fill(null)]).map(x => x ?? null);
     const key = [
       r.out[0],
       r.out[1],
-      r.shapeless ? 'any' : w + 'x' + r.pattern.length,
+      r.shapeless ? 'any' : w + 'x' + rows.length,
       cells.map(c => (c ? 1 : 0)).join(''),
     ].join('|');
     const g = groups.get(key);
-    if (g)
+    if (g) {
+      g.all.push(n);
       cells.forEach((c, i) => {
         if (c && !g.cells[i].includes(c)) g.cells[i].push(c);
       });
-    else groups.set(key, { out: r.out, shapeless: !!r.shapeless, w, cells: cells.map(c => (c ? [c] : [])) });
-  }
-  return [...groups.values()].sort((a, b) => itemName(a.out[0]).localeCompare(itemName(b.out[0])));
+    } else
+      groups.set(key, { out: r.out, shapeless: !!r.shapeless, w, cells: cells.map(c => (c ? [c] : [])), all: [n] });
+  });
+  const able = new Map([...groups.values()].map(g => [g, g.all.some(n => can(RECIPES[n]))]));
+  return [...groups.values()]
+    .map(g => ({ ...g, able: able.get(g) }))
+    .sort((a, b) => b.able - a.able || itemName(a.out[0]).localeCompare(itemName(b.out[0])));
 }
+
+/** Whether they carry (or have in the grid) all that a recipe takes. */
+function can(r) {
+  const have = [...usableSlots().map(i => G.inv[i]), ...(G.craft || [])].filter(Boolean).map(s => ({ ...s }));
+  return shapeOf(r)
+    .flat()
+    .filter(Boolean)
+    .every(want => {
+      const s = have.find(h => h.count && fits(want, h.item));
+      if (s) s.count--;
+      return !!s;
+    });
+}
+
+const cardsHTML = cards =>
+  cards
+    .map(c => {
+      const ing = [...new Set(c.cells.flat())];
+      const kinds = c.cells.some(v => v.length > 1);
+      const grid =
+        c.shapeless && c.cells.length > 1
+          ? `<div class="rless">${c.cells.map(cellHTML).join('<span class="plus">+</span>')}</div>`
+          : `<div class="rgrid" style="grid-template-columns:repeat(${c.w},34px)">${c.cells.map(cellHTML).join('')}</div>`;
+      const note = [c.shapeless && c.cells.length > 1 ? 'any arrangement' : '', kinds ? 'any kind works' : '']
+        .filter(Boolean)
+        .join(' · ');
+      const q = [c.out[0], itemName(c.out[0]), ...ing, ...ing.map(itemName)].join(' ').toLowerCase().replace(/_/g, ' ');
+      return `<div class="rcard layIt${c.able ? '' : ' cant'}" data-q="${esc(q)}" data-r="${c.all.join()}" role="button" tabindex="0"><div class="rhead"><span class="rname">${esc(itemName(c.out[0]))}</span>${note ? `<span class="rnote">${note}</span>` : ''}</div>
+      <div class="rbody">${grid}<span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(c.out[0])}">${c.out[1] > 1 ? '×' + c.out[1] : ''}</span></div></div>`;
+    })
+    .join('');
 
 function cellHTML(variants) {
   if (!variants.length) return '<i></i>';
@@ -928,79 +1109,20 @@ function cellHTML(variants) {
   return `<i title="${esc(names)}"><img alt="${esc(names)}" src="${icon(variants[0])}"${variants.length > 1 ? ` data-v="${esc(variants.join(','))}"` : ''}></i>`;
 }
 
-let recipesBuilt = false;
-
 function buildRecipes() {
-  const cards = recipeCards();
-  const cookBy = new Map(); // what comes out -> what can go in (river or sea water both boil to clean water)
-  for (const n of Object.keys(ITEMS)) {
-    const out = ITEMS[n].info?.cook;
-    if (out && ITEMS[out]) cookBy.set(out, [...(cookBy.get(out) || []), n]);
-  }
-  const cooks = [...cookBy.keys()].sort((a, b) => itemName(a).localeCompare(itemName(b)));
-  const section = (title, hint) => `<div class="rsec"><h3>${title}</h3><p class="small">${hint}</p></div>`;
   $('recipeList').innerHTML =
-    section(
-      'Make at a crafting table',
-      'Right-click a crafting table and lay the items out in this shape, anywhere in the grid.',
-    ) +
-    cards
-      .map(c => {
-        const ing = [...new Set(c.cells.flat())];
-        const kinds = c.cells.some(v => v.length > 1);
-        const grid = c.shapeless
-          ? `<div class="rless">${c.cells.map(cellHTML).join('<span class="plus">+</span>')}</div>`
-          : `<div class="rgrid" style="grid-template-columns:repeat(${c.w},34px)">${c.cells.map(cellHTML).join('')}</div>`;
-        const note = [c.shapeless && c.cells.length > 1 ? 'any arrangement' : '', kinds ? 'any kind works' : '']
-          .filter(Boolean)
-          .join(' · ');
-        const q = [c.out[0], itemName(c.out[0]), ...ing, ...ing.map(itemName)]
-          .join(' ')
-          .toLowerCase()
-          .replace(/_/g, ' ');
-        return `<div class="rcard" data-q="${esc(q)}"><div class="rhead"><span class="rname">${esc(itemName(c.out[0]))}</span>${note ? `<span class="rnote">${note}</span>` : ''}</div>
-      <div class="rbody">${grid}<span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(c.out[0])}">${c.out[1] > 1 ? '×' + c.out[1] : ''}</span></div></div>`;
-      })
-      .join('') +
-    Object.entries(STATIONS)
-      .map(([sid, info]) => {
-        const list = RECIPES.filter(r => r.station === sid && ITEMS[r.out[0]]).sort((a, b) =>
-          itemName(a.out[0]).localeCompare(itemName(b.out[0])),
-        );
-        if (!list.length) return '';
-        return (
-          section(`At the ${info.name.toLowerCase().replace("mason's", "mason's")}`, info.about) +
-          list
-            .map(r => {
-              const q = [r.out[0], itemName(r.out[0]), ...r.in.flatMap(([it]) => [it, itemName(it)]), sid, info.name]
-                .join(' ')
-                .toLowerCase()
-                .replace(/_/g, ' ');
-              return `<div class="rcard scard" data-q="${esc(q)}"><div class="rhead"><span class="rname">${esc(itemName(r.out[0]))}</span>${r.out[1] > 1 ? `<span class="rnote">makes ${r.out[1]}</span>` : ''}</div>
-        <div class="rbody"><span class="ins">${r.in.map(([it, n]) => `<i title="${esc(itemName(it))}"><img alt="${esc(itemName(it))}" ${ingIcon(it)}><b>${n > 1 ? n : ''}</b></i>`).join('')}</span><span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(r.out[0])}">${r.out[1] > 1 ? '×' + r.out[1] : ''}</span></div></div>`;
-            })
-            .join('')
-        );
-      })
-      .join('') +
-    (cooks.length
-      ? section('Cook at a campfire', 'Hold it in your hand and right-click a lit campfire.') +
-        cooks
-          .map(out => {
-            const ins = cookBy.get(out);
-            const q = [out, itemName(out), ...ins, ...ins.map(itemName), 'cook campfire']
-              .join(' ')
-              .toLowerCase()
-              .replace(/_/g, ' ');
-            return `<div class="rcard" data-q="${esc(q)}"><div class="rhead"><span class="rname">${esc(itemName(out))}</span></div>
-      <div class="rbody"><span class="rcook">${cellHTML(ins)}${ITEMS.campfire ? `<img class="fire" alt="campfire" title="Campfire" src="${icon('campfire')}">` : ''}</span><span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(out)}"></span></div></div>`;
-          })
-          .join('')
-      : '') +
+    '<div class="rsec"><h3>Pick something to make</h3><p class="small">It shows you what goes in each square. What you have everything for comes first.</p></div>' +
+    cardsHTML(recipeCards(station)) +
     '<p class="rnone hidden">No recipes match.</p>';
-  recipesBuilt = true;
   filterRecipes();
 }
+
+$('recipeList').addEventListener('click', e => {
+  const c = e.target.closest('.rcard.layIt');
+  if (!c) return;
+  const all = c.dataset.r.split(',').map(n => RECIPES[n]);
+  showRecipe(all.find(can) || all[0]);
+});
 
 function filterRecipes() {
   const q = $('recipeSearch').value.trim().toLowerCase();
@@ -1042,7 +1164,7 @@ function markTabs() {
     );
 }
 
-/** What the inventory screen shows: 'items' (what you wear and carry), 'recipes', or in creative 'palette' (one page of all the items). The hotbar stays under the first and the last. */
+/** What the inventory screen shows: 'items' (what you wear and carry), 'recipes' (at a table or a bench), or in creative 'palette' (one page of all the items). The hotbar stays under the first and the last. */
 function invTab(which) {
   tab = which;
   $('tip')?.classList.add('hidden');
@@ -1053,7 +1175,7 @@ function invTab(which) {
   if (which === 'palette') filterPalette();
   else markTabs();
   if (which === 'recipes') {
-    if (!recipesBuilt) buildRecipes();
+    buildRecipes();
     $('recipeSearch').focus();
   }
 }
@@ -1068,9 +1190,8 @@ $('recipeSearch').oninput = filterRecipes;
 
 // ingredients that come in kinds take turns, once a second
 setInterval(() => {
-  if ((!$('invCard').classList.contains('showRecipes') || $('invScreen').classList.contains('hidden')) && !station)
-    return;
-  for (const img of document.querySelectorAll('#recipeList img[data-v], #stationList img[data-v]')) {
+  if (!$('invCard').classList.contains('showRecipes') || $('invScreen').classList.contains('hidden')) return;
+  for (const img of document.querySelectorAll('#recipeList img[data-v]')) {
     const v = img.dataset.v.split(',');
     const k = ((+img.dataset.k || 0) + 1) % v.length;
     img.dataset.k = String(k);
@@ -1078,118 +1199,16 @@ setInterval(() => {
   }
 }, 1000);
 
-export function recipesChanged() {
-  recipesBuilt = false;
-}
-
 // ----- workstations: right-click a sawbench, mason's bench, carpenter's bench, anvil, quern or dye vat to make what
 // it makes. (A furnace or a kiln is a box with slots: kitchen.py) -----
 let station = null;
 
-const haveCount = name => {
-  let n = 0;
-  for (const i of usableSlots()) {
-    const s = G.inv[i];
-    if (s && fits(name, s.item)) n += s.count;
-  }
-  return n;
-};
-
-// remove n of an item (or anything tagged as it) from the hotbar and pack
-function takeItems(name, n) {
-  for (const i of usableSlots()) {
-    const s = G.inv[i];
-    if (!n) break;
-    if (s && fits(name, s.item)) {
-      const k = Math.min(n, s.count);
-      s.count -= k;
-      n -= k;
-      if (!s.count) G.inv[i] = null;
-    }
-  }
-  G.invDirty = true;
-}
-
-const batches = r => (G.mode === 'creative' ? 64 : Math.min(...r.in.map(([it, n]) => Math.floor(haveCount(it) / n))));
-
 export function openStation(id) {
-  const info = STATIONS[id] || { name: id, about: '' };
-  $('boxTitle').textContent = info.name;
-  $('stationSearch').value = '';
-  openInventory(0, false, id);
+  openInventory(3, false, id);
 }
 
-function renderStation() {
-  if (!station) return;
-  const q = $('stationSearch').value.trim().toLowerCase();
-  const onlyCan = $('stationCan').checked;
-  // one card per thing made; a card lists each way of making it (bricks from stone or from rubble)
-  const groups = new Map();
-  RECIPES.forEach((r, i) => {
-    if (r.station !== station || !ITEMS[r.out[0]]) return;
-    const k = r.out[0];
-    if (!groups.has(k)) groups.set(k, []);
-    groups.get(k).push({ r, i, can: batches(r) });
-  });
-  const cards = [...groups.entries()]
-    .map(([out, ways]) => ({ out, ways, can: Math.max(...ways.map(w => w.can)) }))
-    .filter(
-      c =>
-        (!onlyCan || c.can > 0) &&
-        (!q ||
-          [c.out, itemName(c.out), ...c.ways.flatMap(w => w.r.in.map(([it]) => itemName(it)))]
-            .join(' ')
-            .toLowerCase()
-            .replace(/_/g, ' ')
-            .includes(q)),
-    )
-    .sort((a, b) => (b.can > 0) - (a.can > 0) || itemName(a.out).localeCompare(itemName(b.out)));
-  $('stationList').innerHTML =
-    cards
-      .map(({ out, ways, can }) => {
-        const rows = ways
-          .map(({ r, i, can }) => {
-            const ins = r.in
-              .map(([it, n]) => {
-                const short = G.mode !== 'creative' && haveCount(it) < n;
-                return `<i class="${short ? 'short' : ''}" title="${esc(itemName(it))}: you have ${haveCount(it)}"><img alt="${esc(itemName(it))}" ${ingIcon(it)}><b>${n}</b></i>`;
-              })
-              .join('');
-            return `<div class="rbody"><span class="ins">${ins}</span><span class="rarrow">→</span><span class="rout"><img alt="" src="${icon(out)}">${r.out[1] > 1 ? '×' + r.out[1] : ''}${r.back ? `<span class="secs" title="You get this back">+ <img alt="${esc(itemName(r.back[0]))}" src="${icon(r.back[0])}" style="width:16px;height:16px;vertical-align:middle"></span>` : ''}</span>
-        <span class="make"><button class="primary" data-make="${i}" data-n="1"${can ? '' : ' disabled'}>Make</button>${can > 1 ? `<button data-make="${i}" data-n="${Math.min(can, 16)}">×${Math.min(can, 16)}</button>` : ''}</span></div>`;
-          })
-          .join('<div class="or">or</div>');
-        return `<div class="rcard scard${can ? '' : ' cant'}"><div class="rhead"><span class="rname">${esc(itemName(out))}</span></div>${rows}</div>`;
-      })
-      .join('') || '<p class="small">Nothing here matches.</p>';
-}
-
-$('stationList').addEventListener('click', e => {
-  const b = e.target.closest('button[data-make]');
-  if (!b) return;
-  const r = RECIPES[+b.dataset.make];
-  if (!hooks.may('craft', r.out[0])) return;
-  let n = Math.min(+b.dataset.n, batches(r));
-  let made = 0;
-  for (; n > 0; n--) {
-    if (!canAdd(r.out[0], r.out[1])) {
-      toast(packSlots() ? 'Your backpack is full' : 'No room: a pouch or backpack carries more.');
-      break;
-    }
-    if (G.mode !== 'creative') for (const [it, k] of r.in) takeItems(it, k);
-    addItem(r.out[0], r.out[1]);
-    made += r.out[1];
-    if (r.back && G.mode !== 'creative') addItem(r.back[0], r.back[1]);
-  }
-  if (made) hooks.hear('place', null, /anvil/.test(station) ? 'metal' : 'wood');
-  if (made) toast(`Made ${made} ${itemName(r.out[0])}`);
-  renderInv();
-  renderStation();
-});
-
-$('stationSearch').oninput = renderStation;
-$('stationCan').onchange = renderStation;
 hooks.openStation = openStation;
+hooks.showRecipe = showRecipe;
 
 $('respawnBtn').onclick = () => {
   Object.assign(player, { ...FRESH_STATS, health: 20, hunger: 20, air: 10, exhaustion: 0, fallPeak: null });
@@ -1295,7 +1314,7 @@ addEventListener('keydown', e => {
       const n = +e.code.slice(5);
       if (n >= 1 && n <= 9) selectSlot(n - 1);
     }
-    if (e.code === 'KeyE' && hooks.may('pack')) openInventory(0);
+    if (e.code === 'KeyE' && hooks.may('pack')) openInventory(2);
     if (e.code === 'KeyQ' && hooks.may('drop')) throwHeld(e.ctrlKey || e.metaKey);
     if (e.code === 'KeyN') nameTarget();
     if (e.code === 'KeyF' && G.mode === 'creative') {
@@ -1312,7 +1331,7 @@ addEventListener('keydown', e => {
   } else if (
     G.state === 'inventory' &&
     e.code === 'KeyE' &&
-    ['recipeSearch', 'palSearch', 'stationSearch'].includes(document.activeElement?.id)
+    ['recipeSearch', 'palSearch'].includes(document.activeElement?.id)
   ) {
     /* typing a search */
   } else if (G.state === 'inventory' && (e.code === 'KeyE' || e.code === 'Escape')) closeInventory();

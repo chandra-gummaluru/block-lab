@@ -1,7 +1,7 @@
-// The books of a world, as they're read in the game: with one in your hand, or with the B key when you have one on you.
+// The books of a world, as they're read in the game: with one in your hand, and a click.
 // The server sends a book only to someone whose world has been given it (blocklab/books.py).
 import { G } from './state.js';
-import { ITEMS, hooks } from './engine.js';
+import { ITEMS, addItems, hooks } from './engine.js';
 import { net, send } from './net.js';
 import { toast } from './ui.js';
 import { bigWindow } from './mods.js';
@@ -147,8 +147,11 @@ export function chapterView(text, pictures) {
 
 let book = null;
 let at = {};
+let guide = null; // the Survival Guide, for the tutorial: no server minds its world, so it's all sent at once
 export const readBook = (id, chapter) =>
-  send({ t: 'book?', ...(id ? { book: id } : {}), ...(chapter ? { chapter } : {}) });
+  G.away
+    ? guide && showBook(guide.book)
+    : send({ t: 'book?', ...(id ? { book: id } : {}), ...(chapter ? { chapter } : {}) });
 
 export function showBook(d) {
   if (!d.books.length) {
@@ -198,15 +201,24 @@ export const bookChanged = () => {
   else at = {};
 };
 
+export function guideCame(msg) {
+  guide = msg;
+  addItems([msg.item]);
+}
+
+/** The Survival Guide, given to them. Returns the item, or nothing if it hasn't come. */
+export function giveGuide() {
+  if (!guide) return null;
+  receive({ item: guide.item.name, count: 1, once: true });
+  return guide.item.name;
+}
+
 /** Something somebody gave you: into your inventory, or at your feet if that's full. once: not if you have one. */
 export function receive(d) {
   if (!ITEMS[d.item] || (d.once && G.inv.some(s => s?.item === d.item))) return;
   const left = addItem(d.item, d.count);
   if (left) spawnDrop(d.item, left, player.pos.x, player.pos.y + 1, player.pos.z);
   G.invDirty = true;
-  // B opens the new one
-  const { read } = ITEMS[d.item];
-  if (read && !d.once) at = { book: read[0], chapter: read[1] };
 }
 
 hooks.readBook = readBook;
@@ -216,21 +228,6 @@ const carried = () =>
   [...new Set([G.inv[G.selected], ...G.inv, G.equip?.left].filter(s => s && ITEMS[s.item]?.read).map(s => s.item))].map(
     n => ITEMS[n],
   );
-
-function pressB() {
-  const mine = carried();
-  const it =
-    mine.find(m => m.name === G.inv[G.selected]?.item) ||
-    mine.find(m => m.read[0] === at.book && (!m.read[1] || m.read[1] === at.chapter)) ||
-    mine[0];
-  if (it) readBook(...it.read);
-  else send({ t: 'book?', key: true, ...at });
-}
-
-// where you were, or (when a chapter has opened since) the newest one
-addEventListener('keydown', e => {
-  if (e.code === 'KeyB' && G.state === 'playing' && !e.repeat && net.ws && hooks.may('book')) pressB();
-});
 
 /** Another world: its own books. */
 export const otherBooks = () => {

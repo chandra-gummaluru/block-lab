@@ -50,7 +50,6 @@ hooks.useBlock = (t, item) =>
 export const running = []; // the mods in the current world: { id, name, version }
 
 const RESERVED = new Set([
-  'KeyB',
   'KeyW',
   'KeyA',
   'KeyS',

@@ -324,7 +324,7 @@ class _Blocks:
         bit of its meta (power); its 'water' texture is the solder. over: a crossing of two. feeds: like
         connects, for wires of the group 'power', which join nothing else (power). shape='slab': a half block
         (bottom or top, two make a full one), solid like the built-in slabs. shape='model': built from boxes, like
-        a Minecraft block model. parts: a list of {'box': [x0, y0, z0, x1, y1, z1] in sixteenths, 'tex': name,
+        a usual voxel block model. parts: a list of {'box': [x0, y0, z0, x1, y1, z1] in sixteenths, 'tex': name,
         'fit': bool}, where name is a key of `texture` (any extra keys there are materials), or {'top': name,
         'side': name, 'x': name, 'z': name, 'bottom': name} per face. A face normally shows the part of its texture
         where it sits in the block; fit=True redraws the whole texture at the size of each face, for dials and

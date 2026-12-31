@@ -713,52 +713,59 @@ function consume(s, it) {
     );
 }
 
+const burnsOnFire = it =>
+  ITEMS[it]?.tags?.some(t => t === 'log' || t === 'planks') ||
+  /(^|_)(log|planks)$/.test(it) ||
+  ['stick', 'coal', 'charcoal'].includes(it);
+
 const fire = m => (G.away ? hooks.campfire(m) : send(m));
 
-/** A campfire: more wood on it, flint and steel to light it, and a click with anything that isn't to be put down puts it out. */
+/** A campfire: more wood on it, a torch or flint and steel to light it, and a click with anything that isn't to be put down puts it out. */
 function tend(name, at) {
   const it = G.inv[G.selected]?.item;
-  const tags = ITEMS[it]?.tags || [];
-  const wood =
-    it &&
-    (tags.includes('log') ||
-      tags.includes('planks') ||
-      /(^|_)(log|planks)$/.test(it) ||
-      ['stick', 'coal', 'charcoal'].includes(it));
+  const wood = it && burnsOnFire(it);
   if (buildingOff()) return true;
-  if (it === 'flint_and_steel' && name === 'campfire_out') fire({ t: 'fire', op: 'light', at });
+  if (['torch', 'flint_and_steel'].includes(it) && name === 'campfire_out') fire({ t: 'fire', op: 'light', at });
   else if (wood) fire({ t: 'fire', op: 'add', at, item: it });
   else if (it && ITEMS[it].block !== undefined) return false;
   else if (name === 'campfire') {
     if (mouse.rightEdge) fire({ t: 'fire', op: 'out', at });
-  } else toast('Right-click with wood to add some, or with flint and steel to light it');
+  } else toast('Right-click with wood to add some, or with a torch or flint and steel to light it');
   mouse.placeCd = 0.5;
   return true;
 }
 
 hooks.fire = m => {
-  if (!m.ok || G.mode !== 'survival') return;
+  if (!m.ok) return;
+  if (m.op === 'take') {
+    if (addItem(m.item, 1)) dropAtFeet(m.item, 1);
+    hooks.hear('place', null, 'part');
+    toast(`Took ${ITEMS[m.item].display} off the fire`);
+    return;
+  }
+  if (G.mode !== 'survival') return;
   const s = G.inv[G.selected];
-  hooks.hear(m.op === 'light' ? 'strike' : m.op === 'out' ? 'hiss' : 'place', null, 'wood');
+  hooks.hear(m.op === 'light' ? 'strike' : ['out', 'cook'].includes(m.op) ? 'hiss' : 'place', null, 'wood');
   if (m.op === 'light') wearTool();
-  else if (m.op === 'add' && s?.item === m.item) consumeSelected();
+  else if (s?.item === m.item) consumeSelected();
 };
 
-// right-click a campfire while holding something cookable
-function cookHeld() {
+/** A campfire: what's in the hand goes on it if it cooks, and what's on it comes off. Three things at once. */
+function cookAt(name, at) {
   const s = G.inv[G.selected];
-  if (!s) return false;
-  const out = ITEMS[s.item].info?.cook;
-  if (!out) return false;
-  if (ITEMS[s.item].stack === 1) {
-    s.item = out;
-    s.age = 0;
-    G.invDirty = true;
-  } else {
-    consumeSelected();
-    addItem(out, 1);
+  // (what's done comes off before more goes on)
+  const done = hooks.seenAt?.(...at)?.some(x => x && !ITEMS[x[0]]?.info?.cook);
+  if (name === 'campfire' && s && !done && ITEMS[s.item].info?.cook) {
+    if (mouse.rightEdge) fire({ t: 'fire', op: 'cook', at, item: s.item });
+    return true;
   }
-  toast(`Cooked: ${ITEMS[out].display}`);
+  // (with wood or a light in the hand, that's for the fire)
+  if (
+    !hooks.seenAt?.(...at)?.some(Boolean) ||
+    (s && (burnsOnFire(s.item) || s.item === 'flint_and_steel' || (s.item === 'torch' && name === 'campfire_out')))
+  )
+    return false;
+  if (mouse.rightEdge) fire({ t: 'fire', op: 'take', at });
   return true;
 }
 
@@ -1047,7 +1054,12 @@ export function updateInteraction(dt) {
   mouse.placeCd -= dt;
   mouse.breakCd -= dt;
   mouse.attackCd -= dt;
-  if (G.targetAnimal) {
+  const book = ITEMS[G.inv[G.selected]?.item]?.read;
+  if (book && (mouse.left || mouse.clicked)) {
+    // (either button opens it: for the right one see useItem)
+    G.mining = null;
+    if (mouse.clicked) hooks.readBook(...book);
+  } else if (G.targetAnimal) {
     G.mining = null;
     if (mouse.clicked && mouse.attackCd <= 0 && hooks.may('attack')) {
       attackAnimal(G.targetAnimal);
@@ -1086,7 +1098,10 @@ export function updateInteraction(dt) {
     crackMat.map = CRACKS[Math.min(CRACKS.length - 1, Math.floor(G.mining.progress * CRACKS.length))];
   }
   const holding = G.inv[G.selected]?.item;
-  if (holding === 'fishing_rod') {
+  // (a rod in the hand still opens a door, a chest or a table)
+  const at = G.target && BLOCKS[G.target.id];
+  const opens = at && (at.container || at.station || at.toggle || at.sleep || at.name === 'crafting_table');
+  if (holding === 'fishing_rod' && !(opens && !fishing.active)) {
     if (mouse.rightEdge) castOrReel();
   } else if (G.targetAnimal && mouse.rightEdge && holding === 'wooden_pail') milk(G.targetAnimal);
   else if (G.targetAnimal && mouse.rightEdge) feedAnimal(G.targetAnimal, holding, true);
@@ -1121,8 +1136,8 @@ const USE = {
       },
     ]),
   ),
-  campfire: (x, y, z) => cookHeld() || tend('campfire', [x, y, z]),
-  campfire_out: (x, y, z) => tend('campfire_out', [x, y, z]),
+  campfire: (x, y, z) => cookAt('campfire', [x, y, z]) || tend('campfire', [x, y, z]),
+  campfire_out: (x, y, z) => cookAt('campfire_out', [x, y, z]) || tend('campfire_out', [x, y, z]),
 };
 
 // ----- items on the ground: what breaking a block (or an animal) leaves behind, picked up by walking over it -----

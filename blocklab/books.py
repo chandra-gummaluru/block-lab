@@ -168,6 +168,36 @@ def shelf(mods, on, own=None, story=None, edits=None):
     return out
 
 
+def guide_alone():
+    """The Survival Guide for the end of the tutorial, which no world has a copy of: the item, and all there is to read."""
+    b = shelf({}, ())[0]
+    (c, text) = next((c, b.text(c)) for c in b.files)
+    return {
+        't': 'guide',
+        'item': {
+            'name': f'book.{b.id}',
+            'display': b.title,
+            'stack': 1,
+            'iconSpec': {'pattern': 'book', 'color': b.color},
+            'read': [b.id, None],
+            'color': b.color,
+        },
+        'book': {
+            'books': [{'id': b.id, 'title': b.title, 'color': b.color}],
+            'book': b.id,
+            'title': b.title,
+            'color': b.color,
+            'chapters': b.chapters(),
+            'chapter': c,
+            'n': 0,
+            'apart': False,
+            'volumes': False,
+            'text': text,
+            'pictures': b.pictures(text),
+        },
+    }
+
+
 def plain(text):
     """A name as people type it: no capitals, spaces or signs."""
     return re.sub(r'[^a-z0-9]', '', str(text).lower())
@@ -309,7 +339,7 @@ class Books:
         p.send({'t': 'give', 'item': item, 'count': count, **({'once': True} if quiet else {})})
         if not quiet:
             name = it.get('display', item).split(' (')[0]
-            text = f'You have a new book, {name}. Press B to read it.' if v else f'You were given {name} x{count}.'
+            text = f'You have a new book, {name}. Hold it in your hand and click to read it.' if v else f'You were given {name} x{count}.'
             p.send({'t': 'chat', 'from': '', 'text': text})
 
     def find(self, what):
@@ -386,10 +416,8 @@ class Books:
         return reply(f'{who} isn\'t here now, and gets {much} on coming in.')
 
     # ----- reading -----
-    def send(self, p, book=None, chapter=None, key=False):
-        """Show a player a book: the one asked for, at the chapter asked for. key: they pressed B with no book on them,
-        which is enough only for those who can read everything.
-        """
+    def send(self, p, book=None, chapter=None):
+        """Show a player a book: the one asked for, at the chapter asked for."""
         everything = not self.course or p.rules is None
         mine = set(self.data['printed'])
         books = []
@@ -397,9 +425,8 @@ class Books:
             cs = [c for c in b.files if everything or f'book.{b.id}.{c}' in mine] if b.volumes else list(b.files)
             if cs and (everything or b.volumes or f'book.{b.id}' in mine):
                 books.append((b, cs))
-        if key and not everything or not books:
-            text = 'You don\'t have a book with you.' if books or key else 'There are no books here yet.'
-            p.send({'t': 'book', 'books': [], 'message': text})
+        if not books:
+            p.send({'t': 'book', 'books': [], 'message': 'There are no books here yet.'})
             return
         # (the guide isn't what they're after when there's another)
         b, cs = next((x for x in books if x[0].id == book), None) or min(books, key=lambda x: x[0].always)

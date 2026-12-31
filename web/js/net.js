@@ -55,8 +55,8 @@ import { setSign, setSigns, signChanged } from './signs.js';
 import { boxGone, boxMessage } from './boxes.js';
 import { takeMap } from './maps.js';
 import { inTheirHand } from './hand.js';
-import { bookChanged, otherBooks, receive, showBook } from './books.js';
-import { lockPointer, recipesChanged, setMode } from './ui.js';
+import { bookChanged, guideCame, otherBooks, receive, showBook } from './books.js';
+import { lockPointer, setMode } from './ui.js';
 
 export const net = {
   ws: null,
@@ -214,11 +214,17 @@ async function handle(data) {
     case 'fire':
       hooks.fire(msg);
       break;
+    case 'sizzle':
+      hooks.hear('hiss', { x: msg.at[0] + 0.5, y: msg.at[1] + 0.5, z: msg.at[2] + 0.5 });
+      break;
     case 'toast':
       toast(msg.message);
       break;
     case 'book':
       showBook(msg);
+      break;
+    case 'guide':
+      guideCame(msg);
       break;
     case 'bookChanged':
       bookChanged();
@@ -330,7 +336,7 @@ export function freshTitle() {
 
 // ----- the tutorial (tutorial.js): a place that's only in this browser. The server sends its ground, as it does for
 // the title screen, and hears no more of it -----
-const HEARD_AWAY = new Set(['version', 'lobby', 'error', 'notice', 'session', 'groups', 'students']);
+const HEARD_AWAY = new Set(['version', 'lobby', 'error', 'notice', 'session', 'groups', 'students', 'guide']);
 
 /** From the title screen into the country behind it, at this spot. put: what's been put there, as [x, y, z, block, meta]. */
 export function stepOut(put, spawn) {
@@ -415,7 +421,6 @@ function applyTextures() {
   if (made) buildMips();
   for (const k of Object.keys(iconCache)) delete iconCache[k];
   $('palette').innerHTML = '';
-  recipesChanged(); // the guide's recipe list is redrawn with this world's recipes and textures
 }
 
 function applyServerSettings(s) {
@@ -423,7 +428,6 @@ function applyServerSettings(s) {
   Object.assign(settings, s);
   if (String(settings.uncraftable) !== was) {
     limitRecipes();
-    recipesChanged();
   }
   if (!settings.animals) for (const a of [...animals]) removeAnimal(a);
 }

@@ -178,7 +178,7 @@ blocks, and never open the script console.) Type those as a list, one on each li
 `/season`, `/mode`), and any that the world's mods add. Students can't use commands that are only for staff (`/give`, `/ores`, and
 `/outpost` with anything after it), even if they're in the list.
 
-**Can't be crafted**, also under Permissions, lists what can't be made at a crafting table or workstation in this world. **+ Add** opens everything
+**Can't be made**, also under Permissions, lists what can't be made at a worktable or workstation in this world. **+ Add** opens everything
 else there's a recipe for, to search or go through kind by kind: click one to add it. The list has a search of its own, and **Remove** beside a thing lets it be made again. It
 counts for staff too, and reaches every group when you save. **Back to the original list** undoes your changes.
 
@@ -189,10 +189,10 @@ template and leaves groups that have started alone. The start of the story, how 
 template is kept in `old-templates` in the world's folder. Owners also have the mods here.
 
 **The tutorial** is a world that's always there: it's at the end of every student's list, in the menu on the left for staff, and on the title
-screen when you play alone or join a shared world. Anybody can go in as often as they like. It leads them through a first day of survival a step at a time:
-moving, digging and building, crafting a pickaxe, mining and smelting iron, bandaging a cut, water and fire, finding, hunting and cooking food, growing it, keeping animals, and
-getting a hut ready for a storm and sleeping through it. After it, the *Survival Guide* is for looking things up. Each step allows only what it's
-about, and waits until it's done; **K** skips the part they're on. At the end they can leave, or stay and do as they like. It's a real piece of country (the one behind the title screen, `web/js/meadow.js`), but what
+screen when you play alone or join a shared world. Anybody can go in as often as they like. It leads them through a first day and night of survival, a step at a time:
+moving, digging and building, making things, mining and metal, water and fire, food, a field, animals, fishing, getting a hut ready, a wolf and a storm in the dark, and a
+morning after. After it, the *Survival Guide* is for looking things up. Each step allows only what it's about and waits until it's done, and none can be skipped. What's worth
+knowing about it stays up until they press **Tab**. Their health, food and water go down as in any world, but nobody can die in it. At the end they're given the *Survival Guide*. At the end they can leave, or stay and do as they like. It's a real piece of country (the one behind the title screen, `web/js/meadow.js`), but what
 they do there is only in their own browser: it isn't saved, and nobody else is in it.
 
 **Deleting a world** (owners only): at the bottom of the **World** tab, type the world's name and press **Delete world**. It
@@ -264,11 +264,11 @@ of ore, including everything the Fabricator uses.
 
 ## Books
 
-A world can have books: the *Survival Guide* (how to mine, craft, cook and stay alive), the ones its mods bring, like the *Lab Manual* in
+A world can have books: the *Survival Guide* (how to mine, build, cook and stay alive), the ones its mods bring, like the *Lab Manual* in
 *Wired to Survive* (a book for each lab), and your own. They're all on the world's **Books** tab, and any staff can change them.
 
 A book is a thing you give to students. It lands in their inventory, with a chat message, and they can keep it there or put it on a bookshelf.
-They read it with **B**, or by right-clicking with it in their hand. The house in *Wired to Survive* has three empty bookshelves.
+They read it by clicking with it in their hand. The house in *Wired to Survive* has three empty bookshelves.
 
 - **Giving one on a date**: on the **Schedule** tab, under **Things that happen on their own**, press **+ Add** and choose **Give students a book**
   under **What happens**. Then choose the book, when, and which section if you have sections. For a lab book, **Give the rest a week apart**
@@ -286,7 +286,7 @@ They read it with **B**, or by right-clicking with it in their hand. The house i
 `/give` works for anything: `/give Ann torch 5`, `/give everyone iron ingot 10`.
 
 The server sends a student a book only once somebody in their group has been given it: neither the text nor the pictures of the others reach
-their browser. Staff can read everything with **B**. The files of a mod's books are in its folder, though, so anyone who can see the repository
+their browser. Staff can read everything on the **Books** tab. The files of a mod's books are in its folder, though, so anyone who can see the repository
 can read them.
 
 ## The outpost (CSC258)
@@ -311,7 +311,7 @@ An **irrigation channel** joined to a tank with water in it fills up, along with
 wet. The channels use up a cup of water every ten minutes. When the tank is empty they run dry. In *Wired to Survive* the garden tank feeds
 the ones in the greenhouse.
 
-The sols, the rations, the `/outpost` command and the *Lab Manual* are only in a world with the setting `story` at `wired-to-survive`. What can't be crafted there (the Fabricator, the computer, the
+The sols, the rations, the `/outpost` command and the *Lab Manual* are only in a world with the setting `story` at `wired-to-survive`. What can't be made there (the Fabricator, the computer, the
 generator, the sensors, lanterns...) is a list you can change, under **Permissions**.
 
 When it's below zero outside at the outpost, it snows instead of raining. The rain sensor and the rain barrel take drizzle and snow as rain.

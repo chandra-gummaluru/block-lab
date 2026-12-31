@@ -5,11 +5,11 @@ makes each form, and a texture description the browser paints (a pattern and a b
 Everything here is real: wood species, rock types, fired clay, concrete, glass, dyes made from real plants and minerals.
 Block names are stable (saved worlds store names), so families can grow; ids are just positions in the list.
 
-Workstation recipes are {"station": name, "in": [[item, count], ...], "out": [item, count]}. The crafting table keeps
+Workstation recipes are {"station": name, "in": [[item, count], ...], "out": [item, count]}. The worktable keeps
 its shaped recipes (recipes.json).
 """
 
-from . import decor, forest, homes, kitchen
+from . import benches, decor, forest, homes, kitchen
 
 # ----- wood: real species. The first five grow in the world already (their logs exist under these names). -----
 WOODS = [
@@ -221,6 +221,8 @@ ON_BOOKSHELF = {
     'size': 2.6,
     'books': [[8, 5], [1, 4]],
 }
+# and on a campfire: three things lie over the flames
+ON_FIRE = {'slots': [0, 1, 2], 'lie': True, 'spots': [[8, 9, 8], [3.5, 8, 10.5], [12.5, 8, 5.5]], 'size': 5.5}
 ON_TOP = {'slots': [*range(7, 13), *range(1, 7)], 'pack': True, 'lie': True}
 # bed: two blocks long, like a door is two blocks tall: boxes for the foot, head for the half with the pillow (meta
 # 8), further on.
@@ -521,6 +523,7 @@ def build(reg):
     decor.add(g, WOODS)
     homes.add(g)
     forest.add(g)
+    benches.add(reg)
     # (what's new goes last: the numbers of the ones before it stay the same)
     return g
 
@@ -610,7 +613,7 @@ class _Gen:
         kw = dict(hardness=hardness, tool=tool, tier=tier, **o)
         self.block(f'{base}_slab', f'{display} Slab', tex, shape='slab', **kw)
         self.block(f'{base}_stairs', f'{display} Stairs', tex, shape='stairs', **kw)
-        self.recipe(station, [(base, 1)], f'{base}_slab', 2)
+        self.recipe(station, [(base, 3)], f'{base}_slab', 6)
         self.recipe(station, [(base, 3)], f'{base}_stairs', 4)
         if wall:
             self.block(f'{base}_wall', f'{display} Wall', tex, shape='wall', **kw)
@@ -667,7 +670,7 @@ class _Gen:
             tool='axe',
             station='dye_vat',
         )
-        # made at the crafting table from things you can gather early
+        # made at the worktable from things you can gather early
         self.shaped(['PPP', 'S S'], {'P': 'planks', 'S': 'stick'}, 'sawbench')
         self.shaped(['CCC', 'P P'], {'C': 'cobblestone', 'P': 'planks'}, 'masons_bench')
         self.shaped(['CCC', 'C C', 'CCC'], {'C': 'cobblestone'}, 'furnace')
@@ -717,9 +720,9 @@ class _Gen:
             kw = dict(hardness=2, tool='axe')
             self.block(f'{name}_slab', f'{disp} Slab', tex, shape='slab', **kw)
             self.block(f'{name}_stairs', f'{disp} Stairs', tex, shape='stairs', **kw)
-            self.recipe('sawbench', [(planks, 1)], f'{name}_slab', 2)
+            self.recipe('sawbench', [(planks, 3)], f'{name}_slab', 6)
             self.recipe('sawbench', [(planks, 3)], f'{name}_stairs', 4)
-        # every kind of plank works where the crafting table asks for planks: the table recipes stay with oak planks,
+        # every kind of plank works where the worktable asks for planks: the table recipes stay with oak planks,
         # and the sawbench turns any planks into sticks too
         for name, disp, log, bark, plank, planks in WOODS:
             self.recipe('sawbench', [(planks or f'{name}_planks', 1)], 'stick', 4)
@@ -762,8 +765,8 @@ class _Gen:
                 bases = {rubble: f'{name}_rubble', polished: f'polished_{name}', bricks: f'{name}_brick'}
             # the mason cuts: rough stone into polished blocks and bricks
             self.recipe('masons_bench', [(natural, 1)], polished, 1)
-            self.recipe('masons_bench', [(natural, 1)], bricks, 1)
-            self.recipe('masons_bench', [(rubble, 1)], bricks, 1)
+            self.recipe('masons_bench', [(natural, 4)], bricks, 4)
+            self.recipe('masons_bench', [(rubble, 4)], bricks, 4)
             dn = {
                 rubble: f'{disp} Rubble' if not existing else 'Cobblestone',
                 polished: f'Polished {disp}',
@@ -774,7 +777,7 @@ class _Gen:
                 self.block(f'{base}_slab', f'{dn[full]} Slab', texes[full], shape='slab', **kw)
                 self.block(f'{base}_stairs', f'{dn[full]} Stairs', texes[full], shape='stairs', **kw)
                 self.block(f'{base}_wall', f'{dn[full]} Wall', texes[full], shape='wall', **kw)
-                self.recipe('masons_bench', [(full, 1)], f'{base}_slab', 2)
+                self.recipe('masons_bench', [(full, 3)], f'{base}_slab', 6)
                 self.recipe('masons_bench', [(full, 3)], f'{base}_stairs', 4)
                 self.recipe('masons_bench', [(full, 1)], f'{base}_wall', 1)
         # sand cemented by pressure is sandstone; at the bench, sand is packed and cut into blocks
@@ -802,7 +805,7 @@ class _Gen:
             self.block('brick_slab', 'Brick Slab', brick, shape='slab', **kw)
             self.block('brick_stairs', 'Brick Stairs', brick, shape='stairs', **kw)
             self.block('brick_wall', 'Brick Wall', brick, shape='wall', **kw)
-            self.recipe('masons_bench', [('bricks', 1)], 'brick_slab', 2)
+            self.recipe('masons_bench', [('bricks', 3)], 'brick_slab', 6)
             self.recipe('masons_bench', [('bricks', 3)], 'brick_stairs', 4)
             self.recipe('masons_bench', [('bricks', 1)], 'brick_wall', 1)
         # lime and cement: limestone burnt in a kiln is quicklime; with clay it makes cement
@@ -815,7 +818,7 @@ class _Gen:
             tex = {'top': f'tile:{t}', 'side': f'tile:{t}'}
             self.block(f'{t}_slab', f'{disp} Slab', tex, shape='slab', hardness=1.25, tool='pickaxe', tier=1)
             self.block(f'{t}_stairs', f'{disp} Stairs', tex, shape='stairs', hardness=1.25, tool='pickaxe', tier=1)
-            self.recipe('masons_bench', [(t, 1)], f'{t}_slab', 2)
+            self.recipe('masons_bench', [(t, 3)], f'{t}_slab', 6)
             self.recipe('masons_bench', [(t, 3)], f'{t}_stairs', 4)
 
     # ----- dyes: from real plants and minerals, ground and steeped in the dye vat -----
@@ -1377,7 +1380,7 @@ class _Gen:
             facing=True,
             container=13,
             layout=kitchen.layout('recipe_salad', False),
-            cooker={'station': 'kitchen_counter'},
+            cooker={'station': 'kitchen_counter', 'on': 'kitchen_counter', 'off': 'kitchen_counter', 'auto': True},
             shows={**ON_TOP, 'spots': [[x, 16, z] for z in (11, 5) for x in (3, 8, 13)], 'size': 4.6},
         )
         self.shaped(['CCC', 'P P', 'PPP'], {'C': 'cobblestone', 'P': 'planks'}, 'kitchen_counter')
@@ -1533,6 +1536,7 @@ class _Gen:
         # the campfire
         fire = self.reg.blocks[self.reg.B['campfire']]
         fire.extra['model'] = FIRE
+        fire.extra['shows'] = ON_FIRE
         fire.tex_data = {
             'top': 'tile:cobblestone',
             'side': 'tile:cobblestone',
@@ -1579,8 +1583,13 @@ class _Gen:
             solid=False,
             hardness=0.5,
             drops=[['stick', 2, 2, 1]],
+            shows=ON_FIRE,
         )
         self.reg.items['campfire_out'].update(state='campfire', icon=self.reg.items['campfire']['icon'])
+        # put down, it isn't burning yet
+        self.reg.items['campfire']['block'] = self.reg.items['campfire_out']['block']
+        self.item('burnt_food', 'Burnt Food', food={'food': 1})
+        self.reg.items['burnt_food']['iconSpec'] = {'pattern': 'rotten', 'color': '#2c2622'}
         self.item('flint', 'Flint')
         self.reg.items['flint']['iconSpec'] = {'pattern': 'flint', 'color': '#4a4c56'}
         self.item(
@@ -1609,7 +1618,7 @@ class _Gen:
             kw = dict(hardness=1.8, tool='pickaxe', tier=1)
             self.block(f'{full}_slab', f'{disp} Slab', spec, shape='slab', **kw)
             self.block(f'{full}_stairs', f'{disp} Stairs', spec, shape='stairs', **kw)
-            self.recipe('masons_bench', [(full, 1)], f'{full}_slab', 2)
+            self.recipe('masons_bench', [(full, 3)], f'{full}_slab', 6)
             self.recipe('masons_bench', [(full, 3)], f'{full}_stairs', 4)
             if name == 'grey':
                 self.recipe('masons_bench', [('cement', 1), ('sand', 2), ('gravel', 2)], 'concrete', 4)

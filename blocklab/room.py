@@ -131,7 +131,7 @@ class Room:
         self.maps = Maps(self)
         self.seasons = seasons.Seasons(self)
         self.group = None  # whose copy of a course's world this is (None: the template, or no course)
-        self.uncraftable_here = None  # what a course's staff say can't be crafted here (None: what the world says)
+        self.uncraftable_here = None  # what a course's staff say can't be made here (None: what the world says)
         self.tz = None  # a course world's time zone (None outside a course: this machine's)
         self.events_done = []  # ids of the scheduled changes and template commands already made in this world
 
@@ -371,7 +371,7 @@ class Room:
             p.send({'t': 'wild', 'list': [self.wildlife.entry(c) for c in self.wildlife.all.values()], 'gone': []})
 
     def uncraftable(self):
-        """What can't be crafted here: what staff chose for a course's world, or what the world itself says."""
+        """What can't be made here: what staff chose for a course's world, or what the world itself says."""
         if self.uncraftable_here is not None:
             return self.uncraftable_here
         return self.world.settings.get('uncraftable') or []
@@ -482,7 +482,7 @@ class Room:
         elif t == 'map?':
             self.maps.ask(p, tuple(int(v) for v in msg.get('at', (0, -1, 0))))
         elif t == 'book?':
-            self.books.send(p, msg.get('book'), msg.get('chapter'), bool(msg.get('key')))
+            self.books.send(p, msg.get('book'), msg.get('chapter'))
         elif t == 'sleep':  # one player slept: the night is over for everyone
             if self.day_time > 0.5:
                 self.day_time = 0.02
@@ -876,6 +876,16 @@ class Room:
             self.broadcast(
                 {'t': 'shown', 'at': list(at), 'has': self.glimpse(self.world.boxes[','.join(map(str, at))])}
             )
+
+    def spill(self, at, slots):
+        """Things fall out of a block that's gone: for whoever is nearest to pick up."""
+        near = min(
+            (p for p in self.players.values() if p.pos),
+            key=lambda p: sum((a - b) ** 2 for a, b in zip(at, p.pos)),
+            default=None,
+        )
+        if near:
+            near.send({'t': 'spill', 'at': list(at), 'slots': slots})
 
     @staticmethod
     def glimpse(slots):

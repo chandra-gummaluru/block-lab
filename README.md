@@ -8,7 +8,7 @@ BlockLab has two halves:
 | Part | Language | What it does |
 | --- | --- | --- |
 | `blocklab/` | **Python** | The server. It owns the world: terrain generation, block rules (water, falling sand, growth), time of day, weather, saving, multiplayer, chat commands and mods. |
-| `web/` | HTML, CSS, JavaScript | The game in the browser: drawing the world, walking, mining and placing, inventory and crafting, survival, menus. No build step: the browser loads these files as they are. |
+| `web/` | HTML, CSS, JavaScript | The game in the browser: drawing the world, walking, mining and placing, inventory, making things, survival, menus. No build step: the browser loads these files as they are. |
 | `mods/` | Python (+ optional JavaScript) | Additions a world can have or not. `csc258` has MIPS assembly for the computer, and test benches for CSC258's labs. Circuits, electricity, water, the computer and machines are part of BlockLab (`blocklab/builtin/`). See [docs/MODS.md](docs/MODS.md). |
 
 Playing alone works the same way as multiplayer: the Python server runs on your computer, and your browser talks
@@ -62,7 +62,7 @@ The full guide (roster, groups, email, HTTPS, labs) is in [docs/COURSE.md](docs/
 | Mouse | Look around (click the world to capture the mouse) |
 | W A S D, Shift, Space | Move, sprint, jump or swim |
 | Left click / right click | Mine / place a block, eat, use |
-| E | Inventory and crafting (in creative: every item) |
+| E | Inventory, with a small grid to make things (in creative: every item) |
 | Enter or T | Chat and commands: `/help`, `/who`, `/time noon`, `/weather rain` (or `clear`, `cloudy`, `windy`, `fog`, `drizzle`, `storm`; add `light` or `heavy`), `/give me torch 5`, `/season winter` (or `spring`, `summer`, `fall`), plus any from mods |
 | ` (backquote) | Script console, with an API reference and examples |
 | F3, Esc | Debug info, pause |

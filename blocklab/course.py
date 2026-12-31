@@ -50,7 +50,7 @@ DEFAULT_RULES = {
     'mode': None,
     'commands': ['who'],
     'schedule': {'limit': False, 'sessions': [], 'from': '', 'until': ''},
-    'uncraftable': None,  # what can't be crafted, by name (None: what the world itself says)
+    'uncraftable': None,  # what can't be made, by name (None: what the world itself says)
 }
 # What the whole server lets students do. Worlds: make some of their own (never change the course's). Groups: say who's in
 # those. Chat and the commands each world allows aren't here: students always have them.
@@ -915,11 +915,11 @@ class Course:
         return self._template_facts(wid)[2]
 
     def world_uncraftable(self, wid):
-        """What a world itself says can't be crafted in it."""
+        """What a world itself says can't be made in it."""
         return self._template_facts(wid)[4]
 
     def _template_facts(self, wid):
-        """(when its template changed, its mods, its land, its story, what can't be crafted, whether anybody has started on it). Read again only when the file changes."""
+        """(when its template changed, its mods, its land, its story, what can't be made, whether anybody has started on it). Read again only when the file changes."""
         f = self.world_dir(wid) / 'template.json'
         try:
             when = f.stat().st_mtime

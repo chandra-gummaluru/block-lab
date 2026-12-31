@@ -221,7 +221,7 @@ export function loadRegistry(reg) {
   BIOMES.push(...reg.biomes);
 }
 
-/** Leave out what can't be crafted in this world (its setting uncraftable). */
+/** Leave out what can't be made in this world (its setting uncraftable). */
 export function limitRecipes() {
   const not = new Set(settings.uncraftable);
   RECIPES.length = 0;
@@ -499,7 +499,15 @@ export function dropsOf(b) {
 /** Does the item `have` fill a recipe slot asking for `want`? Exactly, or through a tag (any planks for planks). */
 export const fits = (want, have) => want === have || (!!have && !!ITEMS[have]?.tags?.includes(want));
 
-export function matchRecipe(grid, size) {
+/** Rows of what goes where in a recipe's grid (a bench's recipe from a mod may only say how many of each). */
+export function shapeOf(r) {
+  if (r.pattern) return r.pattern;
+  const all = r.shapeless || r.in.flatMap(([it, n]) => new Array(n).fill(it));
+  return [0, 3, 6].map(i => all.slice(i, i + 3)).filter(row => row.length);
+}
+
+/** Every recipe that what's laid out in the grid makes: on the worktable, or on the bench station. One that names just these items comes before one that takes any kind. */
+export function matchRecipes(grid, size, station = null) {
   let minX = size;
   let minY = size;
   let maxX = -1;
@@ -515,50 +523,41 @@ export function matchRecipe(grid, size) {
       minY = Math.min(minY, y);
       maxY = Math.max(maxY, y);
     }
-  if (!items.length) return null;
+  if (!items.length) return [];
   const w = maxX - minX + 1;
   const h = maxY - minY + 1;
   for (const strict of [true, false]) {
-    // a recipe naming the exact items wins over one matching through tags
     const ok2 = strict ? (a, b) => a === b : fits;
-    for (const r of RECIPES) {
-      if (r.station) continue; // made at a workstation
+    const found = RECIPES.filter(r => {
+      if ((r.station || null) !== station) return false;
       if (r.shapeless) {
-        if (r.shapeless.length !== items.length) continue;
+        if (r.shapeless.length !== items.length) return false;
         const left = [...items];
-        if (
-          [...r.shapeless]
-            .sort((a, b) => (a === 'planks' || a === 'log') - (b === 'planks' || b === 'log'))
-            .every(want => {
-              const k = left.findIndex(hv => ok2(want, hv));
-              if (k < 0) return false;
-              left.splice(k, 1);
-              return true;
-            })
-        )
-          return r;
-        continue;
+        return [...r.shapeless]
+          .sort((a, b) => (a === 'planks' || a === 'log') - (b === 'planks' || b === 'log'))
+          .every(want => {
+            const k = left.findIndex(hv => ok2(want, hv));
+            if (k < 0) return false;
+            left.splice(k, 1);
+            return true;
+          });
       }
-      const ph = r.pattern.length;
-      const pw = Math.max(...r.pattern.map(row => row.length));
-      if (ph !== h || pw !== w) continue;
-      for (const mirror of [false, true]) {
-        // a pattern also works mirrored left to right
-        let ok = true;
-        for (let y = 0; y < h && ok; y++)
-          for (let x = 0; x < w; x++) {
-            const want = r.pattern[y][mirror ? w - 1 - x : x] ?? null;
+      const rows = shapeOf(r);
+      if (rows.length !== h || Math.max(...rows.map(row => row.length)) !== w) return false;
+      // a pattern also works mirrored left to right
+      return [false, true].some(mirror =>
+        rows.every((row, y) =>
+          [...Array(w).keys()].every(x => {
+            const want = row[mirror ? w - 1 - x : x] ?? null;
             const cell = grid[(minY + y) * size + minX + x];
-            if (want === null ? cell : !ok2(want, cell ? cell.item : null)) {
-              ok = false;
-              break;
-            }
-          }
-        if (ok) return r;
-      }
-    }
+            return want === null ? !cell : ok2(want, cell ? cell.item : null);
+          }),
+        ),
+      );
+    });
+    if (found.length) return found;
   }
-  return null;
+  return [];
 }
 
 // ----- the game tells the rest of the browser about changes through these -----

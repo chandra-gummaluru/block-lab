@@ -22,7 +22,7 @@ from .room import Room, PROTOCOL_VERSION, TICK, encode_chunk
 from .registry import Registry
 from .world import Chunk
 from .worldgen import ChunkMaker, Generator
-from . import mods
+from . import books, mods
 from .mods import ModError
 from .land import LANDS
 from .course import CourseError, BUILTIN_COMMANDS, same_section
@@ -217,6 +217,9 @@ class Server:
                     del behind[:-1200]
                     if not making or making[-1].done():
                         making.append(asyncio.create_task(self.send_previews(behind, send)))
+                    continue
+                if t == 'guide?':
+                    send(books.guide_alone())
                     continue
                 # they're leaving the title screen
                 if t in ('join', 'open', 'create', 'import'):
@@ -646,7 +649,7 @@ class Server:
         ]
 
     def crafts(self):
-        """Everything there's a recipe for, by name: to choose what can't be crafted in a world."""
+        """Everything there's a recipe for, by name: to choose what can't be made in a world."""
         self.mod_commands()
         # the title screen's registry has none of the mods' things, and staff choose by their pictures
         all_ = sorted(k for k, m in self.room.mods_on_disk().items() if not m[1].get('builtin'))
@@ -702,7 +705,7 @@ class Server:
                 r.broadcast({'t': 'bookChanged'})
 
     def with_books(self, r, wid, group):
-        """What a copy has to know about its course: its books, and what can't be crafted."""
+        """What a copy has to know about its course: its books, and what can't be made."""
         c = self.course
         r.books.own, r.books.edits = c.own_books(wid), c.book_edits(wid)
         r.books.course, r.books.settings = True, lambda: c.book_settings(wid)

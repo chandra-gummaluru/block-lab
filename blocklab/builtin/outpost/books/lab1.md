@@ -47,7 +47,7 @@ A ladder beside the front door goes up to the loft, where your beds are. Each ha
 
 ### The Cellar
 
-The same ladder goes down to the cellar, through the hatch in the floor. Right-click the hatch to open it. The generator, the breaker and the battery are in the far corner. There are also two furnaces for smelting, an anvil, a crafting table, and chests for ore, coal and what you make. At the other end are the house tank, the pump and the pipes.
+The same ladder goes down to the cellar, through the hatch in the floor. Right-click the hatch to open it. The generator, the breaker and the battery are in the far corner. There are also two furnaces for smelting, an anvil, a worktable, and chests for ore, coal and what you make. At the other end are the house tank, the pump and the pipes.
 
 ![The cellar, from above](cellar.png)
 
@@ -67,7 +67,7 @@ You keep a log of the days and number them. You call them *sols*: one sol is a w
 
 Nights are dark, and so are the cellar and the cave. The house has no light yet, so someone has to carry a torch: there are 24 in the chest beside the front door. A torch burns while it's in your hand, for 5 minutes in all: put it away and it goes out, and what's left of it is there for later. The bar under it shows how much that is. It lights the way for everyone near you, so one person in your group can carry it for the others. When you run out, make 4 more from a piece of coal and a stick.
 
-After dark the animals of the valley go to sleep, and the wolves and bears come out. They keep away from fire and torches, and they don't come indoors. The campfire in front of the house burns wood: right-click it with a log to add some, or with an empty hand to put it out. The flint and steel in the chest beside the front door lights it again.
+After dark the animals of the valley go to sleep, and the wolves and bears come out. They keep away from fire and torches, and they don't come indoors. The campfire in front of the house burns wood: right-click it with a log to add some, or with an empty hand to put it out. A torch lights it again, and so does the flint and steel in the chest beside the front door.
 
 Each lab gets one part of the outpost ready for winter. You're each given the book for a lab on the day it starts, and you can put the ones you've finished on the shelves over the stools. You have the Survival Guide already: it tells you how to mine, cook, stay warm and keep out of trouble.
 
@@ -155,7 +155,7 @@ These keys help while you build:
 | R | Changes the settings of the part you're looking at: a pin's name and width, a constant's value, a clock's speed. |
 | N | Says what you're looking at, and what the wire on it is connected to. |
 | O | The outpost's status: the sol, supplies, tanks and temperatures. |
-| B | Opens the book you have with you. The books are in the wall over the stools: the Survival Guide and one for each lab, three sets in all. |
+| Click, with a book in your hand | Opens it. The books are in the wall over the stools: the Survival Guide and one for each lab, three sets in all. |
 
 Right-click a switch to flip it.
 

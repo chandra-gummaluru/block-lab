@@ -14,7 +14,7 @@
     {"name": "snow", "display": "Snowy Grass", "tex": {"top": "snow", "side": "snow_side", "bottom": "dirt"}, "hardness": 0.6, "tool": "shovel", "drops": [["dirt", 1, 1, 1]]},
     {"name": "cactus", "display": "Cactus", "tex": {"top": "cactus_top", "side": "cactus_side"}, "hardness": 0.4},
     {"name": "glass", "display": "Glass", "tex": "glass", "hardness": 0.3, "transparent": true},
-    {"name": "crafting_table", "display": "Crafting Table", "tex": {"top": "table_top", "side": "table_side", "bottom": "planks"}, "hardness": 2.5, "tool": "axe"},
+    {"name": "crafting_table", "display": "Worktable", "tex": {"top": "table_top", "side": "table_side", "bottom": "planks"}, "hardness": 2.5, "tool": "axe"},
     {"name": "coal_ore", "display": "Coal Ore", "tex": "coal_ore", "hardness": 3, "tool": "pickaxe", "tier": 1, "drops": [["coal", 1, 1, 1]]},
     {"name": "iron_ore", "display": "Iron Ore", "tex": "iron_ore", "hardness": 3, "tool": "pickaxe", "tier": 2, "drops": [["raw_iron", 1, 1, 1]]},
     {"name": "bedrock", "display": "Bedrock", "tex": "bedrock", "hardness": -1},

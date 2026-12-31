@@ -483,9 +483,14 @@ const waiting = new Set(); // open already when you came in, before their chunk 
 export function boxGone(x, y, z) {
   const k = `${x},${y},${z}`;
   if (drawn.has(k) && drawn.get(k).id !== getBlock(x, y, z)) hide(k);
-  if (has.has(k) && !BLOCKS[getBlock(x, y, z)].container) has.delete(k);
+  if (has.has(k) && !BLOCKS[getBlock(x, y, z)].container && !BLOCKS[getBlock(x, y, z)].shows) has.delete(k);
   if (lids.has(k) && lids.get(k).id !== getBlock(x, y, z)) unlift(k);
 }
+
+/** What's to be seen there: [[item, count] or 0], or null. */
+export const seenAt = (x, y, z) => has.get(`${x},${y},${z}`) || null;
+
+hooks.seenAt = seenAt;
 
 export function clearBoxes() {
   for (const k of [...drawn.keys()]) hide(k);

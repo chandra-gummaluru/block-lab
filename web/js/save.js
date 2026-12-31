@@ -192,7 +192,7 @@ export function enterWorld(you, spawn) {
   G.equip = { ...emptyEquip(), ...(you?.equip || {}) };
   // saved before backpacks existed: things beyond the hotbar stay reachable, in a backpack
   if (!G.equip.back && G.inv.some((s, i) => i >= 9 && s)) G.equip.back = { item: 'backpack', count: 1 };
-  // crafting only happens at a table, so new players start with one
+  // most things are made at a worktable, so new players start with one
   if (!you?.inv && G.mode === 'survival') G.inv[0] = { item: 'crafting_table', count: 1 };
   Object.assign(player, {
     ...FRESH_STATS,
@@ -452,7 +452,7 @@ $('moreSettings').onclick = () => {
   $('titleCrafts').classList.toggle('hidden', !open);
   if (open)
     $('titleCrafts').replaceChildren(
-      el('b', { textContent: "Can't be crafted" }),
+      el('b', { textContent: "Can't be made" }),
       craftPicker(newWorldSettings.uncraftable, v => (newWorldSettings.uncraftable = v)),
     );
   $('moreSettings').textContent = open ? 'Fewer settings ▾' : 'More settings ▸';
@@ -572,7 +572,7 @@ setInterval(() => {
 
 addEventListener('pagehide', save); // closing the tab keeps what you were carrying
 
-// ----- choosing what can't be crafted -----
+// ----- choosing what can't be made -----
 let crafts = null; // [item, name] of everything there's a recipe for, once the server has said
 const waiting = [];
 
@@ -581,7 +581,7 @@ export function craftsArrived(items) {
   waiting.splice(0).forEach(f => f());
 }
 
-/** What can't be crafted, as a list to search, with a Remove button for each; + Add opens everything else there's a recipe for, to search or go
+/** What can't be made, as a list to search, with a Remove button for each; + Add opens everything else there's a recipe for, to search or go
  *  through page by page. list: the names of those that can't. set(list) when it changes. extra: a button to go beside + Add. */
 export function craftPicker(list, set, extra) {
   const not = new Set(list);
@@ -599,7 +599,7 @@ export function craftPicker(list, set, extra) {
     drawFound();
   };
   const look = el('input', { type: 'search', placeholder: 'Search', autocomplete: 'off', oninput: () => drawList() });
-  look.setAttribute('aria-label', "Search what can't be crafted");
+  look.setAttribute('aria-label', "Search what can't be made");
   const chosen = el('div', { className: 'craftList' });
   const drawList = () => {
     const q = look.value.trim().toLowerCase();
@@ -619,12 +619,20 @@ export function craftPicker(list, set, extra) {
     );
     if (!rows.length)
       chosen.append(
-        el('p', { className: 'small', textContent: not.size ? 'Nothing on the list by that name.' : 'Everything can be crafted.' }),
+        el('p', {
+          className: 'small',
+          textContent: not.size ? 'Nothing on the list by that name.' : 'Everything can be made.',
+        }),
       );
     look.hidden = !not.size;
   };
-  const find = el('input', { type: 'search', placeholder: 'Search for something to add', autocomplete: 'off', oninput: () => drawFound() });
-  find.setAttribute('aria-label', 'Search everything that can be crafted');
+  const find = el('input', {
+    type: 'search',
+    placeholder: 'Search for something to add',
+    autocomplete: 'off',
+    oninput: () => drawFound(),
+  });
+  find.setAttribute('aria-label', 'Search everything that can be made');
   const pages = el('select', {
     onchange: () => {
       page = pages.value;
@@ -811,7 +819,9 @@ function renderCourse() {
               className: 'when',
               textContent: w.mine
                 ? 'You made this'
-                : w.group ? `Group ${w.group}${w.section ? ` · ${w.section}` : ''}` : 'Not in a group',
+                : w.group
+                  ? `Group ${w.group}${w.section ? ` · ${w.section}` : ''}`
+                  : 'Not in a group',
             }),
             w.when ? el('small', { className: 'when' + (w.open ? ' open' : ''), textContent: w.when }) : null,
           ),
@@ -911,15 +921,16 @@ function myWorld(w, can) {
   return el(
     'div',
     { className: 'cform inset' },
-    el('p', { className: 'small', textContent: 'Each group has its own copy. Put people in the same group to play together.' }),
+    el('p', {
+      className: 'small',
+      textContent: 'Each group has its own copy. Put people in the same group to play together.',
+    }),
     ...people.map(([g, m]) =>
       el(
         'div',
         { className: 'worldRow' },
         el('span', { className: 'wname' }, m, el('small', { className: 'when', textContent: `Group ${g}` })),
-        can.groups && m !== me
-          ? button('Remove', '', () => send({ t: 'groupRemove', world: w.id, email: m }))
-          : null,
+        can.groups && m !== me ? button('Remove', '', () => send({ t: 'groupRemove', world: w.id, email: m })) : null,
       ),
     ),
     ...(can.groups

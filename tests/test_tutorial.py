@@ -65,6 +65,13 @@ class MeadowTest(unittest.TestCase):
         self.assertEqual(self.at(*s['put']), 'air')
         for k in range(4):
             self.assertEqual(self.at(s['tree'][0], s['tree'][1] + k, s['tree'][2]), 'log')
+        self.assertEqual({self.at(*p) for p in s['rock2']}, {'stone'})
+        self.assertTrue(self.stand(*up(s['look'])))
+        self.assertEqual(self.at(*s['chest']), 'air')
+        self.assertFalse(self.open(s['chest'][0], s['chest'][1] - 1, s['chest'][2]))
+        self.assertEqual(self.at(*s['window']), 'glass')
+        for x, z in s['pack']:
+            self.assertTrue(self.stand(x, 52, z))
         for x, y, z in s['rock']:
             self.assertIn(self.at(x, y, z), ('stone', 'diorite'))
             self.assertTrue(self.open(x, y, z + 1), 'it shows')

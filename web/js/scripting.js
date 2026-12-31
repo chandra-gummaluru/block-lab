@@ -306,7 +306,7 @@ const REFERENCE = [
       ],
       [
         'addRecipe(recipe)',
-        'Add a crafting recipe: { shapeless: [items], out: [item, count] } or { pattern: [[...], [...]], out: [...] }.',
+        'Add a recipe: { shapeless: [items], out: [item, count] } or { pattern: [[...], [...]], out: [...] }.',
         "game.addRecipe({ shapeless: ['dirt', 'sand'], out: ['gravel', 2] })",
       ],
       ['items()', 'All item names.', 'game.items()'],

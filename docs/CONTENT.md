@@ -10,7 +10,7 @@ forms, their textures and their recipes.
 | File | What's in it |
 |---|---|
 | `blocklab/data/blocks.json`, `items.json` | The hand-made basics: terrain, plants, food, tools, clothing. |
-| `blocklab/data/recipes.json` | Crafting-table recipes (a pattern on the 3x3 grid, or any arrangement). |
+| `blocklab/data/recipes.json` | Worktable recipes (a pattern on the 3x3 grid, or any arrangement). |
 | `blocklab/content.py` | The material families, the workstations and their recipes. |
 | `blocklab/decor.py` | Shutters and other things to look at. |
 | `blocklab/builtin/*/mod.py` | Circuits, electricity, water, sensors, the computer, machines. |
@@ -18,7 +18,10 @@ forms, their textures and their recipes.
 
 ## Workstations
 
-Each workstation makes its own kind of thing. Right-click one to see what it can make from what you're carrying, with your inventory under it.
+Each workstation makes its own kind of thing. The sawbench, the mason's bench, the carpenter's bench, the anvil, the dye
+vat and the quern have a grid like the worktable's, and each recipe has a shape on it (`blocklab/benches.py`; a mod's recipe that has none is laid out in
+rows). **Recipes** lists what a bench or the worktable makes. Picking one shows it see-through in the grid, and a click on a square fills it in. A bench
+takes a second or two for each thing. Where one shape makes several things, arrows under the result choose.
 
 | Workstation | Made from | Makes |
 |---|---|---|
@@ -34,13 +37,14 @@ Each workstation makes its own kind of thing. Right-click one to see what it can
 | Anvil | 7 iron ingots | plates, rods, wire, nails, tools, blocks of metal (and back to ingots), iron doors and trapdoors, lanterns |
 | Dye vat | planks | dyes from flowers, cactus, coal, nuts and limestone; dyed wool; mixed colours |
 
-The kitchen counter, the brick oven and the stove have slots (`blocklab/kitchen.py`): a recipe card, the ingredients, and what's made. The oven and the
+The kitchen counter, the brick oven and the stove have slots (`blocklab/kitchen.py`): a recipe card, the ingredients, and what's made. The counter starts by
+itself and takes four seconds for each. The oven and the
 stove also take coal or charcoal (a piece lasts 40 seconds) and have a dial that turns them on. They make as many as there are ingredients for, even with
 nobody watching, and turn themselves off when that's done or the fuel is gone. Every dish has a card, `recipe_<dish>`, made at the carpenter's bench from planks.
 
 A **pressure plate** (2 cobblestone) opens the doors beside it while somebody stands on it, and closes them again when they've gone through (`blocklab/plates.py`).
 
-Pliers (3 iron ingots and 2 sticks, crafted by hand on a 3 x 3 grid) are the only thing that takes out wires, circuit parts, pipes and machines with pins.
+Pliers (3 iron ingots and 2 sticks, made on the worktable's grid) are the only thing that takes out wires, circuit parts, pipes and machines with pins.
 
 The kiln and the furnace have slots too, with no card: what you put in them says what they make. They burn **fuel** (coal, or charcoal made in the
 kiln), a piece for each batch, and take **time**. A batch is 8 pieces of ore if there are 8 in it, or 1. A dial turns them on, and they go on until
@@ -94,7 +98,7 @@ boxes and a recipe. The ones for looks are in `decor.py`: a picture of 16 by 16 
 
 ## Farming and food
 
-1. **Till:** right-click grass or dirt with a hoe (wooden or stone from the crafting table; copper, iron, bronze or steel from the anvil).
+1. **Till:** right-click grass or dirt with a hoe (wooden or stone from the worktable; copper, iron, bronze or steel from the anvil).
 2. **Water:** tilled soil within 4 blocks of water (at its level or one below) turns dark and wet. Crops grow on dry soil
    too, about three times slower.
 3. **Sow:** right-click the soil with seeds, or with the crop itself for the ones planted that way (potatoes, carrots,
@@ -123,7 +127,8 @@ In a shared world the server moves them (`blocklab/wildlife.py`), so everyone se
 them sleep, and the predators come out (the `predators` setting); they stay away from fire and torches.
 
 A **campfire** burns wood (`blocklab/fires.py`): a log lasts 2 minutes, planks 40 seconds, a stick 15 and coal 3 minutes, up to 10 in all. An empty hand
-puts it out, and flint and steel (an iron ingot and a flint, which gravel sometimes has in it) lights it. Turn them off with the world's `animals` setting.
+puts it out. A new one isn't burning: a torch or flint and steel (an iron ingot and a flint, which gravel sometimes has in it) lights it. Three things at a
+time cook on it, where everybody can see them: food in 8 seconds, water in 6. Half a minute after that food burns and water has boiled away. The animals are turned off with the world's `animals` setting.
 
 **Homes** (`blocklab/homes.py`): burrows (rabbits, foxes, hedgehogs, meerkats), hollow logs (raccoons, squirrels), dens (bears, wolves), beaver
 lodges with a dam in shallow water, nests and wild hives. When it rains or storms, animals with a home near go in, and others wait under a
@@ -176,9 +181,9 @@ Smaller things that come with it:
   water, a crackling fire; steps, digging, doors and chests; and machines, quietly and only from close by. In a cave there's none of what's
   outside, only drips, bats and echoes. The **Sound** slider in the pause menu sets how loud they are, along with the rest.
 
-## What can't be crafted
+## What can't be made
 
-A world's setting `uncraftable` is a list of items that no crafting table or workstation makes there. Playing alone, click their pictures when you make
+A world's setting `uncraftable` is a list of items that no worktable or workstation makes there. Playing alone, click their pictures when you make
 the world (**More settings**); in a course, under the world's **Permissions**. Wired to Survive comes with one: what the plane brought, and
 lanterns.
 

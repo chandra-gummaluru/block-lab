@@ -1,6 +1,6 @@
 """The kitchen: the counter, the stove and the brick oven. Each is a machine with slots: a recipe card says what to
-make, the ingredients go beside it, and what's made comes out on the other side. The counter makes it as you press
-its button. The stove and the oven need fuel too, and a turn of their dial: they cook as many as there are
+make, the ingredients go beside it, and what's made comes out on the other side. The counter gets on with it by itself
+and takes a few seconds for each. The stove and the oven need fuel too, and a turn of their dial: they cook as many as there are
 ingredients for, whether anyone's watching or not, and turn themselves off when that's done or the fuel is gone.
 The furnace and the kiln are the same kind of thing without a card: what's put in them says what they make, as much of
 it at once as one of their recipes takes (8 ore, or 1), and each batch burns a piece of fuel of its own.
@@ -11,6 +11,7 @@ left of the piece that's burning), done (ticks of cooking so far) and what (the 
 
 CARD, PREP, OUT, FUEL = 0, range(1, 7), range(7, 13), 13  # which slot is for what
 MELT = (None, range(0, 3), range(3, 6), 6)  # and in a furnace or a kiln
+PREPARE = 4  # seconds the counter takes for something
 BURN = 40 * 20  # a piece of coal or charcoal cooks for 40 seconds
 STEP = 5  # ticks between looks at what's on
 FUELS = ('coal', 'charcoal')
@@ -18,19 +19,14 @@ FUELS = ('coal', 'charcoal')
 
 def layout(card, fuel):
     """Its window, for blocks.define: the card, the ingredients, an arrow and the dishes; under them the fuel and the
-    dial, or a button.
+    dial, if it has them.
     """
     return [
         {'slots': 1, 'only': '^recipe_', 'big': True, 'ghost': card},
         {'slots': 6, 'cols': 3, 'only': f'^(?!recipe_|({"|".join(FUELS)})$)'},
         'arrow',
         {'slots': 6, 'cols': 3, 'out': True},
-        'row',
-        *(
-            [{'slots': 1, 'only': f'^({"|".join(FUELS)})$', 'ghost': 'coal', 'meter': True}, 'dial']
-            if fuel
-            else [{'act': 'Make'}]
-        ),
+        *(['row', {'slots': 1, 'only': f'^({"|".join(FUELS)})$', 'ghost': 'coal', 'meter': True}, 'dial'] if fuel else []),
     ]
 
 
@@ -156,14 +152,20 @@ class Kitchen:
             return 'Ingredients missing' if card is not None else 'Not enough in it'
         if self.made(r, slots, c) is None:
             return 'Take out what\'s done first'
-        if 'on' in c and self.burns(c, r) and j['fuel'] <= 0 and not slots[fuel]:
+        if self.burns(c, r) and j['fuel'] <= 0 and not slots[fuel]:
             return 'No fuel'
 
     def burns(self, c, r):
         """How many ticks of this a piece of fuel is good for (0: it takes none)."""
+        if c.get('auto'):
+            return 0
         if not c.get('melts'):
             return BURN
         return r['time'] * 20 if any(it == 'fuel' for it, _ in r['in']) else 0
+
+    def takes(self, r):
+        """How many ticks one of these takes."""
+        return (r.get('time') or PREPARE) * 20
 
     def what(self, c, slots, r=None):
         """What it's set to make: when that changes, it begins again."""
@@ -185,55 +187,49 @@ class Kitchen:
         if r and c.get('melts'):
             name, n = r['out']
             of = self.room.registry.items[name]['display'] + (f' ×{n}' if n > 1 else '')
-        if 'on' not in c:
-            why = self.trouble(c, slots, None)
-            note.update(text=why or 'Ready', light='' if why else 'green', act=not why)
+        j = self.job(at, slots)
+        burn = (r and self.burns(c, r)) or BURN
+        if not c.get('auto'):
+            note['dial'] = j['on']
+        note.update(meter=round(min(1, max(0, j['fuel']) / burn), 2))
+        if j['on'] and r:
+            note.update(
+                text=f'{of or ("Making" if c.get("auto") else "Cooking")}: {max(1, -(-(self.takes(r) - j["done"]) // 20))} s',
+                light='yellow',
+                bar=round(j['done'] / self.takes(r), 2),
+            )
         else:
-            j = self.job(at, slots)
-            burn = (r and self.burns(c, r)) or BURN
-            note.update(dial=j['on'], meter=round(min(1, max(0, j['fuel']) / burn), 2))
-            if j['on'] and r:
-                note.update(
-                    text=f'{of or "Cooking"}: {max(1, -(-(r["time"] * 20 - j["done"]) // 20))} s',
-                    light='yellow',
-                    bar=round(j['done'] / (r['time'] * 20), 2),
-                )
-            else:
-                why = self.trouble(c, slots, j)
-                done = why and r and any(slots[i] and slots[i]['item'] == r['out'][0] for i in out)
-                if c.get('melts') and why == 'Nothing in it' and any(slots[i] for i in out):
-                    done = True
-                ready = f'Ready to make {of}: turn the dial' if of else 'Ready'
-                note.update(text='Done' if done else why or ready, light='' if why and not done else 'green')
+            why = self.trouble(c, slots, j)
+            done = why and r and any(slots[i] and slots[i]['item'] == r['out'][0] for i in out)
+            if c.get('melts') and why == 'Nothing in it' and any(slots[i] for i in out):
+                done = True
+            ready = f'Ready to make {of}: turn the dial' if of else 'Ready'
+            note.update(text='Done' if done else why or ready, light='' if why and not done else 'green')
         self.room.set_box(at, note=note)
 
     def changed(self, at):
         """Someone opened it, or moved something in it."""
-        if not self.cooker(at):
-            return
-        slots = self.slots(at)
-        if 'on' in self.cooker(at):
-            j = self.job(at, slots)
-            what = self.what(self.cooker(at), slots)
-            if what != j['what']:
-                j['what'], j['done'] = what, 0
-        self.show(at, slots)
-
-    def turn(self, p, at):
-        """The dial, or the counter's button."""
         c = self.cooker(at)
         if not c:
             return
         slots = self.slots(at)
-        if 'on' in c:
-            j = self.job(at, slots)
-            if not j['on'] and self.trouble(c, slots, j):
-                self.show(at, slots)
-                return
+        j = self.job(at, slots)
+        what = self.what(c, slots)
+        if what != j['what']:
+            j['what'], j['done'] = what, 0
+        if c.get('auto') and not j['on'] and not self.trouble(c, slots, j):
+            self.switch(at, c, j, True)
+        self.show(at, slots)
+
+    def turn(self, p, at):
+        """The dial."""
+        c = self.cooker(at)
+        if not c or c.get('auto'):
+            return
+        slots = self.slots(at)
+        j = self.job(at, slots)
+        if j['on'] or not self.trouble(c, slots, j):
             self.switch(at, c, j, not j['on'])
-        elif not self.trouble(c, slots, None):
-            slots = self.made(self.recipe(slots, c), slots, c)
-            self.room.set_box(at, slots=slots)
         self.show(at, slots)
         self.room.dirty = True
 
@@ -280,7 +276,7 @@ class Kitchen:
                 j['fuel'] -= STEP
             j['done'] += STEP
             self.room.dirty = True
-            if j['done'] >= r['time'] * 20:
+            if j['done'] >= self.takes(r):
                 j['done'] = 0
                 new = slots = self.made(r, slots, c)
                 if self.trouble(c, slots, j):

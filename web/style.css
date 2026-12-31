@@ -85,11 +85,17 @@ input { font: inherit; width: 180px; }
 .small { font-size: 13px; }
 .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 
-/* slots, crafting and what the pointer is holding */
+/* slots, the grid and what the pointer is holding */
 .grid { display: grid; }
 .inv-h { margin: 12px 0 6px; }
 .inv-h:first-child { margin-top: 0; }
 .craftRow { display: flex; align-items: center; gap: 12px; }
+/* the inventory: what they wear, and beside it the small grid over the backpack */
+.invCard:not(.boxed) .invTop { display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto 1fr; }
+.invCard:not(.boxed) #equipWrap { grid-row: 1 / 3; }
+.invCard:not(.boxed) #craftWrap { display: grid; grid-template-columns: auto 1fr; column-gap: 22px; align-items: center; }
+.invCard:not(.boxed) #craftWrap .inv-h { grid-column: 1 / 3; }
+.invCard:not(.boxed) #craftNote { margin: 0; }
 .arrow { font-size: 26px; }
 #invScreen .slot { cursor: pointer; }
 #mainInv, #hotInv, #palette, #boxGrid { grid-template-columns: repeat(9, var(--slot)); }
@@ -233,7 +239,7 @@ input, .field input {
 }
 #debug { border: 0; border-radius: 0; padding: 8px 12px; margin: 3px; font: 14px/1.4 "Pixelify Sans", ui-monospace, monospace; }
 
-/* inventory and crafting */
+/* inventory and the grid */
 #invScreen .card { width: auto; max-width: none; gap: 26px; padding: 22px 26px; }
 .grid { gap: 5px; }
 #craftOut { width: 56px; height: 56px; border: 0; clip-path: none; }
@@ -265,7 +271,7 @@ input, .field input {
 .vnote { font-size: 14px; font-weight: 600; padding-top: 2px; }
 #debug { left: auto; right: 12px; top: 12px; }
 
-/* inventory: you (or the crafting table), the backpack, and the hotbar, each in its own panel */
+/* inventory: you (or the worktable), the backpack, and the hotbar, each in its own panel */
 #invScreen .card.invCard { display: flex; flex-direction: column; gap: 14px; width: auto; max-width: none; }
 .invTop { display: flex; gap: 14px; align-items: stretch; }
 .panel .inv-h { margin: 0 0 8px !important; }
@@ -437,22 +443,7 @@ input[type=range]:hover::-webkit-slider-thumb { background: #a5a3b5; }
 .rcard .rname { font: 600 15px/1.2 "Pixelify Sans", monospace; color: #fffaee; }
 .rcard .rnote { font-size: 11px; color: var(--muted, #aaa); text-align: right; }
 #recipeList .rnone { grid-column: 1/-1; color: var(--muted, #aaa); }
-.boxed .invTop > #stationWrap { align-self: stretch; align-items: stretch; padding: 14px 24px 18px; text-align: left; }
-#stationWrap { width: min(720px, 88vw); box-sizing: border-box; }
-#stationWrap .rtop { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 6px 0 10px; }
-#stationWrap .rtop input[type=search] { flex: 0 1 300px; margin: 4px 0; }
-#stationWrap .check {
-  display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--muted, #aaa); cursor: pointer;
-}
-#stationWrap .check input {
-  appearance: auto; -webkit-appearance: checkbox; accent-color: #e3b448; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0;
-  box-shadow: none;
-}
 .rbody .secs { font-size: 11px; opacity: 0.7; margin-left: 4px; white-space: nowrap; }
-#stationList {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; max-height: clamp(130px, calc(100vh - 480px), 400px); overflow-y: auto;
-  padding: 2px 6px 4px 2px;
-}
 .scard .rbody { flex-wrap: wrap; }
 .scard .ins { display: flex; gap: 4px; flex-wrap: wrap; }
 .scard .ins i {
@@ -465,11 +456,16 @@ input[type=range]:hover::-webkit-slider-thumb { background: #a5a3b5; }
 }
 .scard .ins i.short { box-shadow: inset 0 0 0 2px #c0503c; }
 .scard .ins i.short b { color: #ff9a88; }
-.scard .make { display: flex; gap: 6px; margin-left: auto; }
-.scard .make button { min-height: 30px; padding: 2px 10px; font-size: 13px; margin: 0; }
-.scard .make button:disabled { opacity: 0.4; filter: grayscale(1); cursor: not-allowed; }
-.scard .or { font-size: 11px; color: var(--muted, #aaa); margin: -2px 0; }
-.scard.cant { opacity: 0.62; }
+.rcard.layIt { cursor: pointer; }
+.rcard.layIt:hover, .rcard.layIt:focus-visible { box-shadow: 0 0 0 2px var(--gold); outline: 0; }
+.rcard.cant { opacity: 0.55; }
+#craftMade { position: relative; }
+#craftOut.making img { opacity: 0.35; }
+#craftPick { position: absolute; top: calc(100% + 8px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 7px; white-space: nowrap; font-size: 14px; }
+#craftPick.hidden { display: none; }
+#craftPick button { min-height: 0; width: 26px; height: 26px; padding: 0; margin: 0; font-size: 18px; line-height: 1; }
+#craftNote { margin: 14px 0 0; min-height: 18px; }
+.slot.lack { box-shadow: inset 0 0 0 2px #7c3a30; }
 .palHead { display: flex; align-items: center; gap: 12px; }
 .palHead input { margin: 0; min-height: 30px; font-size: 14px; flex: 0 1 240px; }
 #palette { grid-template-columns: repeat(auto-fill, var(--slot)) !important; width: auto !important; }
@@ -720,11 +716,30 @@ kbd {
 #lesson.tip { padding: 9px 16px; }
 #lesson.tip h3 { margin: 0; }
 #lesson.line {
-  left: 50%; top: 7px; transform: translateX(-50%); width: auto; max-width: 94vw; padding: 5px 14px; z-index: 40; animation: none;
+  left: 50%; top: 7px; transform: translateX(-50%); box-sizing: border-box; width: auto; max-width: 94vw; padding: 5px 14px; z-index: 40; animation: none;
 }
 #lesson.line { flex-wrap: wrap; }
+#lesson.line .lessonRow { width: 100%; }
 #lesson.line .lessonRow { min-height: 32px; }
 #lesson.line .lessonGift { flex-basis: 100%; margin: 0 0 4px; }
+#lesson.line p { margin: 0 0 6px; }
+#lesson.good .lessonText { font-size: 22px; }
+#lesson.good p { color: var(--text); font-size: 18px; }
+/* the tutorial's last page */
+#lessonEnd { position: fixed; inset: 0; z-index: 45; display: grid; place-items: center; padding: 16px; background: rgba(12, 11, 16, 0.55); overflow: auto; }
+#lessonEnd.hidden { display: none; }
+.endCard {
+  width: min(600px, 100%); box-sizing: border-box; padding: 34px 36px 32px; background: #36363e var(--ds) 0 0/48px 48px; color: var(--text); text-shadow: var(--shadow);
+  box-shadow: 0 0 0 3px var(--gold), 0 0 0 8px #0c0b10; text-align: center;
+}
+.endCard h2 { margin: 0 0 8px; font-size: 30px; line-height: 1.15; color: var(--gold); }
+.endLead { margin: 0; font-size: 17px; line-height: 1.35; }
+.endGift { display: flex; align-items: center; gap: 18px; margin-top: 24px; padding: 16px 18px; background: #1f1e25; box-shadow: var(--sunk); text-align: left; }
+.endGift img { width: 48px; height: 48px; image-rendering: pixelated; flex: none; }
+.endGift b { display: block; font-size: 18px; font-weight: 600; line-height: 1.25; color: var(--gold); }
+.endGift span { display: block; margin-top: 4px; font-size: 16px; line-height: 1.35; }
+.endButtons { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 26px; }
+.endButtons button { margin: 0; }
 #lessonArrow { position: fixed; left: 0; top: 0; z-index: 4; pointer-events: none; }
 #lessonArrow i {
   position: absolute;
@@ -748,7 +763,7 @@ kbd {
   position: absolute; top: -62px; left: 0; transform: translateX(-50%); white-space: nowrap; font-size: 15px; color: var(--text);
   text-shadow: 2px 2px 0 #000, -1px -1px 0 #000;
 }
-.taught { outline: 4px solid var(--gold); outline-offset: 4px; animation: taught 1s steps(2) infinite; }
+.taught { outline: 4px solid var(--gold); outline-offset: 0; animation: taught 1s steps(2) infinite; }
 @keyframes taught {
   50% { outline-color: #fff3c4; }
 }
@@ -1020,7 +1035,7 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
   display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 22px; padding: 6px 0 2px;
 }
 #boxGrid.laid .big .slot { width: calc(var(--slot)*1.3); height: calc(var(--slot)*1.3); }
-.slot img.ghost { opacity: 0.25; filter: grayscale(1); }
+.slot img.ghost { opacity: 0.4; }
 .boxRow { flex-basis: 100%; height: 0; }
 #boxGrid.laid .grid { position: relative; }
 .boxMeter {
@@ -1068,11 +1083,11 @@ input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer
 #boxNote button { font: inherit; }
 #invScreen .card.invCard.creative { width: min(1220px, calc(100vw - 72px)); height: min(660px, calc(100vh - 64px)); box-sizing: border-box; }
 
-/* a chest, a machine with slots or the crafting table: a window with its name across the top, like the computer's, its slots in the middle, and under
+/* a chest, a machine with slots or the worktable: a window with its name across the top, like the computer's, its slots in the middle, and under
 a line what you carry */
 body:has(#invScreen:not(.hidden)) #hotbar { visibility: hidden; }
 #boxHead { display: none; }
-.invCard.boxed .inv-tabs, .invCard.boxed .hot .inv-h, .invCard.boxed #packTitle, .invCard.boxed #packEmpty { display: none; }
+.invCard:not(.creative) .inv-tabs, .invCard.boxed #craftWrap .inv-h, .invCard.boxed .hot .inv-h, .invCard.boxed #packTitle, .invCard.boxed #packEmpty { display: none; }
 #invScreen .card.invCard.boxed { padding: 0 0 20px; gap: 0; width: max-content; min-width: calc(9*var(--slot) + 16px + 88px); }
 .boxed #boxHead {
   display: flex; align-items: center; gap: 12px; background: rgba(0, 0, 0, 0.35); box-shadow: inset 0 -2px 0 rgba(227, 180, 72, 0.45);

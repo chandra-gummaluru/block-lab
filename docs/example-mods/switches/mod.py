@@ -79,7 +79,7 @@ def setup(api):
             **lamp(on),
         )
 
-    # ----- crafting -----
+    # ----- recipes -----
     api.recipes.add(('lever', 1), shape=['s', 'c'], key={'s': 'stick', 'c': 'cobblestone'})
     api.recipes.add(('wire', 8), shapeless=['coal', 'iron_ingot'])
     api.recipes.add(('lamp', 2), shape=['g', 'c', 'g'], key={'g': 'glass', 'c': 'coal'})

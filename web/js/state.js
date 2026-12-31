@@ -34,7 +34,7 @@ export const G = {
   /** The chest or machine that's open: what's in it. */
   box: null,
   boxName: null,
-  /** What's in the crafting squares, and how many they are across. */
+  /** What's in the squares things are made on, and how many they are across. */
   craft: [],
   craftSize: 2,
 

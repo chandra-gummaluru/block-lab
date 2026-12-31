@@ -730,7 +730,7 @@ class CourseTest(unittest.TestCase):
         with mock.patch.object(Course, 'access', return_value=open_now):
             self.msg(owner, t='worldSet', world=wid, rules={'mode': 'creative'})
             self.assertEqual([m for m in ann['out'] if m.get('t') == 'rules'][-1]['mode'], 'creative')
-            # what can't be crafted, too, and back to what the world itself says
+            # what can't be made, too, and back to what the world itself says
             for items, now in ((['torch', 'no such "thing"'], ['torch']), (None, [])):
                 self.msg(owner, t='worldSet', world=wid, rules={'uncraftable': items})
                 heard = [m for m in ann['out'] if m.get('t') == 'clock'][-1]

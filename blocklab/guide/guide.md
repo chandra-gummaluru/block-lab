@@ -29,11 +29,11 @@ A day and a night together last about ten minutes, though some worlds run more s
 ![Eight jobs to finish before dark](firstday.png)
 
 1. **Gather wood.** Hit the trunk of a tree until it breaks into logs. Ten or so will see you through the day.
-2. **Put down your crafting table.** You start with one. Place it where you mean to spend the night, so that you aren't walking back and forth.
+2. **Put down your worktable.** You start with one. Place it where you mean to spend the night, so that you aren't walking back and forth.
 3. **Make planks and sticks.** Turn most of the logs into planks, and a few of the planks into sticks for handles.
 4. **Make a wooden pickaxe,** and use it to dig out about twenty blocks of stone.
 5. **Make stone tools.** Start with a pickaxe and an axe. They work twice as fast as wooden ones and last twice as long, so you won't need the wooden pickaxe again.
-6. **Look for coal.** It shows as black specks in bare rock. With coal and sticks you can make torches.
+6. **Look for coal.** It shows as black specks in bare rock. With coal and sticks you can make torches, and a torch lights a campfire.
 7. **Find water, and something to eat.** Note where the nearest water is, and pick any berries you pass on the way.
 8. **Get under cover before dark.** Light a fire by the entrance, go inside, and close the gap behind you.
 
@@ -88,7 +88,7 @@ Any fresh water will keep you alive, but it isn't all safe. Rivers and lakes car
 |---|---|---|
 | ![Empty flask](i-flask_empty.png) | 15% | **By hand.** Right-click the water with nothing in your hand. One sip in five makes you sick. |
 | ![Dirty water](i-flask_dirty.png) | 35% | **From a flask, straight from the river.** It makes you sick about one time in three. |
-| ![Clean water](i-flask_clean.png) | 45% | **Boiled.** Always safe. Right-click a burning campfire with the full flask, or put it on a stove. |
+| ![Clean water](i-flask_clean.png) | 45% | **Boiled.** Always safe. Put the full flask on a campfire for six seconds, then take it off. |
 
 A flask takes three planks, and a campfire boils it in moments, so there is little reason to drink from a river once your first fire is lit. Before then, drinking from your hands is the safer of the two poor choices. You take in less water, but you are also less likely to fall ill.
 
@@ -102,16 +102,16 @@ A good fire does more for you than anything else you will build. It warms you, d
 
 ![A campfire that's burning, and one that's out](fire.png)
 
-A campfire is made from three sticks and a log. It is already burning when you put it down, with enough wood on it for 3 minutes. That won't last the night, so add more straight away.
+A campfire is made from three sticks and a log. It has enough wood on it for 3 minutes when you put it down, but it isn't burning yet, and you need a torch to light it. The wood won't last the night, so add more straight away.
 
 - **To feed it,** right-click it with logs, planks, sticks or coal in your hand. A log burns for 2 minutes and coal for 3. It holds 10 minutes' worth of fuel at a time, so a fire that you fill at sunset will last until morning.
-- **To cook on it,** right-click it with raw food in your hand while it is burning.
+- **To cook on it,** right-click it with raw food in your hand while it is burning. The food lies on the fire until it is done, and then you right-click again to take it off, with nothing in your hand that burns.
 - **To put it out,** right-click it with an empty hand. This saves the wood for later.
-- **To light it again,** right-click it with flint and steel.
+- **To light it,** right-click it with a torch, or with flint and steel.
 
 You can feel the heat of a fire from up to six blocks away, and it is stronger the closer you stand.
 
-Flint and steel takes an iron ingot and a piece of flint. Flint turns up in gravel, in about one block out of every seven, so you may have to dig for a while. Until you have both, look after the fire that you have. If it does go out, you will need another three sticks and a log to make a new one.
+Flint and steel takes an iron ingot and a piece of flint. Flint turns up in gravel, in about one block out of every seven, so you may have to dig for a while. It lights 64 fires. Until you have it, keep a torch by you.
 
 ## Torches
 
@@ -214,7 +214,9 @@ Nuts and roasted seeds never go bad. They aren't much of a meal, but it is worth
 
 ## Cooking
 
-You can cook meat, fish, potatoes, maize and eggs over a campfire, simply by holding them and right-clicking it. The most filling meals have several ingredients, and for those you need a kitchen: a counter to work on, a stove for soups and stews, and a brick oven for baking.
+You can cook meat, fish, potatoes, maize and eggs over a campfire. Hold one and right-click the fire to put it on, and right-click again to take it off when it is done. There is room for three things at once. Food takes about eight seconds and water six. Don't walk away and forget them: after half a minute more, food burns and water boils away. Burnt food fills you 5% and no more.
+
+The most filling meals have several ingredients, and for those you need a kitchen: a counter to work on, a stove for soups and stews, and a brick oven for baking.
 
 1. Make a recipe card at a carpenter's bench. Each one takes a single plank, and you can use it as often as you like.
 2. Right-click the counter, the stove or the oven, and put the card in its slot. It will show you which ingredients to add.
@@ -485,15 +487,15 @@ Take two pickaxes, a dozen torches, a full flask, some cooked food and a bandage
 
 The deeper caves wind, split and join up again, and one passage looks much like another. The simplest way to keep track is to put your torches only on the right-hand wall as you go in. When you want to come out, walk so that the torches are on your left, and they will lead you back to the entrance.
 
-## Crafting
+## Making Things
 
-Right-click a crafting table to use it. Arrange the ingredients on the grid in the shape of the recipe, and take the finished thing from the slot on the right.
+Press E and you will find a small grid for making things beside your clothes, two squares by two. It is enough for planks, sticks, torches, bandages and a worktable, which is four planks in a square. Most other things need the worktable itself, which has a grid of three by three. Right-click it to use it. Arrange the ingredients on the grid in the shape of the recipe, and take the finished thing from the slot on the right.
 
-You don't have to learn the recipes by heart. Press E and open the Recipes tab to see all of them, with a search box at the top. These are the ones that you will use first. Planks from any kind of tree will do. Plant fibre comes from breaking tall grass, about one time in three, and wool comes from sheep.
+You don't have to learn the recipes by heart. Press Recipes at the top of the worktable's window to see everything it makes, with a search box at the top. Pick one, and the grid shows you what goes in each square. These are the ones that you will use first. Planks from any kind of tree will do. Plant fibre comes from breaking tall grass, about one time in three, and wool comes from sheep.
 
 ![Planks, sticks and other basics](basics.png)
 
-Finer work is done at special workbenches. You don't need to arrange anything there. With the ingredients in your inventory, right-click the workbench and choose what you want to make.
+Finer work is done at special workbenches. Each has a grid like the worktable's, and makes its own kind of thing. Press Recipes at the top of its window and pick what you want: the grid then shows you, faintly, what goes in each square, and you click the squares to fill them in. The work takes a couple of seconds. Sometimes the same ingredients can make several things, as when an iron ingot can be a plate or two rods. The arrows under the result let you choose.
 
 | Workbench | What it makes |
 |---|---|
@@ -504,7 +506,7 @@ Finer work is done at special workbenches. You don't need to arrange anything th
 | Quern | flour from grain |
 | Dye vat | dyed wool and other colours |
 
-The workbenches themselves are made on the crafting table. The carpenter's bench is a good one to begin with, since beds, chests and doors all come from it.
+The workbenches themselves are made on the worktable. The carpenter's bench is a good one to begin with, since beds, chests and doors all come from it.
 
 ![The furnace, the kiln and the workbenches](stations.png)
 
@@ -544,7 +546,7 @@ Some metals are made by melting others together:
 
 To make your first iron tool, dig out some iron ore with a stone pickaxe, melt it into ingots in a furnace, and take the ingots to an anvil along with 2 sticks for the handle.
 
-Your first iron will not go far, so think about how you spend it. Use one ingot for flint and steel, so that you can always light a fire again. Seven more make the anvil, which you need for everything else. After that, three make a pickaxe that is good for 250 blocks, and a single ingot makes sixteen nails, which is eight doors.
+Your first iron will not go far, so think about how you spend it. Use one ingot for flint and steel, so that you can light a fire without a torch. Seven more make the anvil, which you need for everything else. After that, three make a pickaxe that is good for 250 blocks, and a single ingot makes sixteen nails, which is eight doors.
 
 ## Wood
 
@@ -585,10 +587,9 @@ Stop for the night earlier than you would at home, while the sun is still above 
 | Left mouse button | hit, dig |
 | Right mouse button | use, put down, eat, drink |
 | 1 to 9, or the wheel | choose what's in your hand |
-| E | inventory, clothes and recipes |
+| E | inventory, clothes and a small grid to make things |
 | Q | drop what you're holding |
 | N | name what you're looking at |
-| B | read the book you have with you |
 | T | talk to the others in your world |
 | F3 | where you are |
 | Esc | pause |

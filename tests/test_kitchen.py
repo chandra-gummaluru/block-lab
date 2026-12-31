@@ -117,11 +117,11 @@ class KitchenTest(unittest.TestCase):
 
     def test_counter(self):
         self.place('kitchen_counter', card='dough', flour=7, flask_clean=1)
-        self.assertTrue(self.note()['act'])
-        self.send('boxTurn')
+        self.assertIn('Making', self.note()['text'], 'it gets on with it by itself')
+        self.assertEqual(self.out(), {})
+        self.seconds(4.5)
         self.assertEqual(self.out(), {'dough': 1, 'flask_empty': 1})
-        self.assertFalse(self.note()['act'])
-        self.send('boxTurn')
+        self.seconds(9)
         self.assertEqual(self.out(), {'dough': 1, 'flask_empty': 1})
         self.assertEqual(self.slots()[1]['count'], 4)
         self.fill('vegetable_soup')
@@ -180,6 +180,18 @@ class FireTest(KitchenTest):
         self.assertEqual((self.name(), stage()), ('campfire', 1))
         self.seconds(70)
         self.assertEqual((self.name(), stage()), ('campfire_out', 1))
+
+    def test_a_new_one_has_to_be_lit(self):
+        self.r.world.set_block(3, 44, 3, self.r.registry.B['stone'])
+        self.assertEqual(self.r.registry.items['campfire']['block'], self.r.registry.B['campfire_out'])
+        self.r.world.set_block(*AT, self.r.registry.B['campfire_out'])
+        self.seconds(300)
+        self.assertEqual(self.name(), 'campfire_out')
+        self.assertTrue(self.do('light'))
+        self.seconds(170)
+        self.assertEqual(self.name(), 'campfire')
+        self.seconds(12)
+        self.assertEqual(self.name(), 'campfire_out')
 
     def test_it_burns_wood(self):
         self.r.world.set_block(3, 44, 3, self.r.registry.B['stone'])
@@ -240,6 +252,45 @@ class FireTest(KitchenTest):
             [True, True, True, False],
             'up as long as anybody has it open',
         )
+
+    def on_it(self):
+        return [s and s['item'] for s in self.r.world.boxes.get('3,45,3') or [None] * 3]
+
+    def test_cooking(self):
+        self.r.world.set_block(3, 44, 3, self.r.registry.B['stone'])
+        self.r.world.set_block(*AT, self.r.registry.B['campfire'])
+        self.assertTrue(self.do('cook', item='raw_meat'))
+        self.assertTrue(self.do('cook', item='flask_dirty'))
+        self.assertFalse(self.do('cook', item='stone'))
+        self.assertEqual(self.on_it(), ['raw_meat', 'flask_dirty', None])
+        self.seconds(7)
+        self.assertEqual(self.on_it(), ['raw_meat', 'flask_clean', None], 'water is quicker')
+        self.seconds(2)
+        self.assertEqual(self.on_it(), ['cooked_meat', 'flask_clean', None])
+        self.got.clear()
+        self.assertTrue(self.do('take'))
+        self.assertEqual(next(m for m in self.got if m['t'] == 'fire')['item'], 'flask_clean')
+        self.seconds(32)
+        self.assertEqual(self.on_it(), ['burnt_food', None, None], 'nobody took it off')
+        self.do('take')
+        self.assertFalse(self.do('take'), 'nothing left on it')
+        # water boils away, and a flask is a flask still
+        self.do('cook', item='flask_salt')
+        self.seconds(40)
+        self.assertEqual(self.on_it(), ['flask_empty', None, None])
+        self.seconds(40)
+        self.assertEqual(self.on_it(), ['flask_empty', None, None])
+        # only so much room; and out, it cooks nothing
+        self.do('cook', item='potato')
+        self.do('cook', item='potato')
+        self.assertFalse(self.do('cook', item='potato'))
+        self.do('out')
+        self.assertFalse(self.do('cook', item='potato'))
+        self.seconds(20)
+        self.assertEqual(self.on_it(), ['flask_empty', 'potato', 'potato'])
+        self.r.handle(self.p, {'t': 'set', 'list': [[*AT, 'air', 0]]})
+        self.assertEqual(len(next(m for m in self.got if m.get('t') == 'spill')['slots']), 3)
+        self.assertNotIn('3,45,3', self.r.world.boxes)
 
 
 class FurnaceTest(unittest.TestCase):

@@ -1088,7 +1088,7 @@ async D => {
     c.getContext('2d').drawImage(im, 0, 0);
     guide(name, { c });
   }
-  /** Recipes on the crafting table's grid, straight from the game's list: [what it makes, its name here]. */
+  /** Recipes on the worktable's grid, straight from the game's list: [what it makes, its name here]. */
   async function recipes(file, list, cols = 2) {
     const cw = 484 / cols;
     const rh = 86;
@@ -1146,7 +1146,7 @@ async D => {
   await recipes('basics', [
     ['planks', 'planks'],
     ['stick', 'sticks'],
-    ['crafting_table', 'crafting table'],
+    ['crafting_table', 'worktable'],
     ['torch', 'torches'],
     ['campfire', 'campfire'],
     ['flint_and_steel', 'flint and steel'],
@@ -1833,7 +1833,7 @@ async D => {
         ['battery', 7.5, 51.8, -27.5],
         ['chest of coal and cable', 7.6, 51, -25.5],
         ['furnaces', 7.6, 51, -23.5],
-        ['anvil and crafting table', 6.9, 51, -20.5],
+        ['anvil and worktable', 6.9, 51, -20.5],
         ['chest for what you make', 5, 51, -20.5],
         ['ladder', 2.5, 51.5, -20.5],
         ['house tank', -7.6, 51.5, -25.5],

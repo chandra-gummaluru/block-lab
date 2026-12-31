@@ -111,7 +111,7 @@
 <div id="invScreen" class="screen hidden">
   <div class="card invCard" id="invCard">
     <div id="boxHead"><h2 id="boxTitle">Chest</h2><button id="boxRecipes" type="button" aria-pressed="false">Recipes</button><button id="boxClose" type="button" class="modWindowX" title="Close (Esc)" aria-label="Close">×</button></div>
-    <div class="guide-tabs inv-tabs" role="tablist"><button class="gtab" data-inv="items" aria-pressed="true">Inventory</button><button class="gtab" data-inv="recipes" aria-pressed="false">Recipes</button></div>
+    <div class="guide-tabs inv-tabs" role="tablist"><button class="gtab" data-inv="items" aria-pressed="true">Inventory</button></div>
     <div class="invTop">
       <div id="equipWrap" class="panel">
         <div class="inv-h">You</div>
@@ -139,17 +139,16 @@
         </div>
       </div>
       <div id="boxWrap" class="panel hidden"><div class="grid" id="boxGrid"></div><p class="small" id="boxNote"></p></div>
-      <div id="stationWrap" class="panel hidden">
-        <div class="rtop"><input id="stationSearch" type="search" placeholder="Search" aria-label="Search what this makes" autocomplete="off">
-          <label class="check"><input type="checkbox" id="stationCan"> Only what I can make now</label></div>
-        <div id="stationList"></div>
-      </div>
       <div id="craftWrap" class="panel">
-        <div class="craftRow"><div class="grid" id="craftGrid"></div><div class="arrow">→</div><div class="slot" id="craftOut" data-c="out"></div></div></div>
+        <div class="inv-h">Make</div>
+        <div class="craftRow"><div class="grid" id="craftGrid"></div><div class="boxArrow"><i id="craftBar"></i></div>
+          <div id="craftMade"><div class="slot" id="craftOut" data-c="out"></div>
+            <div id="craftPick" class="hidden"><button type="button" id="pickLast" aria-label="The one before">‹</button><span id="pickOf"></span><button type="button" id="pickNext" aria-label="The next one">›</button></div></div></div>
+        <p class="small" id="craftNote"></p></div>
       <div id="packWrap" class="panel pack">
         <div class="inv-h" id="packTitle">Backpack</div>
         <div class="grid" id="mainInv"></div>
-        <p id="packEmpty" class="small">No backpack. Craft a fibre pouch (9 slots) or a backpack (27 slots) at a crafting table and wear it on your back.</p>
+        <p id="packEmpty" class="small">No backpack. Make a fibre pouch (9 slots) or a backpack (27 slots) at a worktable and wear it on your back.</p>
       </div>
     </div>
     <div id="paletteWrap" class="panel"><div class="inv-h palHead"><span id="palTitle">All items</span> <input id="palSearch" type="search" placeholder="Search items" aria-label="Search items" autocomplete="off"></div><div class="grid" id="palette"></div></div>

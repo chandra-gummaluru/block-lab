@@ -90,6 +90,26 @@ class BuiltIn(unittest.TestCase):
             for i in wants:
                 self.assertTrue(i in reg.items or i in tags, (i, r['out']))
 
+    def test_every_bench_recipe_has_a_shape(self):
+        """A grid of three by three, with as many of each thing in it as the recipe says; and nothing's shape is another's,
+        but for what's made of one plank, one ingot or one rod.
+        """
+        from collections import Counter
+
+        from blocklab.benches import BENCHES
+
+        shapes = {}
+        for r in self.new().registry.recipes:
+            if r.get('station') not in BENCHES:
+                continue
+            rows = r['pattern']
+            self.assertTrue(len(rows) <= 3 and all(len(row) <= 3 for row in rows), r)
+            self.assertEqual(Counter(x for row in rows for x in row if x), Counter(dict(map(tuple, r['in']))), r)
+            shapes.setdefault((r['station'], str(rows)), set()).add(r['out'][0])
+        for (_, rows), outs in shapes.items():
+            if len(outs) > 1:
+                self.assertRegex(rows, r"^\[\['(planks|\w+_ingot|\w+_rod)'\]\]$")
+
     def test_worlds_from_before(self):
         """They asked for each of these by name."""
         self.new()

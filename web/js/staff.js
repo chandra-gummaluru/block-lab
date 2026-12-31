@@ -291,8 +291,7 @@ const pictures = () =>
         '...oooo... ..o....o.. ..o....o.. ..o....o.. ...oooo... .oooooooo. o........o o........o o........o oooooooooo',
       settings:
         '...oooo... .ooo..ooo. .o......o. oo..oo..oo o..o..o..o o..o..o..o oo..oo..oo .o......o. .ooo..ooo. ...oooo...',
-      done:
-        '.......... .........o ........oo .......oo. oo....oo.. .oo..oo... ..oooo.... ...oo..... .......... ..........',
+      done: '.......... .........o ........oo .......oo. oo....oo.. .oo..oo... ..oooo.... ...oo..... .......... ..........',
       pending:
         '...oooo... .oo....oo. .o..o...o. o...o....o o...o....o o...oooo.o o........o .o......o. .oo....oo. ...oooo...',
       out: 'ooooooo... o.....o... o......o.. o......oo. o...oooooo o...oooooo o......oo. o......o.. o.....o... ooooooo...',
@@ -605,8 +604,12 @@ function groupsTab(w) {
   members.dataset.key = 'new members';
   const add = () => {
     const g = id.value.trim();
-    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/.test(g)) return toast('Give the group a name of letters and digits, like g01.');
-    const lines = members.value.split(/[\n,;]/).map(x => x.trim()).filter(Boolean);
+    if (!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,39}$/.test(g))
+      return toast('Give the group a name of letters and digits, like g01.');
+    const lines = members.value
+      .split(/[\n,;]/)
+      .map(x => x.trim())
+      .filter(Boolean);
     if (!lines.length) return toast('Write at least one student.');
     const emails = [];
     for (const x of lines) {
@@ -614,7 +617,10 @@ function groupsTab(w) {
       const named = (everyone || []).filter(s => (s.name || '').toLowerCase() === x.toLowerCase());
       if (/^\S+@\S+\.\S+$/.test(x)) emails.push(x);
       else if (named.length === 1) emails.push(named[0].email);
-      else return toast(`${x} isn't ${named.length ? 'the name of only one student' : 'a student here'}. Use their email.`);
+      else
+        return toast(
+          `${x} isn't ${named.length ? 'the name of only one student' : 'a student here'}. Use their email.`,
+        );
     }
     send({ t: 'groupsUpload', world: w.id, data: { [g]: emails } });
     V.newGroup = null;
@@ -690,7 +696,9 @@ function groupsTab(w) {
                 )
               : null,
           ),
-          note('A groups file has every group and its students: {"g01": ["ann@school.edu", "bob@school.edu"], "g02": ["cat@school.edu"]}'),
+          note(
+            'A groups file has every group and its students: {"g01": ["ann@school.edu", "bob@school.edu"], "g02": ["cat@school.edu"]}',
+          ),
         );
   return [
     el('div', { className: 'tools cform' }, search('Search by group, section, name or email', list)),
@@ -1378,7 +1386,7 @@ function permissionsTab(w, d) {
     back.hidden = !r.uncraftable;
     crafting.replaceChildren(
       box(
-        "Can't be crafted",
+        "Can't be made",
         note('Players can still find these or be given them. It counts for staff too.'),
         craftPicker(
           r.uncraftable || w.uncraftable,
@@ -1534,12 +1542,7 @@ function worldTab(w, d) {
     el(
       'div',
       { className: 'cols' },
-      el(
-        'div',
-        {},
-        about,
-        template,
-      ),
+      el('div', {}, about, template),
       el(
         'div',
         {},
@@ -1549,11 +1552,7 @@ function worldTab(w, d) {
           ...has.map(m =>
             modRow(
               m,
-              sure(
-                'Remove',
-                () => send({ t: 'worldMods', world: w.id, off: [m.id] }),
-                'Remove it, and what it added?',
-              ),
+              sure('Remove', () => send({ t: 'worldMods', world: w.id, off: [m.id] }), 'Remove it, and what it added?'),
             ),
           ),
           el(

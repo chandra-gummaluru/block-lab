@@ -654,7 +654,7 @@ def build(site):
     s.solid.update((x, y, -28) for x in range(5, 9) for y in (50, 51, 52))
     s.room.mods.mods['power'].data['mains'] = True
     # at the other end, past the ladder, where things are made: two furnaces under a chimney breast, a chest for ore
-    # and coal, wood for charcoal, and along the wall the anvil, the crafting table and another chest
+    # and coal, wood for charcoal, and along the wall the anvil, the worktable and another chest
     for z in (-25, -24, -23):
         for y in (50, 51, 52):
             s.set(8, y, z, 'stone_bricks')

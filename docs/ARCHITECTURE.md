@@ -3,7 +3,7 @@
 ```
 Browser (web/)                                  Python server (blocklab/)
   draws the world, moves the player,  <------>    owns the world: generates chunks, runs block
-  inventory, crafting, survival, menus  WebSocket rules, time, weather, commands, mods, saving
+  inventory, making, survival, menus    WebSocket rules, time, weather, commands, mods, saving
 ```
 
 The server sends the block, item and recipe definitions when a player joins a world, then the chunks around them.
@@ -30,7 +30,8 @@ land.py        landscapes laid over the ordinary terrain (the world setting 'lan
 rules.py       built-in block rules: water, falling sand, plants needing ground, grass spreading, berries
 wildlife.py    the animals, the same ones for everybody in a shared world
 seasons.py     the time of year: the weather it makes likelier, and which animals are about
-fires.py       campfires burn wood               kitchen.py   counter, stove and oven
+fires.py       campfires, cooking on them             kitchen.py   counter, stove and oven
+benches.py     how things are laid out on a workbench's grid
 plates.py      pressure plates and doors         veins.py     ore grows back
 maps.py        maps on the wall                  books.py     books, and /give
 

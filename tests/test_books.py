@@ -12,6 +12,7 @@ import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from blocklab.books import guide_alone
 from blocklab.course import Course, CourseError, clean_books, setup
 from blocklab.room import Room
 from blocklab.server import Server, ROOT
@@ -111,11 +112,17 @@ class BooksTest(unittest.TestCase):
     def got(self, conn):
         return [m['item'].removeprefix('book.').removeprefix(f'{MANUAL}.') for m in conn['out'] if m.get('t') == 'give']
 
+    def test_the_guide_after_the_tutorial(self):
+        d = guide_alone()
+        self.assertEqual(d['item']['read'], [d['book']['book'], None])
+        self.assertTrue(d['book']['text'].startswith('# Survival Guide'))
+        self.assertTrue(all(p.startswith('data:') for p in d['book']['pictures'].values()))
+
     def test_what_nobody_has_been_given_is_never_sent(self):
         self.gives((-5, 'lab1'), (-1, 'lab2'), (90, 'lab3'))
         ann = self.student('ann')
         self.assertEqual(self.got(ann), ['lab1', 'lab2'])
-        self.assertIn('You have a new book, Lab 2: Collecting Water. Press B to read it.', self.chats(ann))
+        self.assertIn('You have a new book, Lab 2: Collecting Water. Hold it in your hand and click to read it.', self.chats(ann))
         got = self.read(ann, book=MANUAL, chapter='lab2')
         self.assertEqual((got['chapter'], got['text'][:7]), ('lab2', '# Lab 2'))
         self.assertEqual([c['id'] for c in got['chapters']], ['lab2'])
@@ -148,7 +155,7 @@ class BooksTest(unittest.TestCase):
     def test_on_its_date_by_section_and_once(self):
         ann, bob, cat = map(self.student, ('ann', 'bob', 'cat'))
         self.assertEqual([self.got(x) for x in (ann, bob, cat)], [[]] * 3)
-        self.assertEqual(self.read(ann, key=True)['message'], 'You don\'t have a book with you.')
+        self.assertEqual(self.read(ann)['message'], 'There are no books here yet.')
         for x in (ann, bob, cat):
             x['out'].clear()
         # while they play
@@ -378,7 +385,7 @@ class BooksTest(unittest.TestCase):
         # on your own you can give yourself things too
         r.handle(p, {'t': 'chat', 'text': '/give me iron ingot 3'})
         self.assertEqual([m for m in out if m.get('t') == 'give'][-1]['item'], 'iron_ingot')
-        r.handle(p, {'t': 'book?', 'key': True})
+        r.handle(p, {'t': 'book?'})
         got = [m for m in out if m.get('t') == 'book'][-1]
         self.assertEqual(
             (got['title'], got['text'][:16], len(got['pictures'])),

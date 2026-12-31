@@ -162,7 +162,7 @@ class TestContent(unittest.TestCase):
         self.assertEqual((bronze['station'], bronze['out'][1], bronze['time'] > 0), ('furnace', 4, True))
         self.assertTrue(any(x.get('station') == 'anvil' and x['out'][0] == 'iron_pickaxe' for x in r.recipes))
         self.assertFalse(
-            any(x.get('pattern') and x['out'][0] == 'iron_pickaxe' for x in r.recipes), 'iron tools are forged now'
+            any('station' not in x and x['out'][0] == 'iron_pickaxe' for x in r.recipes), 'iron tools are forged now'
         )
 
     def test_furniture(self):
@@ -284,10 +284,10 @@ class TestContent(unittest.TestCase):
         self.assertEqual(shaped['glass_pane'], 'pane')
         self.assertFalse(r.opaque[r.B['oak_slab']])
         self.assertTrue(r.solid[r.B['oak_slab']])
-        # glass and iron are made in the furnace now, not on the crafting grid
+        # glass and iron are made in the furnace now, not on the worktable's grid
         self.assertIsNone(r.match_recipe(['sand', 'coal'] + [None] * 7, 3))
         self.assertTrue(any(x.get('station') == 'furnace' and x['out'][0] == 'glass' for x in r.recipes))
-        # any planks work where the crafting table asks for planks; a log makes its own planks
+        # any planks work where the worktable asks for planks; a log makes its own planks
         self.assertEqual(
             r.match_recipe(['cherry_planks', None, None, 'walnut_planks', None, None, None, None, None], 3)['out'][0],
             'stick',

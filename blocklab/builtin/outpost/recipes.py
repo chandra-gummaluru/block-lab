@@ -1,4 +1,4 @@
-"""How to make the things here at a crafting table. In the labs' story the plane brought them, and nobody can make more: they're
+"""How to make the things here at a worktable. In the labs' story the plane brought them, and nobody can make more: they're
 in that world's setting `uncraftable`.
 """
 
