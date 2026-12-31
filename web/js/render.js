@@ -132,7 +132,7 @@ export function addSway(mat, body, lamps = true) {
         '#include <begin_vertex>',
         `#include <begin_vertex>
       ${wind ? SEASON_MOVE : ICE_MOVE} vBright = look.w;
-      if (sway < 0.0) vMapUv.x -= fract(uTime * 1.1) * ${FLOW};   // water running through a pipe: its picture repeats every half tile, and moves along
+      if (sway < 0.0) vMapUv.x -= fract(uTime * (sway < -1.5 ? 3.0 : 1.1)) * ${FLOW};   // water running through a pipe, or (three times a second) a conveyor belt: its picture repeats every half tile, and moves along
       if (sway > 0.0) {
         vec3 wp = (modelMatrix * vec4(transformed, 1.0)).xyz;
         ${

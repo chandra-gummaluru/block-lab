@@ -18,7 +18,9 @@ With circuits, motors and lifts read wires, and the speed gauge, call buttons an
 
 import math
 import re
+import belts
 import looks
+import piston
 from blocklab import kit
 import builds
 
@@ -662,17 +664,7 @@ def setup(api):
     # ===================== wires =====================
     def wires(p):
         """What a wire is telling the block at p: a number, or None with no wire touching it."""
-        s, b = (board.sim, board.built) if board else (None, None)
-        if not s or not b:
-            return None
-        nets = [b['wire_net'][q] for q in ((p[0] + d[0], p[1] + d[1], p[2] + d[2]) for d in SIX) if q in b['wire_net']]
-        nets += [
-            b['cross_net'][at]
-            for at in (((p[0] + d[0], p[1], p[2] + d[2]), 'ew' if d[0] else 'ns') for d in SIX if not d[1])
-            if at in b['cross_net']
-        ]
-        # only wires: a speed gauge beside a motor isn't steering it
-        return max(s.read(n)[0] for n in nets) if nets else None
+        return board.wire_at(p) if board else None
 
     def motor_dir(p):
         v = wires(p)
@@ -1485,6 +1477,9 @@ def setup(api):
             return motor_dir(c['pos']) != 0 and at('wheel', c['pos']) is not None
 
         cat.specs['machines:motor']['lit'] = motor_lit
+
+    belts.setup(api, board, wires, loaded)
+    piston.setup(api, board, wires, loaded)
 
     # ===================== running =====================
     @api.on('tick')

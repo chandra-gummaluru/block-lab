@@ -122,6 +122,7 @@ class BlockDef:
             'only',
             'hung',
             'half',
+            'runs',
         ):
             if self.extra.get(k) not in (None, False):
                 o[k] = self.extra[k]

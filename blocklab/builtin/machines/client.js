@@ -565,5 +565,11 @@ export default function setup(api) {
     return false;
   });
 
+  // a piston pushes whoever is in its way
+  api.net.on('shoved', d => {
+    d.forEach((v, k) => v && M.moveAxis(M.player, k, v * 1.02));
+    M.player.fallPeak = null;
+  });
+
   api.net.send('hello');
 }

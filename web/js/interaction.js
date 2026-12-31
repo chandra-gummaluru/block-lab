@@ -37,12 +37,14 @@ import {
 
 import { CRACKS, camera, crack, crackMat, dayU, highlight, scene, shaderTime, solidMat } from './render.js';
 import { splash } from './weather.js';
-import { send } from './net.js';
-import { EYE, player } from './player.js';
+import { net, send } from './net.js';
+import { EYE, eyeUp, player } from './player.js';
 import { animals, attackAnimal, feedAnimal, rayBox } from './animals.js';
-import { addItem, canAdd, consumeSelected, selectSlot, stackMax, torchesBurn } from './inventory.js';
+import { addItem, consumeSelected, roomFor, selectSlot, stackMax, takeIn, torchesBurn } from './inventory.js';
 import { icon } from './icons.js';
 import { bodyGeometry } from './bodies.js';
+import { bow, slack } from './bow.js';
+import { petOf } from './pets.js';
 import { openInventory, toast } from './ui.js';
 import { emit, logError } from './scripting.js';
 import { breakFitting, useFitting } from './fittings.js';
@@ -232,9 +234,11 @@ function breakBlock(x, y, z) {
     setCause('script');
   }
   const twice = SHAPE[id] === 1 && breakMeta === 2; // a double slab is two slabs
+  // (tired soil gives half: farm.py)
+  const poor = b.crop === undefined && /_crop_3$/.test(b.name) && /_poor/.test(BLOCKS[getBlock(x, y - 1, z)].name);
   if (G.mode === 'survival' && canHarvest(b))
     for (const [name, n] of b.empties && breakMeta ? [[b.empties, 1]] : dropsOf(b))
-      spawnDrop(name, twice ? n * 2 : n, x + 0.5, y + 0.4, z + 0.5);
+      spawnDrop(name, twice ? n * 2 : poor ? Math.ceil(n / 2) : n, x + 0.5, y + 0.4, z + 0.5);
   if (b.hardness > 0) wearTool();
   player.exhaustion += 0.005;
   player.noise = 2;
@@ -246,8 +250,49 @@ function intersectsEntity(e, x, y, z) {
   return p.x - e.hw < x + 1 && p.x + e.hw > x && p.y < y + 1 && p.y + e.h > y && p.z - e.hw < z + 1 && p.z + e.hw > z;
 }
 
+/** Somebody who's down, in front of you: a bandage gets them up. */
+function helpUp() {
+  const at = new THREE.Vector3();
+  for (const o of net.others.values()) {
+    if (!o.down) continue;
+    at.copy(o.group.position)
+      .setY(o.group.position.y + 0.3)
+      .sub(eye);
+    const far = at.length();
+    if (far > 4 || at.normalize().dot(lookDir) < 1 - 0.25 / Math.max(1, far)) continue;
+    mouse.right = false;
+    if (G.inv[G.selected]?.item !== 'bandage') {
+      toast(`${o.info.name} needs a bandage: three plant fibres`);
+      return true;
+    }
+    send({ t: 'help', id: o.info.id });
+    consumeSelected();
+    return true;
+  }
+  return false;
+}
+
+/** What they had in their hand is in the snare now. */
+export function baited({ item }) {
+  hooks.hear('place', null, 'leaf');
+  if (G.mode === 'survival' && G.inv[G.selected]?.item === item) consumeSelected();
+}
+
+/** The compost they had in their hand is on the field now. */
+export function composted({ at: [x, y, z] }) {
+  hooks.hear('place', { x: x + 0.5, y, z: z + 0.5 }, 'earth');
+  if (G.mode === 'survival' && G.inv[G.selected]?.item === 'compost') consumeSelected();
+}
+
 function useItem() {
   if (!hooks.may('use', G.target)) return;
+  if (helpUp()) return;
+  const snare = G.target && BLOCKS[G.target.id].name.startsWith('snare');
+  if (snare && G.online) {
+    send({ t: 'hunt', at: [G.target.x, G.target.y, G.target.z], item: G.inv[G.selected]?.item ?? null });
+    mouse.right = false;
+    return;
+  }
   // a moving machine is nearer than the block behind it
   if (hooks.useMachine?.(eye, lookDir, G.target ? G.target.t : REACH)) return;
   if (G.target) {
@@ -412,6 +457,21 @@ function useItem() {
   }
   if (G.target && it.tool?.type === 'hoe') {
     till();
+    return;
+  }
+  if (s.item === 'field_map') {
+    mouse.right = false;
+    hooks.openChart();
+    return;
+  }
+  if (ITEMS[s.item]?.note) {
+    mouse.right = false;
+    hooks.readNote(ITEMS[s.item]);
+    return;
+  }
+  if (s.item === 'compost' && G.target) {
+    if (!buildingOff() && G.online) send({ t: 'farm', at: [G.target.x, G.target.y, G.target.z] });
+    mouse.right = false;
     return;
   }
   // sow seeds (or plant a potato, an onion set...) in tilled soil
@@ -799,6 +859,7 @@ const lineGeo = new THREE.BufferGeometry();
 lineGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3));
 const fishLine = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0x2a2a2a }));
 fishLine.frustumCulled = false;
+const BIG = 0.12; // how often what bites is a big one
 const CATCH_EXTRA = ['stick', 'plant_fiber', 'nuts', 'coal', 'bandage', 'flask_empty'];
 
 function castOrReel() {
@@ -809,6 +870,15 @@ function castOrReel() {
     fishing.vel.copy(lookDir).multiplyScalar(11);
     fishing.vel.y += 3;
     scene.add(bobber, fishLine);
+    return;
+  }
+  if (fishing.big) {
+    hooks.bigFish?.('reel');
+    return;
+  }
+  if (fishing.biteWindow > 0 && G.online && hooks.bigFish && rand() < BIG) {
+    Object.assign(fishing, { big: true, biteWindow: 0 });
+    hooks.bigFish('bite', fishing.pos.toArray());
     return;
   }
   if (fishing.biteWindow > 0) {
@@ -825,9 +895,17 @@ function castOrReel() {
 }
 
 export function endFishing() {
-  fishing.active = false;
+  if (fishing.big) hooks.bigFish?.('lost');
+  fishing.active = fishing.big = false;
   scene.remove(bobber, fishLine);
 }
+
+hooks.fishOff = () => {
+  if (!fishing.big) return;
+  fishing.big = false;
+  wearTool();
+  endFishing();
+};
 
 function fishingTick(dt) {
   if (!fishing.active) return;
@@ -853,7 +931,7 @@ function fishingTick(dt) {
     }
     return;
   }
-  if (f.landed) return;
+  if (f.landed || f.big) return;
   let y = Math.floor(f.pos.y);
   while (getBlock(Math.floor(f.pos.x), y + 1, Math.floor(f.pos.z)) === B.water) y++;
   f.pos.y = y + 0.86;
@@ -874,8 +952,8 @@ function fishingTick(dt) {
 // bobber bobs and dips; line runs from the rod tip
 export function renderFishing() {
   if (!fishing.active) return;
-  const dip = fishing.biteWindow > 0 ? -0.22 : 0;
-  const bob = fishing.inWater ? Math.sin(shaderTime.value * 3) * 0.03 : 0;
+  const dip = fishing.biteWindow > 0 || fishing.big ? -0.22 : 0;
+  const bob = fishing.inWater ? Math.sin(shaderTime.value * (fishing.big ? 14 : 3)) * (fishing.big ? 0.12 : 0.03) : 0;
   bobber.position.set(fishing.pos.x, fishing.pos.y + dip + bob, fishing.pos.z);
   const fwd = new THREE.Vector3();
   const right = new THREE.Vector3();
@@ -995,7 +1073,7 @@ export const eye = new THREE.Vector3();
 
 // from the simulated player (not the smoothed camera), so results are reproducible
 export function eyeRay() {
-  eye.set(player.pos.x, player.pos.y + EYE, player.pos.z);
+  eye.set(player.pos.x, player.pos.y + eyeUp(), player.pos.z);
   lookDir.set(
     -Math.sin(player.yaw) * Math.cos(player.pitch),
     Math.sin(player.pitch),
@@ -1025,6 +1103,7 @@ export function updateInteraction(dt) {
   let best = G.target ? G.target.t : REACH;
   for (const a of animals) {
     if (Math.abs(a.pos.x - player.pos.x) > 6 || Math.abs(a.pos.z - player.pos.z) > 6) continue;
+    if (G.riding && a.wild?.id === G.riding) continue;
     const t = rayBox(eye, lookDir, a);
     if (t < best) {
       best = t;
@@ -1055,7 +1134,8 @@ export function updateInteraction(dt) {
   mouse.breakCd -= dt;
   mouse.attackCd -= dt;
   const book = ITEMS[G.inv[G.selected]?.item]?.read;
-  if (book && (mouse.left || mouse.clicked)) {
+  if (mouse.clicked && hooks.hitMachine?.(eye, lookDir, G.target ? G.target.t : REACH)) G.mining = null;
+  else if (book && (mouse.left || mouse.clicked)) {
     // (either button opens it: for the right one see useItem)
     G.mining = null;
     if (mouse.clicked) hooks.readBook(...book);
@@ -1101,7 +1181,10 @@ export function updateInteraction(dt) {
   // (a rod in the hand still opens a door, a chest or a table)
   const at = G.target && BLOCKS[G.target.id];
   const opens = at && (at.container || at.station || at.toggle || at.sleep || at.name === 'crafting_table');
-  if (holding === 'fishing_rod' && !(opens && !fishing.active)) {
+  if (holding !== 'bow') slack();
+  if (holding === 'bow' && !opens && !(G.targetAnimal && petOf(G.targetAnimal))) {
+    if (bow(dt, mouse.right, eye, lookDir)) wearTool();
+  } else if (holding === 'fishing_rod' && !(opens && !fishing.active)) {
     if (mouse.rightEdge) castOrReel();
   } else if (G.targetAnimal && mouse.rightEdge && holding === 'wooden_pail') milk(G.targetAnimal);
   else if (G.targetAnimal && mouse.rightEdge) feedAnimal(G.targetAnimal, holding, true);
@@ -1140,7 +1223,9 @@ const USE = {
   campfire_out: (x, y, z) => cookAt('campfire_out', [x, y, z]) || tend('campfire_out', [x, y, z]),
 };
 
-// ----- items on the ground: what breaking a block (or an animal) leaves behind, picked up by walking over it -----
+// ----- items on the ground: what breaking a block (or an animal) leaves behind, picked up by walking over it. In a world
+// the server has them (blocklab/drops.py), the same ones for everybody: it says where each is and which way it goes, and
+// here they're drawn on their way. In the tutorial they're this browser's own -----
 const DROPS = [];
 const dropShape = {};
 const PICKUP_DIST = 1.4;
@@ -1294,13 +1379,25 @@ export function dropLook(item) {
 }
 
 /** Put an item on the ground at (x, y, z). It pops up a little, falls, and can be picked up after `delay` seconds. */
-// out: see addItem
-export function spawnDrop(item, count, x, y, z, vel = null, delay = 0.4, out) {
+// keep: what's particular about it, as on its slot: dur, age, out...
+export function spawnDrop(item, count, x, y, z, vel = null, delay = 0.4, keep = {}) {
   if (!count || !ITEMS[item]) return;
+  if (G.online) {
+    const v = vel && [vel.x, vel.y, vel.z];
+    send({ t: 'drop', item, count, at: [x, y, z], wait: delay, ...(v && { vel: v }), keep });
+    return;
+  }
+  const v = vel || new THREE.Vector3((rand() - 0.5) * 2.2, 3.2, (rand() - 0.5) * 2.2);
+  lay({ item, count, keep, p: new THREE.Vector3(x, y, z), vel: v, wait: delay });
+  if (DROPS.length > 400) removeDrop(DROPS[0]);
+}
+
+/** Draw something that's on the ground. d: { item, count, p, vel, wait }, and id if it's the server's. */
+function lay(d) {
   // a stack shows as a few of them
-  const look = dropLook(item);
+  const look = dropLook(d.item);
   const sprite = new THREE.Group();
-  const n = count > 32 ? 4 : count > 16 ? 3 : count > 1 ? 2 : 1;
+  const n = d.count > 32 ? 4 : d.count > 16 ? 3 : d.count > 1 ? 2 : 1;
   for (let i = 0; i < n; i++) {
     const m = new THREE.Mesh(look.geo, look.mat);
     m.scale.setScalar(look.size);
@@ -1312,26 +1409,57 @@ export function spawnDrop(item, count, x, y, z, vel = null, delay = 0.4, out) {
       );
     sprite.add(m);
   }
-  sprite.position.set(x, y, z);
-  sprite.rotation.y = rand() * 6.28;
+  sprite.position.copy(d.p);
   scene.add(sprite);
   DROPS.push({
-    item,
-    count,
-    out,
+    ground: false,
+    ...d,
     sprite,
     look,
-    spin: sprite.rotation.y,
-    vel: vel || new THREE.Vector3((rand() - 0.5) * 2.2, 3.2, (rand() - 0.5) * 2.2),
-    age: -delay,
-    ground: false,
+    off: new THREE.Vector3(), // how far from where it is it's drawn: on its way to whoever picks it up, or catching up
+    turn: rand() * 6.28,
+    age: -d.wait,
+    asked: 0,
   });
-  if (DROPS.length > 400) removeDrop(DROPS[0]);
 }
 
 function removeDrop(d) {
   scene.remove(d.sprite);
   DROPS.splice(DROPS.indexOf(d), 1);
+}
+
+/** The server about what's on the ground. */
+export function dropsCame(msg) {
+  if (msg.all) while (DROPS.length) removeDrop(DROPS[0]);
+  for (const id of msg.gone) {
+    const d = DROPS.find(o => o.id === id);
+    if (d) removeDrop(d);
+  }
+  for (const [id, item, count, x, y, z, vx, vy, vz, g, wait] of msg.new) {
+    const was = DROPS.find(o => o.id === id);
+    if (was) removeDrop(was);
+    if (!ITEMS[item]) continue;
+    lay({ id, item, count, p: new THREE.Vector3(x, y, z), vel: new THREE.Vector3(vx, vy, vz), ground: !!g, wait });
+    if (was) Object.assign(DROPS.at(-1), { off: was.off, turn: was.turn });
+  }
+  for (const [id, x, y, z, vx, vy, vz, g] of msg.at) {
+    const d = DROPS.find(o => o.id === id);
+    if (!d) continue;
+    // it's drawn where it was, and slides over to where it is
+    d.off.add(d.p);
+    d.p.set(x, y, z);
+    d.off.sub(d.p);
+    d.vel.set(vx, vy, vz);
+    d.ground = !!g;
+  }
+}
+
+/** The server handed over something that was on the ground. */
+export function gotDrop({ item, count, keep }) {
+  const left = takeIn(item, count, keep);
+  if (left) dropAtFeet(item, left);
+  hooks.did?.('pickup');
+  hooks.hear('pop');
 }
 
 const solidAt = (x, y, z) => SOLID[getBlock(Math.floor(x), Math.floor(y), Math.floor(z))];
@@ -1341,38 +1469,37 @@ export function updateDrops(dt) {
     while (DROPS.length) removeDrop(DROPS[0]);
     return;
   }
-  const feet = player.pos;
   const light = Math.min(1, 0.3 + dayU.value);
+  const to = new THREE.Vector3();
   for (const d of [...DROPS]) {
     d.age += dt;
-    const p = d.sprite.position;
-    if (d.age > DESPAWN) {
+    const { p } = d;
+    if (!d.id && (d.age > DESPAWN || p.y < -10)) {
       removeDrop(d);
       continue;
     }
-    const dx = feet.x - p.x;
-    const dy = feet.y + 0.6 - p.y;
-    const dz = feet.z - p.z;
-    const dist = Math.hypot(dx, dy, dz);
-    const room = d.age > 0 && canAdd(d.item, 1);
+    to.copy(player.pos).sub(d.sprite.position);
+    to.y += 0.6;
+    const dist = to.length();
+    const room = d.age > 0 && G.state !== 'dead' ? roomFor(d.item) : 0;
     if (room && dist < PICKUP_DIST) {
-      const left = addItem(d.item, d.count, d.out);
-      hooks.did?.('pickup');
-      hooks.hear('pop');
-      if (!left) {
-        removeDrop(d);
-        continue;
+      if (d.id) {
+        if (performance.now() - d.asked > 600) {
+          d.asked = performance.now();
+          send({ t: 'pick', id: d.id, n: room });
+        }
       } else {
-        d.count = left;
-        d.out = undefined;
+        removeDrop(d);
+        gotDrop(d);
+        continue;
       }
     }
-    if (room && dist < PULL_DIST) {
-      // pulled toward you
-      d.vel.set((dx / dist) * 7, (dy / dist) * 7 + 1, (dz / dist) * 7);
-      d.ground = false;
-      p.addScaledVector(d.vel, dt);
-    } else if (!d.ground) {
+    // pulled toward you
+    if (room && dist < PULL_DIST) d.off.addScaledVector(to, (Math.min(dist, 7 * dt) || 0) / (dist || 1));
+    else d.off.multiplyScalar(Math.max(0, 1 - 9 * dt));
+    const rides = d.ground && d.vel.lengthSq() > 0;
+    if (rides) p.addScaledVector(d.vel, dt);
+    else if (!d.ground) {
       d.vel.y -= 20 * dt;
       const nx = p.x + d.vel.x * dt;
       const nz = p.z + d.vel.z * dt;
@@ -1386,14 +1513,12 @@ export function updateDrops(dt) {
         d.vel.set(0, 0, 0);
         d.ground = true;
       } else p.y = ny;
-      if (p.y < -10) {
-        removeDrop(d);
-        continue;
-      }
-    } else if (!solidAt(p.x, p.y - 0.25, p.z)) d.ground = false; // the block under it went
-    d.sprite.rotation.y = d.spin + d.age * 1.6;
+    } else if (!d.id && !solidAt(p.x, p.y - 0.25, p.z)) d.ground = false; // the block under it went
+    d.sprite.position.copy(p).add(d.off);
+    if (!rides) d.turn += dt * 1.6;
+    d.sprite.rotation.y = d.turn;
     for (const m of d.sprite.children)
-      m.position.y = (m.home ??= m.position.y) + Math.sin(d.age * 2.4 + d.spin) * 0.045;
+      m.position.y = (m.home ??= m.position.y) + (rides ? 0 : Math.sin(d.age * 2.4 + d.turn) * 0.045);
     if (d.look.flat) d.look.mat.color.setScalar(light);
   }
 }
@@ -1405,21 +1530,21 @@ export function throwHeld(all) {
   const n = all ? s.count : 1;
   const dir = new THREE.Vector3();
   camera.getWorldDirection(dir);
-  // the lit torch of a stack goes first
-  const lit = s.out;
+  // (the lit torch of a stack goes first)
+  const { item, count: _, ...keep } = s;
   delete s.out;
   s.count -= n;
   if (!s.count) G.inv[G.selected] = null;
   G.invDirty = true;
   spawnDrop(
-    s.item,
+    item,
     n,
     camera.position.x + dir.x * 0.5,
     camera.position.y - 0.3 + dir.y * 0.5,
     camera.position.z + dir.z * 0.5,
     new THREE.Vector3(dir.x * 6, dir.y * 6 + 2, dir.z * 6),
     1.5,
-    lit,
+    keep,
   );
 }
 
@@ -1429,3 +1554,5 @@ hooks.dropAtFeet = (item, count) => dropAtFeet(item, count);
 export function dropAtFeet(item, count) {
   if (count) spawnDrop(item, count, player.pos.x, player.pos.y + 1.2, player.pos.z, null, 1.5);
 }
+
+hooks.spawnDrop = spawnDrop;

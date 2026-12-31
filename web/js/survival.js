@@ -48,6 +48,7 @@ export function tempLabel(b) {
 
 export function updateSurvival(dt) {
   const p = player;
+  if (G.state === 'down') return;
   if (G.mode === 'creative') {
     p.air = 10;
     p.speedMul = 1;
@@ -145,7 +146,7 @@ export function updateSurvival(dt) {
 const hurtEl = document.getElementById('hurt');
 
 export function hurt(n, why) {
-  if (G.mode === 'creative' || G.state === 'dead') return;
+  if (G.mode === 'creative' || G.state === 'dead' || G.state === 'down') return;
   n = hooks.spares?.(n) ?? n; // (the tutorial never kills anybody)
   player.health -= n;
   hooks.hear('hurt');

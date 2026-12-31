@@ -37,6 +37,10 @@ export const G = {
   /** What's in the squares things are made on, and how many they are across. */
   craft: [],
   craftSize: 2,
+  /** How fast you walk with what you carry between you, 1 for as usual. */
+  burden: 1,
+  /** The id of the horse you're on, or 0. */
+  riding: 0,
 
   // ----- where you look and what you do -----
   /** The block, and the animal, you look at. */

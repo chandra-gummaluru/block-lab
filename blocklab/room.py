@@ -14,10 +14,15 @@ import time
 import zlib
 from pathlib import Path
 
-from . import seasons
+from . import ruins, seasons
 from .registry import Registry
 from .books import EVERYONE, Books
+from .drops import Drops
+from .farm import Farm
+from .hunting import Hunting
 from .kitchen import Kitchen
+from .orchard import Orchard
+from .pets import Pets
 from .plates import Plates
 from .wildlife import Wildlife
 from .fires import Fires
@@ -87,6 +92,7 @@ class Player:
         self.box = None  # the last chest or machine whose slots they looked in
         self.moved = self.torch = False  # torch: they're carrying one that burns
         self.held = ''  # the item in their hand
+        self.down = False  # badly hurt, and waiting for somebody with a bandage
         self.set_budget = 400
         self.wanted = []  # chunks the player asked for, nearest first
         self.sent = set()  # chunks the player has
@@ -126,6 +132,10 @@ class Room:
         self.books = Books(self)
         self.kitchen, self.plates, self.wildlife = Kitchen(self), Plates(self), Wildlife(self)
         self.fires = Fires(self)
+        self.drops = Drops(self)
+        self.hoppers = None  # what puts things in a hopper and takes them out (builtin/machines/belts.py)
+        self.farm = Farm(self)
+        self.pets, self.hunting, self.orchard = Pets(self), Hunting(self), Orchard(self)
         self.veins = Veins(self)
         self.forest = Forest(self)
         self.maps = Maps(self)
@@ -206,6 +216,7 @@ class Room:
                 mod_ids.insert(first, m)
         self.registry = Registry.load()
         rules.install(self.registry)
+        self.orchard.install(self.registry)
         self.books.define(self.registry)
         self.mods = ModHost(self)
         self.cold = None
@@ -213,6 +224,9 @@ class Room:
         self.electric = settings.get('electricity', True)  # whether circuits need any
         self.world = None
         self.wildlife.clear()
+        self.drops.clear()
+        self.farm.clear()
+        self.orchard.clear()
         for mid in mod_ids:  # mods first: saved blocks are translated by name, so mod blocks must exist
             folder, manifest = available[mid]
             self.mods.load(mid, folder, manifest)
@@ -240,6 +254,7 @@ class Room:
         self.maps.clear()
         self.world.listeners.append(self._on_block)
         self.world.on_conduit = self._on_conduit
+        self.world.on_nuts = self.farm.nuts
         self.world.on_error = lambda m: self.log_error(f'rule {m}')
         self.weather_left = 300
         self.force, self.force_next, self.force_kept = force, 30, False
@@ -247,6 +262,12 @@ class Room:
         self.pending, self.dirty = [], create is not None
         self.mod_ids = mod_ids
         self.books.load((d or {}).get('books'))
+        self.drops.load((d or {}).get('drops'))
+        self.farm.load((d or {}).get('farm'))
+        self.pets.load((d or {}).get('pets'))
+        self.orchard.load((d or {}).get('orchard'))
+        self.maps.load((d or {}).get('charts'))
+        self.hunting.load((d or {}).get('snares'))
         self.log(
             f'World "{name}" seed {self.world.seed} ({"new" if create is not None else "loaded"}){", mods: " + ", ".join(self.added_mods()) if self.added_mods() else ""}'
         )
@@ -281,6 +302,12 @@ class Room:
                 ],
                 'modData': self.mods.data,
                 'books': self.books.data,
+                'drops': self.drops.to_json(),
+                'farm': self.farm.to_json(),
+                'pets': self.pets.to_json(),
+                'snares': self.hunting.to_json(),
+                'orchard': self.orchard.to_json(),
+                'charts': self.maps.to_json(),
                 'eventsDone': self.events_done[-500:],
             }
         )
@@ -367,8 +394,10 @@ class Room:
                 'lids': [list(q.box) for q in self.players.values() if q.box and q is not p],
             }
         )
+        self.drops.welcome(p)
         if self.wildlife.all:
             p.send({'t': 'wild', 'list': [self.wildlife.entry(c) for c in self.wildlife.all.values()], 'gone': []})
+            self.pets.tell(to=p)
 
     def uncraftable(self):
         """What can't be made here: what staff chose for a course's world, or what the world itself says."""
@@ -412,7 +441,7 @@ class Room:
         return {'id': p.id, 'name': p.name, 'color': p.color, 'pose': self.pose(p)}
 
     def pose(self, p):
-        return [p.id, *p.pos, p.yaw, p.pitch, int(p.torch), p.held]
+        return [p.id, *p.pos, p.yaw, p.pitch, int(p.torch), p.held, int(p.down)]
 
     def player_refs(self):
         return [p.ref() for p in self.players.values()]
@@ -435,6 +464,18 @@ class Room:
                     True,
                 )
                 p.held = msg['held'] if isinstance(msg.get('held'), str) and msg['held'] in self.registry.items else ''
+                down = msg.get('down') is True
+                if down and not p.down and len(self.players) > 1:
+                    self.system_chat(f'{p.name} is down and needs a bandage')
+                p.down = down
+        elif t == 'help':
+            q = self.players.get(msg.get('id'))
+            if q and q.down and math.dist(q.pos, p.pos) < 6:
+                q.down = False
+                q.send({'t': 'helped', 'by': p.name})
+                self.system_chat(f'{p.name} got {q.name} back up')
+            else:  # (too late: they have their bandage back)
+                p.send({'t': 'give', 'item': 'bandage', 'count': 1})
         elif t == 'chunks':
             want = [(int(c[0]), int(c[1])) for c in msg.get('want', [])[:400] if isinstance(c, list) and len(c) == 2]
             p.wanted = [c for c in want if c not in p.sent]
@@ -459,9 +500,11 @@ class Room:
                 old = self.registry.blocks[self.world.get_block(x, y, z)]
                 # breaking a chest spills what's in it
                 if old.extra.get('container') and self.registry.blocks[bid].name != old.name:
+                    if old.name == 'old_chest':
+                        self.world.boxes.setdefault(f'{x},{y},{z}', ruins.loot(self, (x, y, z)))
                     slots = [s for s in self.world.boxes.pop(f'{x},{y},{z}', None) or [] if s]
                     if slots:
-                        p.send({'t': 'spill', 'at': [x, y, z], 'slots': slots})
+                        self.spill((x, y, z), slots)
                 self.world.cause, self.world.actor = 'player', p.ref()
                 # the item it was placed from, when that isn't the block itself
                 self.placing = via[0] if via and isinstance(via[0], str) else None
@@ -479,6 +522,8 @@ class Room:
                 except Exception as e:
                     self.log_error(f'{b.name}.on_use: {e!r}')
                 self.world.cause, self.world.actor = 'script', None
+        elif t == 'chart':
+            self.maps.message(p, msg)
         elif t == 'map?':
             self.maps.ask(p, tuple(int(v) for v in msg.get('at', (0, -1, 0))))
         elif t == 'book?':
@@ -541,6 +586,14 @@ class Room:
                 self.dirty = True
         elif t == 'wild':
             self.wildlife.message(p, msg)
+        elif t in ('drop', 'pick'):
+            self.drops.message(p, msg)
+        elif t == 'farm':
+            self.farm.message(p, msg)
+        elif t == 'pet':
+            self.pets.message(p, msg)
+        elif t == 'hunt':
+            self.hunting.message(p, msg)
         elif t == 'fire':
             self.fires.message(p, msg)
         elif t == 'admin' and (self.single or p.local):
@@ -680,6 +733,10 @@ class Room:
         self.plates.tick()
         self.wildlife.tick()
         self.fires.tick()
+        self.drops.tick()
+        self.farm.tick()
+        self.hunting.tick()
+        self.orchard.tick()
         self.veins.tick()
         self.forest.tick()
         for p in self.players.values():
@@ -847,6 +904,9 @@ class Room:
         elif t == 'boxShut':
             self.look_in(p, None)
         else:
+            if key not in w.boxes and w.block_name(x, y, z) == 'old_chest':
+                w.boxes[key] = ruins.loot(self, (x, y, z))
+                self.dirty = True
             self.look_in(p, (x, y, z))
             self.kitchen.changed((x, y, z))
             self.mods.emit('box_open', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
@@ -878,14 +938,9 @@ class Room:
             )
 
     def spill(self, at, slots):
-        """Things fall out of a block that's gone: for whoever is nearest to pick up."""
-        near = min(
-            (p for p in self.players.values() if p.pos),
-            key=lambda p: sum((a - b) ** 2 for a, b in zip(at, p.pos)),
-            default=None,
-        )
-        if near:
-            near.send({'t': 'spill', 'at': list(at), 'slots': slots})
+        """Things fall out of a block that's gone."""
+        for s in slots:
+            self.drops.put(s['item'], s['count'], (at[0] + 0.5, at[1] + 0.4, at[2] + 0.5), keep=s)
 
     @staticmethod
     def glimpse(slots):
@@ -922,6 +977,9 @@ class Room:
             self.fires.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
         self.veins.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
         self.forest.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name, meta)
+        self.farm.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name, cause)
+        self.hunting.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
+        self.orchard.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
         self.pending.append([x, y, z, reg.blocks[new].name, meta])
         self.dirty = True
         if self.mods.events.get('block_change'):

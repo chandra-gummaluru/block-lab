@@ -18,6 +18,7 @@ import numpy as np
 
 from . import seasons
 from .homes import HOME_OF, LIVES
+from .pets import TAME, TRUST
 
 TICK = 0.05
 #         speed, health, height in blocks, shy of people, what it drops
@@ -54,6 +55,7 @@ LAND = {
     'lizard': (1.8, 2, 1, 1, []),
     'monkey': (2.0, 5, 1, 1, []),
     'llama': (1.3, 10, 2, 0, [('raw_meat', 1, 2), ('wool', 1, 2)]),
+    'dog': (2.0, 10, 1, 0, []),
 }
 FISH = (1.6, 2, 1, 0, [('raw_fish', 1, 1)])
 # speed, health, height, how close it notices you, and how fast it comes, the time between bites; how hard it bites is
@@ -82,7 +84,7 @@ LIKES = {
     'deer': ('apple', 'carrot', 'berries'),
     'rabbit': ('carrot', 'berries'),
     'fox': ('berries', 'raw_fish'),
-    'squirrel': ('apple', 'berries'),
+    'squirrel': ('apple', 'berries', 'nuts'),
     'hedgehog': ('berries', 'mushroom_brown'),
     'capybara': ('berries', 'apple'),
     'penguin': ('raw_fish',),
@@ -102,6 +104,7 @@ LIKES = {
     'monkey': ('apple', 'berries', 'nuts'),
     'llama': ('plant_fiber', 'wheat', 'carrot'),
     'seal': ('raw_fish',),
+    'dog': ('raw_meat', 'cooked_meat', 'smoked_meat'),
 }
 MOST = {
     'hunter': 3,
@@ -112,6 +115,7 @@ MOST = {
     'bee': 5,
     'butterfly': 4,
     'bat': 5,
+    'crow': 0,  # (they come for the crops: farm.py)
 }  # around each player
 # how far off they turn up
 RING = {
@@ -123,6 +127,7 @@ RING = {
     'bee': (7, 22),
     'butterfly': (7, 22),
     'bat': (5, 20),
+    'crow': (24, 40),
 }
 FOUL = ('rain', 'storm')  # weather to be at home in
 # who doesn't mind the rain
@@ -172,6 +177,8 @@ class Creature:
         self.full, self.bite = self.hp, 0
         self.mode, self.path, self.pace, self.since, self.until, self.rise = 'rest', [(x, y, z)], 0, 0, 0, 0
         self.born, self.love, self.ready, self.home, self.scared = None, 0, 0, (x, y, z), 0
+        self.trust, self.rider = 0, None  # how often it has been fed, and who rides it (pets.py)
+        self.task, self.errand = None, []  # what a crow is after; places to go and what to do there (farm.py)
 
 
 class Wildlife:
@@ -528,6 +535,14 @@ class Wildlife:
         x, y, z = at = self.at(c)
         r = self.rng
         d, p = self.closest(x, z)
+        if c.group == 'pet':
+            self.room.pets.think(c)
+            return
+        if c.kind == 'crow':
+            self.room.farm.crow(c)
+            return
+        if c.errand and self.run_errand(c, at):
+            return
         if c.kind == 'bat':
             if c.mode == 'rest' or not self.block(int(math.floor(x)), int(round(y)), int(math.floor(z))).opaque:
                 self.flutter(c)
@@ -597,6 +612,27 @@ class Wildlife:
         else:
             self.wander(c)
 
+    def run_errand(self, c, at):
+        """On its way to do something: [((x, y, z), seconds it takes, fn(x, y, z) -> whether to go on), ...]"""
+        spot, stay, do = c.errand[0]
+        far = math.hypot(spot[0] + 0.5 - at[0], spot[2] + 0.5 - at[2])
+        if far > 1.2:
+            c.tries = getattr(c, 'tries', 0) + 1
+            if c.tries > 12:
+                c.errand = []
+                return False
+            self.wander(c, math.atan2(at[0] - spot[0] - 0.5, at[2] - spot[2] - 0.5), 0.25, max(1, far))
+            return True
+        if not getattr(c, 'busy', False):
+            c.busy = True
+            self.go(c, 'rest', [at], 0, stay=stay)
+            return True
+        c.busy, c.tries = False, 0
+        c.errand.pop(0)
+        if not do(*spot):
+            c.errand = []
+        return bool(c.errand) and self.run_errand(c, at)
+
     def fly(self, c, to):
         a = self.at(c)
         d = math.hypot(to[0] - a[0], to[2] - a[2])
@@ -632,12 +668,17 @@ class Wildlife:
                 or c.mode == 'fly'
                 or c.kind == 'bat'
                 and c.mode == 'flit'
-                or not (c.shy or c.kind in ('bird', 'duck', 'bat'))
+                or not (c.shy or c.kind in ('bird', 'duck', 'bat', 'crow'))
+                or c.errand
             ):
                 continue
             a = self.at(c)
             for p in self.people():
                 d = math.dist(p.pos, a)
+                if c.kind == 'crow' and d < 6:
+                    c.scared = self.now + 9
+                    self.room.farm.off(c)
+                    break
                 if d < (4.5 if c.kind in ('bird', 'duck', 'bat') else 7 if run[p.id] else 1.8):
                     self.scare(c, p.pos[0], p.pos[2])
                     break
@@ -820,6 +861,11 @@ class Wildlife:
         groups = [g for g in MOST if not self.room.single or g not in ('land', 'fish', 'hunter')]
         ps = self.people()
         for c in list(self.all.values()):
+            if c.group == 'pet':
+                if c.born is not None and self.now - c.born > GROW:
+                    c.born = None
+                    self.news.add(c.id)
+                continue
             a = self.at(c)
             d, p = self.closest(a[0], a[2])
             asleep = c.group == 'land' and c.kind not in NIGHT and c.born is None and not c.ready and self.dark()
@@ -844,9 +890,9 @@ class Wildlife:
                     self.turn_up(g, p)
 
     # ----- what people do to them -----
-    def hit(self, p, id, damage):
+    def hit(self, p, id, damage, far=False):
         c = self.all.get(id)
-        if not c or c.group not in ('land', 'fish', 'hunter') or math.dist(self.at(c), p.pos) > 9:
+        if not c or c.kind == 'dog' or c.group not in ('land', 'fish', 'hunter') or math.dist(self.at(c), p.pos) > (70 if far else 9):
             return
         c.hp -= max(1, min(12, damage))
         if c.hp > 0:
@@ -868,6 +914,16 @@ class Wildlife:
     def feed(self, p, id, item):
         c = self.all.get(id)
         if not c or item not in LIKES.get(c.kind, ()) or math.dist(self.at(c), p.pos) > 9:
+            return
+        if c.kind in TAME and c.group != 'pet' and c.born is None:
+            c.trust += 1
+            p.send({'t': 'wild', 'fed': id, 'ok': True})
+            self.go(c, 'rest', [self.at(c)], 0, stay=8)
+            c.scared = self.now + 8  # (it doesn't run)
+            if c.trust >= TRUST:
+                self.room.pets.won(c, p)
+            else:
+                p.send({'t': 'toast', 'message': f'It eats from your hand. {c.trust} of {TRUST}'})
             return
         ok = c.born is not None or c.ready <= self.now
         if ok and c.born is not None:
@@ -896,6 +952,8 @@ class Wildlife:
             c.ready = o.ready = self.now + REST
             b = self.add(c.kind, *a)
             b.born = self.now
+            if c.group == 'pet':
+                self.room.pets.adopt(b, c.owner, c.named, c.stay)
             self.room.broadcast({'t': 'wild', 'born': b.id})
             return None
         return o
@@ -910,7 +968,10 @@ class Wildlife:
         n = self.room.world.tick_count
         if not self.on() or not self.room.players:
             for c in list(self.all.values()):
-                self.remove(c)
+                if c.group != 'pet':
+                    self.remove(c)
+                elif c.until <= self.now and self.room.players:
+                    self.think(c)
         else:
             if n % 4 == 0:
                 self.look_out()
@@ -921,6 +982,7 @@ class Wildlife:
             for c in list(self.all.values()):
                 if c.until <= self.now and c.id in self.all:
                     self.think(c)
+        self.room.pets.tick()
         if self.news or self.gone:
             self.room.broadcast(
                 {'t': 'wild', 'list': [self.entry(self.all[i]) for i in self.news if i in self.all], 'gone': self.gone}
@@ -932,6 +994,6 @@ class Wildlife:
         if not isinstance(id, int):
             return
         if m.get('op') == 'hit' and isinstance(m.get('n'), (int, float)):
-            self.hit(p, id, m['n'])
+            self.hit(p, id, m['n'], m.get('far') is True)
         elif m.get('op') == 'feed' and isinstance(m.get('item'), str):
             self.feed(p, id, m['item'])

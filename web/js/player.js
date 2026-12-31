@@ -7,6 +7,8 @@ import { moveEntity } from './physics.js';
 import { hurt } from './survival.js';
 
 export const EYE = 1.62;
+/** How high your eyes are: more on a horse. */
+export const eyeUp = () => EYE + (G.riding ? 1.12 : 0);
 
 export const player = {
   stepUp: true,
@@ -110,13 +112,20 @@ export function updatePlayer(dt, input) {
   p.moving = len > 0;
   p.sprinting =
     shift &&
+    G.burden === 1 &&
     !p.flying &&
     p.moving &&
     (G.mode === 'creative' || ((!settings.hunger || p.hunger > 6) && (!settings.fatigue || p.energy > 4)));
+  if (G.riding) p.sprinting = false;
   if (p.flying) {
     p.vel.set(mx * 11, (jump ? 8 : 0) - (shift ? 8 : 0), mz * 11);
   } else {
-    let sp = (p.sprinting ? 5.6 : 4.3) * p.speedMul;
+    let sp = (p.sprinting ? 5.6 : 4.3) * p.speedMul * G.burden;
+    if (G.riding) {
+      // a horse, at a gallop, and up a step by itself
+      sp = 9.5;
+      if (p.hitWall && p.onGround && p.moving) p.vel.y = 8.6;
+    }
     if (p.inWater) sp *= 0.5;
     const k = Math.min(1, (p.onGround ? 18 : p.inWater ? 8 : 5) * dt);
     p.vel.x += (mx * sp - p.vel.x) * k;

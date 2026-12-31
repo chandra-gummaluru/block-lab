@@ -67,14 +67,33 @@ export function addItem(name, count = 1, out) {
   return count;
 }
 
-export function canAdd(name, count) {
+/** Something picked up again, as it was: keep has how worn it is, how old, and so on. Returns how many didn't fit. */
+export function takeIn(name, count, keep = {}) {
+  const { out, ...own } = keep;
+  if (Object.keys(own).length) {
+    const slots = usableSlots();
+    const joins = own.dur === undefined && !own.book && slots.some(i => G.inv[i]?.item === name && roomOn(G.inv[i]));
+    const i = slots.find(k => !G.inv[k]);
+    if (!joins && i !== undefined) {
+      G.inv[i] = { item: name, count, ...keep };
+      G.invDirty = true;
+      return 0;
+    }
+  }
+  return addItem(name, count, out);
+}
+
+export const canAdd = (name, count) => roomFor(name) >= count;
+
+/** How many more of something they can carry. */
+export function roomFor(name) {
   const max = stackMax(name);
   let room = 0;
   for (const i of usableSlots()) {
     const s = G.inv[i];
     room += !s ? max : s.item === name ? roomOn(s) : 0;
   }
-  return room >= count;
+  return room;
 }
 
 /** Move n of the things in s onto the stack t, which holds the same. */

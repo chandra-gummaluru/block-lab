@@ -276,3 +276,13 @@ in `assets/`: anyone can fetch those.
 - **Errors** in a mod's block rule switch that rule off and are printed in the server window. A mod that fails in
   `setup` stops BlockLab from opening that world, with the reason.
 - Mods are trusted code: they run with the same access as BlockLab. Only run mods you or your course staff wrote.
+
+## What moves, for client.js
+
+`api.machines` also has `onUse(fn)`, `onHit(fn)` and `onRide(fn)`, which any number of mods can use: the first that returns true has done it.
+`others()` is where the other players are, `burden(k)` slows the player down (1 is as usual), and `onBigFish(fn)` is told when something big bites.
+`api.takeHeld(n)` takes from the player's hand and says what it was, with its wear.
+
+A block defined with `runs=` has a top that moves (a conveyor belt). On the server, `room.drops.put(item, count, at)` leaves something on the ground for
+everybody, and `room.drops.tops[block name]` is a function for what lies on that block.
+

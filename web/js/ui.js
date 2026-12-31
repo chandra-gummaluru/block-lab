@@ -389,7 +389,7 @@ export function openBox(at, def) {
   boxAt = at;
   G.box = new Array(def.container).fill(null);
   G.boxName = def.name;
-  $('boxTitle').textContent = def.display;
+  $('boxTitle').textContent = def.display.replace(/ \(.*/, '');
   boxSays(null);
   layBox(def);
   // (first the window, so that what's in it has somewhere to go)
@@ -408,7 +408,8 @@ hooks.boxSlots = msg => {
 };
 
 hooks.spill = msg => {
-  for (const s of msg.slots) spawnDrop(s.item, s.count, msg.at[0] + 0.5, msg.at[1] + 0.4, msg.at[2] + 0.5);
+  for (const { item, count, ...keep } of msg.slots)
+    spawnDrop(item, count, msg.at[0] + 0.5, msg.at[1] + 0.4, msg.at[2] + 0.5, null, 0.4, keep);
 };
 
 const boxSave = () => {
@@ -874,7 +875,8 @@ const escClosed = () => escDown || performance.now() - escAt < 400;
 addEventListener(
   'keydown',
   e => {
-    if (e.code === 'Escape' && !e.repeat && !['playing', 'paused', 'title', 'dead'].includes(G.state)) escDown = true;
+    if (e.code === 'Escape' && !e.repeat && !['playing', 'paused', 'title', 'dead', 'down'].includes(G.state))
+      escDown = true;
   },
   true,
 );
@@ -947,6 +949,7 @@ export function showScreen(id) {
     'createScreen',
     'pause',
     'dead',
+    'down',
     'invScreen',
     'worldFile',
     'modsScreen',
@@ -988,7 +991,44 @@ export function resume() {
   if (!consoleOpen) lockPointer();
 }
 
+// With somebody else in the world you're down for a minute first, and a bandage gets you up again.
+const DOWN = 60; // seconds
+
+let downed = null; // { why, until }
+
+function fall(why) {
+  downed = { why, until: performance.now() + DOWN * 1000 };
+  G.state = 'down';
+  keys.clear();
+  mouse.left = mouse.right = false;
+  if (document.pointerLockElement) document.exitPointerLock();
+  showScreen('down');
+}
+
+setInterval(() => {
+  if (G.state !== 'down') return;
+  const left = Math.ceil((downed.until - performance.now()) / 1000);
+  $('downLeft').textContent = `${Math.max(0, left)} seconds left.`;
+  if (left <= 0 || !net.others.size) die(downed.why);
+}, 200);
+
+$('giveUpBtn').onclick = () => die(downed.why);
+
+/** Somebody has put a bandage on you. */
+export function helped(name) {
+  if (G.state !== 'down') return;
+  Object.assign(player, { health: 6, bleed: 0, air: 10, poison: 0, fallPeak: null });
+  player.hunger = Math.max(4, player.hunger);
+  player.thirst = Math.max(4, player.thirst);
+  resume();
+  toast(`${name} got you back on your feet`);
+}
+
 export function die(why) {
+  if (G.state !== 'down' && G.online && net.others.size) {
+    fall(why);
+    return;
+  }
   G.state = 'dead';
   keys.clear();
   mouse.left = mouse.right = false;

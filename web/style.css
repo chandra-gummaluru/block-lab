@@ -173,6 +173,14 @@ input { font: inherit; width: 180px; }
 .modWindow .modPanelBody { flex: 1; overflow: auto; }
 .modWindow.mapWin { width: auto; height: auto; }
 .mapWin .modPanelBody { padding: 0; overflow: hidden; line-height: 0; }
+.chartRow { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; line-height: 1.2; max-width: 92vw; }
+.chartRow:empty { display: none; }
+.chartRow input { font: inherit; padding: 4px 8px; width: 12em; }
+.chartRow button { font: inherit; padding: 4px 10px; cursor: pointer; }
+.modWindow.noteWin { width: min(460px, 92vw); height: auto; }
+.noteWin p { margin: 6px 4px; line-height: 1.5; }
+#compass { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); width: 360px; height: 51px; image-rendering: pixelated; border: 2px solid #000; box-shadow: 0 0 0 2px #7a5f2a; z-index: 4; pointer-events: none; }
+#compass[hidden] { display: none; }
 .modLines { max-height: 40vh; overflow: auto; font: 13px/1.35 ui-monospace, monospace; white-space: pre-wrap; margin: 0 0 6px; }
 
 /* chat */
@@ -561,6 +569,7 @@ body { image-rendering: pixelated; }
 }
 #createScreen, #worldsScreen, #modsScreen, #worldFile { background: rgba(10, 8, 14, 0.62); }
 #dead { background: rgba(90, 10, 10, 0.5); }
+#down { background: radial-gradient(transparent 20%, rgba(90, 10, 10, 0.65)); align-items: end; }
 
 /* panels: dark slate with a gold trim */
 .card, #hotbar, #vitals, .modPanel {

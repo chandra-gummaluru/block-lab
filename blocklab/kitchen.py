@@ -9,11 +9,14 @@ The slots are the block's box in the world (see Room.box_msg); how far it has go
 left of the piece that's burning), done (ticks of cooking so far) and what (the dish that is for).
 """
 
+from .hunting import smoky
+
 CARD, PREP, OUT, FUEL = 0, range(1, 7), range(7, 13), 13  # which slot is for what
 MELT = (None, range(0, 3), range(3, 6), 6)  # and in a furnace or a kiln
 PREPARE = 4  # seconds the counter takes for something
 BURN = 40 * 20  # a piece of coal or charcoal cooks for 40 seconds
 STEP = 5  # ticks between looks at what's on
+WAIT = 5 * 20  # how long a furnace a hopper feeds waits for more
 FUELS = ('coal', 'charcoal')
 
 
@@ -221,6 +224,23 @@ class Kitchen:
             self.switch(at, c, j, True)
         self.show(at, slots)
 
+    def fed(self, at):
+        """A hopper put something in: it starts by itself, a furnace once it has a full batch or no more comes."""
+        self.changed(at)
+        c = self.cooker(at)
+        if c and not c.get('auto'):
+            self.job(at)['fed'] = self.room.world.tick_count
+
+    def begin(self, at, c, j):
+        """Something a hopper feeds that isn't on: is it time?"""
+        slots = self.slots(at)
+        if self.trouble(c, slots, j):
+            return
+        full = not c.get('melts') or sum(slots[i]['count'] for i in places(c)[1] if slots[i]) >= 8
+        if full or self.room.world.tick_count - j['fed'] > WAIT:
+            self.switch(at, c, j, True)
+            self.show(at, slots)
+
     def turn(self, p, at):
         """The dial."""
         c = self.cooker(at)
@@ -228,6 +248,7 @@ class Kitchen:
             return
         slots = self.slots(at)
         j = self.job(at, slots)
+        j.pop('fed', None)
         if j['on'] or not self.trouble(c, slots, j):
             self.switch(at, c, j, not j['on'])
         self.show(at, slots)
@@ -245,13 +266,18 @@ class Kitchen:
         if w.tick_count % STEP:
             return
         for key, j in list(w.jobs.items()):
-            if not j.get('on'):
+            if not j.get('on') and 'fed' not in j:
                 continue
             at = tuple(map(int, key.split(',')))
+            if not j.get('on') and (at[0] >> 4, at[2] >> 4) not in w.chunks:
+                continue
             w.chunk(at[0] >> 4, at[2] >> 4)
             c = self.cooker(at)
             if not c:
                 w.jobs.pop(key, None)
+                continue
+            if not j.get('on'):
+                self.begin(at, c, j)
                 continue
             slots = self.slots(at)
             r = self.recipe(slots, c)
@@ -274,12 +300,14 @@ class Kitchen:
                 new = slots
             if burn:
                 j['fuel'] -= STEP
-            j['done'] += STEP
+            j['done'] += STEP * (4 if c.get('smoke') and smoky(w, at) else 1)
             self.room.dirty = True
             if j['done'] >= self.takes(r):
                 j['done'] = 0
                 new = slots = self.made(r, slots, c)
-                if self.trouble(c, slots, j):
+                # (a furnace that a hopper feeds waits for the next batch)
+                few = 'fed' in j and c.get('melts') and sum(slots[i]['count'] for i in prep if slots[i]) < 8
+                if few or self.trouble(c, slots, j):
                     self.switch(at, c, j, False)
             if new:
                 self.room.set_box(at, slots=new)

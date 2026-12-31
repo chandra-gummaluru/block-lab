@@ -13,7 +13,7 @@ from blocklab.mods import ModError
 
 ROOT = Path(__file__).resolve().parent.parent
 MODS = ROOT / 'docs' / 'example-mods'
-BUILTIN = ['circuits', 'power', 'outpost', 'machines']
+BUILTIN = ['circuits', 'power', 'outpost', 'machines', 'rails', 'together']
 
 
 class Inbox:
@@ -83,7 +83,7 @@ class RoomTest(unittest.TestCase):
         self.assertEqual(w['world']['seed'], 7)
         self.assertIn('switches:lamp_on', [x['name'] for x in w['registry']['blocks']])
         self.assertEqual([m['id'] for m in w['mods']], [*BUILTIN, 'switches'])
-        self.assertEqual(w['mods'][4]['client'], 'mods/switches/client.js')
+        self.assertEqual(w['mods'][6]['client'], 'mods/switches/client.js')
         # chunks come compressed: 'C', cx, cz, then zlib of 32768 ids + 32768 meta + 256 biomes + 2304 colours + 256
         # temperatures
         r.handle(pa, {'t': 'chunks', 'want': [[0, 0], [1, 0]]})
@@ -110,7 +110,7 @@ class RoomTest(unittest.TestCase):
             r.handle(p, {'t': 'move', 'p': [1, 41, 1], 'yaw': 0, 'pitch': 0, 'torch': held == 'torch', 'held': held})
             r.tick()
             r.tick()
-            self.assertEqual(b.last('poses')['list'][0][6:], [int(held == 'torch'), want])
+            self.assertEqual(b.last('poses')['list'][0][6:], [int(held == 'torch'), want, 0])
 
     def test_switches_mod_circuit_commands_messages_and_saving(self):
         r = self.room()
@@ -303,7 +303,7 @@ class RoomTest(unittest.TestCase):
         self.assertEqual(c.last('box')['slots'][0], {'item': 'copper_ingot', 'count': 5}, 'kept with the world')
         r2.world.chunk(0, 0)
         r2.handle(pc, {'t': 'set', 'list': [[3, 41, 3, 'air', 0]]})
-        self.assertEqual(c.last('spill')['slots'], [{'item': 'copper_ingot', 'count': 5}])
+        self.assertEqual([(d['item'], d['count']) for d in r2.drops.all.values()], [('copper_ingot', 5)])
         self.assertFalse(r2.world.boxes)
 
 

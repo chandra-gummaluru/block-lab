@@ -187,6 +187,7 @@ function looksOf(id) {
     light: d.light,
     ivy: d.ivy || null,
     mount: d.mount || null,
+    runs: d.runs || 0,
     wild: WILD.test(d.name),
     green: GREEN.test(d.name),
   });
@@ -1122,6 +1123,42 @@ function buildMesh(ch) {
           const u1 = uv[2];
           const v1 = uv[3];
           const fc = F.c;
+          // the top of a conveyor belt, in two halves: the picture lies along the way it runs, and moves (render.js)
+          if (def.runs && f === 2) {
+            const [dx, dz] = [
+              [0, -1],
+              [1, 0],
+              [0, 1],
+              [-1, 0],
+            ][(fm + (def.runs < 0 ? 2 : 0)) & 3];
+            const sk = sky0[at + STEP[f]];
+            dress(0, x, y, z, f, true);
+            for (const half of [0, 0.5]) {
+              const start = out.n;
+              for (const [l, p] of [
+                [0, 1],
+                [0.5, 1],
+                [0.5, 0],
+                [0, 0],
+              ]) {
+                const [a, b] = [half + l - 0.5, p - 0.5];
+                push(
+                  out,
+                  x + 0.5 + dx * a - dz * b,
+                  y + 1,
+                  z + 0.5 + dz * a + dx * b,
+                  u0 + (u1 - u0) * (0.5 + l),
+                  p ? v0 : v1,
+                  1,
+                  ...fc,
+                  def.runs === 2 ? 0 : -2,
+                  sk,
+                );
+              }
+              face(out, start);
+            }
+            continue;
+          }
           // the grain of a log runs along it; a facing block's top turns so its upper edge points to the front
           const rot =
             def.rtiles && f === 2 ? fm : def.rtiles && f === 3 ? (4 - fm) & 3 : lies && lies < 3 && F.u[along] ? 1 : 0;

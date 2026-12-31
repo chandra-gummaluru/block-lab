@@ -30,10 +30,10 @@ class ModError(Exception):
 
 
 # The parts of BlockLab that are made the way mods are, on what mods can use: circuits, electricity, the outpost's water,
-# sensors, computer and Fabricator, and machines that move. Every world has them, in this order: each builds on the ones
+# sensors, computer and Fabricator, machines that move, rails, and work for two. Every world has them, in this order: each builds on the ones
 # before it
 BUILTIN = Path(__file__).parent / 'builtin'
-ORDER = ('circuits', 'power', 'outpost', 'machines')
+ORDER = ('circuits', 'power', 'outpost', 'machines', 'rails', 'together')
 STORY = (
     'wired-to-survive'  # the world setting that turns the labs' story on: rations, and sols that follow the calendar
 )
@@ -311,6 +311,7 @@ class _Blocks:
         layout=None,
         shows=None,
         half=False,
+        runs=None,
     ):
         """Add a block. texture: a colour '#rrggbb', a 16x16 grid {'pal': {...}, 'rows': [...]}, or
         {'top':..,'side':..,'bottom':..}. pliers: only pliers take it out, so that nobody breaks it by accident.
@@ -352,7 +353,9 @@ class _Blocks:
         match, 'out': True to only take things out of it, 'big': True, 'ghost': an item shown faintly while it's
         empty}, and the word 'arrow'. shows: what's in it stands where everybody can see it (schematics and recipes
         rolled up): {'spots': [[x, y, z], ...] in 16ths, seen from the front, 'slots': [which slots], 'size': in
-        16ths}. half=True: it's only half a block high, and what's put on top comes down to stand on it.
+        16ths}. runs: a cube whose top
+        carries things along: its top texture lies along the way it goes, a pattern that repeats every 8 pixels, and
+        moves: 1 toward its front, -1 toward its back, 2 it stands still. half=True: it's only half a block high, and what's put on top comes down to stand on it.
         label=True: a name can be written on it, near the top of its back side, the one toward the player who
         places it. label='meter': words that only the mod writes, as a lit readout (room.write_sign). wet: there's
         water in it: soil near it is watered, and players can drink and fill flasks and pails from it. listed:
@@ -451,6 +454,7 @@ class _Blocks:
             **({'upright': upright} if upright else {}),
             **({'ghost': True} if ghost else {}),
             **({'half': True} if half else {}),
+            **({'runs': int(runs)} if runs else {}),
             **({'fills': a._full(fills) if ':' in fills or fills not in reg.B else fills} if fills else {}),
             **({'plumb': list(plumb) if isinstance(plumb, (list, tuple)) else True} if plumb else {}),
         )

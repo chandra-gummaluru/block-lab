@@ -141,6 +141,17 @@ Real processes: raw kidney beans can make you sick, and boiling them makes them 
 flask back); soups come in a bowl you keep when you've eaten. Recipes that give something back show a `+` and its
 picture.
 
+### Soil, compost, crows and nuts
+
+`blocklab/farm.py`. Three harvests of the same crop in a row make the soil **tired**: it looks pale, crops grow slower on it and give half. Another crop in
+between rests it, and peas and beans do it good.
+
+- **Compost** makes tired soil good again, brings a growing crop on by a stage, and halves the time a sapling takes. A **compost bin** (seven planks) makes one
+  from any four scraps in 20 seconds: seeds, greens, fruit, plant fibre, rotten and burnt food. A hopper can fill and empty it.
+- **Crows** come for a crop when nobody's within 6 blocks, about once in 45 seconds, and take 7 seconds to eat it. A **scarecrow** keeps them off everything within 9
+  blocks. There are none in worlds without animals.
+- **Squirrels** take piles of nuts and bury them somewhere else. Half of those come up as saplings, a few minutes later.
+
 ## Seasons
 
 Spring, summer, fall and winter go round as people play (`blocklab/seasons.py`, `web/js/seasons.js`). How much a place changes depends
@@ -227,3 +238,38 @@ plain stone, so their untouched terrain doesn't change.
 
 Each tree grows from its own rules (`blocklab/trees.py`: oaks young and old, birches, firs, pines, jungle trees, acacias, bushes) with room
 around it, and is whole wherever it stands. Worlds made before this keep the old, simpler trees.
+
+## Animals that belong to somebody
+
+Three meals win over a stray dog (meat) or a wild horse (its favourite food). From then on it's one of the server's animals in every kind of world, and it's
+saved with it (`blocklab/pets.py`, `web/js/pets.js`).
+
+- A dog comes along. Its owner right-clicks it to have it stay. It barks when a predator is within 32 blocks, and says which side it's on.
+- Anybody can ride a horse: right-click, and Shift to get off. It runs 9.5 blocks a second and goes up steps by itself.
+- Nobody can hurt either of them. Two of a kind have young, like wild ones.
+
+## Hunting, and food that keeps
+
+- **Tracks.** Every few minutes an animal 20 to 50 blocks off leaves a trail that starts near you, on any soft ground (`web/js/tracks.js`). It lasts three minutes.
+- **The bow** (`web/js/bow.js`): hold right-click to draw it, 0.9 s for a full shot. An arrow does 2 to 8 damage, and four out of five can be picked up again.
+- **A snare** catches something every five minutes or so while nobody is within 7 blocks, where rabbits live; three times as often with a carrot,
+  berries or other bait (`blocklab/hunting.py`).
+- **The drying rack** takes a minute for each piece of meat or fish, and 15 seconds with a lit campfire under it or beside it. Smoked food keeps for 40 days.
+
+## Fruit trees and bees
+
+`blocklab/orchard.py`. A fruit (apple, pear or cherry) and a compost make a young tree. It's grown after a day, and then goes round: rest (a quarter of a day),
+bloom, fruit, rest. In winter it waits. Nine of its leaves bear at a time, 18 with a beehive within 12 blocks. A right-click picks 1 or 2. What nobody picks
+falls after a day and a half.
+
+A beehive fills in 8 minutes by day with a dozen flowers within 8 blocks, faster with more (up to twice), and gives 3 honey. Opening it hurts, unless a lit campfire is within
+3 blocks. Honey is tagged `sugar`.
+
+## Compass, field maps and ruins
+
+- **The compass** shows a strip with the directions and x and z while it's in either hand (`web/js/maps.js`).
+- **A field map** shows only the chunks within 2 of where a player has been with one in their bag, and up to 24 places they've named. Each player has their own
+  (`blocklab/maps.py`: `charts`, saved with the world).
+- **Ruins** (`blocklab/ruins.py`): about one in every 50 to 100 chunks of dry, fairly flat ground. The chest in it is filled when it's first opened: a note
+  (`NOTES`, an idea to try) and some of `LOOT`. Only in worlds with the setting `ruins`, which new ones have and older ones don't.
+

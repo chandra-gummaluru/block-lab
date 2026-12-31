@@ -459,6 +459,20 @@ Object.assign(SPECIES, {
       predator: { aggro: [6, 10], damage: 7, cooldown: 1.4, chase: 4.6, bleed: 0.5, prey: ['seal', 'caribou'] },
     },
   ),
+  // a stray that can be won over (pets.js)
+  dog: recoloured(
+    SPECIES.wolf,
+    {
+      0x85898d: 0xb07a44,
+      0x8d9195: 0xb9854e,
+      0x6f7377: 0x7a4e28,
+      0xa4a8ac: 0xe8d8bc,
+      0x7a7e82: 0xb07a44,
+      0x6a6e72: 0xd8c09a,
+      0xf0d040: 0x2a1c10,
+    },
+    { name: 'Dog', w: 0.55, h: 0.8, speed: 2, drops: [], predator: undefined },
+  ),
   arctic_fox: recoloured(
     SPECIES.fox,
     { 0xc8622a: 0xeef0f2, 0xd06a2e: 0xf6f7f8, 0xf2ebe0: 0xffffff, 0xf6f1e8: 0xffffff, 0x2a1d16: 0xc9ccd2 },
@@ -943,7 +957,7 @@ export const FAVORITE = {
   deer: ['apple', 'carrot', 'berries'],
   rabbit: ['carrot', 'berries'],
   fox: ['berries', 'raw_fish'],
-  squirrel: ['apple', 'berries'],
+  squirrel: ['apple', 'berries', 'nuts'],
   hedgehog: ['berries', 'mushroom_brown'],
   capybara: ['berries', 'apple'],
   penguin: ['raw_fish'],
@@ -963,4 +977,5 @@ export const FAVORITE = {
   monkey: ['apple', 'berries', 'nuts'],
   llama: ['plant_fiber', 'wheat', 'carrot'],
   seal: ['raw_fish'],
+  dog: ['raw_meat', 'cooked_meat', 'smoked_meat'],
 };

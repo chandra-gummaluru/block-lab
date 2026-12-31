@@ -31,6 +31,7 @@ DEFAULT_SETTINGS = {
     'oreGrowth': True,
     'treesFall': True,
     'trees': 'natural',  # worlds made before there were any keep the ones they have
+    'ruins': True,  # (not in worlds from before there were any)
     'season': 'cycle',  # or one it stays at, or 'none' (seasons.py)
     # how long a torch burns in somebody's hand (0: for ever, and you can leave it standing)
     'torchMinutes': 0,
@@ -85,6 +86,7 @@ class World:
         self.on_conduit = lambda at, v: None
         # 'x,y,z' -> what a chest, barrel or shelves there holds: a list of slots, None or {item, count}
         self.boxes = {}
+        self.on_nuts = None  # fn(x, y, z): a pile of nuts had its turn (farm.py)
         self.jobs = {}  # 'x,y,z' -> what a furnace or kiln there is making: {out: [item, n], start: tick, dur: ticks}
         # ore that was mined, and when some comes up again nearby: [x, y, z, name, tick] (see veins.py)
         self.mined = []
@@ -96,6 +98,7 @@ class World:
             self.settings.get('geology', True),
             self.settings.get('land'),
             self.settings.get('trees'),
+            self.settings.get('ruins'),
         )
         self.chunks = {}  # (cx, cz) -> Chunk
         self.edits = {}  # (cx, cz) -> {cell index: id | meta << 16}; the changes, saved with the world
@@ -356,6 +359,7 @@ class World:
     def from_json(cls, registry, d):
         settings = dict(d.get('settings') or {})
         settings.setdefault('trees', None)
+        settings.setdefault('ruins', False)
         settings.setdefault('geology', False)  # worlds saved before real rock existed keep their plain stone
         w = cls(registry, d.get('seed', 1337), settings)
         w.tick_count = int(d.get('tick', 0))

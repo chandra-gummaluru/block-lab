@@ -31,6 +31,9 @@ rules.py       built-in block rules: water, falling sand, plants needing ground,
 wildlife.py    the animals, the same ones for everybody in a shared world
 seasons.py     the time of year: the weather it makes likelier, and which animals are about
 fires.py       campfires, cooking on them             kitchen.py   counter, stove and oven
+drops.py       things lying on the ground       farm.py      tired soil, compost, crows, squirrels and nuts
+pets.py        dogs and horses that are somebody's   hunting.py   snares, the drying rack, the bow's items
+orchard.py     fruit trees and beehives       ruins.py      old walls, a chest and a note
 benches.py     how things are laid out on a workbench's grid
 plates.py      pressure plates and doors         veins.py     ore grows back
 maps.py        maps on the wall                  books.py     books, and /give
@@ -87,6 +90,7 @@ js/doings.js      steps, doors, digging, machines that run, what drips
 js/geese.js       flocks passing over                 js/tracks.js     footprints, and the hole you make in thin ice
 js/species.js     what each animal is and looks like: lists of boxes
 js/animals.js     how animals move; playing alone, they live here       js/critters.js   the server's animals
+js/pets.js         dogs and horses that are somebody's      js/bow.js        the bow and its arrows
 js/bodies.js      machines that turn or travel, for mods
 js/boxes.js       what's on shelves and counters, chest lids            js/signs.js      what's written on signs
 js/maps.js        maps on the wall

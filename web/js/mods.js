@@ -395,6 +395,19 @@ function clientAPI(mod) {
       G.invDirty = true;
       return true;
     },
+    /** Take up to `count` out of the player's hand: { item, count, dur }, or null. In creative the hand keeps it. */
+    takeHeld(count = 1) {
+      const s = G.inv[G.selected];
+      if (!s) return null;
+      const n = Math.min(count, s.count);
+      const out = { ...s, count: n };
+      if (G.mode !== 'creative') {
+        s.count -= n;
+        if (s.count <= 0) G.inv[G.selected] = null;
+        G.invDirty = true;
+      }
+      return out;
+    },
     /** Take up to `count` of an item out of the player's inventory. Returns how many were taken. */
     take(item, count = 1) {
       let left = count;

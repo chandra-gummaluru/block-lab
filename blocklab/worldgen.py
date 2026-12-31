@@ -31,7 +31,7 @@ from .noise import (
     js_round,
 )
 
-from . import caves, forest, homes
+from . import caves, forest, homes, ruins
 from .land import make_land
 from .trees import REACH, grow
 
@@ -180,7 +180,7 @@ class ChunkMaker:
 class Generator:
     """Generates chunks for one seed and world type."""
 
-    def __init__(self, registry, seed, world_type='normal', geology=False, land=None, trees=None):
+    def __init__(self, registry, seed, world_type='normal', geology=False, land=None, trees=None, old=False):
         """geology: real rock types underground, clay by water, sandstone under deserts (worlds made before it existed
         keep plain stone, so their unchanged terrain stays the same). land: a landscape laid over it (see land.py). trees: 'natural' for the ones that
         grow (trees.py); worlds made before those keep the shapes they had, further down here."""
@@ -188,6 +188,7 @@ class Generator:
         self.BI = {b['key']: i for i, b in enumerate(registry.biomes)}
         self.keys = [b['key'] for b in registry.biomes]
         self.natural = trees == 'natural'
+        self.ruins = bool(old) and not land and world_type == 'normal'
         self.land = make_land(land, self)
         self.column_info = lru_cache(maxsize=65536)(self._column_info)
         self.tree_at = lru_cache(maxsize=4096)(self._tree_at)
@@ -371,7 +372,7 @@ class Generator:
 
     # ----- a whole chunk -----
     def _key(self, cx, cz):
-        return (self.seed, self.world_type, self.geology, self.land and self.land.key, self.natural, cx, cz)
+        return (self.seed, self.world_type, self.geology, self.land and self.land.key, self.natural, self.ruins, cx, cz)
 
     def made(self, cx, cz):
         """Whether this piece is there already, so that generate only has to hand it over."""
@@ -559,6 +560,8 @@ class Generator:
         if self.natural:
             homes.build(self, flat, lying, x0, z0, h, keys)
             forest.strew(self, flat, lying, x0, z0, h, keys)
+            if self.ruins:
+                ruins.build(self, flat.reshape(HEIGHT, CHUNK, CHUNK), lying.reshape(HEIGHT, CHUNK, CHUNK), x0, z0, h.reshape(CHUNK, CHUNK), bio.reshape(CHUNK, CHUNK), B)
         return flat, bio.astype(np.uint8), tint, info['t'], lying
 
     def _trees(self, data, x0, z0):

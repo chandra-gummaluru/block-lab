@@ -29,8 +29,9 @@ import { net } from './net.js';
 export const bodies = new Set();
 const ticks = [];
 const frames = []; // mods' functions run every tick and every frame
-let useFn = null;
-let rideFn = null;
+const useFns = [];
+const hitFns = [];
+const rideFns = [];
 
 // as in meshing.js
 const TURN_FACES = [
@@ -389,15 +390,19 @@ hooks.machinesFrame = (alpha, dt) => {
   moveDrops(dt);
 };
 
-hooks.useMachine = (eye, dir, max) => (useFn ? guard(useFn, [eye.x, eye.y, eye.z], [dir.x, dir.y, dir.z], max) : false);
-hooks.ride = (dt, input) => (rideFn ? guard(rideFn, dt, input) : false);
+const any = (fns, eye, dir, max) => fns.some(fn => guard(fn, [eye.x, eye.y, eye.z], [dir.x, dir.y, dir.z], max));
+hooks.useMachine = (eye, dir, max) => any(useFns, eye, dir, max);
+hooks.hitMachine = (eye, dir, max) => any(hitFns, eye, dir, max);
+hooks.ride = (dt, input) => rideFns.some(fn => guard(fn, dt, input));
 
 export function clearBodies() {
   drops.length = 0;
   dropMesh.count = 0;
   for (const b of [...bodies]) b.remove();
   ticks.length = frames.length = colliders.length = 0;
-  useFn = rideFn = null;
+  useFns.length = hitFns.length = rideFns.length = 0;
+  G.burden = 1;
+  hooks.bigFish = null;
 }
 
 hooks.worldCleared = clearBodies;
@@ -417,17 +422,32 @@ export const machineAPI = _mod => ({
   },
   /** Right-click: fn(eye, direction, distance to the block behind) returns true if it hit a machine. */
   onUse: fn => {
-    useFn = fn;
+    useFns.push(fn);
+  },
+  /** A left-click: the same. */
+  onHit: fn => {
+    hitFns.push(fn);
   },
   /** While someone sits in a machine: fn(dt, input) moves them and returns true (their own walking is off). */
   onRide: fn => {
-    rideFn = fn;
+    rideFns.push(fn);
   },
+  /** A big fish bites: fn(op, at) with 'bite', then 'reel' for each right-click, and 'lost' if they let go. fishOff() ends it. */
+  onBigFish: fn => {
+    hooks.bigFish = (op, at) => guard(fn, op, at);
+  },
+  fishOff: () => hooks.fishOff?.(),
   /** Move a box-shaped thing ({ pos, vel, hw, h }) through the world by d along an axis (0 x, 1 y, 2 z); true if it hit something. */
   moveAxis,
   vec: (x, y, z) => new THREE.Vector3(x, y, z),
   player,
   block: (x, y, z) => BLOCKS[getBlock(Math.floor(x), Math.floor(y), Math.floor(z))]?.name ?? 'air',
+  /** The other players here: [{ id, name, pos }]. */
+  others: () => [...net.others.values()].map(o => ({ id: o.info.id, name: o.info.name, pos: o.group.position })),
+  /** How fast this player walks while they carry something, 1 for as usual. */
+  burden: k => {
+    G.burden = k;
+  },
   /** This player's id, as the server knows it (player.id in mod.py). */
   me: () => net.id,
   get mode() {

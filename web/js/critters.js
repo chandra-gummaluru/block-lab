@@ -5,13 +5,14 @@
 import { G } from './state.js';
 import './effects.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
-import { settings } from './engine.js';
+import { hooks, settings } from './engine.js';
 import { scene } from './render.js';
 import { animals, bite, heartBurst, mergeParts, removeAnimal, setGrowth, spawnAnimal, toonAll } from './animals.js';
 import { player } from './player.js';
 import { consumeSelected } from './inventory.js';
 import { spawnDrop } from './interaction.js';
 import { toast } from './ui.js';
+import { clearPets } from './pets.js';
 
 // [width, height, length, x, y, z, colour], facing -z; wing: one of the two, from its hinge outward
 const LOOKS = {
@@ -55,6 +56,19 @@ const LOOKS = {
     ],
     wing: [[0.2, 0.025, 0.16, 0.1, 0, 0, a]],
     hinge: [0.08, 0.18, 0],
+  })),
+  crow: [0x1c1d22, 0x23242b].map(c => ({
+    body: [
+      [0.2, 0.19, 0.36, 0, 0.17, 0, c],
+      [0.16, 0.16, 0.17, 0, 0.32, -0.19, c],
+      [0.05, 0.05, 0.14, 0, 0.3, -0.32, 0x3a3b42],
+      [0.17, 0.025, 0.025, 0, 0.35, -0.24, 0xc8c8d0],
+      [0.13, 0.03, 0.22, 0, 0.2, 0.27, c],
+      [0.025, 0.09, 0.025, -0.05, 0.04, 0, 0x2a2b30],
+      [0.025, 0.09, 0.025, 0.05, 0.04, 0, 0x2a2b30],
+    ],
+    wing: [[0.34, 0.025, 0.22, 0.17, 0, 0, c]],
+    hinge: [0.1, 0.24, 0],
   })),
   bat: [0x3b2f2a, 0x4a3a30].map(c => ({
     body: [
@@ -186,6 +200,7 @@ function drop(c) {
 
 export function clearWild() {
   for (const c of [...wild.values()]) drop(c);
+  clearPets();
 }
 
 export function wildMessage(m) {
@@ -229,7 +244,7 @@ export function wildMessage(m) {
   if (m.born && one(m.born)) heartBurst(one(m.born).pos, 6);
   if (m.drops && G.mode === 'survival')
     for (const [item, n] of m.drops) if (n) spawnDrop(item, n, m.at[0], m.at[1] + 0.6, m.at[2]);
-  if (m.bite && one(m.bite) && G.state !== 'dead') bite(one(m.bite), player);
+  if (m.bite && one(m.bite) && G.state !== 'dead' && G.state !== 'down') bite(one(m.bite), player);
   if (m.fed && one(m.fed)) {
     if (!m.ok) toast(`This ${one(m.fed).sp.name.toLowerCase()} isn't ready to breed again yet`);
     else if (G.mode === 'survival') consumeSelected();
@@ -239,6 +254,7 @@ export function wildMessage(m) {
 /** The bigger ones move with the other animals, 20 times a second (updateAnimals). */
 export function stepWild(a, dt) {
   const c = a.wild;
+  if (hooks.ridden?.(a, c)) return;
   c.t += dt;
   place(c);
   fade(c, dt);
@@ -288,8 +304,8 @@ export function updateCritters(dt) {
         y += Math.abs(Math.sin(s * 4.7)) * 0.3;
         z += Math.cos(s * 2.6) * 0.25;
       }
-    } else if (c.kind === 'bird') {
-      if (c.going) flap = Math.sin(s * 22) * 0.9;
+    } else if (c.kind === 'bird' || c.kind === 'crow') {
+      if (c.going) flap = Math.sin(s * (c.kind === 'crow' ? 11 : 22)) * 0.9;
       else {
         const h = s % 2.9;
         if (h < 0.22) y += Math.sin((h / 0.22) * Math.PI) * 0.12;

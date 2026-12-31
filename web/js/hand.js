@@ -8,6 +8,7 @@ import { ITEMS, SOLID, getBlock, topAt } from './engine.js';
 import { plainArt } from './icons.js';
 import { SKY_MIN, camera, dayU, lightAt, renderer, scene, shaderTime, solidMat } from './render.js';
 import { EYE, player } from './player.js';
+import { pull } from './bow.js';
 import { dropLook, mouse } from './interaction.js';
 
 // Seen through a lens of its own, a longer one than the world's: that one is so wide that a cube close by and off to
@@ -230,7 +231,7 @@ export function drawHand(dt) {
   if (G.state === 'title' || G.control || G.noHand) return;
   const s = shown;
   const item = G.inv[G.selected]?.item ?? null;
-  const busy = G.state === 'playing' && (mouse.left || (mouse.right && item));
+  const busy = G.state === 'playing' && (mouse.left || (mouse.right && item && item !== 'bow'));
   if (item !== s.item) {
     s.up += dt * 7;
     if (s.up >= 1 || s.item === undefined) {
@@ -294,6 +295,9 @@ export function drawHand(dt) {
   arm.position.set(x + 0.03, y - 0.05, z + 0.08);
   arm.rotation.set(0.5 - w * 0.55, 0.28 + w * 0.3, 0.12);
   grip.position.set(x, y, z);
+  // a bow comes up in front of you as it's drawn
+  const drawn = s.item === 'bow' ? pull() : 0;
+  if (drawn) grip.position.set(x - drawn * 0.3, y + drawn * 0.3, z + drawn * 0.12);
   if (s.item === 'torch') grip.rotation.set(-0.18 - w * 0.7, 0.2, -0.12 + w * 0.2);
   else if (s.model?.flat) grip.rotation.set(-0.12 - w * 1.05, -1.15 + w * 0.25, 0.22 + w * 0.1);
   else grip.rotation.set(-w * 0.8, 0.75 + w * 0.3, 0);

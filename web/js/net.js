@@ -53,10 +53,14 @@ import { emit } from './scripting.js';
 import { bookEvent } from './staff.js';
 import { setSign, setSigns, signChanged } from './signs.js';
 import { boxGone, boxMessage } from './boxes.js';
-import { takeMap } from './maps.js';
+import { chartCame, takeMap } from './maps.js';
+import { hurt } from './survival.js';
 import { inTheirHand } from './hand.js';
+import { arrowCame } from './bow.js';
+import { petsCame } from './pets.js';
+import { baited, composted, dropsCame, gotDrop } from './interaction.js';
 import { bookChanged, guideCame, otherBooks, receive, showBook } from './books.js';
-import { lockPointer, setMode } from './ui.js';
+import { helped, lockPointer, setMode } from './ui.js';
 
 export const net = {
   ws: null,
@@ -235,9 +239,32 @@ async function handle(data) {
     case 'box':
       hooks.boxSlots?.(msg);
       break; // what's in a chest someone has open (ui.js)
-    // a chest you broke: what was in it falls out // a furnace or kiln's job (ui.js)
-    case 'spill':
-      hooks.spill?.(msg);
+    case 'drops': // what's on the ground
+      dropsCame(msg);
+      break;
+    case 'pets':
+      petsCame(msg.list);
+      break;
+    case 'arrow':
+      arrowCame(msg);
+      break;
+    case 'baited':
+      baited(msg);
+      break;
+    case 'chart':
+      chartCame(msg);
+      break;
+    case 'stung':
+      hurt(2, 'Bees stung you.');
+      break;
+    case 'farm':
+      composted(msg);
+      break;
+    case 'helped':
+      helped(msg.by);
+      break;
+    case 'got':
+      gotDrop(msg);
       break;
     case 'rules': // course staff changed what students can do here
       G.rules = msg.rules;
@@ -275,11 +302,12 @@ async function handle(data) {
       break;
     }
     case 'poses':
-      for (const [id, x, y, z, yaw, , torch, held] of msg.list) {
+      for (const [id, x, y, z, yaw, , torch, held, down] of msg.list) {
         const o = net.others.get(id);
         if (o) {
-          o.target.set(x, y, z);
+          o.target.set(x, y + (o.saddle || 0), z);
           o.yaw = yaw;
+          o.down = !!down;
           carries(o, torch, held);
         }
       }
@@ -485,7 +513,7 @@ export function netTick(tick) {
   }
   if (tick % 2 === 0) {
     const p = player.pos;
-    const s = `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${player.yaw.toFixed(2)},${player.pitch.toFixed(2)},${!!G.torch},${G.inv[G.selected]?.item}`;
+    const s = `${p.x.toFixed(2)},${p.y.toFixed(2)},${p.z.toFixed(2)},${player.yaw.toFixed(2)},${player.pitch.toFixed(2)},${!!G.torch},${G.inv[G.selected]?.item},${G.state === 'down'}`;
     if (s !== net.lastSent) {
       net.lastSent = s;
       send({
@@ -495,6 +523,7 @@ export function netTick(tick) {
         pitch: +player.pitch.toFixed(2),
         torch: !!G.torch,
         held: G.inv[G.selected]?.item || '',
+        ...(G.state === 'down' && { down: true }),
       });
     }
   }
@@ -596,11 +625,11 @@ function addOther(info) {
   const tag = nameTag(info.name);
   tag.position.y = 2.35;
   group.add(body, shirt, legs, head, hat, brim, goggles, left, right, fist, hand, tag);
-  const [, x, y, z, yaw, , lit, held] = info.pose;
+  const [, x, y, z, yaw, , lit, held, down] = info.pose;
   group.position.set(x, y, z);
   group.rotation.y = yaw;
   scene.add(group);
-  const o = { info, group, hand, target: new THREE.Vector3(x, y, z), yaw };
+  const o = { info, group, hand, target: new THREE.Vector3(x, y, z), yaw, down: !!down };
   net.others.set(info.id, o);
   carries(o, lit, held);
 }
@@ -625,6 +654,11 @@ export function renderOthers(dt) {
     let d = o.yaw - o.group.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     o.group.rotation.y += d * k;
+    // (down: flat on their back)
+    o.lie = (o.lie || 0) + ((o.down ? 1 : 0) - (o.lie || 0)) * k;
+    o.group.rotation.order = 'YXZ';
+    o.group.rotation.x = (o.lie * Math.PI) / 2;
+    for (const m of o.group.children) if (m.isSprite) m.position.set(0, 2.35 - o.lie * 1.4, -o.lie * 0.9);
   }
 }
 

@@ -159,8 +159,10 @@ The tables below list everything that you can eat, starting with the most fillin
 | | Fills | Water | Keeps for |
 |---|---|---|---|
 | Apple | 20% | 5% | 60 minutes |
+| Pear | 20% | 5% | 60 minutes |
 | Cabbage | 15% |  | 100 minutes |
 | Carrot | 15% |  | 60 minutes |
+| Cherries | 15% | 5% | 40 minutes |
 | Berries | 10% | 5% | 30 minutes |
 | Blueberries | 10% | 5% | 30 minutes |
 | Brown mushroom | 10% |  | 30 minutes |
@@ -194,6 +196,7 @@ The tables below list everything that you can eat, starting with the most fillin
 | Pea soup | 40% |  | 30 minutes |
 | Vegetable soup | 40% |  | 30 minutes |
 | Porridge | 35% |  | 30 minutes |
+| Smoked meat | 35% |  | 400 minutes |
 | Sandwich | 35% |  | 20 minutes |
 | Tomato soup | 35% |  | 30 minutes |
 | Baked potato | 30% |  | 40 minutes |
@@ -202,6 +205,8 @@ The tables below list everything that you can eat, starting with the most fillin
 | Cooked fish | 30% |  | 30 minutes |
 | Rye bread | 30% |  | 80 minutes |
 | Cornbread | 25% |  | 40 minutes |
+| Honey | 25% | 5% | for good |
+| Smoked fish | 25% |  | 400 minutes |
 | Fried egg | 25% |  | 20 minutes |
 | Roasted maize | 25% |  | 30 minutes |
 | Salad | 25% |  | 20 minutes |
@@ -301,6 +306,18 @@ You can find seeds by breaking tall grass, although most of it will give you not
 
 Potatoes are the best crop to start with. One plant gives you several, and they can be baked over a campfire, where grain has to be ground and then baked in an oven.
 
+### Keeping the soil good
+
+Soil gets tired when you grow the same crop in it again and again. After three harvests it turns pale, plants grow slowly in it, and each gives you half as much. Grow something else for a while, or peas or beans, which do the soil good. Compost mends it at once. A compost bin takes 5 planks and 2 sticks. Put food scraps, plant fibre or seeds in it, four for each compost, and right-click the soil with what comes out. On a crop that is still growing, compost brings it on a step.
+
+Crows come by day for what is in the field. They fly off when you come near, and they stay away from a scarecrow, which guards the 9 blocks around it. You make one from wool, 3 sticks and a plant fibre.
+
+### Fruit and honey
+
+A fruit tree feeds you for as long as it stands. Put an apple, a pear or a handful of cherries together with one compost and you have a young tree. Pears and cherries fall from the leaves of ordinary trees now and then. It is grown after about a day. From then on it blooms and bears again and again, except in winter. Right-click the fruit to pick it.
+
+A beehive beside the trees gives you twice as much fruit. It needs flowers or blossom within 8 blocks, and fills with honey over time. Light a fire beside it before you open it, because the bees sting if there is no smoke. Honey never spoils, and does wherever a recipe asks for sugar.
+
 ## Animals
 
 The animals in this chapter won't hurt you. Deer, rabbits and wild horses will run if you come too close, so walk toward them slowly, and keep a tree or a rise in the ground between you if you can.
@@ -336,6 +353,24 @@ Further from home you will meet other animals, and they are a good clue to where
 | By the water | beavers, crabs, turtles |
 
 Llamas give wool just as sheep do. A moose, a bison or an elephant gives far more meat than any animal you can keep in a pen, and will feed you for days.
+
+### Dogs and horses
+
+Stray dogs live in the plains and forests. Feed one meat three times and it is yours. It comes along wherever you go, and barks when a predator is near, long before you could see it yourself. Right-click it to have it stay, and again to have it come.
+
+A wild horse is won over in the same way, with apples, carrots or grain. Walk up to it slowly. Then right-click it to ride, and press Shift to get off. It runs nearly twice as fast as you do, and climbs steps by itself.
+
+### Meat that keeps
+
+Fresh meat lasts for two days. Hang it on a drying rack, which takes 7 sticks and a plant fibre, and it will keep for forty. The rack takes a minute for each piece, or 15 seconds with a campfire under it.
+
+## Hunting
+
+Animals leave tracks, and now and then you will come across a line of them on soft ground. Follow it. It ends where the animal is.
+
+A bow takes 3 sticks and 3 plant fibres, and four arrows take a flint and 2 sticks. Hold the right mouse button to draw it, and let go to shoot. It has to be drawn for about a second to shoot hard and far. Arrows fall as they fly, so aim a little high, and pick up the ones that missed.
+
+A snare hunts for you while you are busy elsewhere. Set it on open ground where rabbits live, with a carrot or berries in it, and stay at least 7 blocks away. Look in it every few minutes.
 
 ## Predators
 
@@ -548,6 +583,25 @@ To make your first iron tool, dig out some iron ore with a stone pickaxe, melt i
 
 Your first iron will not go far, so think about how you spend it. Use one ingot for flint and steel, so that you can light a fire without a torch. Seven more make the anvil, which you need for everything else. After that, three make a pickaxe that is good for 250 blocks, and a single ingot makes sixteen nails, which is eight doors.
 
+### Letting things move by themselves
+
+Once you have iron to spare you can build things that carry for you. A conveyor belt moves whatever lies on it, a hopper under its end drops it into a chest or a furnace, and a sorter sends one kind one way and the rest another. A piston pushes a block, or lifts you up a step. Rails carry a cart, with switches and stations on the way. All of them can be run by a wire, so that a circuit decides when they move.
+
+## Working Together
+
+Some work goes better with two, and there is no shame in asking.
+
+- **The long saw** makes 10 planks from a log when two people pull it in turn, one at each end.
+- **Heavy things,** a boulder or a full heavy crate, can be carried by two. Each looks at it from their own side and presses G. Press G again to put it down.
+- **The forge** needs one person at the bellows and one with the hammer. Strike while the heat is between 55 and 95. It makes four steel with a single piece of coal, and makes a worn metal tool as good as new.
+- **The winch** lets one person down a deep shaft on a rope while the other holds the crank, and brings them up again with Shift.
+- **The handcar** runs on rails, and goes three times as fast when two people press Space in turn.
+- **A big fish** takes a second person with a landing net.
+
+You can do each of these alone too, but it takes a good deal longer.
+
+When somebody goes down they aren't dead yet. You have a minute to reach them with a bandage and right-click them, so look after each other, and don't go far alone.
+
 ## Wood
 
 You will use more wood than anything else, and the trees nearest your home will be the first to go. When you break the leaves of a tree, a sapling sometimes drops. Plant it on grass or dirt, and it will be a full tree again in an hour or two. If you plant one for each tree that you cut, you will always have firewood close by.
@@ -573,6 +627,10 @@ Take a bedroll, two full flasks and enough cooked food for two days. Add a stone
 
 Before you leave, press F3 at your front door and write down the numbers after XYZ. If you get lost, you can walk until they match again. On the way, leave a torch or a pillar of dirt on top of each hill, close enough that you can always see the last one from the next. Where there is a river going your way, follow it, because it is easy to find again and you will never be far from water.
 
+A compass shows which way you are facing and where you are, as long as you hold it. A field map takes 8 plant fibres and a piece of charcoal. It fills in by itself wherever you walk with it, and you can write names on it, so mark your home before you go.
+
+Here and there you will find the walls of an old house. Look for the chest, because nobody has opened it.
+
 Avoid swimming if there is a way around. You move at half your usual speed, you come out wet and cold, and in warm country there may be crocodiles in the water with you.
 
 Stop for the night earlier than you would at home, while the sun is still above the trees, so that you have time to dig in. Bear in mind that wherever you sleep is where you will wake if you die.
@@ -582,13 +640,14 @@ Stop for the night earlier than you would at home, while the sun is still above 
 | Key | What it does |
 |---|---|
 | W A S D | walk |
-| Shift | run |
+| Shift | run, or get off what you're riding |
 | Space | jump, swim up |
 | Left mouse button | hit, dig |
 | Right mouse button | use, put down, eat, drink |
 | 1 to 9, or the wheel | choose what's in your hand |
 | E | inventory, clothes and a small grid to make things |
 | Q | drop what you're holding |
+| G | take hold of something heavy, or put it down |
 | N | name what you're looking at |
 | T | talk to the others in your world |
 | F3 | where you are |

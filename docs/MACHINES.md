@@ -100,6 +100,42 @@ needs: requests in, position in, motor out.
 A cart climbs steps one block high. When the last person gets out it turns to the nearest right angle and becomes
 blocks again. If there's no room, it waits where it is, and you can get back in.
 
+## Conveyor belts, hoppers and sorters
+
+Things on the ground are the same ones for everybody: throw something to somebody and they can pick it up.
+
+- A **conveyor belt** carries what's dropped on it the way you were looking when you placed it: round corners onto another belt, up onto one that's a
+  block higher, and off the end. Things wait in line when something is in the way. A belt that leads to a chest, a barrel, a furnace or a hopper puts
+  things in it. Wire: `01` forward, `10` back, `00` stop. A wire at any belt of a line runs the whole line.
+- A **hopper** takes in what falls on it, and whatever is in the box over it, and passes it on underneath: into a box, onto a belt, or
+  out onto the ground. From a furnace it takes only what's done. A furnace that a hopper fills starts by itself, when it has eight pieces of ore or
+  no more has come for five seconds. Wire: `0` stops it. It waits while somebody has the box open.
+- A **sorter** in a line of belts sends things straight on, left or right. Right-click it and put one of each kind in its squares: what's in the
+  left three goes left, what's in the right three goes right. Or run it by a circuit: `00` straight on, `01` left, `10` right.
+- An **item sensor** beside a belt, facing it, puts out a 1 while something is in front of it. Right-click it to choose what it looks for.
+
+They're in `blocklab/builtin/machines/belts.py`, and things on the ground in `blocklab/drops.py`.
+
+## Pistons
+
+A **piston** pushes what's in front of it one block along: up to eight blocks in a row, and whoever and whatever is in the way. A 1 on its wire pushes, a 0
+draws back, with the nearest block. Without a wire, right-click it. Placed on a floor it pushes up. It doesn't move chests, machines, doors or other
+parts that hold something.
+
+## Rails
+
+Rails (`blocklab/builtin/rails`) join the ones beside them and bend by themselves, also a block up or down.
+
+- Put a **rail cart** or a **handcar** on a rail. Right-click to get in, **Shift** to get out, left-click an empty one to pick it up. A cart with a load
+  can't be sat in: a right-click gives it a shove.
+- The handcar is for two: press **Space** in turn. Together it reaches 10 blocks a second, alone about 3.
+- A **rail switch** goes straight on or to a side: right-click it, or a wire (1 turns off). A cart that comes in from the side runs through.
+- A **rail station** stops a cart. A 1 on its wire, or a right-click, sends it on.
+- A **rail sensor** gives a 1 while a cart is on the rail in front of it.
+- A **hopper** one or two blocks above a cart that stands still fills it (9 stacks), and one right under it empties it.
+
+Carts run on for a long way, slow down uphill, and stop at each other and at the end of the track.
+
 ## Commands
 
 `/machines` lists what's moving. Staff can use `/machines stop` to turn everything back into blocks.

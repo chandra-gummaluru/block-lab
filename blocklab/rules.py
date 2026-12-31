@@ -5,6 +5,8 @@ Each rule is a function rule(world, x, y, z), attached to a block in install(). 
 
 FLAT4 = ((1, 0), (-1, 0), (0, 1), (0, -1))
 WATER_DELAY = 5  # ticks between steps of flowing water
+# how likely a crop is to grow when its turn comes, by the soil it's in
+GROWS = {'farmland_wet': 1.0, 'farmland': 0.3, 'farmland_poor_wet': 0.4, 'farmland_poor': 0.12}
 SPROUTED = 1  # the meta of a mushroom that came up after rain, and will go again
 
 
@@ -117,6 +119,9 @@ def install(reg):
 
     for n, rule in (
         ('sapling', stands),
+        ('apple_sapling', stands),
+        ('pear_sapling', stands),
+        ('cherry_sapling', stands),
         ('sap', on_bark),
         ('stalactite', hangs),
         ('wild_hive', hangs),
@@ -203,6 +208,12 @@ def install(reg):
 
     blocks[B['grass']].on_random_tick = grass
 
+    def nuts(w, x, y, z):  # a squirrel comes for them (farm.py)
+        if w.on_nuts and w.random() < 0.5:
+            w.on_nuts(x, y, z)
+
+    blocks[B['nut_pile']].on_random_tick = nuts
+
     def mushroom(w, x, y, z):  # the ones that came up in the rain don't last once it's dry
         if w.get_meta(x, y, z) == SPROUTED and not w.damp and w.random() < 0.2:
             w.set_block(x, y, z, 0)
@@ -214,6 +225,8 @@ def install(reg):
     # much faster when it's wet. Bare dry soil goes back to dirt after a while.
     if 'farmland' in B:
         dry, wet = B['farmland'], B['farmland_wet']
+        # (tired soil: farm.py)
+        poor, poor_wet = B['farmland_poor'], B['farmland_poor_wet']
 
         def watered(w, x, y, z):
             for dy in (0, -1, 1):
@@ -229,8 +242,10 @@ def install(reg):
             if opaque[w.get_block(x, y + 1, z)]:
                 w.set_block(x, y, z, B['dirt'])
                 return
-            want = wet if watered(w, x, y, z) else dry
-            if w.get_block(x, y, z) != want:
+            now = w.get_block(x, y, z)
+            pair = (poor, poor_wet) if now in (poor, poor_wet) else (dry, wet)
+            want = pair[watered(w, x, y, z)]
+            if now != want:
                 w.set_block(x, y, z, want)
 
         def soil_tick(w, x, y, z):
@@ -238,10 +253,10 @@ def install(reg):
             if w.get_block(x, y, z) == dry and w.get_block(x, y + 1, z) == 0 and w.random() < 0.1:
                 w.set_block(x, y, z, B['dirt'])
 
-        for b in (dry, wet):
+        for b in (dry, wet, poor, poor_wet):
             blocks[b].on_update, blocks[b].on_random_tick = soil_update, soil_tick
 
-        ground = {dry, wet, B['grass'], B['dirt']}
+        ground = {dry, wet, poor, poor_wet, B['grass'], B['dirt']}
 
         def crop_needs_soil(w, x, y, z):
             if w.get_block(x, y - 1, z) not in ground:
@@ -250,7 +265,7 @@ def install(reg):
         def crop_grow(w, x, y, z):
             below = w.get_block(x, y - 1, z)
             nxt = blocks[w.get_block(x, y, z)].extra.get('crop')
-            if nxt and w.random() < (1.0 if below == wet else 0.3 if below == dry else 0):
+            if nxt and w.random() < GROWS.get(blocks[below].name, 0):
                 w.set_block(x, y, z, B[nxt])
 
         for b in blocks:

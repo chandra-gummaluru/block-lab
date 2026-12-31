@@ -410,6 +410,17 @@ class Board:
     def data(self):
         return self.api.data
 
+    def wire_at(self, p):
+        """What a wire is telling the block at p: a number, or None with no wire touching it."""
+        s, b = self.sim, self.built
+        if not s or not b:
+            return None
+        beside = [(p[0] + x, p[1] + y, p[2] + z, 'ew' if x else 'ns', y) for x, y, z in SIX]
+        nets = [b['wire_net'][q[:3]] for q in beside if q[:3] in b['wire_net']]
+        nets += [b['cross_net'][q[:3], q[3]] for q in beside if not q[4] and (q[:3], q[3]) in b['cross_net']]
+        # only wires: a speed gauge beside a motor isn't steering it
+        return max(s.read(n)[0] for n in nets) if nets else None
+
     # ----- what's in the world -----
     def parts(self):
         return self.data.setdefault('parts', {})

@@ -173,6 +173,28 @@ const DOINGS = {
     hit('metal', c, to, t, v, n);
     puff(c, to, t + 0.02, ['highpass', 3500, 0.7, 0.09, 0.4], v, n);
   },
+  // a saw through wood: one long pull
+  saw: (c, to, t, v, n) => {
+    for (let i = 0; i < 9; i++) puff(c, to, t + i * 0.045, ['bandpass', 1500 + i * 60, 1.4, 0.05, 0.8], v, n);
+  },
+  thud: (c, to, t, v, n) => {
+    puff(c, to, t, ['lowpass', 150, 0.8, 0.22, 2.4], v, n);
+    hit('stone', c, to, t, v * 0.6, n);
+  },
+  // two short barks
+  bark: (c, to, t, v, n) => {
+    for (const at of [0, 0.24]) {
+      note(c, to, t + at, 0.13, slide(rnd(430, 480), 210), v, 'sawtooth', 0.008);
+      puff(c, to, t + at, ['bandpass', 900, 0.8, 0.1, 0.9], v, n);
+    }
+  },
+  // a hammer on hot iron; and air out of the bellows
+  clang: (c, to, t, v, n) => {
+    hit('metal', c, to, t, v, n);
+    note(c, to, t, 0.5, slide(1320, 1300), v * 0.3, 'triangle', 0.002);
+    note(c, to, t, 0.35, slide(2210, 2180), v * 0.15, 'sine', 0.002);
+  },
+  whoosh: (c, to, t, v, n) => puff(c, to, t, ['bandpass', 520, 0.6, 0.45, 1.4], v, n),
   hiss: (c, to, t, v, n) => puff(c, to, t, ['bandpass', 3000, 0.4, 0.9, 0.7], v, n),
   // the Fabricator laying down what it makes: a soft to and fro
   print: (c, to, t, v) => {
@@ -237,6 +259,11 @@ const LOUD = {
   hurt: [0.1, 6],
   strike: [0.13, 6],
   hiss: [0.09, 6],
+  saw: [0.16, 9],
+  thud: [0.25, 10],
+  clang: [0.2, 10],
+  bark: [0.2, 14],
+  whoosh: [0.14, 6],
   print: [0.05, 3],
   ding: [0.07, 6],
   creak: [0.07, 4],

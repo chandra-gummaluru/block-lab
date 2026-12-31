@@ -8,9 +8,11 @@ import { weather } from './weather.js';
 import { animals } from './animals.js';
 import { player } from './player.js';
 import { net } from './net.js';
+import { petOf } from './pets.js';
+import { toast } from './ui.js';
 import { G } from './state.js';
 
-const N = 480; // prints at once: a new one takes the place of the oldest
+const N = 640; // prints at once: a new one takes the place of the oldest
 const LAST = 170; // seconds
 
 // one of each, as wide as its row is long
@@ -104,7 +106,7 @@ export function softGround(x, y, z) {
   return /^(red_)?sand$/.test(name) ? SAND : name === 'mud' ? MUD : null;
 }
 
-function print(kind, x, y, z, yaw, long, wide, c) {
+function print(kind, x, y, z, yaw, long, wide, c, any = false) {
   const i = next;
   next = (next + 1) % N;
   const fx = (-Math.sin(yaw) * long) / 2;
@@ -123,8 +125,79 @@ function print(kind, x, y, z, yaw, long, wide, c) {
     tone.set(c, v * 4);
     born[v] = clock.value;
   });
-  where[i] = [x, y, z];
+  where[i] = [x, y, z, any];
   for (const k of ['position', 'uv', 'tone', 'born']) geo.attributes[k].needsUpdate = true;
+}
+
+const under = (x, y, z) => BLOCKS[getBlock(Math.floor(x), Math.floor(y - 0.05), Math.floor(z))].name;
+const EARTH = /^(grass|dirt|coarse_dirt|podzol|moss_block|snow_block|(red_)?sand|mud|gravel)$/;
+const EARTHY = [0.07, 0.08, 0.02, 0.5];
+
+// ----- a trail: now and then an animal that's some way off has left one that starts near you -----
+let trailT = 25;
+let trail = null; // { name, at: where the prints are, till }
+
+/** Prints from (x, z) to an animal. Returns how many. */
+function lay(a, x, z) {
+  const dx = a.pos.x - x;
+  const dz = a.pos.z - z;
+  const far = Math.hypot(dx, dz);
+  const stride = Math.max(0.6, a.sp.w * 0.95);
+  const long = Math.min(0.42, Math.max(0.16, a.sp.w * 0.36));
+  const kind = HOOVES.test(a.type) ? 2 : CLAWS.test(a.type) ? 3 : 1;
+  const bend = (Math.random() - 0.5) * 9;
+  const spots = [];
+  let [px, pz] = [x, z];
+  for (let d = 0, side = 1; d < far; d += stride, side = -side) {
+    const k = d / far;
+    const off = Math.sin(k * Math.PI) * bend + side * a.sp.w * 0.2;
+    const qx = x + dx * k - (dz / far) * off;
+    const qz = z + dz * k + (dx / far) * off;
+    let y = topAt(Math.floor(qx), Math.floor(qz));
+    while (y > 1 && !SOLID[getBlock(Math.floor(qx), y, Math.floor(qz))]) y--;
+    while (y > 1 && /leaves|log/.test(BLOCKS[getBlock(Math.floor(qx), y, Math.floor(qz))].name)) y--;
+    while (y > 1 && !SOLID[getBlock(Math.floor(qx), y, Math.floor(qz))]) y--;
+    if (EARTH.test(BLOCKS[getBlock(Math.floor(qx), y, Math.floor(qz))].name)) {
+      print(
+        kind,
+        qx,
+        y + 1,
+        qz,
+        Math.atan2(px - qx, pz - qz),
+        long,
+        long * 0.6,
+        softGround(qx, y + 1, qz) || EARTHY,
+        true,
+      );
+      spots.push([qx, y + 1, qz]);
+    }
+    px = qx;
+    pz = qz;
+  }
+  a.trail = clock.value + LAST;
+  trail = { name: a.sp.name, at: spots, till: clock.value + LAST - 30 };
+  return spots.length;
+}
+
+function trails(dt) {
+  if (trail) {
+    const p = player.pos;
+    if (trail.at.some(([x, y, z]) => Math.hypot(x - p.x, z - p.z) < 2.2 && Math.abs(y - p.y) < 2)) {
+      toast(`Tracks: ${trail.name.toLowerCase()}. They go on from here`);
+      trail = null;
+    } else if (clock.value > trail.till) trail = null;
+  }
+  if ((trailT -= dt) > 0 || G.state !== 'playing') return;
+  trailT = 60;
+  const far = animals.filter(a => {
+    const d = a.pos.distanceTo(player.pos);
+    return d > 20 && d < 50 && !a.sp.aquatic && !NONE.test(a.type) && !petOf(a);
+  });
+  if (!far.length) return;
+  const a = far[(Math.random() * far.length) | 0];
+  const t = Math.random() * Math.PI * 2;
+  lay(a, player.pos.x + Math.cos(t) * 7, player.pos.z + Math.sin(t) * 7);
+  trailT = 150;
 }
 
 const feet = new WeakMap(); // who -> where they last put a foot, and which
@@ -143,8 +216,9 @@ function walk(who, p, yaw, kind, stride, long, wide, apart) {
   if (d > 3) return;
   const x = p.x + Math.cos(way) * apart * f.side;
   const z = p.z - Math.sin(way) * apart * f.side;
-  const c = softGround(x, p.y, z);
-  if (c) print(kind, x, p.y, z, way, long, wide, c);
+  const soft = softGround(x, p.y, z);
+  const c = soft || (who.trail > clock.value && EARTH.test(under(x, p.y, z)) ? EARTHY : null);
+  if (c) print(kind, x, p.y, z, way, long, wide, c, !soft);
 }
 
 const person = (who, p, yaw) => walk(who, p, yaw, 0, 0.72, 0.34, 0.2, 0.12);
@@ -154,6 +228,7 @@ let wet = 0;
 /** 20 times a second. */
 export function updateTracks(dt) {
   if (G.state === 'title') return;
+  trails(dt);
   // new snow covers them
   clock.value += dt * (1 + 4 * (weather.precip === 'snow' ? weather.intensity : 0));
   if (player.onGround && !player.flying) person(player, player.pos, player.yaw);
@@ -178,7 +253,11 @@ export function updateTracks(dt) {
   for (let n = 0; n < 12; n++) {
     check = (check + 1) % N;
     const w = where[check];
-    if (!w || (softGround(...w) && !SOLID[getBlock(Math.floor(w[0]), Math.floor(w[1] + 0.5), Math.floor(w[2]))]))
+    if (
+      !w ||
+      ((w[3] ? SOLID[getBlock(Math.floor(w[0]), Math.floor(w[1] - 0.05), Math.floor(w[2]))] : softGround(...w)) &&
+        !SOLID[getBlock(Math.floor(w[0]), Math.floor(w[1] + 0.5), Math.floor(w[2]))])
+    )
       continue;
     where[check] = null;
     born.fill(-1e6, check * 4, check * 4 + 4);
@@ -194,6 +273,7 @@ export function updateTracks(dt) {
 }
 
 export const tracks = {
+  lay,
   /** How many prints there are to see. */
   get count() {
     return where.filter((w, i) => w && clock.value - born[i * 4] < LAST).length;

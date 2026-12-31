@@ -6,6 +6,7 @@ import { ICON_TINT, tileCanvas } from './icons.js';
 import { bigWindow } from './mods.js';
 import { net, send } from './net.js';
 import { player } from './player.js';
+import { G } from './state.js';
 import { hungUp, scene } from './render.js';
 import { skyOf } from './boxes.js';
 
@@ -324,9 +325,12 @@ hooks.readMap = (x, y, z) => {
     const i = r ? (x - a) * r : (z - c) * s;
     return i >= 0 && i < w && (r ? z === c : x === a) && y >= b && y < b + h;
   });
-  if (!g) return;
-  const k = g.at.join();
-  const win = bigWindow('map', 'Map', 'mapWin');
+  if (g) lookAt(g.at.join(), 'Map', () => send({ t: 'map?', at: g.at }));
+};
+
+/** A map in a window of its own. ask: has the server send it as it is now. */
+function lookAt(k, title, ask) {
+  const win = bigWindow('map', title, 'mapWin');
   const view = document.createElement('canvas');
   const pen = view.getContext('2d');
   win.el.append(view);
@@ -371,11 +375,110 @@ hooks.readMap = (x, y, z) => {
   // as it is now: people build things
   big = { k, draw };
   draw();
-  send({ t: 'map?', at: g.at });
+  ask();
   const every = setInterval(() => {
     if (!win.open) {
       clearInterval(every);
       if (big?.k === k) big = null;
     } else where();
   }, 250);
+  return win;
+}
+
+// ----- the field map: only where you've been with it (maps.py) -----
+let last = '';
+let wait = 0;
+
+/** 20 times a second: with one in the bag, the country round you goes on it. */
+export function chartWalk() {
+  if (++wait % 30 || !G.online || !G.inv.some(s => s?.item === 'field_map')) return;
+  const at = `${player.pos.x >> 4},${player.pos.z >> 4}`;
+  if (at === last) return;
+  last = at;
+  send({ t: 'chart', op: 'walk' });
+}
+
+let marks = null; // the row under the map
+export function chartCame(m) {
+  sheets.set('chart', m);
+  if (big?.k === 'chart') big.draw();
+  marks?.(m.places);
+}
+
+export function openChart() {
+  send({ t: 'chart', op: 'walk' });
+  const win = lookAt('chart', 'Field map', () => send({ t: 'chart', op: 'open' }));
+  const row = document.createElement('div');
+  row.className = 'chartRow';
+  win.el.append(row);
+  marks = list => {
+    if (!win.open) {
+      marks = null;
+      return;
+    }
+    const text = document.createElement('input');
+    text.placeholder = 'Name this place';
+    text.maxLength = 24;
+    const add = document.createElement('button');
+    add.textContent = 'Mark it';
+    add.onclick = () => text.value.trim() && send({ t: 'chart', op: 'mark', name: text.value });
+    text.onkeydown = e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') add.onclick();
+    };
+    const names = list.map(([name, x, z], n) => {
+      const b = document.createElement('button');
+      b.className = 'chartMark';
+      b.textContent = `${name} (${x}, ${z}) ×`;
+      b.title = 'Take it off the map';
+      b.onclick = () => send({ t: 'chart', op: 'rub', n });
+      return b;
+    });
+    row.replaceChildren(text, add, ...names);
+  };
+  marks(sheets.get('chart')?.places || []);
+}
+
+// ----- the compass: a strip at the top of the screen while it's in either hand -----
+let strip = null;
+const NAMES = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+export function updateCompass() {
+  const on = G.state === 'playing' && (G.inv[G.selected]?.item === 'compass' || G.equip.left?.item === 'compass');
+  if (!strip) {
+    if (!on) return;
+    strip = document.createElement('canvas');
+    strip.id = 'compass';
+    strip.width = 240;
+    strip.height = 34;
+    document.body.append(strip);
+  }
+  strip.hidden = !on;
+  if (!on) return;
+  const g = strip.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#1d1e24';
+  g.fillRect(0, 0, 240, 34);
+  const deg = ((((-player.yaw * 180) / Math.PI) % 360) + 360) % 360;
+  g.font = '18px VT323, monospace';
+  g.textAlign = 'center';
+  for (let a = Math.ceil((deg - 80) / 15) * 15; a <= deg + 80; a += 15) {
+    const x = Math.round(120 + (a - deg) * 1.5);
+    const n = NAMES[((a % 360) + 360) % 360];
+    g.fillStyle = n === 'N' ? '#ff7a5c' : n ? '#ffe9a8' : '#8a8c93';
+    if (n) g.fillText(n, x, 15);
+    else g.fillRect(x, 8, 2, 5);
+  }
+  g.fillStyle = '#ffc53d';
+  g.fillRect(119, 0, 2, 4);
+  g.fillStyle = '#c8cad2';
+  g.font = '14px VT323, monospace';
+  g.fillText(`x ${Math.floor(player.pos.x)}   z ${Math.floor(player.pos.z)}`, 120, 30);
+}
+
+hooks.openChart = openChart;
+hooks.readNote = ({ display, note }) => {
+  const win = bigWindow('map', display, 'noteWin');
+  const p = document.createElement('p');
+  p.textContent = note;
+  win.el.append(p);
 };

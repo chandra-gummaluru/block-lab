@@ -22,9 +22,11 @@ import { buildSpiral, flushDirty, updateChunks } from './meshing.js';
 import { burnTorches } from './inventory.js';
 import { camera, crack, highlight, renderer, scene, shaderTime, updateLightUniforms, updateSky } from './render.js';
 import { updateWeather, weatherLabel } from './weather.js';
-import { EYE, keys, player, readInput, updatePlayer } from './player.js';
+import { eyeUp, keys, player, readInput, updatePlayer } from './player.js';
 import { updateEffects } from './effects.js';
 import { updateCritters } from './critters.js';
+import { updatePets } from './pets.js';
+import { updateArrows } from './bow.js';
 import { updateGeese } from './geese.js';
 import { updateSounds } from './sounds.js';
 import { updateDoings } from './doings.js';
@@ -35,7 +37,7 @@ import { updateSurvival } from './survival.js';
 import { $, renderHUD } from './ui.js';
 import { emit } from './scripting.js';
 import { updateSigns } from './signs.js';
-import { updateMaps } from './maps.js';
+import { chartWalk, updateCompass, updateMaps } from './maps.js';
 import { updateBoxes } from './boxes.js';
 import { showInside } from './fittings.js';
 import { drawHand } from './hand.js';
@@ -50,6 +52,7 @@ let titleView = false;
 const simActive = () =>
   G.state === 'playing' ||
   G.state === 'inventory' ||
+  G.state === 'down' ||
   G.state === 'console' ||
   G.state === 'chat' ||
   G.state === 'dialog';
@@ -70,6 +73,9 @@ export function tick() {
   if (G.state === 'playing' || G.control || G.state === 'title') updateDrops(TICK);
   updateSurvival(TICK);
   burnTorches();
+  chartWalk();
+  updateArrows(TICK);
+  updatePets(!!readInput()?.shift);
   if (settings.animals) {
     updateAnimals(TICK);
     if (net.single || G.away) {
@@ -138,13 +144,14 @@ export function frame(now) {
   }
   const alpha = G.simFrozen || !simActive() ? 1 : Math.min(1, G.acc / TICK);
   updateChunks();
+  updateCompass();
   flushDirty();
   updateBoxes(dt);
   if (++signTick % 12 === 0) updateSigns();
   if (signTick % 24 === 6) updateMaps();
   if (signTick % 6 === 0) showInside();
   camera.position.lerpVectors(player.prev, player.pos, alpha);
-  camera.position.y += EYE;
+  camera.position.y += eyeUp();
   camera.rotation.set(player.pitch, player.yaw, 0);
   renderAnimals(alpha);
   updateFloaters(dt);

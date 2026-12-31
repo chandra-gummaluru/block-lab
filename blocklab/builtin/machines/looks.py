@@ -316,3 +316,106 @@ def wheelish(kind, up=False):
         texture={**base['texture'], 'top': picture(kind), 'end': OAK},
         parts=[{**p, 'tex': {'side': 'side', 'top': 'end'}} for p in base['parts']],
     )
+
+
+# ----- belts, hoppers, sorters (belts.py) -----
+def _belt():
+    """The top of a belt, lying along x: a pattern that repeats every 8 pixels, so that it can run."""
+    g = Grid('a')
+    for x0 in (0, 8):
+        for y in range(2, 14):
+            x = x0 + 5 - abs(y - 7.5).__floor__() // 2
+            g.rect(x, y, x + 1, y, 'l').rect(x - 1, y, x - 1, y, 'd')
+    g.rect(0, 0, 15, 1, 'm').rect(0, 14, 15, 15, 'm').rect(0, 0, 15, 0, 'h').rect(0, 15, 15, 15, 'n')
+    return g.tex(a='#33363d', l='#4d525c', d='#24262b', m=kit.STEEL, h=kit.STEEL_HI, n=kit.STEEL_LO)
+
+
+def _roller_side():
+    g = Grid('s').rect(0, 0, 15, 1, 'k').rect(0, 2, 15, 2, 'h').rect(0, 8, 15, 8, 'n').rect(0, 9, 15, 15, '.')
+    for x in (1, 6, 11):
+        g.rect(x, 3, x + 3, 6, 'k').rect(x + 1, 4, x + 2, 5, 'h')
+    g.rect(0, 9, 15, 15, 'w')
+    for y in (9, 12, 15):
+        g.rect(0, y, 15, y, 'v')
+    return g.tex(s=kit.STEEL, k='#24262b', h=kit.STEEL_HI, n=kit.STEEL_LO, w='#a9814a', v='#8a6637')
+
+
+BELT = {'top': _belt(), 'side': _roller_side(), 'bottom': OAK}
+
+
+def _sorter_top():
+    g = Grid('a').frame('m')
+    g.rect(7, 2, 8, 13, 'y')
+    for i in range(3):
+        g.rect(7 - i, 2 + i, 8 + i, 2 + i, 'y')
+    g.rect(2, 7, 13, 8, 'y')
+    for i in range(3):
+        g.rect(2 + i, 7 - i, 2 + i, 8 + i, 'y').rect(13 - i, 7 - i, 13 - i, 8 + i, 'y')
+    return g.tex(a='#33363d', m=kit.STEEL, y=kit.AMBER)
+
+
+SORTER = {'top': _sorter_top(), 'side': _roller_side(), 'bottom': OAK}
+
+HOPPER = dict(
+    texture={'top': IRON, 'side': STEEL, 'iron': IRON, 'dark': metal('#24262b', '#2f3238', '#1b1d21')},
+    parts=[
+        {'box': [0, 10, 0, 16, 16, 2], 'tex': 'side'},
+        {'box': [0, 10, 14, 16, 16, 16], 'tex': 'side'},
+        {'box': [0, 10, 2, 2, 16, 14], 'tex': 'side'},
+        {'box': [14, 10, 2, 16, 16, 14], 'tex': 'side'},
+        {'box': [2, 10, 2, 14, 11, 14], 'tex': 'dark'},
+        {'box': [2, 7, 2, 14, 10, 14], 'tex': 'iron'},
+        {'box': [4, 5, 4, 12, 7, 12], 'tex': 'iron'},
+        {'box': [0, 0, 0, 2, 10, 2], 'tex': 'iron'},
+        {'box': [14, 0, 0, 16, 10, 2], 'tex': 'iron'},
+        {'box': [0, 0, 14, 2, 10, 16], 'tex': 'iron'},
+        {'box': [14, 0, 14, 16, 10, 16], 'tex': 'iron'},
+    ],
+)
+HOPPER['texture']['top'] = (
+    Grid('.').rect(1, 1, 14, 6, 'a').rect(1, 1, 14, 1, 'h').rect(3, 3, 12, 4, 'k').rect(3, 7, 12, 9, 'd').rect(5, 10, 10, 12, 'd').rect(6, 13, 9, 14, 'k')
+    .rect(1, 7, 1, 14, 'd').rect(14, 7, 14, 14, 'd').tex(a=kit.STEEL, h=kit.STEEL_HI, d=kit.STEEL_LO, k='#24262b')
+)
+_eye = Grid('k').disc(6.6, 'm').disc(5, 'b').disc(2.4, 'w').tex(k=kit.SLATE, m=kit.STEEL, b='#2f6fb0', w='#dff0ff')
+EYE = dict(
+    texture={'top': _eye, 'side': STEEL, 'eye': _eye, 'iron': IRON, **PORTS},
+    parts=[
+        {'box': [3, 0, 3, 13, 1, 13], 'tex': 'iron'},
+        *kit.contacts({'back': 'out'}, reach=3),
+        {'box': [6, 1, 6, 10, 7, 10], 'tex': 'iron'},
+        {'box': [4, 6, 3, 12, 14, 11], 'tex': {'side': 'side', 'z': 'eye', 'top': 'side'}, 'fit': True},
+    ],
+)
+
+
+# ----- the piston (piston.py) -----
+STONES = metal('#8a8c93', '#9ea0a7', '#74767d')
+HEADWOOD = wood('#a9814a', '#bb9359', '#8a6637')
+_front = Grid('w').frame('d').rect(3, 3, 12, 12, 'l').rect(7, 7, 8, 8, 'd').tex(w='#a9814a', l='#bb9359', d='#6f5230')
+
+
+def _turned(box, up):
+    """A box of one that points north, for one that points up."""
+    x0, y0, z0, x1, y1, z1 = box
+    return [x0, 16 - z1, y0, x1, 16 - z0, y1] if up else box
+
+
+def piston(up, out):
+    parts = [([0, 0, 4, 16, 16, 16], 'stone'), ([1, 1, 3, 15, 15, 4], 'iron')]
+    if out:
+        parts += [([6, 6, 0, 10, 10, 3], 'steel')]
+    else:
+        parts += [([0, 0, 0, 16, 16, 3], 'wood')]
+    face = {'side': 'wood', 'z': 'face', 'top': 'wood'} if not up else {'side': 'wood', 'top': 'face'}
+    return dict(
+        texture={'top': _front, 'side': STONES, 'stone': STONES, 'iron': IRON, 'steel': STEEL, 'wood': HEADWOOD, 'face': _front},
+        parts=[{'box': _turned(b, up), 'tex': face if t == 'wood' else t} for b, t in parts],
+    )
+
+
+def piston_head(up):
+    face = {'side': 'wood', 'z': 'face', 'top': 'wood'} if not up else {'side': 'wood', 'top': 'face'}
+    return dict(
+        texture={'top': _front, 'side': HEADWOOD, 'steel': STEEL, 'wood': HEADWOOD, 'face': _front},
+        parts=[{'box': _turned([0, 0, 0, 16, 16, 3], up), 'tex': face}, {'box': _turned([6, 6, 3, 10, 10, 16], up), 'tex': 'steel'}],
+    )

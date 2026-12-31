@@ -42,6 +42,7 @@ import { hurt } from './survival.js';
 import { toast } from './ui.js';
 import { emit } from './scripting.js';
 import { stepWild } from './critters.js';
+import { petOf } from './pets.js';
 import { send } from './net.js';
 
 export const animals = [];
@@ -154,6 +155,7 @@ export function spawnAnimal(type, x, y, z, biomeKey, opts = {}) {
   const a = {
     id: ++G.animalIds,
     type,
+    fur,
     sp,
     rng,
     pos: new THREE.Vector3(x, y, z),
@@ -411,7 +413,7 @@ function updateAnimal(a, dt) {
   const dxp = p.x - player.pos.x;
   const dzp = p.z - player.pos.z;
   const distP = Math.hypot(dxp, dzp);
-  const playerHere = G.mode === 'survival' && G.state !== 'dead';
+  const playerHere = G.mode === 'survival' && G.state !== 'dead' && G.state !== 'down';
   let chase = null;
   if (sp.predator) chase = predatorThink(a, distP, playerHere);
   else {
@@ -676,6 +678,7 @@ const GROW_TIME = 600; // seconds
 
 export function feedAnimal(a, item, fromPlayer) {
   const fav = FAVORITE[a.type];
+  if (fromPlayer && hooks.pet?.(a, item, fav)) return true;
   if (a.wild && fav?.includes(item)) {
     send({ t: 'wild', op: 'feed', id: a.wild.id, item });
     return true;
@@ -829,15 +832,18 @@ export function rayBox(o, d, a) {
   return t0;
 }
 
-export function attackAnimal(a) {
+/** by: how hard an arrow hits; without it, what's in the hand does. */
+export function attackAnimal(a, by = 0) {
+  if (a.type === 'dog' || petOf(a)) return; // (nobody hurts those)
   hooks.hear('dig', a.pos, 'cloth');
   const tool = heldTool();
-  const dmg = !tool ? 1 : tool.type === 'axe' ? 3 + tool.tier : tool.type === 'pickaxe' ? 2 + tool.tier : 1 + tool.tier;
+  const dmg =
+    by || (!tool ? 1 : tool.type === 'axe' ? 3 + tool.tier : tool.type === 'pickaxe' ? 2 + tool.tier : 1 + tool.tier);
   // the server's: it says what comes of it
   if (a.wild) {
-    send({ t: 'wild', op: 'hit', id: a.wild.id, n: dmg });
+    send({ t: 'wild', op: 'hit', id: a.wild.id, n: dmg, far: by > 0 });
     a.hurtT = 0.3;
-    wearTool();
+    if (!by) wearTool();
     player.exhaustion += 0.1;
     return;
   }
@@ -848,7 +854,7 @@ export function attackAnimal(a) {
     a.fleeT = 5;
     a.fleeFrom = player.pos;
   }
-  wearTool();
+  if (!by) wearTool();
   const kx = a.pos.x - player.pos.x;
   const kz = a.pos.z - player.pos.z;
   const kl = Math.hypot(kx, kz) || 1;

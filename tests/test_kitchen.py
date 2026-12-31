@@ -143,7 +143,7 @@ class KitchenTest(unittest.TestCase):
         self.seconds(1)
         self.r.handle(self.p, {'t': 'set', 'list': [[*AT, 'air', 0]]})
         self.assertEqual(
-            {s['item'] for s in next(m for m in self.got if isinstance(m, dict) and m['t'] == 'spill')['slots']},
+            {d['item'] for d in self.r.drops.all.values()},
             {'recipe_sugar', 'sugar_beet', 'flask_clean'},
         )
         self.seconds(1)
@@ -289,7 +289,7 @@ class FireTest(KitchenTest):
         self.seconds(20)
         self.assertEqual(self.on_it(), ['flask_empty', 'potato', 'potato'])
         self.r.handle(self.p, {'t': 'set', 'list': [[*AT, 'air', 0]]})
-        self.assertEqual(len(next(m for m in self.got if m.get('t') == 'spill')['slots']), 3)
+        self.assertEqual(len(self.r.drops.all), 3)
         self.assertNotIn('3,45,3', self.r.world.boxes)
 
 
