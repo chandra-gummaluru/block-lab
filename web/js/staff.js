@@ -1231,6 +1231,14 @@ function chapterBox(w) {
     V.chapter = null;
     return note('');
   }
+  // there's nothing to cancel until something's changed (to leave it as it is, they press the tab)
+  const cancel = button('Cancel', '', () => {
+    V.chapter = null;
+    draw();
+  });
+  c.was ??= c.text;
+  c.changed = () => cancel.classList.toggle('hidden', c.text === c.was);
+  c.changed();
   const area = el('textarea', {
     rows: 18,
     className: 'writing',
@@ -1239,6 +1247,7 @@ function chapterBox(w) {
     placeholder: '# Week 1: Getting Started\n\nWrite the chapter here.\n\n## A heading\n\n- a list\n- of things',
     oninput: () => {
       c.text = area.value;
+      c.changed();
     },
   });
   area.dataset.key = `chapter ${c.id}`;
@@ -1252,6 +1261,7 @@ function chapterBox(w) {
         if (/\.(md|txt)$/i.test(f.name)) {
           c.text = await f.text();
           area.value = c.text;
+          c.changed();
           continue;
         }
         const url = await new Promise(ok => {
@@ -1279,20 +1289,7 @@ function chapterBox(w) {
       ),
       button('Preview', '', () => preview(c.text, c.pictures, b.color)),
       el('label', { className: 'filebtn' }, 'Upload text or pictures', file),
-      button('Cancel', '', () => {
-        V.chapter = null;
-        draw();
-      }),
-      c.edited
-        ? sure(
-            'Back to the original',
-            () => {
-              V.chapter = null;
-              send({ t: 'chapterReset', world: w.id, book: b.id, chapter: c.id });
-            },
-            'Undo every change to it?',
-          )
-        : null,
+      cancel,
       c.id && b.own
         ? sure(
             'Remove',
@@ -1313,7 +1310,7 @@ export function bookEvent(msg) {
     const want = V.wanted;
     if (!want || want.id !== msg.chapter || want.book !== msg.book || want.world !== V.id) return;
     V.wanted = null;
-    V.chapter = { world: msg.world, book: msg.book, id: msg.chapter, text: msg.text.trimEnd(), pictures: msg.pictures, edited: msg.edited };
+    V.chapter = { world: msg.world, book: msg.book, id: msg.chapter, text: msg.text.trimEnd(), pictures: msg.pictures };
     page().scrollTop = 0;
     draw();
   } else {
@@ -1326,6 +1323,7 @@ export function bookEvent(msg) {
     const before = c.text.slice(0, i).trimEnd();
     c.text = `${before}${before ? '\n\n' : ''}![](${msg.name})\n\n${c.text.slice(i).trimStart()}`;
     area.value = c.text;
+    c.changed();
     const at = before.length + msg.name.length + 9;
     area.setSelectionRange(at, at);
   }

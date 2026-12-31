@@ -276,8 +276,8 @@ They read it with **B**, or by right-clicking with it in their hand. The house i
 - **Giving one now**: in the chat, `/give everyone lab 3`. In the template it goes to every group; in one group's world, only to them.
 - **Someone lost theirs**: join their world (**Groups**, **Enter**) and type `/give Ann lab 3`. If they aren't there, they get it when they come in.
 - **The Survival Guide**: everybody has it from when they first join, in every world.
-- **Changing one**: press **Edit** beside it. That works for the Survival Guide and the lab books too: what you change is for that world only, and
-  **Back to the original** undoes it. A book you've changed doesn't get what a newer BlockLab changes in it.
+- **Changing one**: press **Edit** beside it. That works for the Survival Guide and the lab books too: what you change is for that world only.
+  A book you've changed doesn't get what a newer BlockLab changes in it.
 - **Deleting one**: press **Delete** beside it. It's gone for everyone in that world, and **Deleted books** has a button to put it back.
 - **Writing one**: press **+ Add** under the books, give it a title, and add chapters. They're written in Markdown, and you can upload
   `.md` files and pictures. The first line of a chapter is its title. Students don't have a book until you give it to them, and they see what

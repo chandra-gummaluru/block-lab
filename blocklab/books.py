@@ -63,11 +63,9 @@ class Book:
         found = {f.stem: f for f in self.dir.glob('*.md') if f.is_file()}
         # this world's version of it, where staff changed something
         self.edits = Path(edits) if edits and Path(edits).is_dir() else None
-        self.edited, self.gone = set(), {}
         gone = ()
         if self.edits:
             mine = {k: self.edits / f'{k}.md' for k in found if (self.edits / f'{k}.md').is_file()}
-            self.edited = set(mine)
             found.update(mine)
             try:
                 gone = json.loads((self.edits / 'edits.json').read_text(encoding='utf-8')).get('gone') or ()

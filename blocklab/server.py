@@ -1092,7 +1092,6 @@ class Server:
             'bookSave',
             'chapterGet',
             'chapterSave',
-            'chapterReset',
             'chapterMove',
             'bookPicture',
             'bookRemove',
@@ -1114,7 +1113,6 @@ class Server:
                         'chapter': ch,
                         'text': text,
                         'pictures': b.pictures(text),
-                        'edited': ch in b.edited,
                     }
                 )
                 return
@@ -1124,9 +1122,6 @@ class Server:
             elif t == 'chapterSave':
                 ch = c.save_chapter(wid, bid, ch, msg.get('text'), found)
                 note = 'Saved.'
-            elif t == 'chapterReset':
-                c.reset_chapter(wid, bid, ch, found)
-                note = 'It\'s as it was.'
             elif t == 'chapterMove':
                 c.move_chapter(wid, bid, ch, 1 if msg.get('by') == 1 else -1)
             elif t == 'bookPicture':

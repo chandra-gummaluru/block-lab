@@ -327,23 +327,17 @@ class BooksTest(unittest.TestCase):
         listed = lambda: next(
             b for b in self.srv.course_lobby(self.prof)['course']['worlds'][0]['books'] if b['id'] == MANUAL
         )
-        was = get()[0]
-        self.assertFalse(was['edited'])
         ann = self.student('ann')
         self.gives((-1, 'lab1'))
         name = do(t='bookPicture', name='dot.png', data=DOT)[0]['name']
         do(t='chapterSave', chapter='lab1', text=f'# Lab 1: Ours\n\n![A dot]({name})')
         self.assertEqual(listed()['chapters'][0]['title'], 'Lab 1: Ours')
-        self.assertTrue(get()[0]['edited'])
+        self.assertEqual(get()[0]['text'][:14], '# Lab 1: Ours\n')
         got = self.read(ann)
         self.assertEqual((got['text'][:14], list(got['pictures'])), ('# Lab 1: Ours\n', ['dot.png']))
         for ch in ('../../world', 'nope', None):
             self.assertIn('any more', do(t='chapterSave', chapter=ch, text='x'))
         self.assertIn('any more', do(t='bookRemove', chapter='nope'))
-        do(t='chapterReset', chapter='lab1')
-        self.assertIn('already', do(t='chapterReset', chapter='lab1'))
-        now = get()[0]
-        self.assertEqual((now['text'], now['edited']), (was['text'], False), 'the original again')
         # one of the set can go, and come back
         do(t='bookRemove', chapter='lab2')
         self.assertNotIn('lab2', [c['id'] for c in listed()['chapters']])

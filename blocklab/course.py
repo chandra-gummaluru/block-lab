@@ -1221,13 +1221,6 @@ class Course:
         write_json(d / 'book.json', {**meta, 'order': have})
         return chapter
 
-    def reset_chapter(self, wid, bid, chapter, found):
-        """Put a chapter of a book that came with the world back as it was. The changed one is kept, in removed-chapters/."""
-        b, d = self.came_with(wid, bid, found)
-        if chapter not in b.edited:
-            raise CourseError('That one is as it was already.')
-        self.put_away(wid, d / f'{chapter}.md', d.name, chapter)
-
     def put_away(self, wid, f, book, chapter):
         keep = self.world_dir(wid) / 'removed-chapters'
         keep.mkdir(exist_ok=True)
