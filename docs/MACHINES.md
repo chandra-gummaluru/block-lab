@@ -90,7 +90,13 @@ whole block. Then a call button only puts out a 1, from when it's pressed until 
 (placed like a call button) puts out a 1 while the platform is level with it. That's everything an elevator controller
 needs: requests in, position in, motor out.
 
-## Carts and boats
+## Rowing boats
+
+A **rowing boat** (5 planks and 2 sticks) seats four, and a **cargo boat** (a rowing boat and a chest) seats two and has a hold of 27 slots. Right-click
+water to put one down: it needs three blocks of open water each way. Right-click it to get in, and the first one in rows. Right-click the hold to open it.
+Hit it while nobody is in it to pick it up, with whatever was in the hold. They never turn into blocks.
+
+## Carts and boats made of blocks
 
 1. Build it as one joined piece, up to 11 blocks each way and 160 blocks, touching nothing but the ground or water.
 2. Add a **driver's seat**, facing forward. More seats carry passengers.
@@ -98,7 +104,7 @@ needs: requests in, position in, motor out.
 4. Right-click the seat to drive: **W** and **S** for speed, **A** and **D** to turn, **Shift** to get out.
 
 A cart climbs steps one block high. When the last person gets out it turns to the nearest right angle and becomes
-blocks again. If there's no room, it waits where it is, and you can get back in.
+blocks again. If there's no room, it waits where it is, and you can get back in. What's in a chest on board goes along with it.
 
 ## Conveyor belts, hoppers and sorters
 

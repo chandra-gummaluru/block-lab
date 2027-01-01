@@ -15,6 +15,7 @@ import re
 import sys
 import traceback
 from pathlib import Path
+from types import SimpleNamespace
 
 from .rules import fill_rule
 from .world import RENAMED
@@ -192,6 +193,16 @@ class ModHost:
             fn(data, player)
         except Exception as e:
             self.room.log_error(f'mod {mod_id}, message "{type}": {e!r}')
+
+
+def tutorial_parts(reg):
+    """What the tutorial has from the built-in mods, in the registry of its world: rowing boats. What the server does
+    for a boat, the browser does itself there (web/js/raft.js).
+    """
+    host = ModHost(SimpleNamespace(registry=reg, world=None))
+    machines = load_module(BUILTIN / 'machines', 'machines')
+    machines.define_boats(ModAPI(host, {'id': 'machines', 'name': 'Machines', 'version': '1'}))
+    return reg
 
 
 class CommandContext:
@@ -571,6 +582,21 @@ class _Boxes:
 
     def set(self, pos, slots):
         self._api._host.room.set_box(pos, slots)
+
+    def hold(self, pos, size):
+        """A box that's no block, such as a boat's hold: pos is (a number of your own, -1, 0), a place under the world.
+        A player's browser opens it with api.openBox. size None takes it away. Returns what was in it.
+        """
+        room, pos = self._api._host.room, tuple(pos)
+        if size:
+            room.holds[pos] = size
+            room.world.boxes.setdefault(','.join(map(str, pos)), [None] * size)
+            return []
+        room.holds.pop(pos, None)
+        for p in room.players.values():
+            if p.box == pos:
+                room.look_in(p, None)
+        return [s for s in room.world.boxes.pop(','.join(map(str, pos)), None) or [] if s]
 
     def note(self, pos, **note):
         """What the window says under the slots: text, light ('green', 'yellow', 'red' or ''), bar (how full its arrow

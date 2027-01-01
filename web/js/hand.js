@@ -7,9 +7,10 @@ import * as THREE from 'three';
 import { ITEMS, SOLID, getBlock, topAt } from './engine.js';
 import { plainArt } from './icons.js';
 import { SKY_MIN, camera, dayU, lightAt, renderer, scene, shaderTime, solidMat } from './render.js';
-import { EYE, player } from './player.js';
+import { EYE, player, swims } from './player.js';
 import { pull } from './bow.js';
 import { dropLook, mouse } from './interaction.js';
+import { ripple } from './effects.js';
 
 // Seen through a lens of its own, a longer one than the world's: that one is so wide that a cube close by and off to
 // the side looks stretched
@@ -48,6 +49,17 @@ arm.add(
   shaded(0.215, 0.215, 0.05, 0xc9d0d7, 0, 0, 0.06),
   shaded(0.17, 0.17, 0.16, 0xf1d6b8, 0, 0, -0.04),
 );
+
+// the other arm shows only while you swim
+const other = new THREE.Group();
+for (const m of arm.children) {
+  const c = m.clone();
+  c.material = m.material.clone();
+  c.base = m.base;
+  other.add(c);
+}
+other.visible = false;
+root.add(other);
 
 /** A torch: a stick with pitch on its end, and a flame that's there while it burns. */
 function torchModel() {
@@ -212,7 +224,19 @@ function model(item) {
   return g;
 }
 
-const shown = { item: undefined, model: null, up: 0, swing: 1, bob: 0, sky: 1, light: 1, wait: 0 };
+const shown = {
+  item: undefined,
+  model: null,
+  up: 0,
+  swing: 1,
+  bob: 0,
+  sky: 1,
+  light: 1,
+  wait: 0,
+  swim: 0,
+  go: 0,
+  stroke: 0,
+};
 
 /** How much of the sky gets to where you are, roughly: the columns round you that are open above your head. */
 function skyHere() {
@@ -224,6 +248,70 @@ function skyHere() {
     for (let c = -2; c <= 2; c++)
       if (topAt(x + a * 2, z + c * 2) <= y && !SOLID[getBlock(x + a * 2, y, z + c * 2)]) open += a || c ? 1 : 6;
   return Math.min(1, open / 14);
+}
+
+/** Every frame, before the world is drawn: how far into a stroke they are, and the view rocking with it. */
+export function swimView(dt) {
+  const s = shown;
+  const p = player;
+  const ease = (a, b, k) => a + (b - a) * Math.min(1, dt * k);
+  const on = swims(p) && !p.flying && !G.riding && G.state !== 'title';
+  const speed = Math.hypot(p.vel.x, p.vel.z);
+  s.swim = ease(s.swim, on ? 1 : 0, 6);
+  s.go = ease(s.go, on ? Math.min(1, speed / 1.6) : 0, 5);
+  if (!on && s.swim < 0.01) s.swim = s.stroke = 0;
+  const was = s.stroke;
+  if (on && G.state === 'playing') s.stroke += dt * (0.45 + 0.45 * s.go);
+  const k = s.swim * s.go;
+  camera.position.y += Math.sin(s.stroke * Math.PI * 2) * 0.045 * s.swim;
+  camera.rotation.z = Math.sin(s.stroke * Math.PI) * 0.014 * k;
+  // the water breaks where the hands go in
+  if (on && !p.headInWater && s.go > 0.5 && Math.floor(s.stroke + 0.6) > Math.floor(was + 0.6)) {
+    const [a, b] = [-Math.sin(p.yaw), -Math.cos(p.yaw)];
+    const y = Math.floor(p.pos.y + 0.4) + 1;
+    for (const q of [-0.35, 0.35]) ripple(p.pos.x + a * 0.9 - b * q, y, p.pos.z + b * 0.9 + a * q);
+  }
+}
+
+// A stroke: both hands reach out ahead together, sweep round to the sides, and come back in under the chest
+const REACH = [
+  // when, how far to the side, how high, how far ahead, and how the arm turns (x, y)
+  [0, 0.16, -0.5, -0.5, 0.35, 0.3],
+  [0.3, 0.13, -0.3, -1.0, 0.08, 0.14],
+  [0.42, 0.18, -0.29, -1.02, 0.06, 0.05],
+  [0.72, 0.68, -0.36, -0.72, 0.2, -0.75],
+  [0.88, 0.5, -0.6, -0.48, 0.5, -0.1],
+  [1, 0.16, -0.5, -0.5, 0.35, 0.3],
+];
+
+function strokeAt(t, out) {
+  t -= Math.floor(t);
+  let i = 0;
+  while (REACH[i + 1][0] < t) i++;
+  const [a, b] = [REACH[i], REACH[i + 1]];
+  let k = (t - a[0]) / (b[0] - a[0]);
+  k = k * k * (3 - 2 * k);
+  for (let j = 1; j < 6; j++) out[j - 1] = a[j] + (b[j] - a[j]) * k;
+  return out;
+}
+
+const still = t => {
+  // keeping afloat: the hands go out and in a little
+  const c = Math.sin(t * Math.PI * 2);
+  return [0.42 + 0.13 * c, -0.43 + 0.03 * Math.cos(t * Math.PI * 4), -0.74, 0.2, -0.12 - 0.35 * c];
+};
+
+const at = [];
+
+/** Put an arm where the stroke has it. side: 1 is the right; k: how much of it, from where it is otherwise. */
+function strokeArm(g, side, k) {
+  const s = shown;
+  const a = still(s.stroke);
+  strokeAt(s.stroke, at);
+  const [x, y, z, rx, ry] = a.map((v, i) => v + (at[i] - v) * s.go);
+  const to = (v, w) => v + (w - v) * k;
+  g.position.set(to(g.position.x, x * side), to(g.position.y, y), to(g.position.z, z));
+  g.rotation.set(to(g.rotation.x, rx), to(g.rotation.y, ry * side), to(g.rotation.z, 0.12 * side));
 }
 
 /** Every frame, after the world is drawn (loop.js). */
@@ -270,6 +358,7 @@ export function drawHand(dt) {
     if (m.material?.isMeshBasicMaterial && m.base) m.material.color.copy(m.base).multiplyScalar(bright);
   };
   arm.children.forEach(tint);
+  other.children.forEach(tint);
   if (s.model) {
     if (s.model.lit) {
       s.model.lit(G.torch ? +G.torch : 0);
@@ -301,7 +390,20 @@ export function drawHand(dt) {
   if (s.item === 'torch') grip.rotation.set(-0.18 - w * 0.7, 0.2, -0.12 + w * 0.2);
   else if (s.model?.flat) grip.rotation.set(-0.12 - w * 1.05, -1.15 + w * 0.25, 0.22 + w * 0.1);
   else grip.rotation.set(-w * 0.8, 0.75 + w * 0.3, 0);
-  for (const o of [arm, grip]) o.position.z -= BACK;
+  // swimming: both arms, or the left alone when there's something in the right hand (that stays up, out of the water)
+  other.visible = s.swim > 0.01;
+  if (other.visible) {
+    other.position.set(-0.5, -0.95, -0.6);
+    other.rotation.set(0.5, -0.28, -0.12);
+    strokeArm(other, -1, s.swim);
+    if (!item && !busy) strokeArm(arm, 1, s.swim);
+    else {
+      const up = Math.sin(s.stroke * Math.PI * 2) * 0.025 * s.swim;
+      arm.position.y += up;
+      grip.position.y += up;
+    }
+  }
+  for (const o of [arm, grip, other]) o.position.z -= BACK;
   camera.updateMatrixWorld();
   eye.position.copy(camera.position);
   eye.quaternion.copy(camera.quaternion);

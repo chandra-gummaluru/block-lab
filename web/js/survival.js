@@ -2,7 +2,19 @@
 import { G } from './state.js';
 import { change, warmth } from './seasons.js';
 import './interaction.js'; // load order: the module before this one runs first
-import { DAY_LENGTH, ITEMS, SEA, biomeAtPos, columnInfo, hooks, settings, tickCount, topAt } from './engine.js';
+import {
+  BLOCKS,
+  DAY_LENGTH,
+  ITEMS,
+  SEA,
+  biomeAtPos,
+  blockAtPos,
+  columnInfo,
+  hooks,
+  settings,
+  tickCount,
+  topAt,
+} from './engine.js';
 import { lightAt, lights } from './render.js';
 import { weather } from './weather.js';
 import { player } from './player.js';
@@ -45,6 +57,17 @@ function ambientTemp() {
 export function tempLabel(b) {
   return b < 34 ? 'Freezing' : b < 35.5 ? 'Cold' : b > 39.5 ? 'Overheating' : b > 38.2 ? 'Hot' : '';
 }
+
+// is the player in a fire? Its flames fill the middle of the block: brushing past the edge, or jumping over, is safe
+function inFire() {
+  const { x, y, z } = player.pos;
+  const near = 0.25; // how close the middle of the player gets to the edge of the block
+  const mid = v => v - Math.floor(v) > near && v - Math.floor(v) < 1 - near;
+  return y - Math.floor(y) < 0.8 && mid(x) && mid(z) && !!BLOCKS[blockAtPos(x, y, z)]?.burns;
+}
+
+const BURN = 20; // how many seconds a burn hurts for
+let fireT = 0; // seconds until the fire they're standing in hurts again
 
 export function updateSurvival(dt) {
   const p = player;
@@ -90,6 +113,18 @@ export function updateSurvival(dt) {
     if (!settings.injuries) p.bleed = 0;
     else p.bleed = Math.max(0, p.bleed - dt);
   }
+  // a burn goes on hurting, until water cools it
+  if (p.burn > 0) p.burn = p.inWater || !settings.injuries ? 0 : Math.max(0, p.burn - dt);
+  fireT = Math.max(0, fireT - dt);
+  if (!fireT && inFire()) {
+    fireT = 0.5;
+    if (settings.injuries) {
+      if (!p.burn) toast('The fire burned you');
+      p.burn = BURN;
+    }
+    hurt(2, 'You burned in a fire.');
+    if (G.state === 'down' || G.state === 'dead') return;
+  }
   // speed: tired, exhausted, freezing
   p.speedMul =
     (settings.fatigue && p.energy < 1 ? 0.6 : settings.fatigue && p.energy < 5 ? 0.85 : 1) *
@@ -108,12 +143,14 @@ export function updateSurvival(dt) {
       if (p.health > 2) hurt(1, 'Poisoned.');
     }
     if (p.bleed > 0) hurt(1, 'You bled out.');
+    if (p.burn > 0 && p.health > 1) hurt(1, 'You burned in a fire.');
   }
   const canHeal =
     (!settings.hunger || p.hunger >= 16) &&
     (!settings.thirst || p.thirst >= 12) &&
     p.poison <= 0 &&
     p.bleed <= 0 &&
+    p.burn <= 0 &&
     (!settings.fatigue || p.energy >= 1);
   if (canHeal && p.health < 20 && G.regenT >= 3) {
     p.health++;

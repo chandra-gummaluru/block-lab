@@ -117,6 +117,7 @@ function playerState() {
       bodyTemp: p.bodyTemp,
       poison: p.poison,
       bleed: p.bleed,
+      burn: p.burn,
     },
   };
 }
@@ -216,7 +217,8 @@ export function enterWorld(you, spawn) {
       hunger: p.hunger,
       flying: !!p.flying && G.mode === 'creative',
     });
-    for (const k of ['thirst', 'energy', 'bodyTemp', 'poison', 'bleed']) if (p[k] !== undefined) player[k] = p[k];
+    for (const k of ['thirst', 'energy', 'bodyTemp', 'poison', 'bleed', 'burn'])
+      if (p[k] !== undefined) player[k] = p[k];
     G.spawn = you.spawn || spawn;
   } else {
     G.spawn = spawn;
@@ -265,8 +267,10 @@ export function quitToTitle() {
   // (which the server knows nothing of)
   save();
   const tutorial = !!G.away;
-  if (tutorial) net.requested.clear();
-  else if (net.single) send({ t: 'close' });
+  if (tutorial) {
+    hooks.keepPlace?.();
+    net.requested.clear();
+  } else if (net.single) send({ t: 'close' });
   else send({ t: 'leave' });
   G.online = false;
   clearWorld();

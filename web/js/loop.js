@@ -40,7 +40,7 @@ import { updateSigns } from './signs.js';
 import { chartWalk, updateCompass, updateMaps } from './maps.js';
 import { updateBoxes } from './boxes.js';
 import { showInside } from './fittings.js';
-import { drawHand } from './hand.js';
+import { drawHand, swimView } from './hand.js';
 import { net, netTick, renderOthers } from './net.js';
 let signTick = 0;
 export let last = performance.now();
@@ -153,6 +153,7 @@ export function frame(now) {
   camera.position.lerpVectors(player.prev, player.pos, alpha);
   camera.position.y += eyeUp();
   camera.rotation.set(player.pitch, player.yaw, 0);
+  swimView(G.state === 'paused' ? 0 : dt);
   renderAnimals(alpha);
   updateFloaters(dt);
   hooks.machinesFrame?.(alpha, dt);

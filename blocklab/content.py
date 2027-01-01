@@ -1077,6 +1077,8 @@ class _Gen:
                         'solid': form in ('chair', 'fence_gate'),  # in your hand it's the thing itself, not its picture
                     }
                 self.recipe('carpenters_bench', ins, f'{name}_{form}', n)
+                if form == 'chest':
+                    self.tag(f'{name}_chest', 'oak_chest')  # where a chest is needed, any will do
         self.block(
             'ladder',
             'Ladder',
@@ -1544,6 +1546,7 @@ class _Gen:
         fire = self.reg.blocks[self.reg.B['campfire']]
         fire.extra['model'] = FIRE
         fire.extra['shows'] = ON_FIRE
+        fire.extra['burns'] = True  # whoever walks into it (survival.js)
         fire.tex_data = {
             'top': 'tile:cobblestone',
             'side': 'tile:cobblestone',

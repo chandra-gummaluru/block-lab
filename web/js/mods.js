@@ -317,6 +317,8 @@ function clientAPI(mod) {
     book: () => makeBook(bigWindow(mod, 'Book', 'bookWin')),
     /** The chest or machine whose slots are open: { block, slots }, or null. */
     box: () => (G.state === 'inventory' && G.box ? { block: G.boxName, slots: G.box } : null),
+    /** Open a box that's no block (api.boxes.hold in mod.py): where it's kept, its name, and how many slots it has. */
+    openBox: (at, title, size) => hooks.openBox(at, { name: `${mod}:hold`, display: title, container: size }),
     /** The URL of a file in this mod's assets/ folder, e.g. an image for a book. */
     asset: file => `mods/${mod}/assets/${file}`,
     /** Run fn when the player right-clicks while holding this item (and isn't using a block). If fn returns false, the item does what it normally does. */
@@ -426,8 +428,8 @@ function clientAPI(mod) {
   };
 }
 
-/** A world opened: take down the last world's mod panels and keys, then start this world's client mods. */
-async function startClientMods(list) {
+/** Take down the last world's mod panels and keys. */
+function clearMods() {
   if (dialogOpen) dialogOpen.close(null);
   clearBodies();
   setPowered(true);
@@ -438,13 +440,33 @@ async function startClientMods(list) {
   blockUses.length = 0;
   G.itemUse = new Map();
   $('modPanels').innerHTML = '';
+}
+
+async function load(url) {
+  if (!modules.has(url)) modules.set(url, await import(url));
+  return modules.get(url).default ?? modules.get(url).setup;
+}
+
+/** The browser half of a built-in mod on its own, for the tutorial: nothing it sends goes to the server, answer(type,
+ *  data) gets it instead. Returns what the server would say: tell(type, data), and its api. */
+export async function startAlone(mod, answer) {
+  clearMods();
+  const api = clientAPI(mod);
+  api.net.send = answer;
+  api.machines.onBigFish = () => {};
+  (await load(new URL(`mods/${mod}/client.js`, location.href).href))(api);
+  return { api, tell: (type, data) => netModHooks.message(mod, type, data) };
+}
+
+/** A world opened: start its client mods. */
+async function startClientMods(list) {
+  clearMods();
   for (const m of list) {
     running.push({ id: m.id, name: m.name, version: m.version });
     if (!m.client) continue;
     try {
       const url = new URL(m.client, location.href).href + `?v=${encodeURIComponent(m.version)}`;
-      if (!modules.has(url)) modules.set(url, await import(url));
-      const setup = modules.get(url).default ?? modules.get(url).setup;
+      const setup = await load(url);
       if (typeof setup !== 'function') throw new Error('client.js needs: export default function setup(api) { ... }');
       setup(clientAPI(m.id));
     } catch (e) {

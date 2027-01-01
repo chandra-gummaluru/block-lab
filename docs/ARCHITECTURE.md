@@ -107,6 +107,8 @@ js/tutorial.js    the tutorial                    js/meadow.js        the place 
   the rest
 js/save.js        title screen, entering and leaving worlds, saving your own things to the server
 js/staff.js       a course's staff pages
+js/raft.js        the tutorial's boat, which has no server to keep it
+js/people.js      what other players look like, and how they walk, swim and ride
 js/net.js         the connection: messages in order, chunks, other players, chat, entering a world
 js/mods.js        mods' browser halves (client.js): panels, keys, messages
 js/scripting.js, api.js     the script console and window.game

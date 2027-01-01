@@ -23,7 +23,7 @@ from .registry import Registry
 from .world import Chunk
 from .worldgen import ChunkMaker, Generator
 from . import books, mods
-from .mods import ModError
+from .mods import ModError, tutorial_parts
 from .land import LANDS
 from .course import CourseError, BUILTIN_COMMANDS, same_section
 import base64
@@ -75,7 +75,8 @@ class Server:
         self.maker = self.room.maker = ChunkMaker()
         self.log = log
         self.create = {'seed': seed, 'mode': mode}
-        self.preview_reg = Registry.load()  # the title screen's backdrop: a fixed world, no mods
+        # the title screen's backdrop: a fixed world, with nothing from mods but rowing boats, for the tutorial
+        self.preview_reg = tutorial_parts(Registry.load())
         self.preview_gen = Generator(self.preview_reg, 2024, geology=True, trees='natural')
         self.preview_cache = {}
         if course:

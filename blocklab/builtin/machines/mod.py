@@ -9,7 +9,7 @@ stands on it, and steers for the driver.
   lift     {'at': base, 'off': blocks above its lowest floor, 'to', 'dir', 'blocks' or None when it's parked as blocks}
   rope     {'at': pulley, 'dir4': the way it faces, 'crank': its crank or None, 'off': how far down, 'to', 'dir': 1 down, -1 up,
             'blocks' or None when the load is ordinary blocks (or nothing hangs there)}
-  vehicle  {'pos', 'yaw', 'blocks', 'seats', 'land'}                                        riders are not saved
+  vehicle  {'pos', 'yaw', 'blocks', 'seats', 'land'}, or for a ready-made boat 'model' for the blocks and seats; riders are not saved
 
 Shafts, gears and millstones stay blocks. The ones joined to a wheel turn with it (see gearing below).
 
@@ -70,6 +70,25 @@ TROUGHS = 200  # the most troughs one wheel can keep full
 SYNC = 40  # ticks between corrections sent to browsers
 
 
+# Ready-made boats: how many they seat, and how many things the hold takes. They're vehicles that never turn into
+# blocks: 'model' says which, and client.js knows how each is put together
+BOATS = {'rowboat': (4, 0), 'cargo_boat': (2, 27)}
+
+
+def define_boats(api):
+    """Rowing boats: the things in your hand, their recipes, and the pieces they're drawn with. The tutorial has them
+    too (mods.tutorial_parts).
+    """
+    api.items.define('rowboat', display='Rowing boat (put it on water; holds four)', stack=1, icon=looks.BOAT_ICON)
+    api.items.define(
+        'cargo_boat', display='Cargo boat (holds two, and as much as a chest)', stack=1, icon=looks.CARGO_ICON
+    )
+    for n, _, _, parts in looks.boat_blocks():
+        api.blocks.define(n, display='Boat', shape='model', parts=parts, texture=looks.BOAT_TEX, listed=False)
+    api.recipes.add(('rowboat', 1), ['s s', 'p p', 'ppp'], {'p': 'planks', 's': 'stick'})
+    api.recipes.add(('cargo_boat', 1), ['c', 'b'], {'c': 'oak_chest', 'b': 'rowboat'})
+
+
 def setup(api):
     room = api._host.room
     circuits = api._host.mods.get('circuits')
@@ -116,7 +135,7 @@ def setup(api):
 
     # ===================== lifting blocks out and putting them back =====================
     def lift_out(cells, origin):
-        """Take these blocks out of the world. Returns [[dx, dy, dz, name, meta]] around origin. Cells beside standing
+        """Take these blocks out of the world. Returns [[dx, dy, dz, name, meta]] around origin, and for a box its slots. Cells beside standing
         water fill with it.
         """
         w, out = W(), []
@@ -124,6 +143,10 @@ def setup(api):
         inside = set(cells)
         for p in cells:
             out.append([p[0] - origin[0], p[1] - origin[1], p[2] - origin[2], w.block_name(*p), w.get_meta(*p)])
+            # what's in a chest goes with it
+            slots = w.boxes.pop(','.join(map(str, p)), None)
+            if slots and any(slots):
+                out[-1].append(slots)
 
         def wet(p):  # standing water beside it
             return any(
@@ -149,7 +172,7 @@ def setup(api):
         that's taken.
         """
         w, reg, cells = W(), W().reg, []
-        for dx, dy, dz, n, m in blocks:
+        for dx, dy, dz, n, m, *box in blocks:
             for _ in range(turns):
                 dx, dz = -dz, dx
             b = reg.blocks[reg.B[n]] if n in reg.B else None
@@ -162,10 +185,14 @@ def setup(api):
             if not room_for(p) or not 0 < p[1] < 127:
                 if not force:
                     return p
+                if box:
+                    room.spill(p, [s for s in box[0] if s])
                 continue
-            cells.append((p, b.id, m))
-        for p, bid, m in sorted(cells, key=lambda c: c[0][1]):
+            cells.append((p, b.id, m, box))
+        for p, bid, m, box in sorted(cells, key=lambda c: c[0][1]):
             w.set_block(*p, bid, m)
+            if box:
+                api.boxes.set(p, box[0])
         room.dirty = True
         return None
 
@@ -1204,6 +1231,9 @@ def setup(api):
     def park(mid):
         """Turn a vehicle nobody is in back into blocks, on the grid. It stays as it is if there's no room."""
         m = machines()[mid]
+        if m.get('model'):
+            send(mid)
+            return
         turns = round(-m['yaw'] / (math.pi / 2)) % 4
         x, y, z = math.floor(m['pos'][0]), math.floor(m['pos'][1] + 0.5), math.floor(m['pos'][2])
         if put_back(m['blocks'], (x, y, z), turns) is None:
@@ -1216,9 +1246,10 @@ def setup(api):
         for i, r in riders.items():
             for s in [s for s, pid in r.items() if pid == player.id]:
                 del r[s]
-        seats = machines()[mid]['seats']
-        if seat in rs or not 0 <= seat < len(seats):
-            seat = next((i for i in range(len(seats)) if i not in rs), None)
+        m = machines()[mid]
+        seats = BOATS[m['model']][0] if m.get('model') else len(m['seats'])
+        if seat in rs or not 0 <= seat < seats:
+            seat = next((i for i in range(seats) if i not in rs), None)
         if seat is None:
             tell(player, 'Every seat is taken.')
             return
@@ -1250,6 +1281,44 @@ def setup(api):
                 else:
                     riders.pop(mid, None)
                     park(mid)
+
+    def hold_at(mid):
+        """Where the things in a cargo boat are kept: under the world, where no block can be."""
+        return int(mid), -1, 0
+
+    @api.net.on('launch')
+    def launch(data, player):
+        """A boat out of somebody's hand, onto the water."""
+        model, pos, yaw = data.get('model'), [float(v) for v in data['at']], float(data['yaw'])
+        if model not in BOATS:
+            return
+        if (
+            len(pos) != 3
+            or not all(math.isfinite(v) for v in (*pos, yaw))
+            or math.dist(pos, player.pos) > 9
+            or name(tuple(math.floor(v) for v in pos)) != 'water'
+        ):
+            room.drops.put(names(model), 1, player.pos)
+            return
+        mid = new_id()
+        machines()[mid] = {'kind': 'vehicle', 'model': model, 'pos': pos, 'yaw': yaw % math.tau, 'land': False, 'dir': 0}
+        if BOATS[model][1]:
+            api.boxes.hold(hold_at(mid), BOATS[model][1])
+        room.dirty = True
+        send(mid)
+
+    @api.net.on('take')
+    def take(data, player):
+        """A boat is hit: it's a thing to pick up again, and so is what was in it."""
+        mid = str(data.get('id'))
+        m = machines().get(mid)
+        if not m or not m.get('model') or riders.get(mid) or math.dist(m['pos'], player.pos) > 9:
+            return
+        at_ = [m['pos'][0], m['pos'][1] + 1.2, m['pos'][2]]
+        for s in api.boxes.hold(hold_at(mid), None):
+            room.drops.put(s['item'], s['count'], at_, keep=s)
+        room.drops.put(names(m['model']), 1, at_)
+        gone(mid)
 
     # ===================== blocks =====================
     B = api.blocks
@@ -1332,6 +1401,7 @@ def setup(api):
         on_use=use_seat,
         **looks.SEAT,
     )
+    define_boats(api)
     B.define('wheel', display='Cart wheel', hardness=0.8, facing=True, shape='model', **looks.WHEEL)
 
     for wet in (False, True):
@@ -1587,6 +1657,9 @@ def setup(api):
 
     @api.net.on('hello')
     def hello(data, player):
+        for mid, m in machines().items():
+            if m.get('model') in BOATS and BOATS[m['model']][1]:
+                api.boxes.hold(hold_at(mid), BOATS[m['model']][1])
         for mid in machines():
             send(mid, to=player)
         api.net.send('gears', net['list'], to=player)
@@ -1638,7 +1711,7 @@ def setup(api):
             was = api.data.pop('well_undo', None)
             if not was:
                 return 'There\'s no well to take away.'
-            for x, y, z, n, m in was:
+            for x, y, z, n, m, *_ in was:
                 w.chunk(x >> 4, z >> 4)
                 w.set_block(x, y, z, w.reg.B.get(n, 0), m)
             return 'The last well is gone, and everything is as it was.'
@@ -1696,7 +1769,7 @@ def setup(api):
         if args[:1] == ['stop'] and ctx.player.staff:
             n = 0
             for mid, m in list(machines().items()):
-                if m.get('blocks') is None or m.get('brake'):
+                if m.get('blocks') is None and not m.get('model') or m.get('brake'):
                     continue
                 n += 1
                 if m['kind'] == 'wheel':

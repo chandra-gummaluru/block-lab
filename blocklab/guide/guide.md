@@ -48,6 +48,7 @@ Trouble seldom comes alone. You may be bleeding, freezing and thirsty all at onc
 | | How long you have | What to do |
 |---|---|---|
 | **Drowning** | 10 seconds of air, then 10 more | Swim up. |
+| **Standing in a fire** | 5 seconds | Step out, then get into water. |
 | **Bleeding** | It takes half your health in 40 seconds. | Use a bandage. |
 | **Cold or heat** | 80 seconds, once you're below 34°C or above 39.5°C | Fire, or water. |
 | **Thirst** | 80 seconds, once your water is at 0% | Drink anything but the sea. |
@@ -75,6 +76,7 @@ When something in particular is wrong, a word appears under the symbols.
 - **Wet** means that your clothes are soaked and you are losing heat quickly. You dry off in about half a minute, or within a few seconds beside a fire.
 - **Poisoned** means that you have eaten or drunk something bad, or that a snake has bitten you. You lose food and a little health, and you can't heal until it passes, which takes less than a minute.
 - **Bleeding** means that an animal has opened a wound, and you will go on losing health until it is closed. Hold a bandage and right-click. It stops the bleeding and gives back 15% of your health. A bandage takes only three plant fibres, so try always to have two with you.
+- **Burned** means that you have walked into a fire. The fire itself takes 10% of your health every half second, so get out of it at once. Afterwards the burn goes on hurting for 20 seconds, and you can't heal until it stops. Getting into water ends it, and so does a bandage.
 
 If you do die, you wake where you last slept, still carrying everything you had. If you have never slept, you wake where you first arrived.
 
@@ -109,7 +111,7 @@ A campfire is made from three sticks and a log. It has enough wood on it for 3 m
 - **To put it out,** right-click it with an empty hand. This saves the wood for later.
 - **To light it,** right-click it with a torch, or with flint and steel.
 
-You can feel the heat of a fire from up to six blocks away, and it is stronger the closer you stand.
+You can feel the heat of a fire from up to six blocks away, and it is stronger the closer you stand. Don't step into it, though, because the flames burn you.
 
 Flint and steel takes an iron ingot and a piece of flint. Flint turns up in gravel, in about one block out of every seven, so you may have to dig for a while. It lights 64 fires. Until you have it, keep a torch by you.
 
@@ -644,7 +646,20 @@ A compass shows which way you are facing and where you are, as long as you hold 
 
 Here and there you will find the walls of an old house. Look for the chest, because nobody has opened it.
 
-Avoid swimming if there is a way around. You move at half your usual speed, you come out wet and cold, and in warm country there may be crocodiles in the water with you.
+### Crossing water
+
+Avoid swimming if there is a way around. You move at half your usual speed, you come out wet and cold, and in warm country there may be crocodiles in the water with you. If you have to swim, hold Space to keep your head above water. To get out, keep going forward when you reach the bank.
+
+For anything wide, take a boat:
+
+| | People | What it's made of |
+|---|---|---|
+| Rowing boat | 4 | 5 planks and 2 sticks |
+| Cargo boat | 2, and a hold as big as a chest | a rowing boat and a chest |
+
+Right-click the water to put it down. It needs three blocks of open water each way. Right-click the boat to get in, and the first one in does the rowing: W and S to go forward and back, A and D to turn, and Shift to get out. Right-click the hold to open it. To pick the boat up again, hit it while nobody is in it, and whatever was in the hold comes out too.
+
+You can also build a bigger boat yourself. Put blocks on the water, all joined together and touching nothing else you have built, up to 11 blocks each way and 160 blocks in all. Make a driver's seat from 3 planks and an iron rod, and put it on top, looking the way the boat should go. Every other seat carries one more person, and any chests on board keep what is in them.
 
 Stop for the night earlier than you would at home, while the sun is still above the trees, so that you have time to dig in. Bear in mind that wherever you sleep is where you will wake if you die.
 
@@ -654,12 +669,13 @@ Stop for the night earlier than you would at home, while the sun is still above 
 |---|---|
 | W A S D | walk |
 | Shift | run, or get off what you're riding |
-| Space | jump, swim up |
+| Space | jump, swim up, or hold it to stay afloat |
 | Left mouse button | hit, dig |
 | Right mouse button | use, put down, eat, drink |
 | 1 to 9, or the wheel | choose what's in your hand |
 | E | inventory, clothes and a small grid to make things |
 | Q | drop what you're holding |
+| Click outside the inventory | throw what you've picked up with the mouse (right click throws one) |
 | G | take hold of something heavy, or put it down |
 | N | name what you're looking at |
 | T | talk to the others in your world |

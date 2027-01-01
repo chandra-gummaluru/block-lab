@@ -91,6 +91,7 @@ class BlockDef:
             'shows',
             'cooker',
             'climb',
+            'burns',
             'sleep',
             'toggle',
             'farmland',

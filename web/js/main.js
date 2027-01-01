@@ -12,7 +12,7 @@ import { trackMap } from './maps.js';
 import { spawnAnimalsFor, spawnPredatorsFor } from './animals.js';
 import { settleSpawn } from './save.js';
 import { logError } from './scripting.js';
-import './tutorial.js';
+import './raft.js'; // and the tutorial
 
 // what you change is drawn at once; what comes from the server a little at a time, nearest first (updateChunks)
 hooks.chunkDirty = ch => {

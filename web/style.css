@@ -727,6 +727,7 @@ kbd {
 #lesson.line {
   left: 50%; top: 7px; transform: translateX(-50%); box-sizing: border-box; width: auto; max-width: 94vw; padding: 5px 14px; z-index: 40; animation: none;
 }
+#lesson .lessonSkip { flex: none; margin: 0 0 0 8px; padding: 5px 10px; font-size: 14px; pointer-events: auto; }
 #lesson.line { flex-wrap: wrap; }
 #lesson.line .lessonRow { width: 100%; }
 #lesson.line .lessonRow { min-height: 32px; }
@@ -747,6 +748,9 @@ kbd {
 .endGift img { width: 48px; height: 48px; image-rendering: pixelated; flex: none; }
 .endGift b { display: block; font-size: 18px; font-weight: 600; line-height: 1.25; color: var(--gold); }
 .endGift span { display: block; margin-top: 4px; font-size: 16px; line-height: 1.35; }
+.partsHead { margin: 24px 0 10px; color: var(--muted); }
+.partList { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+.partList button { margin: 0; padding: 7px 10px; text-align: left; font-size: 15px; }
 .endButtons { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 26px; }
 .endButtons button { margin: 0; }
 #lessonArrow { position: fixed; left: 0; top: 0; z-index: 4; pointer-events: none; }

@@ -92,11 +92,28 @@ class MeadowTest(unittest.TestCase):
         self.assertFalse(self.open(s['wild'][0], s['wild'][1] - 1, s['wild'][2]))
         self.assertTrue(self.stand(s['furnace'][0], s['furnace'][1], s['furnace'][2] + 1) or self.stand(s['furnace'][0], s['furnace'][1] - 1, s['furnace'][2] + 1))
 
+    def test_the_lake(self):
+        s = self.m['SPOTS']
+        lake = {p for p, b in self.put.items() if b == 'water' and p[0] >= 249}
+        for x, y, z in lake:
+            for q in ((x + 1, y, z), (x - 1, y, z), (x, y, z + 1), (x, y, z - 1), (x, y - 1, z)):
+                self.assertTrue(q in lake or not self.open(*q), q)
+        # out of their depth where they swim to, and room for the boat
+        for y in (48, 49, 50):
+            self.assertIn((s['swim'][0], y, s['swim'][2]), lake)
+        for p in (s['launch'], s['row']):
+            for dx in (-1, 0, 1):
+                for dz in (-1, 0, 1):
+                    self.assertIn((p[0] + dx, 50, p[2] + dz), lake)
+        # out of the water onto level ground
+        for z in (35, 36, 37):
+            self.assertTrue(self.stand(248, 51, z), z)
+
     def test_the_meadow_and_the_hut(self):
         s = self.m['SPOTS']
         up = lambda p: (p[0], p[1] + 1, p[2])
         # the pond holds its water
-        pond = [p for p, b in self.put.items() if b == 'water']
+        pond = [p for p, b in self.put.items() if b == 'water' and p[0] < 249]
         for x, y, z in pond:
             for q in ((x + 1, y, z), (x - 1, y, z), (x, y, z + 1), (x, y, z - 1), (x, y - 1, z)):
                 self.assertTrue(q in pond or not self.open(*q), q)
@@ -153,6 +170,7 @@ class MeadowTest(unittest.TestCase):
                 'fire', 'pond', 'bush', 'plot', 'hen', 'sheep', 'light', 'bed', 'table', 'bench', 'anvil', 'tree', 'tree2', 'wild'
             )),
             ('hut', s['light'], 1),
+            *(('lake', s[k], 0) for k in ('swim', 'shore', 'launch', 'row', 'table', 'fire')),
         ):
             self.assertTrue(near(a[area], p, reach), area)
         x, z = self.m['out']
@@ -195,6 +213,65 @@ class MeadowTest(unittest.TestCase):
         for k in ('fire', 'pond', 'bush', 'plot', 'hen', 'sheep', 'tree', 'tree2', 'wild', 'bench', 'anvil'):
             self.assertTrue(go((243, 52, 21), (s[k][0], 0, s[k][2], 2), a['home']), k)
         self.assertTrue(go((243, 52, 21), (252, 0, 24, 0), a['home']), 'into the hut')
+
+
+    def test_nobody_falls_in_where_they_cant_get_out(self):
+        """From wherever they can walk, drop or swim to, they can get back to the camp."""
+        for name in ('home', 'lake'):
+            area = self.m['AREAS'][name]
+            r = area[-1]
+            pts = [
+                (ax + (bx - ax) * i / 20, az + (bz - az) * i / 20)
+                for (ax, az), (bx, bz) in zip(area[:-1], area[1:-1])
+                for i in range(21)
+            ]
+            inside = {
+                (x, z)
+                for x in range(225, 275)
+                for z in range(5, 55)
+                if any((x - p) ** 2 + (z - q) ** 2 <= (r + 0.5) ** 2 for p, q in pts)
+            }
+            wet = lambda x, y, z: self.at(x, y, z) == 'water'
+            free = lambda x, y, z: self.open(x, y, z) or wet(x, y, z)
+            ok = lambda x, y, z: free(x, y, z) and free(x, y + 1, z) and (wet(x, y, z) or not free(x, y - 1, z))
+
+            def ways(p):
+                x, y, z = p
+                for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    if (x + dx, z + dz) not in inside:
+                        continue
+                    for dy in (1, 0, -1, -2, -3, -4, -5, -6, -7, -8):
+                        q = (x + dx, y + dy, z + dz)
+                        # a step up needs room over their head; out of water it's no higher than the bank
+                        if dy == 1 and not free(x, y + 2, z):
+                            continue
+                        if dy < 0 and not all(free(x + dx, y + k, z + dz) for k in range(dy, 2)):
+                            break
+                        if ok(*q):
+                            yield q
+                            break
+                if wet(x, y, z):
+                    for q in ((x, y + 1, z), (x, y - 1, z)):
+                        if ok(*q):
+                            yield q
+
+            start = (243, 52, 21)
+            seen, todo, back = {start}, [start], {}
+            while todo:
+                p = todo.pop()
+                for q in ways(p):
+                    back.setdefault(q, []).append(p)
+                    if q not in seen:
+                        seen.add(q)
+                        todo.append(q)
+            home, todo = {start}, [start]
+            while todo:
+                for q in back.get(todo.pop(), ()):
+                    if q not in home:
+                        home.add(q)
+                        todo.append(q)
+            self.assertGreater(len(seen), 200)
+            self.assertEqual(sorted(seen - home), [], name)
 
 
 if __name__ == '__main__':

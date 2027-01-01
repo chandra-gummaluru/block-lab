@@ -56,6 +56,7 @@ import { setSign, setSigns, signChanged } from './signs.js';
 import { boxGone, boxMessage } from './boxes.js';
 import { chartCame, takeMap } from './maps.js';
 import { hurt } from './survival.js';
+import { moveLimbs, person } from './people.js';
 import { inTheirHand } from './hand.js';
 import { arrowCame } from './bow.js';
 import { petsCame } from './pets.js';
@@ -153,7 +154,7 @@ function placeChunk(kind, ch) {
   addChunk(ch);
   if (!G.away) return;
   setCause('net');
-  for (const [x, y, z, name, meta] of G.away.put)
+  for (const [x, y, z, name, meta] of [...G.away.put, ...G.away.changed.values()])
     if (x >> 4 === ch.cx && z >> 4 === ch.cz) setBlock(x, y, z, B[name], meta);
   setCause('script');
 }
@@ -305,17 +306,19 @@ async function handle(data) {
       const o = net.others.get(msg.id);
       if (o) {
         scene.remove(o.group);
+        o.dispose();
         net.others.delete(msg.id);
         carried.delete(msg.id);
       }
       break;
     }
     case 'poses':
-      for (const [id, x, y, z, yaw, , torch, held, down] of msg.list) {
+      for (const [id, x, y, z, yaw, pitch, torch, held, down] of msg.list) {
         const o = net.others.get(id);
         if (o) {
           o.target.set(x, y + (o.saddle || 0), z);
           o.yaw = yaw;
+          o.pitch = pitch;
           o.down = !!down;
           carries(o, torch, held);
         }
@@ -376,7 +379,7 @@ export function freshTitle() {
 const HEARD_AWAY = new Set(['version', 'lobby', 'error', 'notice', 'session', 'groups', 'students', 'guide']);
 
 /** From the title screen into the country behind it, at this spot. put: what's been put there, as [x, y, z, block, meta]. */
-export function stepOut(put, spawn) {
+export function stepOut(put, spawn, changed = []) {
   return (net.chain = net.chain.then(() => {
     if (G.online || G.away || !net.lobby) return;
     const was = { ...settings };
@@ -401,7 +404,8 @@ export function stepOut(put, spawn) {
       uncraftable: [],
     });
     limitRecipes();
-    G.away = { settings: was, put };
+    // changed: what the player has done to it since, [x, y, z, block, meta] by its place
+    G.away = { settings: was, put, changed: new Map(changed.map(c => [c.slice(0, 3).join(), c])) };
     G.rules = null;
     G.mode = 'survival';
     G.dayTime = 0.13;
@@ -507,6 +511,7 @@ hooks.blockChange = (x, y, z, from, to, meta, cause) => {
     signChanged(x, y, z);
     boxGone(x, y, z);
   }
+  if (G.away && cause !== 'net') G.away.changed.set(`${x},${y},${z}`, [x, y, z, BLOCKS[to].name, meta]);
   emit('blockChange', { x, y, z, from: BLOCKS[from].name, to: BLOCKS[to].name, meta, cause });
   if (G.online && cause !== 'net')
     net.outgoing.push(
@@ -590,7 +595,7 @@ export function say(text) {
   send({ t: 'chat', text: String(text) });
 }
 
-// ----- other players: a simple figure in their colour with a name tag, moving smoothly between updates -----
+// ----- other players: who they are (people.js) with a name tag, moving smoothly between updates -----
 function nameTag(name) {
   const c = document.createElement('canvas');
   const g = c.getContext('2d');
@@ -614,41 +619,16 @@ function nameTag(name) {
 
 function addOther(info) {
   if (info.id === net.id || net.others.has(info.id)) return;
-  const col = new THREE.Color(info.color);
   const group = new THREE.Group();
-  const mat = c => new THREE.MeshLambertMaterial({ color: c });
-  // a field scientist: lab coat over a shirt in the player's colour, cargo trousers, explorer hat with goggles
-  const body = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.8, 0.32), mat(0xe9edf0));
-  body.position.y = 1.05;
-  const shirt = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.02), mat(col));
-  shirt.position.set(0, 1.2, -0.17);
-  const legs = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.65, 0.3), mat(0x7d7356));
-  legs.position.y = 0.33;
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), mat(0xf1d6b8));
-  head.position.y = 1.66;
-  const hat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.16, 0.46), mat(0xb89b62));
-  hat.position.y = 1.93;
-  const brim = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.04, 0.66), mat(0x9c8250));
-  brim.position.y = 1.86;
-  const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.08, 0.02), mat(0x7fd6e6));
-  goggles.position.set(0, 1.79, -0.215);
-  // an arm hanging at their left, and one held out in front with what's in it
-  const left = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.7, 0.2), mat(0xe2e7eb));
-  left.position.set(-0.37, 1.07, 0);
-  const right = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.2, 0.52), mat(0xe2e7eb));
-  right.position.set(0.37, 1.22, -0.2);
-  const fist = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 0.13), mat(0xf1d6b8));
-  fist.position.set(0.37, 1.22, -0.5);
-  const hand = new THREE.Group();
-  hand.position.set(0.37, 1.3, -0.52);
+  const who = person(info.color, info.name);
   const tag = nameTag(info.name);
   tag.position.y = 2.35;
-  group.add(body, shirt, legs, head, hat, brim, goggles, left, right, fist, hand, tag);
-  const [, x, y, z, yaw, , lit, held, down] = info.pose;
+  group.add(who.rig, tag);
+  const [, x, y, z, yaw, pitch, lit, held, down] = info.pose;
   group.position.set(x, y, z);
   group.rotation.y = yaw;
   scene.add(group);
-  const o = { info, group, hand, target: new THREE.Vector3(x, y, z), yaw, down: !!down };
+  const o = { ...who, info, group, target: new THREE.Vector3(x, y, z), yaw, pitch, down: !!down };
   net.others.set(info.id, o);
   carries(o, lit, held);
 }
@@ -661,14 +641,19 @@ function carries(o, torch, held) {
 
 function clearOthers() {
   carried.clear();
-  for (const o of net.others.values()) scene.remove(o.group);
+  for (const o of net.others.values()) {
+    scene.remove(o.group);
+    o.dispose();
+  }
   net.others.clear();
 }
 
 export function renderOthers(dt) {
   const k = 1 - Math.exp(-dt * 12);
   for (const o of net.others.values()) {
+    const { x, z } = o.group.position;
     o.group.position.lerp(o.target, k);
+    moveLimbs(o, dt, Math.hypot(o.group.position.x - x, o.group.position.z - z));
     o.hand.model?.lit?.(o.hand.lit ? 1 : 0);
     let d = o.yaw - o.group.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));

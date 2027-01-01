@@ -146,7 +146,8 @@ class CrowTest(Fields, unittest.TestCase):
         self.tick(5)
         self.r.handle(self.p, {'t': 'move', 'p': [13.5, 61, 13.5]})
         self.tick(12)
-        self.assertEqual(self.name(15, 61, 15), 'wheat_crop_1')
+        # (it may have grown in the meantime)
+        self.assertTrue(self.name(15, 61, 15).startswith('wheat_crop'))
 
     def test_a_scarecrow_keeps_them_away(self):
         self.put(18, 61, 18, 'scarecrow')

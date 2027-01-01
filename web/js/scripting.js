@@ -280,7 +280,7 @@ const REFERENCE = [
       ],
       [
         'setStat(name, value)',
-        'Set health, hunger, thirst, energy, bodyTemp, poison or bleed (seconds) for experiments.',
+        'Set health, hunger, thirst, energy, bodyTemp, poison, bleed or burn (seconds) for experiments.',
         "game.setStat('thirst', 2)",
       ],
       [

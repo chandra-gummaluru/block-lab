@@ -22,8 +22,8 @@ import { canvas, shaderTime } from './render.js';
 import { seasonName } from './seasons.js';
 import { settle, initAudio, setVolume, setWeather, uiClick, weatherLabel } from './weather.js';
 import { FRESH_STATS, keys, player } from './player.js';
-import { addItem, canAdd, packSlots, pour, roomOn, selectSlot, stackMax, usableSlots } from './inventory.js';
-import { dropAtFeet, mouse, nameTarget, pickBlock, spawnDrop, throwHeld } from './interaction.js';
+import { addItem, canAdd, packSlots, pour, roomOn, selectSlot, stackMax, takeIn, usableSlots } from './inventory.js';
+import { dropAtFeet, mouse, nameTarget, pickBlock, spawnDrop, throwHeld, toss } from './interaction.js';
 import { tempLabel } from './survival.js';
 import { quitToTitle, save } from './save.js';
 import { closeConsole, consoleOpen, openConsole } from './scripting.js';
@@ -102,11 +102,12 @@ export function renderHUD() {
     if (p.wet > 0 && settings.temperature) chips.push(['Wet', 'cold']);
     if (p.poison > 0) chips.push(['Poisoned', 'bad']);
     if (p.bleed > 0) chips.push(['Bleeding: use a bandage', 'bad']);
+    if (p.burn > 0) chips.push(['Burned: get into water or use a bandage', 'bad']);
     if (settings.fatigue && p.energy < 5) chips.push([p.energy < 1 ? 'Exhausted' : 'Tired', 'warn']);
     if (settings.thirst && p.thirst < 4) chips.push(['Thirsty', 'warn']);
     if (settings.hunger && p.hunger < 4) chips.push(['Starving', 'warn']);
   }
-  const sig = `${surv}|${p.health}|${p.hunger}|${Math.ceil(p.thirst)}|${Math.ceil(p.energy)}|${Math.ceil(p.air)}|${p.headInWater}|${chips.map(c => c[0]).join()}|${settings.temperature ? p.bodyTemp.toFixed(1) : ''}`;
+  const sig = `${surv}|${p.health}|${p.hunger}|${Math.ceil(p.thirst)}|${Math.ceil(p.energy)}|${Math.ceil(p.air)}|${p.air < 10}|${p.headInWater}|${chips.map(c => c[0]).join()}|${settings.temperature ? p.bodyTemp.toFixed(1) : ''}`;
   $('poisonTint').style.opacity = surv && p.poison > 0 ? 0.35 + 0.15 * Math.sin(shaderTime.value * 2) : 0;
   $('coldTint').style.opacity = surv && settings.temperature ? Math.max(0, Math.min(1, (35.5 - p.bodyTemp) / 2)) : 0;
   $('hotTint').style.opacity = surv && settings.temperature ? Math.max(0, Math.min(1, (p.bodyTemp - 38.2) / 1.5)) : 0;
@@ -456,8 +457,11 @@ export function openInventory(size, box = false, bench = null) {
 
 function closeInventory() {
   // what doesn't fit lands at your feet
-  for (const s of G.craft) if (s) dropAtFeet(s.item, addItem(s.item, s.count, s.out));
-  if (G.cursor) dropAtFeet(G.cursor.item, addItem(G.cursor.item, G.cursor.count, G.cursor.out));
+  for (const s of [...G.craft, G.cursor]) {
+    if (!s) continue;
+    const { item, count, ...keep } = s;
+    dropAtFeet(item, takeIn(item, count, keep), keep);
+  }
   G.cursor = null;
   G.craft = [];
   ghost = null;
@@ -786,7 +790,8 @@ function clickSlot(arr, i, button, shift) {
         }
       if (!s.count) G.inv[i] = null;
     } else {
-      const left = addItem(s.item, s.count, s.out);
+      const { item, count, ...keep } = s;
+      const left = takeIn(item, count, keep);
       if (left) {
         s.count = left;
         delete s.out;
@@ -835,7 +840,15 @@ function clickSlot(arr, i, button, shift) {
 
 $('invScreen').addEventListener('mousedown', e => {
   const d = e.target.closest('.slot');
-  if (!d) return;
+  if (!d) {
+    // outside the window: throw what's on the mouse, all of it, or one with the right button
+    if (e.target !== e.currentTarget || !G.cursor || ![0, 2].includes(e.button) || !hooks.may('drop')) return;
+    e.preventDefault();
+    toss(G.cursor, e.button === 2 ? 1 : G.cursor.count);
+    if (!G.cursor.count) G.cursor = null;
+    renderInv();
+    return;
+  }
   e.preventDefault();
   const c = d.dataset.c;
   if (c === 'inv') clickSlot(G.inv, +d.dataset.i, e.button, e.shiftKey);
@@ -1017,7 +1030,7 @@ $('giveUpBtn').onclick = () => die(downed.why);
 /** Somebody has put a bandage on you. */
 export function helped(name) {
   if (G.state !== 'down') return;
-  Object.assign(player, { health: 6, bleed: 0, air: 10, poison: 0, fallPeak: null });
+  Object.assign(player, { health: 6, bleed: 0, burn: 0, air: 10, poison: 0, fallPeak: null });
   player.hunger = Math.max(4, player.hunger);
   player.thirst = Math.max(4, player.thirst);
   resume();
@@ -1225,6 +1238,7 @@ document.querySelectorAll('.inv-tabs [data-inv]').forEach(b => {
 });
 
 $('boxRecipes').onclick = () => invTab(tab === 'recipes' ? 'items' : 'recipes');
+hooks.shutInventory = closeInventory;
 $('boxClose').onclick = () => closeInventory();
 $('recipeSearch').oninput = filterRecipes;
 
@@ -1363,7 +1377,7 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyE' && hooks.may('pack')) openInventory(2);
     if (e.code === 'KeyQ' && hooks.may('drop')) throwHeld(e.ctrlKey || e.metaKey);
     if (e.code === 'KeyN') nameTarget();
-    if (e.code === 'KeyK' && !e.repeat && !G.rules) hooks.lockPlacing(!G.locking);
+    if (e.code === 'KeyK' && !e.repeat && !G.rules && !G.away) hooks.lockPlacing(!G.locking);
     if (e.code === 'KeyF' && G.mode === 'creative') {
       player.flying = !player.flying;
       player.vel.set(0, 0, 0);

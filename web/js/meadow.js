@@ -1,7 +1,7 @@
 // The tutorial's world: a meadow in the hills, with old trees and a dry gully that shows the rock under it. It's a
 // piece of the ordinary country that the title screen looks out over, which the server makes for anybody (seed 2024,
 // 'preview' in server.py), so it's as natural as any world and goes on in every direction. All that's put there is a
-// little camp, a pond, a few things to pick, and a hut that isn't finished. What a player does in it stays in their browser and is gone when they leave. What there is to do at
+// little camp, a pond, a lake, a few things to pick, and a hut that isn't finished. What a player does in it stays in their browser and is gone when they leave. What there is to do at
 // each place is in tutorial.js, and tests/test_tutorial.py checks that the ground there is still as it's described
 // here.
 export const START = [250.5, 51, 55.5];
@@ -66,6 +66,11 @@ export const SPOTS = {
     [260, 23],
     [262, 26],
   ],
+  // the lake: where they swim to and get out, where the boat goes, and where they row to
+  swim: [256, 50, 38],
+  shore: [248, 50, 36],
+  launch: [252, 50, 37],
+  row: [260, 50, 38],
   door: [
     [250, 52, 24],
     [250, 53, 24],
@@ -109,6 +114,36 @@ const pond = () => {
   return out;
 };
 
+/** The lake, over the far side of the meadow: three blocks deep in the middle, its water level with the grass on this
+ *  side. */
+const LAKE = { x: 257, z: 38, rx: 8.4, rz: 4.9 };
+
+const lake = () => {
+  const out = [];
+  for (let x = 244; x <= 267; x++)
+    for (let z = 32; z <= 44; z++) {
+      const d = ((x - LAKE.x) / LAKE.rx) ** 2 + ((z - LAKE.z) / LAKE.rz) ** 2;
+      if (d < 1) {
+        const bed = d < 0.55 ? 47 : d < 0.85 ? 48 : 49;
+        for (let y = 45; y <= 50; y++) out.push([x, y, z, y < bed ? 'dirt' : y === bed ? 'sand' : 'water', 0]);
+        for (let y = 51; y <= 60; y++) out.push([x, y, z, 'air', 0]);
+      } else if (x <= 250 && z >= 34 && z <= 38) {
+        // its bank on this side, where the ground was lower
+        for (let y = 47; y <= 50; y++) out.push([x, y, z, y < 50 ? 'dirt' : 'grass', 0]);
+        out.push([x, 51, z, 'air', 0]);
+      } else if (d < 1.7) for (let y = 46; y <= (x < 254 ? 49 : 50); y++) out.push([x, y, z, 'dirt', 0]);
+    }
+  return out;
+};
+
+/** A hole in the meadow that goes too deep to climb out of is filled in. */
+const filled = () => {
+  const out = [];
+  for (let x = 236; x <= 240; x++)
+    for (let z = 41; z <= 44; z++) for (let y = 44; y <= 50; y++) out.push([x, y, z, y < 50 ? 'dirt' : 'grass', 0]);
+  return out;
+};
+
 /** Level ground outside the hut's window, so that what's out there at night can be seen. */
 const outside = () => {
   const out = [];
@@ -130,6 +165,8 @@ export const CAMP = [
   ...hut(),
   ...outside(),
   ...pond(),
+  ...lake(),
+  ...filled(),
   ...SPOTS.coal.map(p => [...p, 'coal_ore', 0]),
   [...SPOTS.iron, 'iron_ore', 0],
   [...SPOTS.furnace, 'furnace', 2],
@@ -217,6 +254,8 @@ export const AREAS = {
   rock: [[239, 23], [240, 18], [240, 14], 3.5],
   // from here on, the whole of the camp and the meadow by the pond
   home: [[240, 18], [243, 24], [247, 28], [248, 31], 9],
+  // and the lake
+  lake: [[240, 20], [247, 28], [247, 36], [257, 38], 10],
   // shut in for the night
   hut: [[252, 24], [253, 24], 1.1],
 };

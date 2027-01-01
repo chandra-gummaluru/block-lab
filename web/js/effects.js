@@ -99,6 +99,28 @@ export const drop = (x, y, z, h, colour, slow = 1) =>
     },
   });
 
+const FOAM = ['#dfeef4', '#b9d6e4', '#ffffff'].map(lin);
+
+/** A few drops thrown up where a hand goes into the water. */
+export function ripple(x, y, z, n = 5) {
+  for (let i = 0; i < n; i++)
+    add({
+      x: x + rnd(-0.1, 0.1),
+      y,
+      z: z + rnd(-0.1, 0.1),
+      vx: rnd(-0.5, 0.5),
+      vy: rnd(0.7, 1.5),
+      vz: rnd(-0.5, 0.5),
+      life: rnd(0.2, 0.32),
+      size: rnd(0.035, 0.06),
+      a: 0.8,
+      c: FOAM[(Math.random() * 3) | 0],
+      step: (p, dt) => {
+        p.vy -= 9 * dt;
+      },
+    });
+}
+
 const wind = () => weather.wind * (0.25 + 0.5 * Math.max(weather.intensity, weather.gust));
 
 function flame(x, y, z, wide, high) {

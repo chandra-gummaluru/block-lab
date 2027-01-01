@@ -31,6 +31,7 @@ export const player = {
   wet: 0,
   poison: 0,
   bleed: 0,
+  burn: 0,
   speedMul: 1,
   air: 10,
   exhaustion: 0,
@@ -42,7 +43,7 @@ export const player = {
   moving: false,
 };
 
-export const FRESH_STATS = { thirst: 20, energy: 20, bodyTemp: 37, wet: 0, poison: 0, bleed: 0, speedMul: 1 };
+export const FRESH_STATS = { thirst: 20, energy: 20, bodyTemp: 37, wet: 0, poison: 0, bleed: 0, burn: 0, speedMul: 1 };
 export const keys = new Set();
 // Scripts can drive the player: game.control({ forward, back, left, right, jump, sprint, attack, use })
 
@@ -66,6 +67,19 @@ export function readInput() {
     jump: on('jump', 'Space'),
     shift: on('run', 'ShiftLeft', 'ShiftRight'),
   };
+}
+
+const wet = (p, up) => blockAtPos(p.pos.x, p.pos.y + up, p.pos.z) === B.water;
+
+/** Out of your depth, and not on the bottom. */
+export const swims = p => wet(p, 0.4) && wet(p, 0.9) && !p.onGround;
+
+// at the top of deep water you float with your head out of it: how fast you go up or down to get there
+function afloat(p) {
+  if (wet(p, 1.9) || !wet(p, -0.2)) return null;
+  let top = Math.floor(p.pos.y + 0.4) + 1;
+  while (wet(p, top + 0.5 - p.pos.y)) top++;
+  return Math.max(-1.5, Math.min(3.5, (top - 1.35 - p.pos.y) * 5));
 }
 
 export function updatePlayer(dt, input) {
@@ -133,7 +147,7 @@ export function updatePlayer(dt, input) {
     if (p.inWater) {
       p.vel.y -= 10 * dt;
       p.vel.y *= Math.max(0, 1 - 3 * dt);
-      if (jump) p.vel.y = Math.min(p.vel.y + 30 * dt, 3.5);
+      if (jump) p.vel.y = afloat(p) ?? Math.min(p.vel.y + 30 * dt, 3.5);
       if (jump && p.hitWall) p.vel.y = 6;
     } else {
       p.vel.y = Math.max(-50, p.vel.y - 28 * dt);

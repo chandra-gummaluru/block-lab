@@ -59,6 +59,14 @@ class GuideTest(unittest.TestCase):
         self.says('10 seconds of air, then 10 more')
         self.assertIn('player.bleed = Math.max(player.bleed, 40)', js('animals'))
         self.says('half your health in 40 seconds')
+        self.assertTrue(self.g.blocks[self.g.B['campfire']].extra['burns'])
+        self.assertNotIn('burns', self.g.blocks[self.g.B['campfire_out']].extra)
+        self.assertIn('const BURN = 20', s)
+        self.says('the burn goes on hurting for 20 seconds')
+        self.assertIn('fireT = 0.5;', s)
+        self.assertIn("hurt(2, 'You burned", s)
+        self.says('10% of your health every half second')
+        self.says('**Standing in a fire** | 5 seconds')
         self.assertTrue(
             all(
                 any(i[0] == 'iron_nails' for i in r['in'])

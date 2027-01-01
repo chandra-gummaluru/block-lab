@@ -168,6 +168,7 @@ window.game = {
       wet: p.wet > 0,
       poisoned: p.poison > 0,
       bleeding: p.bleed > 0,
+      burned: p.burn > 0,
       air: +p.air.toFixed(2),
       selected: G.selected,
       held: G.inv[G.selected]?.item ?? null,
@@ -319,8 +320,8 @@ window.game = {
     pos: fishing.active ? vec(fishing.pos) : null,
   }),
   setStat(k, v) {
-    if (!['health', 'hunger', 'thirst', 'energy', 'bodyTemp', 'poison', 'bleed'].includes(k))
-      throw new Error('Stats: health, hunger, thirst, energy, bodyTemp, poison, bleed');
+    if (!['health', 'hunger', 'thirst', 'energy', 'bodyTemp', 'poison', 'bleed', 'burn'].includes(k))
+      throw new Error('Stats: health, hunger, thirst, energy, bodyTemp, poison, bleed, burn');
     player[k] = +v;
     G.lastBars = '';
     return player[k];

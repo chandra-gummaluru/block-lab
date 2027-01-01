@@ -30,14 +30,14 @@ import {
 import { boxMessage } from './boxes.js';
 import { AREAS, CAMP, SPOTS, START, inHut, indoors, within } from './meadow.js';
 import { animals, removeAnimal, spawnAnimal } from './animals.js';
-import { fishing } from './interaction.js';
+import { dropAtFeet, fishing } from './interaction.js';
 import { on as when } from './scripting.js';
 import { player } from './player.js';
 import { camera, scene } from './render.js';
-import { send, stepOut } from './net.js';
+import { net, send, stepOut } from './net.js';
 import { giveGuide } from './books.js';
 import { quitToTitle, save } from './save.js';
-import { addItem, selectSlot, torchesBurn } from './inventory.js';
+import { addItem, selectSlot, torchesBurn, usableSlots } from './inventory.js';
 import { setWeather, uiClick } from './weather.js';
 import { $, forceWeather, lockPointer, toast } from './ui.js';
 import { icon } from './icons.js';
@@ -87,6 +87,11 @@ const whereIs = (kind, test = () => true) => {
   const h = herd.find(h => h.kind === kind && test(h));
   return h && [h.a.pos.x - 0.5, h.a.pos.y, h.a.pos.z - 0.5];
 };
+/** Two sheep by the pond, whatever's become of them. */
+const flock = () => {
+  const n = herd.filter(h => h.kind === 'sheep' && !h.a.baby).length;
+  for (let i = n; i < 2; i++) beast('sheep', [SPOTS.sheep[0] + i, SPOTS.sheep[1], SPOTS.sheep[2] - 2 * i], 4);
+};
 const fed = () => herd.filter(h => h.fed).length;
 
 when('tick', () => {
@@ -103,6 +108,19 @@ when('tick', () => {
       if (inHut(a.pos)) {
         a.pos.x = SPOTS.door[0][0] - 0.6;
         a.targetYaw = Math.PI / 2;
+      }
+  // and those that fall into the lake come out again on this side
+  if (on())
+    for (const a of animals)
+      if (
+        a.pos.x > 248 &&
+        a.pos.z > 33 &&
+        getBlock(Math.floor(a.pos.x), 50, Math.floor(a.pos.z)) === B.water &&
+        a.pos.y < 51
+      ) {
+        a.targetYaw = Math.PI / 2;
+        a.moving = true;
+        a.timer = 1.5;
       }
   if (on()) spare();
   if (!herd.length) return;
@@ -129,19 +147,117 @@ const wood = () => [...trunk(SPOTS.tree2, 5), ...trunk(SPOTS.tree)];
 let gifts = [];
 const late = () => performance.now() - m.since > 9000;
 
+/** Into their inventory, without a word. */
+function give(item, n = 1) {
+  if (n <= 0) return;
+  let left = addItem(item, n);
+  // (no room: something that isn't a tool goes on the ground for it)
+  for (const i of usableSlots().reverse()) {
+    if (!left) break;
+    const s = G.inv[i];
+    if (!s || s.item === item || ITEMS[s.item].tool || next()?.hold?.(s.item)) continue;
+    const { item: it, count: c, ...keep } = s;
+    G.inv[i] = null;
+    left = addItem(item, left);
+    dropAtFeet(it, c, keep);
+  }
+}
+
+// ----- a step that's skipped does itself (its auto), so that everything is as if they'd done it -----
+/** So many of these out of their inventory. */
+function take(test, n = 1) {
+  for (let i = 0; i < G.inv.length && n > 0; i++) {
+    const s = G.inv[i];
+    if (!s || !test(s.item)) continue;
+    const k = Math.min(n, s.count);
+    s.count -= k;
+    n -= k;
+    if (!s.count) G.inv[i] = null;
+  }
+  G.invDirty = true;
+}
+
+/** These blocks are dug up, and each gives so many of an item. */
+function dig(places, item, n = 1) {
+  for (const p of places) setBlock(...p, 0);
+  give(item, places.length * n);
+}
+
+/** And these are put down, out of what they carry. */
+function lay(places, block, from) {
+  for (const p of places) setBlock(...p, B[block]);
+  take(from, places.length);
+}
+
+function goTo([x, y, z]) {
+  last = null;
+  player.pos.set(x + 0.5, y + 1, z + 0.5);
+  player.vel.set(0, 0, 0);
+  player.prev.copy(player.pos);
+  player.fallPeak = null;
+}
+
+const grip = test => {
+  handy(test);
+  const i = G.inv.slice(0, 9).findIndex(s => s && test(s.item));
+  if (i >= 0) selectSlot(i);
+};
+
+const swap = (item, to) => {
+  take(is(item));
+  give(to);
+};
+
+const eat = item => {
+  take(is(item));
+  player.hunger = 20;
+};
+
+/** Every log into planks, and no fewer than so many. */
+const saw = n => {
+  const logs = count(isLog);
+  take(isLog, logs);
+  give('planks', Math.max(logs * 4, n - count(isPlank)));
+};
+
+/** The animals of a kind are gone. */
+const drive = kind => {
+  for (const h of herd.filter(h => h.kind === kind)) removeAnimal(h.a);
+  herd = herd.filter(h => h.kind !== kind);
+};
+
+const feed = () => {
+  flock();
+  const h = herd.find(h => h.kind === 'sheep' && !h.fed);
+  if (!h) return;
+  h.fed = true;
+  h.a.love = 30;
+  take(is('plant_fiber'));
+};
+
+const swing = open => {
+  hang();
+  for (const p of SPOTS.door) setBlock(...p, getBlock(...p), open ? getMeta(...p) | 4 : getMeta(...p) & ~4);
+};
+
 /** If they haven't got what a step needs (they've used it up, or skipped to here) they're handed it, and the card says so. */
 const need = (test, n, item) => {
   const k = n - count(test);
   if (k <= 0) return;
-  addItem(item, k);
+  give(item, k);
   gifts.push({ item, n: k });
 };
 
 const square = (c, i) => `#invScreen .slot[data-c="${c}"][data-i="${i}"]`;
 const has = (b, item) => !!b?.slots.some(s => s?.item === item);
+const isAxe = n => ITEMS[n]?.tool?.type === 'axe';
 const isHoe = n => ITEMS[n]?.tool?.type === 'hoe';
 const isDoor = n => /_door$/.test(n);
 const doorIs = open => isDoor(nameAt(SPOTS.door[0])) && !!(getMeta(...SPOTS.door[0]) & 4) === open;
+/** The hut has its door, if something's become of it. */
+const hang = () => {
+  if (!isDoor(nameAt(SPOTS.door[0]))) SPOTS.door.forEach((p, i) => setBlock(...p, B.oak_door, 1 | (8 * i)));
+};
 const atDoor = t => !!t && isDoor(BLOCKS[t.id].name);
 
 const isChest = n => /_chest$/.test(n);
@@ -159,6 +275,11 @@ const craft = (text, item, test, more, parts, n = 1, know = '') => ({
   know,
   fix: () => {
     if (count(test) < n) for (const p of parts) need(...p);
+  },
+  auto: () => {
+    if (count(test) >= n) return;
+    for (const [of, k] of parts) take(of, k);
+    give(item, Math.max(n - count(test), RECIPES.find(r => r.out[0] === item)?.out[1] || 1));
   },
   done: () => count(test) >= n,
 });
@@ -187,6 +308,14 @@ const putOn = (text, item, name, know = '') => ({
   start: () => burn(),
   fix: () => {
     if (!onFire?.slots.some(Boolean)) need(is(item), 1, item);
+  },
+  auto: () => {
+    burn();
+    take(is(item));
+    onFire ||= { at: [...SPOTS.fire], slots: [null, null, null], t: [0, 0, 0] };
+    onFire.slots[0] = { item };
+    onFire.t[0] = 0;
+    tellFire(onFire.at);
   },
   hold: is(item),
   name,
@@ -217,11 +346,35 @@ const takeOff = (text, item, spoilt, more, know) => ({
     burn();
     if (!cooking(item) && !spoilt.some(cooking) && !count(is(item))) need(is(spoilt[0]), 1, spoilt[0]);
   },
+  auto: () => {
+    const i = onFire ? onFire.slots.findIndex(s => s && [item, ...spoilt].includes(s.item)) : -1;
+    if (i >= 0) {
+      onFire.slots[i] = null;
+      tellFire(onFire.at);
+    }
+    give(item);
+  },
   use: t => isFire(t) && (!held() || inHand(held())),
   done: () => count(is(item)) > 0,
 });
 
-const close = () => ({ text: 'Close it', keys: ['E'], done: () => G.state === 'playing' });
+const BOAT = 'machines:rowboat';
+const rowing = () => !!hooks.boat()?.in;
+
+/** In the boat, to there. If they get out on the way, they can get in again. */
+const row = (text, to, more) => ({
+  text,
+  more: () => (rowing() ? more : 'Right-click the boat to get in again.'),
+  keys: ['W', 'A', 'S', 'D'],
+  mark: () => (rowing() ? to : hooks.boat()?.pos.map(Math.floor) || to),
+  use: () => !rowing(),
+  done: () => {
+    const p = hooks.boat()?.pos;
+    return rowing() && Math.hypot(p[0] - to[0] - 0.5, p[2] - to[2] - 0.5) < 2.6;
+  },
+});
+
+const close = () => ({ shuts: true, text: 'Close it', keys: ['E'], done: () => G.state === 'playing' });
 
 // A part: { id, title, icon, steps, from: where they come back to if they fall, ready: what there is by then }. A step:
 // text, what to do; more, how; know, what's worth knowing about it, which they read once they've done it (then they
@@ -233,8 +386,9 @@ const close = () => ({ text: 'Close it', keys: ['E'], done: () => G.state === 'p
 // have from now on; area, where they can go (AREAS in meadow.js), from now on; cells(), the blocks they can break,
 // with: only holding this; put, where they can put what they hold; make, what they can make; fix: puts right what
 // they've wasted; hold, what has to be in their hand, and name, what the card calls it; use(t), what they can
-// right-click; spots(), the marked places that aren't blocks yet; prey, the animal they can hit; sky, the weather it
-// brings; time, how late it gets; wane, how far down their needs go, little by little.
+// right-click; spots(), the marked places that aren't blocks yet; prey, the animal they can hit; take, they can pick up their boat; sky, the weather it
+// brings; time, how late it gets; shut, the hut's door stays shut; anew, coming back to the tutorial later, they go on
+// from here if they were any further in this part; wane, how far down their needs go, little by little.
 // m: { turned, walked, ran, jumped, flew, selected, pack, moved, break, place, pickup, craft, use, out }, where out
 // is the names of the blocks they took out.
 const PARTS = [
@@ -247,6 +401,7 @@ const PARTS = [
       { text: 'Look around', keys: ['mouse'], more: 'Move the mouse.', area: 'walk', done: m => m.turned > 3 },
       {
         text: 'Walk to the arrow',
+        auto: () => goTo(SPOTS.walk),
         keys: ['W', 'A', 'S', 'D'],
         learn: 'walk',
         mark: SPOTS.walk,
@@ -254,6 +409,7 @@ const PARTS = [
       },
       {
         text: 'Jump up the step',
+        auto: () => goTo(SPOTS.step),
         keys: ['Space'],
         more: 'Jump while you walk forward.',
         learn: 'jump',
@@ -263,6 +419,7 @@ const PARTS = [
       },
       {
         text: 'Run to the next arrow',
+        auto: () => goTo(SPOTS.run[1]),
         keys: ['Shift', '+', 'W'],
         more: "Hold Shift as you walk. Jump if there's something in the way.",
         know: 'Running makes you hungry, thirsty and tired much faster, and animals hear you from further away. Walk when you have the time.',
@@ -281,6 +438,7 @@ const PARTS = [
     steps: [
       {
         text: 'Dig up the marked block',
+        auto: () => dig([SPOTS.dirt], 'dirt'),
         keys: ['left'],
         more: 'Look at it, and hold the button down until it breaks.',
         area: 'build',
@@ -290,6 +448,7 @@ const PARTS = [
       },
       {
         text: 'Walk over it to pick it up',
+        auto: () => give('dirt', 1 - count(isDirt)),
         keys: ['W', 'A', 'S', 'D'],
         mark: SPOTS.dirt,
         fix: () => {
@@ -299,6 +458,7 @@ const PARTS = [
       },
       {
         text: 'Hold it in your hand',
+        auto: () => grip(isDirt),
         keys: ['wheel', '1', '–', '9'],
         more: 'Scroll the mouse wheel to move along the squares at the bottom, or press the number of a square.',
         show: '#hotbar',
@@ -306,6 +466,7 @@ const PARTS = [
       },
       {
         text: 'Put it in the marked spot',
+        auto: () => lay([SPOTS.put], 'dirt', isDirt),
         keys: ['right'],
         more: 'Look at the ground there.',
         know: 'Nearly everything you see can be dug up and put down somewhere else. That is how you build.',
@@ -324,6 +485,7 @@ const PARTS = [
     steps: [
       {
         text: 'Get three logs from the tree',
+        auto: () => dig(trunk(SPOTS.tree).slice(0, 3), 'log'),
         keys: ['left'],
         more: 'Hold the button down on the trunk, and pick up what falls out.',
         area: 'camp',
@@ -345,6 +507,7 @@ const PARTS = [
       },
       {
         ...craft('Make planks', 'planks', isPlank, '', []),
+        auto: () => saw(12),
         inside: 'pack',
         table: false,
         pack: true,
@@ -396,6 +559,10 @@ const PARTS = [
     steps: [
       {
         text: 'Put on the backpack',
+        auto: () => {
+          take(is('backpack'));
+          G.equip.back = { item: 'backpack', count: 1 };
+        },
         keys: ['left'],
         inside: 'pack',
         pack: true,
@@ -410,6 +577,7 @@ const PARTS = [
       close(),
       {
         text: 'Hold your pickaxe',
+        auto: () => grip(isPick),
         start: () => {
           if (isPick(held())) selectSlot(8);
         },
@@ -419,6 +587,11 @@ const PARTS = [
       },
       {
         text: 'Mine the marked stones',
+        auto: () =>
+          dig(
+            [...SPOTS.rock, ...SPOTS.rock2].filter(c => getBlock(...c)),
+            'cobblestone',
+          ),
         keys: ['left'],
         more: 'There are six: four in front, and two behind them. Hold the button down until each one breaks, and pick up the cobblestone.',
         know: 'You need a pickaxe for stone. With your bare hands it breaks slowly and gives you nothing.',
@@ -426,10 +599,16 @@ const PARTS = [
         cells: () => [...SPOTS.rock, ...SPOTS.rock2].filter(c => getBlock(...c)),
         with: isPick,
         mark: () => [...SPOTS.rock, ...SPOTS.rock2].find(c => getBlock(...c)) || SPOTS.rock[0],
+        fix: () => need(isPick, 1, 'wooden_pickaxe'),
         done: () => ![...SPOTS.rock, ...SPOTS.rock2].some(c => getBlock(...c)),
       },
       {
         text: 'Mine the coal beside it',
+        auto: () =>
+          dig(
+            SPOTS.coal.filter(c => there(c, 'coal_ore')),
+            'coal',
+          ),
         keys: ['left'],
         more: 'You need both pieces.',
         know: 'Coal shows as black specks in rock. You burn it in torches and furnaces, so take all you see.',
@@ -437,6 +616,7 @@ const PARTS = [
         with: isPick,
         mark: () => SPOTS.coal.find(p => there(p, 'coal_ore')) || SPOTS.coal[0],
         fix: () => {
+          need(isPick, 1, 'wooden_pickaxe');
           if (late() && !SPOTS.coal.some(p => there(p, 'coal_ore'))) need(is('coal'), 2, 'coal');
         },
         done: () => count(is('coal')) >= 2,
@@ -466,6 +646,7 @@ const PARTS = [
       close(),
       {
         text: 'Mine the iron',
+        auto: () => dig([SPOTS.iron], 'raw_iron'),
         keys: ['left'],
         know: 'A wooden pickaxe gets nothing out of iron. A stone one does.',
         cells: () => (there(SPOTS.iron, 'iron_ore') ? [SPOTS.iron] : []),
@@ -474,12 +655,21 @@ const PARTS = [
         with: is('stone_pickaxe'),
         mark: SPOTS.iron,
         fix: () => {
+          need(is('stone_pickaxe'), 1, 'stone_pickaxe');
           if (late() && !there(SPOTS.iron, 'iron_ore')) need(is('raw_iron'), 1, 'raw_iron');
         },
         done: () => count(is('raw_iron')) > 0,
       },
       {
         text: 'Melt the iron in the furnace',
+        auto: () => {
+          for (const x of boxes.get(SPOTS.furnace.join())?.slots || []) if (x) give(x.item, x.count);
+          boxes.delete(SPOTS.furnace.join());
+          if (count(is('iron_ingot'))) return;
+          take(is('raw_iron'));
+          take(is('coal'));
+          give('iron_ingot');
+        },
         keys: ['left'],
         inside: 'furnace',
         use: t => !!t && same(cell(t), SPOTS.furnace),
@@ -548,6 +738,10 @@ const PARTS = [
     steps: [
       {
         text: 'See how you are',
+        auto: () => {
+          player.thirst = Math.min(player.thirst, 8);
+          player.hunger = Math.min(player.hunger, 10);
+        },
         more: 'At the top left are your health, food, water, energy and body heat. They go down as you work. Act before one turns red: at zero, food and water start to cost you health.',
         know: "You're getting thirsty and hungry. Water always runs out first, so see to that before anything else.",
         area: 'home',
@@ -557,6 +751,7 @@ const PARTS = [
       },
       {
         text: 'Get six more logs',
+        auto: () => dig(wood(), 'log'),
         keys: ['left'],
         more: 'Both marked trees will do. Your axe is the fastest.',
         know: 'You need wood for a fire and a flask, and later for a hoe, a wall and a door.',
@@ -581,6 +776,7 @@ const PARTS = [
       ]),
       {
         ...craft('Make the other logs into planks', 'planks', isPlank, '', []),
+        auto: () => saw(4),
         more: 'Different kinds of wood go in one kind at a time.',
         fix: () => {
           if (!count(isLog)) need(isPlank, 4, 'planks');
@@ -603,6 +799,7 @@ const PARTS = [
       close(),
       {
         text: 'Put the campfire in the marked spot',
+        auto: () => lay([SPOTS.fire], 'campfire_out', is('campfire')),
         keys: ['right'],
         more: 'Look at the ground there.',
         know: "It has three minutes of wood on it, but it isn't burning yet.",
@@ -618,6 +815,7 @@ const PARTS = [
       },
       {
         text: 'Put some wood on it',
+        auto: () => take(isPlank),
         keys: ['right'],
         know: 'A log burns for two minutes and coal for three. Planks and sticks burn too.',
         mark: SPOTS.fire,
@@ -629,9 +827,10 @@ const PARTS = [
       },
       {
         text: 'Light it with a torch',
+        auto: () => burn(),
         keys: ['right'],
         more: 'Right-click the fire.',
-        know: 'A fire keeps you warm, cooks your food, and keeps wild animals away. When the wood runs out, add more and light it again. You keep the torch.',
+        know: "A fire keeps you warm, cooks your food, and keeps wild animals away. When the wood runs out, add more and light it again. Don't step in it, or you will get burned.",
         mark: SPOTS.fire,
         fix: () => need(is('torch'), 1, 'torch'),
         hold: is('torch'),
@@ -641,6 +840,7 @@ const PARTS = [
       },
       {
         text: 'Fill your flask at the pond',
+        auto: () => swap('flask_empty', 'flask_dirty'),
         keys: ['right'],
         more: 'Look at the water.',
         know: "Don't drink it yet. Water from a river or a pond makes you sick one time in three, and sea water only makes you thirstier.",
@@ -663,6 +863,10 @@ const PARTS = [
       ),
       {
         text: 'Drink it',
+        auto: () => {
+          swap('flask_clean', 'flask_empty');
+          player.thirst = 20;
+        },
         keys: ['right'],
         more: 'Look away from the fire first.',
         hold: is('flask_clean'),
@@ -684,6 +888,7 @@ const PARTS = [
     steps: [
       {
         text: 'Pick some berries',
+        auto: () => give('raspberries', 2),
         keys: ['right'],
         know: "They're the quickest food there is, and the bush grows more in about five minutes. Never eat the red mushroom with white spots.",
         area: 'home',
@@ -698,8 +903,10 @@ const PARTS = [
       },
       {
         text: 'Eat one',
+        auto: () => take(isBerry),
         keys: ['right'],
         start: m => {
+          need(isBerry, 1, 'raspberries');
           m.had = count(isBerry);
         },
         hold: isBerry,
@@ -709,17 +916,23 @@ const PARTS = [
       },
       {
         text: 'Hunt the chicken',
+        auto: () => {
+          drive('chicken');
+          give('raw_meat');
+        },
         keys: ['left'],
         more: "Berries won't fill you, but meat does. Hit it until it drops. It runs, so keep up.",
         start: () => beast('chicken', SPOTS.hen, 5),
         mark: () => whereIs('chicken') || SPOTS.hen,
-        hold: n => ITEMS[n]?.tool?.type === 'axe',
+        hold: isAxe,
         name: 'your axe',
         prey: 'chicken',
+        fix: () => need(isAxe, 1, 'stone_axe'),
         done: () => !herd.some(h => h.kind === 'chicken') || count(is('raw_meat')) > 0,
       },
       {
         text: 'Pick up the meat',
+        auto: () => give('raw_meat', 1 - count(is('raw_meat'))),
         keys: ['W', 'A', 'S', 'D'],
         fix: () => {
           if (late()) need(is('raw_meat'), 1, 'raw_meat');
@@ -736,11 +949,13 @@ const PARTS = [
       ),
       {
         text: 'Eat it',
+        auto: () => eat('cooked_meat'),
         keys: ['right'],
         more: 'Look away from the fire first.',
         know: 'While your food and water are both high, your health comes back by itself. Food you carry goes bad in time: the bar under it shows how fresh it is.',
         start: m => {
           player.hunger = Math.min(player.hunger, 15);
+          need(is('cooked_meat'), 1, 'cooked_meat');
           m.had = count(is('cooked_meat'));
         },
         hold: is('cooked_meat'),
@@ -763,6 +978,7 @@ const PARTS = [
       close(),
       {
         text: 'Dig up the wild potatoes',
+        auto: () => dig([SPOTS.wild], 'potato', 2),
         keys: ['left'],
         know: 'Many crops grow wild. One plant is enough to start a field.',
         area: 'home',
@@ -775,6 +991,7 @@ const PARTS = [
       },
       {
         text: 'Turn the marked grass into soil',
+        auto: () => setBlock(...SPOTS.plot, B.farmland_wet),
         keys: ['right'],
         know: 'Crops grow three times as fast with water within four blocks. That is why this field is beside the pond.',
         spots: () => [SPOTS.plot],
@@ -787,6 +1004,7 @@ const PARTS = [
       },
       {
         text: 'Plant a potato in it',
+        auto: () => lay([up(SPOTS.plot)], 'potato_crop_1', is('potato')),
         keys: ['right'],
         know: 'It will be ready tomorrow. Seeds go in the same way: you find those by breaking tall grass. Grow something else in the same soil now and then, or it gets tired and gives you half as much.',
         spots: () => [SPOTS.plot],
@@ -808,12 +1026,15 @@ const PARTS = [
     icon: 'wool',
     ready: () => {
       for (const p of SPOTS.grass) if (!getBlock(...p)) setBlock(...p, B.tall_grass);
-      beast('sheep', SPOTS.sheep, 4);
-      beast('sheep', [SPOTS.sheep[0] + 1, SPOTS.sheep[1], SPOTS.sheep[2] - 2], 4);
+      flock();
     },
     steps: [
       {
         text: 'Cut the tall grass',
+        auto: () => {
+          for (const c of SPOTS.grass) setBlock(...c, 0);
+          give('plant_fiber', 7 - count(is('plant_fiber')));
+        },
         keys: ['left'],
         know: 'About one in three has plant fibre in it, and some have seeds. You need seven fibres for the next jobs, so the rest have been added.',
         area: 'home',
@@ -827,9 +1048,11 @@ const PARTS = [
       },
       {
         text: 'Feed a sheep',
+        auto: () => feed(),
         keys: ['right'],
         more: 'Walk up to it slowly.',
         fix: () => {
+          flock();
           if (!fed()) need(is('plant_fiber'), 1, 'plant_fiber');
         },
         mark: () => whereIs('sheep', h => !h.fed) || SPOTS.sheep,
@@ -839,9 +1062,11 @@ const PARTS = [
       },
       {
         text: 'Feed the other one too',
+        auto: () => feed(),
         keys: ['right'],
         mark: () => whereIs('sheep', h => !h.fed) || SPOTS.sheep,
         fix: () => {
+          flock();
           if (fed() < 2) need(is('plant_fiber'), 1, 'plant_fiber');
         },
         hold: is('plant_fiber'),
@@ -878,12 +1103,14 @@ const PARTS = [
         more: 'Stand back a little, and look at the water.',
         area: 'home',
         mark: SPOTS.pond,
+        fix: () => need(is('fishing_rod'), 1, 'fishing_rod'),
         hold: is('fishing_rod'),
         name: 'the fishing rod',
         done: () => fishing.active && fishing.inWater,
       },
       {
         text: 'Wait for a bite, then reel it in',
+        auto: () => give('raw_fish'),
         keys: ['right'],
         more: () =>
           fishing.biteWindow > 0
@@ -896,6 +1123,7 @@ const PARTS = [
         hold: is('fishing_rod'),
         name: 'the fishing rod',
         fix: () => {
+          need(is('fishing_rod'), 1, 'fishing_rod');
           // (a bite sooner than most, and longer to notice it)
           if (fishing.inWater && fishing.biteT > 5) fishing.biteT = 5;
           if (fishing.biteWindow > 1.1 && !m.bit) {
@@ -904,6 +1132,103 @@ const PARTS = [
           } else if (fishing.biteWindow <= 0) m.bit = false;
         },
         done: m => m.fish,
+      },
+    ],
+  },
+  {
+    id: 'boat',
+    title: 'On the water',
+    from: [243, 52, 21],
+    icon: BOAT,
+    steps: [
+      craft(
+        'Make a rowing boat',
+        BOAT,
+        is(BOAT),
+        'Fill in the squares, then Shift-click the boat.',
+        [
+          [isPlank, 5, 'planks'],
+          [isStick, 2, 'stick'],
+        ],
+        1,
+        'Five planks, and two sticks for the oars. Take it down to the lake, past the pond.',
+      ),
+      close(),
+      {
+        text: 'Swim out to the arrow',
+        learn: 'swim',
+        keys: ['W', '+', 'Space'],
+        more: 'You should know how to swim first. Walk into the lake, and hold Space to keep your head above water.',
+        know: 'Swimming is slow, and it leaves you wet and cold. Under water you have air for ten seconds, and after that you start to drown.',
+        area: 'lake',
+        mark: SPOTS.swim,
+        done: () => player.inWater && away(SPOTS.swim) < 2.5,
+      },
+      {
+        text: 'Swim back to the shore',
+        auto: () => goTo(SPOTS.shore),
+        keys: ['W', '+', 'Space'],
+        more: 'Keep going when you reach the edge, and you climb out.',
+        know: 'You dry off in about half a minute, or sooner beside a fire. To cross anything wide, take a boat.',
+        mark: SPOTS.shore,
+        // (they may still be jumping)
+        done: () => !player.inWater && player.pos.y > 50.9 && away(SPOTS.shore) < 7,
+      },
+      {
+        text: 'Put your boat on the water',
+        auto: () => {
+          take(is(BOAT));
+          const [x, y, z] = SPOTS.launch;
+          hooks.launchBoat('rowboat', [x + 0.5, y, z + 0.5], -Math.PI / 2);
+        },
+        anew: true,
+        keys: ['right'],
+        more: 'Look at the water near the shore.',
+        mark: SPOTS.launch,
+        fix: () => {
+          if (!hooks.boat()) need(is(BOAT), 1, BOAT);
+        },
+        hold: is(BOAT),
+        name: 'the boat',
+        use: () => is(BOAT)(held()),
+        done: () => !!hooks.boat(),
+      },
+      {
+        text: 'Get in',
+        auto: () => hooks.enterBoat(),
+        keys: ['right'],
+        more: 'Right-click the boat.',
+        mark: () => hooks.boat()?.pos.map(Math.floor) || SPOTS.launch,
+        use: () => true,
+        done: rowing,
+      },
+      row('Row to the arrow', SPOTS.row, 'W goes forward, A and D turn, and S slows you down.'),
+      row('Row back to the shore', SPOTS.launch, 'Turn with A or D while you move. S goes backward.'),
+      {
+        text: 'Get out',
+        auto: () => {
+          hooks.leaveBoat();
+          goTo(SPOTS.shore);
+        },
+        keys: ['Shift'],
+        know: 'The boat stays where you leave it. There is room in it for four, and the one who gets in first does the rowing.',
+        done: () => !rowing(),
+      },
+      {
+        text: 'Pick up your boat',
+        auto: () => {
+          hooks.sinkBoat();
+          give(BOAT, 1 - count(is(BOAT)));
+        },
+        keys: ['left'],
+        more: 'Hit it, then walk over to it.',
+        know: 'With a chest added, it becomes a cargo boat: it holds two people and a chest full of things. And you can build bigger boats out of blocks. The Survival Guide says how.',
+        take: true,
+        mark: () => hooks.boat()?.pos.map(Math.floor) || SPOTS.shore,
+        fix: () => {
+          if (!hooks.boat() && late()) need(is(BOAT), 1, BOAT);
+        },
+        done: () => count(is(BOAT)) > 0,
       },
     ],
   },
@@ -938,6 +1263,12 @@ const PARTS = [
       close(),
       {
         text: 'Fill the gaps in the hut',
+        auto: () =>
+          lay(
+            SPOTS.gaps.filter(c => !getBlock(...c)),
+            'planks',
+            isPlank,
+          ),
         keys: ['right'],
         more: 'Put planks in the marked spots.',
         know: "If you have no hut and it's getting dark, dig into a hillside: that's three walls and a roof for nothing.",
@@ -953,6 +1284,10 @@ const PARTS = [
       },
       {
         text: 'Put the door in the doorway',
+        auto: () => {
+          if (!isDoor(nameAt(SPOTS.door[0]))) take(isDoor);
+          hang();
+        },
         keys: ['right'],
         more: 'Stand outside, and look at the ground in the doorway.',
         time: 0.49,
@@ -976,6 +1311,7 @@ const PARTS = [
     steps: [
       {
         text: 'Something has frightened the sheep. Go and look',
+        auto: () => goTo(SPOTS.look),
         keys: ['W', 'A', 'S', 'D'],
         more: 'They are down by the pond.',
         time: 0.53,
@@ -985,6 +1321,7 @@ const PARTS = [
       },
       {
         text: 'A wolf! Fight it off',
+        auto: () => drive('wolf'),
         keys: ['left'],
         more: 'Hit it with your axe when it comes close.',
         know: 'It stayed away from the light of your fire, and came for you in the dark. An axe does the most damage, and a wolf that is badly hurt runs away. You can outrun them too, but not if you are hungry or tired.',
@@ -994,10 +1331,20 @@ const PARTS = [
           beast('wolf', [x, topAt(x, z) + 1, z], 30);
         },
         mark: () => whereIs('wolf') || SPOTS.look,
-        hold: n => ITEMS[n]?.tool?.type === 'axe',
+        hold: isAxe,
         name: 'your axe',
         prey: 'wolf',
         fix: () => {
+          need(isAxe, 1, 'stone_axe');
+          // (if it can't get to them, it comes from somewhere else)
+          const w = herd.find(h => h.kind === 'wolf')?.a;
+          const t = performance.now();
+          if (!w || w.pos.distanceTo(player.pos) < 5) m.seen = t;
+          else if (t - (m.seen ??= t) > 15000) {
+            m.seen = t;
+            const [x, , z] = SPOTS.look;
+            w.pos.set(x + 0.5, topAt(x, z) + 1, z + 0.5);
+          }
           for (const h of herd)
             if (h.kind === 'wolf') {
               h.a.hunger = 0; // (it's after them, not the sheep)
@@ -1021,6 +1368,10 @@ const PARTS = [
       close(),
       {
         text: 'Use the bandage',
+        auto: () => {
+          take(is('bandage'), 99);
+          player.bleed = 0;
+        },
         keys: ['right'],
         know: 'Bleeding takes half your health in 40 seconds, so make two bandages before you need them. If a friend goes down, you have a minute to right-click them with one.',
         hold: is('bandage'),
@@ -1030,14 +1381,20 @@ const PARTS = [
       },
       {
         text: 'Open the door',
+        auto: () => swing(true),
         keys: ['right'],
         time: 0.56,
+        fix: hang,
         mark: SPOTS.door[0],
         use: atDoor,
         done: () => doorIs(true),
       },
       {
         text: 'Go in and put a torch in the corner',
+        auto: () => {
+          goTo([252, 51, 24]);
+          if (!there(SPOTS.light, 'torch')) lay([SPOTS.light], 'torch', is('torch'));
+        },
         keys: ['right'],
         know: 'Animals that hunt stay away from light. A torch in your hand keeps them off too.',
         spots: () => [SPOTS.light],
@@ -1052,15 +1409,21 @@ const PARTS = [
       },
       {
         text: 'Close the door behind you',
+        auto: () => swing(false),
         keys: ['right'],
         time: 0.6,
         area: 'hut',
+        fix: hang,
         mark: SPOTS.door[0],
         use: atDoor,
         done: () => doorIs(false),
       },
       {
         text: 'Watch from the window',
+        auto: () => {
+          G.dayTime = late0 = 0.7;
+        },
+        shut: true,
         more: 'The storm is here.',
         know: "Wolves hunt out there until morning, and you'd be freezing in minutes. If you're ever caught in a storm, get under any roof and light a fire.",
         sky: ['storm', 0.9],
@@ -1081,15 +1444,22 @@ const PARTS = [
       },
       {
         text: 'Sleep until morning',
+        auto: () => {
+          G.dayTime = 0.02;
+          player.energy = 20;
+        },
+        shut: true,
         keys: ['right'],
         more: 'Use the bedroll.',
         know: 'Sleep fills your energy and skips the rest of the night, but you wake up hungry and thirsty. If you ever die, you come back where you last slept, with all your things. Three wool make a bedroll.',
         mark: SPOTS.bed,
         start: () => {
-          // (they've gone off to hunt: nobody can sleep with one at the door)
-          for (const h of herd) if (h.kind === 'wolf') removeAnimal(h.a);
           settings.predators = false;
           G.dayTime = 0.72;
+        },
+        // (they've gone off to hunt, and so have any that only came by: nobody can sleep with one at the door)
+        fix: () => {
+          for (const a of animals.filter(a => a.sp.predator)) removeAnimal(a);
         },
         use: t => !!t && t.id === B.bedroll,
         done: () => G.dayTime < 0.3,
@@ -1104,9 +1474,11 @@ const PARTS = [
     steps: [
       {
         text: 'Open the door',
+        auto: () => swing(true),
         keys: ['right'],
         more: 'The storm has passed.',
         sky: ['clear', 0.5],
+        fix: hang,
         start: () => {
           const p = up(SPOTS.plot);
           if (/^potato_crop/.test(nameAt(p))) setBlock(...p, B.potato_crop_3);
@@ -1117,6 +1489,7 @@ const PARTS = [
       },
       {
         text: 'Dig up your potatoes',
+        auto: () => dig([up(SPOTS.plot)], 'potato', 3),
         keys: ['left'],
         know: "They're ripe when they look like that. You always get more than you planted, so eat some and plant the rest.",
         area: 'home',
@@ -1135,10 +1508,12 @@ const PARTS = [
       takeOff("Take it off when it's done", 'baked_potato', ['potato', 'burnt_food'], 'It takes eight seconds.', ''),
       {
         text: 'Have some breakfast',
+        auto: () => eat('baked_potato'),
         keys: ['right'],
         more: 'Look away from the fire first.',
         start: m => {
           player.hunger = Math.min(player.hunger, 15);
+          need(is('baked_potato'), 1, 'baked_potato');
           m.had = count(is('baked_potato'));
         },
         hold: is('baked_potato'),
@@ -1148,6 +1523,7 @@ const PARTS = [
       },
       {
         text: 'Get two more logs',
+        auto: () => dig(trunk(SPOTS.tree, 6).slice(0, 2), 'log'),
         keys: ['left'],
         more: 'They are for a chest.',
         cells: () => trunk(SPOTS.tree, 6),
@@ -1159,11 +1535,17 @@ const PARTS = [
       },
       {
         text: 'Plant a sapling where you cut a tree',
+        auto: () => {
+          for (const c of trunk(SPOTS.tree2, 6)) setBlock(...c, 0);
+          lay([SPOTS.tree2], 'sapling', is('sapling'));
+        },
         keys: ['right'],
         know: 'It grows into a tree again in an hour or two. Saplings fall from the leaves of trees that you cut. Plant one for each tree, and you always have wood near home.',
         spots: () => [SPOTS.tree2],
         mark: SPOTS.tree2,
         fix: () => {
+          // (there may be some of the trunk left)
+          for (const p of trunk(SPOTS.tree2, 6)) setBlock(...p, 0);
           if (!there(SPOTS.tree2, 'sapling')) need(is('sapling'), 1, 'sapling');
         },
         hold: is('sapling'),
@@ -1173,6 +1555,7 @@ const PARTS = [
       },
       {
         ...craft('Make planks from the logs', 'planks', isPlank, 'You need eight.', []),
+        auto: () => saw(8),
         fix: () => {
           if (!count(isLog)) need(isPlank, 8, 'planks');
         },
@@ -1185,6 +1568,7 @@ const PARTS = [
       close(),
       {
         text: 'Put it in the marked spot',
+        auto: () => lay([SPOTS.chest], 'oak_chest', isChest),
         keys: ['right'],
         more: "It's inside your hut.",
         spots: () => [SPOTS.chest],
@@ -1210,6 +1594,7 @@ const PARTS = [
       close(),
       {
         text: 'Find out where you are',
+        auto: () => give('compass', 1 - count(is('compass'))),
         more: 'Turn around, and watch the compass below.',
         know: "The letters are the way you're facing. The numbers are where you're standing: write them down at home, and you can always walk back to them. A field map draws the country you walk through, and you can mark places on it.",
         start: m => {
@@ -1291,6 +1676,37 @@ const open = name =>
           ? !!G.box && G.boxName.endsWith(name)
           : !!G.station);
 let laid = ''; // which step's recipe the open grid shows
+// how long they've been at this step (or since they asked for help with it), and how often they've asked
+let stuck = { t: 0, n: 0 };
+const PATIENCE = 60000;
+const isStuck = () => !good && G.state === 'playing' && performance.now() - stuck.t > PATIENCE;
+
+/** Whoever runs a course, or plays alone, can have any step done for them. The rest only when they're stuck. */
+const canSkip = () => !net.lobby?.course || (net.lobby.course.user?.role ?? 'student') !== 'student';
+
+/** The step does itself, and on to the next. */
+function skip() {
+  if (G.state === 'inventory') hooks.shutInventory();
+  if (!good) next().auto?.(m);
+  step(at, n + 1);
+  // (a window that isn't open needs no closing)
+  while (on() && next().shuts) step(at, n + 1);
+  draw();
+}
+
+/** Something's gone wrong: back to where this part begins; and if that doesn't help, on to the next step. */
+function rescue() {
+  if (stuck.n) return skip();
+  stuck = { t: performance.now(), n: 1 };
+  hooks.leaveBoat();
+  const p = area === AREAS.hut ? [252.5, 52, 24.5] : stand(PARTS[at].from);
+  last = null;
+  player.pos.set(...p);
+  player.vel.set(0, 0, 0);
+  player.prev.copy(player.pos);
+  player.fallPeak = null;
+}
+
 let tabbed = false; // they've pressed Tab to go on
 /** Whether they've something to read before the card goes on. */
 const reading = () => !!next().know || gifts.length > 0;
@@ -1323,7 +1739,9 @@ function step(i, k) {
   late0 = s.time ?? late0;
   s.start?.(m);
   goal = s.mark || null;
+  stuck = { t: performance.now(), n: 0 };
   outline();
+  hooks.keepPlace();
 }
 
 const stand = ([x, y, z]) => (x % 1 ? [x, y, z] : [x + 0.5, y, z + 0.5]);
@@ -1335,10 +1753,17 @@ curtain.className = 'hidden';
 curtain.textContent = 'Tutorial';
 document.body.append(curtain);
 let since = 0;
+let waiting = false; // for the ground
+
+const ground = () =>
+  [-1, 0, 1].every(a =>
+    [-1, 0, 1].every(b => getChunk((Math.floor(player.pos.x) >> 4) + a, (Math.floor(player.pos.z) >> 4) + b)),
+  );
 
 function unveil() {
   if (
     !since ||
+    waiting ||
     (G.away &&
       !getChunk(Math.floor(player.pos.x) >> 4, Math.floor(player.pos.z) >> 4)?.mesh &&
       performance.now() - since < 20000)
@@ -1348,8 +1773,98 @@ function unveil() {
   curtain.classList.add('hidden');
 }
 
-/** Into the tutorial, from the title screen. */
-hooks.startTutorial = async () => {
+// ----- where they've got to: kept in this browser, so that they can leave and go on another time -----
+const placeKey = () => `blocklab.tutorial.${location.pathname}.${net.lobby?.course?.user?.email || ''}`;
+const STATS = ['health', 'hunger', 'thirst', 'energy', 'bodyTemp', 'poison', 'bleed', 'burn', 'yaw', 'pitch'];
+
+function kept() {
+  try {
+    return JSON.parse(localStorage.getItem(placeKey())) || {};
+  } catch {
+    return {};
+  }
+}
+
+function keep(data) {
+  try {
+    localStorage.setItem(placeKey(), JSON.stringify(data));
+  } catch {
+    /* no room, or not allowed: they'll start over */
+  }
+}
+
+/** Remember it all as it is now. */
+hooks.keepPlace = () => {
+  if (!G.away || !on() || since) return;
+  // (a step that's done and only waits to be read isn't done again)
+  const last = good && n + 1 < steps.length;
+  keep({
+    reached: Math.max(kept().reached || 0, at),
+    part: PARTS[at].id,
+    step: steps[last ? n + 1 : n].text,
+    inv: G.inv,
+    equip: G.equip,
+    selected: G.selected,
+    pos: player.pos.toArray().map(v => +v.toFixed(2)),
+    stats: Object.fromEntries(STATS.map(k => [k, player[k]])),
+    time: G.dayTime,
+    predators: settings.predators,
+    changed: [...G.away.changed.values()],
+    boxes: [...boxes].map(([k, b]) => [k, { ...b, making: null }]),
+    fire: onFire,
+  });
+};
+addEventListener('pagehide', () => hooks.keepPlace());
+
+/** What they'd have by the time they get to a part, for somebody who starts from there. */
+function upTo(i) {
+  const past = id => i > PARTS.findIndex(p => p.id === id);
+  const inv = [];
+  const has = (item, n = 1) => inv.push({ item, count: n });
+  const changed = [];
+  const put = (p, b, meta = 0) => changed.push([...p, b, meta]);
+  const gone = p => put(p, 'air');
+  if (past('craft')) has(past('mine') ? 'stone_axe' : 'wooden_pickaxe');
+  if (past('mine')) {
+    for (const p of [...SPOTS.rock, ...SPOTS.rock2, ...SPOTS.coal, SPOTS.iron]) gone(p);
+    has('stone_pickaxe');
+    has('coal', 2);
+    has('iron_rod');
+    has('iron_nails', 8);
+  }
+  if (past('craft')) {
+    has('planks', 12);
+    has('stick', 4);
+  }
+  if (past('water')) {
+    for (let k = 0; k < 5; k++) gone([SPOTS.tree2[0], SPOTS.tree2[1] + k, SPOTS.tree2[2]]);
+    put(SPOTS.fire, 'campfire');
+    has('torch', 4);
+    has('flask_empty');
+  }
+  if (past('farm')) {
+    gone(SPOTS.wild);
+    put(SPOTS.plot, 'farmland_wet');
+    put(up(SPOTS.plot), 'potato_crop_1');
+    has('wooden_hoe');
+  }
+  if (past('animals')) has('plant_fiber', 3);
+  if (past('fish')) has('fishing_rod');
+  if (past('storm')) {
+    for (const p of SPOTS.gaps) put(p, 'planks');
+    SPOTS.door.forEach((p, k) => put(p, 'oak_door', 1 | (8 * k)));
+  }
+  if (past('night')) put(SPOTS.light, 'torch');
+  return {
+    part: PARTS[i].id,
+    inv: Object.assign(new Array(36).fill(null), inv),
+    equip: past('mine') ? { back: { item: 'backpack', count: 1 } } : {},
+    changed,
+  };
+}
+
+/** Into it: from the beginning, or from what's been kept. */
+async function begin(from) {
   if (G.away || G.online) return;
   since = performance.now();
   curtain.classList.remove('hidden');
@@ -1357,15 +1872,100 @@ hooks.startTutorial = async () => {
   can = new Set();
   herd = [];
   boxes.clear();
+  for (const [k, b] of from?.boxes || []) boxes.set(k, b);
   gifts = [];
-  onFire = null;
+  onFire = from?.fire || null;
+  last = null;
   been = true;
-  await stepOut(CAMP, START);
-  if (G.away) {
-    send({ t: 'guide?' });
-    step(0, 0);
-    draw();
+  waiting = true;
+  const i = Math.max(
+    0,
+    PARTS.findIndex(p => p.id === from?.part),
+  );
+  const part = PARTS[i];
+  let k = Math.max(
+    0,
+    part.steps.findIndex(s => s.text === from?.step),
+  );
+  const anew = part.steps.findIndex(s => s.anew);
+  if (anew >= 0 && k > anew) k = anew;
+  await stepOut(CAMP, from?.pos || stand(part.from), from?.changed);
+  if (!G.away) {
+    waiting = false;
+    return;
   }
+  send({ t: 'guide?' });
+  await hooks.boatyard();
+  if (from) {
+    G.inv = from.inv;
+    Object.assign(G.equip, from.equip);
+    G.selected = from.selected ?? 0;
+    G.invDirty = true;
+    Object.assign(player, from.stats);
+    // what they've learned on the way here, and how things are by now
+    const past = PARTS.slice(0, i + 1).flatMap((p, j) => (j < i ? p.steps : p.steps.slice(0, k + 1)));
+    for (const s of past) {
+      if (s.learn) can.add(s.learn);
+      if (s.area) area = AREAS[s.area];
+    }
+    const night = PARTS.findIndex(p => p.id === 'night');
+    G.dayTime = from.time ?? (i > night ? 0.05 : Math.max(0.13, ...past.map(s => s.time || 0)));
+    settings.predators = !!from.predators;
+    const sky = past.findLast(s => s.sky)?.sky;
+    if (sky) setWeather(...sky);
+    if (k) part.ready?.();
+  }
+  // (until the ground is there, every step about a block would seem to be done)
+  const t = performance.now();
+  while (G.away && !ground() && performance.now() - t < 20000) await new Promise(r => setTimeout(r, 100));
+  waiting = false;
+  if (!G.away) return;
+  step(i, k);
+  if (from?.pos) G.spawn = stand(part.from);
+  draw();
+}
+
+/** From the title screen. If they've been in it before they can go on where they were. */
+hooks.startTutorial = () => {
+  if (G.away || G.online) return;
+  const was = kept();
+  const user = net.lobby?.course?.user;
+  const all = !net.lobby?.course || (user && user.role !== 'student');
+  const upTo_ = all ? PARTS.length - 1 : was.reached || 0;
+  if (!was.part && !upTo_) return begin();
+  const go = from => () => {
+    page.classList.add('hidden');
+    begin(from);
+  };
+  const box = elt('div', 'endCard');
+  box.append(elt('h2', '', 'Tutorial'));
+  const main = elt('div', 'endButtons');
+  const named = was.part && PARTS.find(p => p.id === was.part);
+  if (named) {
+    box.append(elt('p', 'endLead', `You were at “${named.title}”.`));
+    const b = elt('button', 'primary', 'Continue');
+    b.onclick = go(was);
+    main.append(b);
+  }
+  const over = elt('button', named ? '' : 'primary', named ? 'Start over' : 'Start');
+  over.onclick = go();
+  const no = elt('button', '', 'Cancel');
+  no.onclick = () => page.classList.add('hidden');
+  main.append(over, no);
+  box.append(main);
+  if (upTo_) {
+    box.append(elt('p', 'partsHead', 'Or start from a part'));
+    const list = elt('div', 'partList');
+    PARTS.slice(0, upTo_ + 1).forEach((p, i) => {
+      const b = elt('button', '', `${i + 1}. ${p.title}`);
+      b.onclick = go(i ? upTo(i) : undefined);
+      list.append(b);
+    });
+    box.append(list);
+  }
+  page.replaceChildren(box);
+  page.classList.remove('hidden');
+  main.firstChild.focus({ preventScroll: true });
 };
 
 const page = document.createElement('div');
@@ -1382,6 +1982,7 @@ function picture(item) {
 
 function finish() {
   at = -1;
+  keep({ reached: PARTS.length - 1 });
   goal = null;
   late0 = null;
   gifts = [];
@@ -1442,14 +2043,17 @@ const RULES = {
     (!!s.cells && !!t && CROSS[t.id]) ||
     (!!s.cells && !!t && (!s.with || s.with(held())) && s.cells().some(c => same(c, cell(t)))),
   attack: s => !!s.prey && G.targetAnimal?.type === s.prey,
+  // (the hut's door always opens, whatever they're doing, so that nobody is shut in or out)
   use: (s, t) =>
-    s.use
+    (atDoor(t) && !s.shut) ||
+    (s.use
       ? !!s.use(t)
       : !!t &&
         (s.table
           ? t.id === B.crafting_table
-          : !!s.put && s.with(held()) && same(s.put, [t.x + t.normal[0], t.y + t.normal[1], t.z + t.normal[2]])),
+          : !!s.put && s.with(held()) && same(s.put, [t.x + t.normal[0], t.y + t.normal[1], t.z + t.normal[2]]))),
   pack: s => !!s.pack,
+  take: s => !!s.take,
   craft: (s, item) => !!s.make?.(item) && !s.done(m),
 };
 
@@ -1471,8 +2075,18 @@ hooks.may = (what, on2) => {
 
 let last = null; // where they last were inside it
 
+/** The lake, before they've come to swimming. */
+const tooDeep = (x, z) =>
+  !can.has('swim') && x > 248 && z > 33 && getBlock(Math.floor(x), 50, Math.floor(z)) === B.water;
+
 hooks.keepIn = p => {
   if (!G.away || !on() || !area) return;
+  if (tooDeep(p.pos.x, p.pos.z) && last && !tooDeep(...last)) {
+    // (along the bank, if they can)
+    if (!tooDeep(p.pos.x, last[1])) p.pos.z = last[1];
+    else if (!tooDeep(last[0], p.pos.z)) p.pos.x = last[0];
+    else [p.pos.x, p.pos.z] = last;
+  }
   const [x, z] = within(area, p.pos.x, p.pos.z);
   if (x === p.pos.x && z === p.pos.z) {
     last = [x, z];
@@ -1486,7 +2100,14 @@ hooks.keepIn = p => {
     p.pos.x = x;
     p.pos.z = z;
     last = [x, z];
-  } else if (last) [p.pos.x, p.pos.z] = last;
+  } else if (last && within(area, ...last).join() === last.join()) [p.pos.x, p.pos.z] = last;
+  else {
+    // they're far outside it, as when it gets smaller: onto the ground at its edge
+    p.pos.set(x, topAt(Math.floor(x), Math.floor(z)) + 1, z);
+    p.vel.set(0, 0, 0);
+    p.prev.copy(p.pos);
+    p.fallPeak = null;
+  }
 };
 
 /** Entering a world. */
@@ -1637,6 +2258,12 @@ function place() {
   return G.state === 'inventory' ? 'line' : '';
 }
 
+function skipButton() {
+  const b = elt('button', 'lessonSkip', 'Skip');
+  b.onclick = skip;
+  return b;
+}
+
 function draw() {
   const how = on() ? place() : tip && G.state === 'playing' ? 'full' : '';
   const now = on() ? next() : null;
@@ -1653,7 +2280,7 @@ function draw() {
     card.style.top = `${v.classList.contains('hidden') ? 12 : v.offsetTop + v.offsetHeight + 16}px`;
   } else card.style.top = '';
   const key = on()
-    ? `${PARTS[at].id}|${n}|${!!good}|${how}|${moreOf(now) + keysOf(now)}|${gifts.map(g => g.item + g.n)}`
+    ? `${PARTS[at].id}|${n}|${!!good}|${how}|${moreOf(now) + keysOf(now)}|${gifts.map(g => g.item + g.n)}|${isStuck()}${stuck.n}`
     : `tip|${tip.id}`;
   if (key === shown) return;
   const same = shown.split('|').slice(0, 2).join() === key.split('|').slice(0, 2).join();
@@ -1674,6 +2301,7 @@ function draw() {
       how === 'full' ? now.text : good ? 'Done!' : ended([now.text, say(now.more)].filter(Boolean).join('. ')),
     ),
     ...(good ? (read ? [keyRow(['Tab'])] : []) : [keyRow(keysOf(now))]),
+    ...(how === 'line' && !good && canSkip() ? [skipButton()] : []),
   );
   const gift = gifts.length ? [giftRow()] : [];
   if (how === 'line') {
@@ -1689,6 +2317,12 @@ function draw() {
   const foot = elt('div', 'lessonFoot');
   if (read) foot.append(elt('kbd', '', 'Tab'), elt('span', '', 'Go on'));
   foot.append(elt('kbd', '', 'Esc'), elt('span', '', 'Leave'));
+  if (canSkip()) foot.append(elt('kbd', '', 'K'), elt('span', '', 'Skip this step'));
+  else if (isStuck())
+    foot.append(
+      elt('kbd', '', 'R'),
+      elt('span', '', stuck.n ? 'Still stuck? Skip this step' : 'Stuck? Go back a little'),
+    );
   const words = good ? now.know : moreOf(now);
   card.replaceChildren(head, row, ...gift, ...(words ? [elt('p', '', ended(words))] : []), foot);
 }
@@ -1790,6 +2424,7 @@ function point() {
 requestAnimationFrame(point);
 
 // ----- keeping up -----
+let saved = 0;
 setInterval(() => {
   const t = performance.now();
   document.body.classList.toggle('inTutorial', !!G.away);
@@ -1833,6 +2468,10 @@ setInterval(() => {
   }
   watch();
   outline();
+  if (t - saved > 3000) {
+    saved = t;
+    hooks.keepPlace();
+  }
   if (late0 !== null && G.state !== 'paused') {
     if (G.dayTime < late0) G.dayTime = Math.min(late0, G.dayTime + 0.0035);
     else late0 = null;
@@ -2085,6 +2724,8 @@ addEventListener(
       if (good && !e.repeat) tabbed = true;
     }
     if (e.code === 'Space' && on() && G.state === 'playing') m.jumped = true;
+    if (e.code === 'KeyK' && on() && !e.repeat && canSkip() && ['playing', 'inventory'].includes(G.state)) skip();
+    if (e.code === 'KeyR' && on() && !e.repeat && !canSkip() && isStuck()) rescue();
   },
   true,
 );

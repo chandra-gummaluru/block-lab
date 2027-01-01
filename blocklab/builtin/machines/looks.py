@@ -419,3 +419,60 @@ def piston_head(up):
         texture={'top': _front, 'side': HEADWOOD, 'steel': STEEL, 'wood': HEADWOOD, 'face': _front},
         parts=[{'box': _turned([0, 0, 0, 16, 16, 3], up), 'tex': face}, {'box': _turned([6, 6, 3, 10, 10, 16], up), 'tex': 'steel'}],
     )
+
+
+# ----- rowing boats: one long hull, cut into blocks, since that's what a machine is made of -----
+def _cut(boxes):
+    """Boxes in sixteenths, as far out from the middle block as they like: {(x, z): parts} for each block they reach."""
+    cells = {}
+    for x0, y0, z0, x1, y1, z1, tex in boxes:
+        for cx in range(x0 // 16, (x1 - 1) // 16 + 1):
+            for cz in range(z0 // 16, (z1 - 1) // 16 + 1):
+                box = [max(0, x0 - 16 * cx), y0, max(0, z0 - 16 * cz), min(16, x1 - 16 * cx), y1, min(16, z1 - 16 * cz)]
+                cells.setdefault((cx, cz), []).append({'box': box, 'tex': tex})
+    return cells
+
+
+_HULL = [
+    (-5, 3, -18, 21, 5, 35, 'side'), (-2, 3, -25, 18, 5, -18, 'side'),  # the floor
+    (-7, 0, -16, -5, 12, 35, 'side'), (21, 0, -16, 23, 12, 35, 'side'),
+    (-5, 0, -21, -2, 12, -16, 'side'), (18, 0, -21, 21, 12, -16, 'side'),
+    (-2, 0, -25, 3, 13, -20, 'side'), (13, 0, -25, 18, 13, -20, 'side'),
+    (3, 1, -28, 13, 14, -24, 'side'),
+    (-5, 0, 35, 21, 12, 37, 'side'),
+    # the rail round the top
+    (-8, 12, -16, -5, 13, 37, 'wood'), (21, 12, -16, 24, 13, 37, 'wood'), (-5, 12, 35, 21, 13, 38, 'wood'),
+    (2, 14, -29, 14, 15, -24, 'wood'),
+    (-5, 7, -5, 21, 9, 2, 'wood'),  # the first bench
+]
+_BENCH = [(-5, 7, 16, 21, 9, 23, 'wood')]
+_HOLD = [
+    (-3, 5, 15, 19, 14, 32, 'chest'), (-3, 14, 15, 19, 15, 32, 'wood'),
+    (-4, 9, 14, 20, 10, 33, 'iron'), (7, 10, 13, 9, 13, 14, 'brass'),
+]
+_OAR = [(0, 7, 7, 16, 9, 9, 'side'), (16, 7, 7, 25, 9, 9, 'side'), (25, 7, 5, 32, 8, 11, 'wood')]
+BOAT_TEX = {'top': OAK, 'side': OAK, 'wood': DARK, 'chest': OAK, 'iron': IRON, 'brass': BRASS}
+
+
+def boat_blocks():
+    """(name, x, z, parts) of everything that boats are made of: the hull, a second bench or the hold, and an oar."""
+    for n, boxes in (('hull', _HULL), ('bench', _BENCH), ('hold', _HOLD), ('oar', _OAR)):
+        for i, ((x, z), parts) in enumerate(sorted(_cut(boxes).items())):
+            yield f'boat_{n}_{i}', x, z, parts
+
+
+def _boat_icon(hold):
+    g = Grid('.').rect(1, 6, 14, 6, 'd').rect(1, 7, 14, 8, 'a').rect(2, 9, 13, 10, 'b').rect(3, 11, 12, 11, 'd')
+    g.rect(0, 5, 1, 6, 'd').rect(14, 5, 15, 6, 'd')
+    for k in range(7):  # an oar over the side
+        g.rect(4 + k, 5 + k, 4 + k, 5 + k, 's')
+    g.rect(10, 11, 12, 13, 's')
+    if hold:
+        g.rect(8, 2, 13, 5, 'c').rect(8, 3, 13, 3, 'd').rect(10, 3, 11, 4, 'y')
+    return {
+        'pal': {'a': '#b58d66', 'b': '#9a7450', 'c': '#c49a5e', 'd': '#5d4128', 's': '#d8b98a', 'y': '#ffd75a'},
+        'rows': [''.join(r) for r in g.g],
+    }
+
+
+BOAT_ICON, CARGO_ICON = _boat_icon(False), _boat_icon(True)

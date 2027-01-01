@@ -10,6 +10,7 @@ import {
   CROSS,
   OPAQUE,
   SHAPE,
+  SOLID,
   getBlock,
   hooks,
   isHung,
@@ -442,8 +443,14 @@ export const machineAPI = _mod => ({
   vec: (x, y, z) => new THREE.Vector3(x, y, z),
   player,
   block: (x, y, z) => BLOCKS[getBlock(Math.floor(x), Math.floor(y), Math.floor(z))]?.name ?? 'air',
+  /** Whether one can walk through the block there. */
+  clear: (x, y, z) => !SOLID[getBlock(Math.floor(x), Math.floor(y), Math.floor(z))],
   /** The other players here: [{ id, name, pos }]. */
   others: () => [...net.others.values()].map(o => ({ id: o.info.id, name: o.info.name, pos: o.group.position })),
+  /** Who's sitting down: player id -> how far their seat is under where their feet would be. They're drawn like that. */
+  seated: who => {
+    for (const o of net.others.values()) o.sit = who.get(o.info.id);
+  },
   /** How fast this player walks while they carry something, 1 for as usual. */
   burden: k => {
     G.burden = k;

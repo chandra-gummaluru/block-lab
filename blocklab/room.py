@@ -131,6 +131,7 @@ class Room:
         self.world = None
         self.name = None
         self.placing = None
+        self.holds = {}  # (n, -1, 0) -> how many slots: boxes that aren't blocks (api.boxes.hold)
         self.box_notes = {}  # (x, y, z) -> what the window of a machine with slots says (api.boxes.note)
         self.books = Books(self)
         self.kitchen, self.plates, self.wildlife = Kitchen(self), Plates(self), Wildlife(self)
@@ -191,6 +192,7 @@ class Room:
         """Open the world called `name`, making it first if `create` is given: {seed, mode, settings, mods}."""
         if self.world is not None:
             self.save()
+        self.holds = {}
         self.worlds_dir.mkdir(parents=True, exist_ok=True)
         f = self.world_file(name)
         d = json.loads(f.read_text(encoding='utf-8')) if f.exists() and not create else None
@@ -899,11 +901,13 @@ class Room:
             x, y, z = (int(v) for v in msg.get('at'))
         except (TypeError, ValueError):
             return
-        if not 0 <= y < HEIGHT:
-            return
         w, key = self.world, f'{x},{y},{z}'
-        w.chunk(x >> 4, z >> 4)
-        size = self.registry.blocks[w.get_block(x, y, z)].extra.get('container')
+        size = self.holds.get((x, y, z))
+        if not size:
+            if not 0 <= y < HEIGHT:
+                return
+            w.chunk(x >> 4, z >> 4)
+            size = self.registry.blocks[w.get_block(x, y, z)].extra.get('container')
         if not size:
             return
         if t == 'boxTurn':

@@ -314,9 +314,26 @@ export function composted({ at: [x, y, z] }) {
   if (G.mode === 'survival' && G.inv[G.selected]?.item === 'compost') consumeSelected();
 }
 
+/** Put the bandage in your hand on yourself. */
+function bandage() {
+  const p = player;
+  if (G.mode !== 'survival' || (p.bleed <= 0 && p.burn <= 0 && p.health >= 20)) return;
+  p.bleed = 0;
+  p.burn = 0;
+  p.health = Math.min(20, p.health + 3);
+  consumeSelected();
+  toast('Bandaged');
+}
+
 function useItem() {
   if (!hooks.may('use', G.target)) return;
   if (helpUp()) return;
+  // a wound comes before whatever they're looking at
+  if (G.inv[G.selected]?.item === 'bandage' && (player.bleed > 0 || player.burn > 0)) {
+    bandage();
+    mouse.right = false;
+    return;
+  }
   const snare = G.target && BLOCKS[G.target.id].name.startsWith('snare');
   if (snare && G.online) {
     send({ t: 'hunt', at: [G.target.x, G.target.y, G.target.z], item: G.inv[G.selected]?.item ?? null });
@@ -477,12 +494,7 @@ function useItem() {
   // on a floor or a ceiling it stands the other way
   if (it.block !== undefined && G.target?.normal[1] && BLOCKS[it.block].upright) it = ITEMS[BLOCKS[it.block].upright];
   if (s.item === 'bandage') {
-    if (G.mode === 'survival' && (player.bleed > 0 || player.health < 20)) {
-      player.bleed = 0;
-      player.health = Math.min(20, player.health + 3);
-      consumeSelected();
-      toast('Bandaged');
-    }
+    bandage();
     return;
   }
   if (G.target && it.tool?.type === 'hoe') {
@@ -1565,14 +1577,18 @@ export function updateDrops(dt) {
 export function throwHeld(all) {
   const s = G.inv[G.selected];
   if (!s) return;
-  const n = all ? s.count : 1;
+  toss(s, all ? s.count : 1);
+  if (!s.count) G.inv[G.selected] = null;
+}
+
+/** Throw n of the stack s the way you're looking. */
+export function toss(s, n) {
   const dir = new THREE.Vector3();
   camera.getWorldDirection(dir);
   // (the lit torch of a stack goes first)
   const { item, count: _, ...keep } = s;
   delete s.out;
   s.count -= n;
-  if (!s.count) G.inv[G.selected] = null;
   G.invDirty = true;
   spawnDrop(
     item,

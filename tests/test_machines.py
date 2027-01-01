@@ -649,6 +649,69 @@ class MachinesTest(unittest.TestCase):
         self.assertEqual(self.all, {})
         self.assertEqual(self.name(4, Y + 2, 0), 'machines:seat')
 
+    def pond(self):
+        for x in range(-8, 9):
+            for z in range(-4, 5):
+                self.put(x, Y - 1, z, 'water')
+        self.r.world.clear_updates()
+
+    def test_a_rowing_boat(self):
+        self.pond()
+        self.send('launch', {'model': 'rowboat', 'at': [0.5, Y - 1, 0.5], 'yaw': 1})
+        mid = next(iter(self.all))
+        ps = [self.p, *(self.r.join(n, Inbox()) for n in ('Bo', 'Cy', 'Di', 'Ed'))]
+        for p in ps:
+            self.r.handle(p, {'t': 'mod', 'mod': 'machines', 'type': 'use', 'data': {'id': mid}})
+        said = self.in_.mods('machine')[-1]['riders']
+        self.assertEqual(said, {i: p.id for i, p in enumerate(ps[:4])}, 'four, and no more')
+        self.send('drive', {'id': mid, 'pos': [3.2, Y - 1, 0.7], 'yaw': 2})
+        self.send('take', {'id': mid})
+        self.assertIn(mid, self.all, 'not with people in it')
+        for p in ps:
+            self.r.handle(p, {'t': 'mod', 'mod': 'machines', 'type': 'out', 'data': None})
+        self.assertEqual(self.all[mid]['pos'], [3.2, Y - 1, 0.7], 'it stays where it is')
+        self.send('take', {'id': mid})
+        self.assertEqual(self.all, {})
+        self.assertIn('machines:rowboat', [d['item'] for d in self.r.drops.all.values()])
+
+    def test_a_cargo_boat_keeps_its_cargo(self):
+        self.pond()
+        self.send('launch', {'model': 'cargo_boat', 'at': [0.5, Y - 1, 0.5], 'yaw': 0})
+        mid = next(iter(self.all))
+        at = [int(mid), -1, 0]
+        self.r.handle(self.p, {'t': 'boxSet', 'at': at, 'slots': [{'item': 'apple', 'count': 3}]})
+        self.r.handle(self.p, {'t': 'boxSet', 'at': [99, -1, 0], 'slots': [{'item': 'apple', 'count': 3}]})
+        self.assertEqual([k for k in self.r.world.boxes], [f'{mid},-1,0'], 'and there are no others')
+        self.tick(210)
+        self.r.close()
+        self.r.open('w')
+        self.load()
+        self.send('hello', None)
+        self.r.handle(self.p, {'t': 'boxGet', 'at': at})
+        got = [m for m in self.in_ if isinstance(m, dict) and m.get('t') == 'box'][-1]['slots']
+        self.assertEqual((got[0]['item'], got[0]['count'], len(got)), ('apple', 3, 27))
+        self.send('take', {'id': mid})
+        self.assertEqual(self.r.world.boxes, {})
+        self.assertEqual({d['item'] for d in self.r.drops.all.values()}, {'machines:cargo_boat', 'apple'})
+
+    def test_a_chest_goes_with_the_boat(self):
+        for x in range(-8, 9):
+            for z in range(-4, 5):
+                self.put(x, Y - 1, z, 'water')
+        for x in (-1, 0, 1):
+            self.put(x, Y - 1, 0, 'planks')
+        self.put(0, Y, 0, 'machines:seat')
+        self.put(1, Y, 0, 'oak_chest')
+        self.r.world.boxes[f'1,{Y},0'] = [None, {'item': 'apple', 'count': 3}]
+        self.r.world.clear_updates()
+        self.use(0, Y, 0)
+        mid = next(iter(self.all))
+        self.assertEqual(self.r.world.boxes, {})
+        self.send('drive', {'id': mid, 'pos': [4.5, Y - 1, 0.5], 'yaw': 0})
+        self.send('out', None)
+        self.assertEqual(self.name(5, Y, 0), 'oak_chest')
+        self.assertEqual(self.r.world.boxes, {f'5,{Y},0': [None, {'item': 'apple', 'count': 3}]})
+
     def test_boat_leaves_water_behind(self):
         for x in range(-6, 7):
             for z in range(-6, 7):
