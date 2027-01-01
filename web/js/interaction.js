@@ -1034,8 +1034,9 @@ function trySleep(x, y, z) {
     hooks.slept?.();
   }
   player.energy = 20;
-  if (settings.hunger) player.hunger = Math.max(0, player.hunger - 3);
-  if (settings.thirst) player.thirst = Math.max(0, player.thirst - 4);
+  const needs = Math.min(1, settings.needs || 1);
+  if (settings.hunger) player.hunger = Math.max(0, player.hunger - 3 * needs);
+  if (settings.thirst) player.thirst = Math.max(0, player.thirst - 4 * needs);
   const el = sleepEl();
   el.style.transition = 'none';
   el.style.opacity = 1;

@@ -7,7 +7,7 @@ import { net, send } from './net.js';
 import { COVERS, chapterView, leather } from './books.js';
 import { makeBook } from './book.js';
 import { bigWindow } from './mods.js';
-import { button, craftPicker, el, enabledMods, field, newWorldSettings, pix, signOut } from './save.js';
+import { NEEDS, button, craftPicker, el, enabledMods, field, needsOf, newWorldSettings, pix, signOut } from './save.js';
 
 const V = {
   page: null,
@@ -1376,6 +1376,12 @@ function permissionsTab(w, d) {
       r.mode === 'creative' ? 'They have every block, and can fly.' : 'They gather and make what they need.';
   };
   say();
+  const needsNote = note('');
+  const sayNeeds = () => {
+    const mins = Math.round(13 / (r.needs ?? w.needs ?? 1));
+    needsNote.textContent = `A full bar lasts about ${mins} minutes of walking. Groups that have started get this too, and it counts for staff.`;
+  };
+  sayNeeds();
   // the world comes with a list of its own, and staff can choose another
   const crafting = el('div');
   const drawCrafting = () => {
@@ -1422,6 +1428,14 @@ function permissionsTab(w, d) {
             },
           ),
           modeNote,
+        ),
+        box(
+          'How fast food, water and energy go down',
+          pick(NEEDS, needsOf(r.needs ?? w.needs ?? 1), v => {
+            set('needs', v === needsOf(w.needs ?? 1) ? null : v);
+            sayNeeds();
+          }),
+          needsNote,
         ),
         crafting,
       ),

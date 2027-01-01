@@ -84,19 +84,21 @@ export function updateSurvival(dt) {
     p.hunger = 20;
     p.exhaustion = 0;
   } else p.exhaustion += dt * (0.012 + (p.moving ? 0.012 : 0) + (p.sprinting ? 0.06 : 0) + (cold ? 0.02 : 0));
-  if (p.exhaustion >= 1) {
-    p.exhaustion -= 1;
+  // (needs: how fast this world has food, water and energy go down)
+  const rate = settings.needs || 1;
+  if (p.exhaustion >= 1 / rate) {
+    p.exhaustion -= 1 / rate;
     if (p.hunger > 0) p.hunger--;
   }
   // thirst: faster when hot, sprinting or in a desert
   if (!settings.thirst) p.thirst = 20;
   else {
     const dry = biomeAtPos(p.pos.x, p.pos.z).precip === 'none' ? 1.6 : 1;
-    p.thirst = Math.max(0, p.thirst - dt * (1 / 40) * dry * (p.sprinting ? 2.2 : 1) * (hot ? 2 : 1));
+    p.thirst = Math.max(0, p.thirst - dt * rate * (1 / 40) * dry * (p.sprinting ? 2.2 : 1) * (hot ? 2 : 1));
   }
   // energy: drains while awake, sleep in a bedroll to restore it
   if (!settings.fatigue) p.energy = 20;
-  else p.energy = Math.max(0, p.energy - dt * (1 / 42) * (p.sprinting ? 2 : 1));
+  else p.energy = Math.max(0, p.energy - dt * rate * (1 / 42) * (p.sprinting ? 2 : 1));
   // body temperature drifts toward what the surroundings push it to
   p.wet = p.inWater ? 30 : Math.max(0, p.wet - dt * (lightAt(p.pos.x, p.pos.y + 1, p.pos.z, 0.5) ? 6 : 1));
   if (!settings.temperature) p.bodyTemp = 37;

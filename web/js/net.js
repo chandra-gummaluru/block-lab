@@ -401,6 +401,7 @@ export function stepOut(put, spawn, changed = []) {
       torchMinutes: 0,
       dayLength: 0,
       worldType: 'normal',
+      needs: 1,
       uncraftable: [],
     });
     limitRecipes();

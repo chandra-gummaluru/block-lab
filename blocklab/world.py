@@ -23,6 +23,7 @@ DEFAULT_SETTINGS = {
     'thirst': True,
     'temperature': True,
     'fatigue': True,
+    'needs': 1,  # how fast food, water and energy go down: 1 as usual, 0.5 half as fast
     'spoilage': True,
     'injuries': True,
     'durability': True,

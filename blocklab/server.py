@@ -478,6 +478,7 @@ class Server:
                         'online': sum(online.get(w['id'], {}).values()),
                         'rules': c.rules(w['id']),
                         'uncraftable': c.world_uncraftable(w['id']),
+                        'needs': c.world_needs(w['id']),
                         'schedule': c.schedule_text(w['id']),
                         'when': c.access(w['id'])['text'],
                         'timezone': c.tz_name(w['id']),
@@ -689,8 +690,8 @@ class Server:
         for (rw, g), r in self.rooms.items():
             if rw != wid:
                 continue
-            if r.uncraftable_here != rules['uncraftable']:
-                r.uncraftable_here = rules['uncraftable']
+            if (r.uncraftable_here, r.needs_here) != (rules['uncraftable'], rules['needs']):
+                r.uncraftable_here, r.needs_here = rules['uncraftable'], rules['needs']
                 if r.world is not None:
                     r.clock()
             for p in r.players.values():
@@ -710,7 +711,8 @@ class Server:
         c = self.course
         r.books.own, r.books.edits = c.own_books(wid), c.book_edits(wid)
         r.books.course, r.books.settings = True, lambda: c.book_settings(wid)
-        r.uncraftable_here = c.rules(wid)['uncraftable']
+        rules = c.rules(wid)
+        r.uncraftable_here, r.needs_here = rules['uncraftable'], rules['needs']
         r.group = group
         return r
 

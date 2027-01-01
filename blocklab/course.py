@@ -51,6 +51,7 @@ DEFAULT_RULES = {
     'commands': ['who'],
     'schedule': {'limit': False, 'sessions': [], 'from': '', 'until': ''},
     'uncraftable': None,  # what can't be made, by name (None: what the world itself says)
+    'needs': None,  # how fast food, water and energy go down: 1 as usual (None: what the world itself says)
 }
 # What the whole server lets students do. Worlds: make some of their own (never change the course's). Groups: say who's in
 # those. Chat and the commands each world allows aren't here: students always have them.
@@ -105,6 +106,11 @@ def clean_rules(new, old=None):
         if items is not None:
             items = sorted({str(i) for i in items if ITEM_RE.match(str(i))})[:2000]
         r['uncraftable'] = items
+    if 'needs' in new:
+        n = new['needs']
+        if n is not None and (isinstance(n, bool) or not isinstance(n, (int, float)) or not 0.1 <= n <= 5):
+            raise CourseError('How fast food, water and energy go down is a number from 0.1 to 5.')
+        r['needs'] = n
     if 'commands' in new:
         cmds = [str(c).strip().lstrip('/').lower() for c in (new['commands'] or []) if str(c).strip()]
         bad = [c for c in cmds if not COMMAND_RE.match(c)]
@@ -918,17 +924,21 @@ class Course:
         """What a world itself says can't be made in it."""
         return self._template_facts(wid)[4]
 
+    def world_needs(self, wid):
+        """How fast a world itself says food, water and energy go down."""
+        return self._template_facts(wid)[7]
+
     def world_locks(self, wid):
         """What's locked in its template (see locks.py)."""
         return self._template_facts(wid)[6]
 
     def _template_facts(self, wid):
-        """(when its template changed, its mods, its land, its story, what can't be made, whether anybody has started on it, what's locked). Read again only when the file changes."""
+        """(when its template changed, its mods, its land, its story, what can't be made, whether anybody has started on it, what's locked, how fast needs go down). Read again only when the file changes."""
         f = self.world_dir(wid) / 'template.json'
         try:
             when = f.stat().st_mtime
         except OSError:
-            return (0, [], None, None, [], False, {})
+            return (0, [], None, None, [], False, {}, 1)
         got = self._mods.get(wid)
         if not got or got[0] != when:
             data = read_json(f, {})
@@ -941,6 +951,7 @@ class Course:
                 settings.get('uncraftable') or [],
                 any(data.get(k) for k in ('edits', 'players', 'boxes', 'signs', 'conduits')),
                 data.get('locks') or {},
+                settings.get('needs') or 1,
             )
         return got
 

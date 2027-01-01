@@ -46,6 +46,7 @@ export const DEFAULT_SETTINGS = {
   treesFall: true,
   season: 'cycle',
   torchMinutes: 0,
+  needs: 1, // how fast food, water and energy go down
   uncraftable: [],
 };
 

@@ -178,6 +178,9 @@ blocks, and never open the script console.) Type those as a list, one on each li
 `/season`, `/mode`), and any that the world's mods add. Students can't use commands that are only for staff (`/give`, `/ores`, and
 `/outpost` with anything after it), even if they're in the list.
 
+**How fast food, water and energy go down**, under Permissions, makes a world easier (1/4, 1/3 or 1/2 of the usual speed) or harder (1.5× or 2×). It reaches every
+group straight away, also the ones that have started.
+
 **Can't be made**, also under Permissions, lists what can't be made at a worktable or workstation in this world. **+ Add** opens everything
 else there's a recipe for, to search or go through kind by kind: click one to add it. The list has a search of its own, and **Remove** beside a thing lets it be made again. It
 counts for staff too, and reaches every group when you save. **Back to the original list** undoes your changes.

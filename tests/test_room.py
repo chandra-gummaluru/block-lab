@@ -53,6 +53,11 @@ class RoomTest(unittest.TestCase):
         for _ in range(n):
             room.tick()
 
+    def test_how_fast_needs_go_down(self):
+        from blocklab.room import needs_rate
+
+        self.assertEqual([needs_rate(w) for w in ('1/4', '0.5', 'normal', '2', '', 'x', '1/0', '0', '50')], [0.25, 0.5, 1, 2, None, None, None, None, None])
+
     def test_torches_you_carry(self):
         r = self.room()
         r.open('w', create={'seed': 7, 'mode': 'survival', 'settings': {'worldType': 'flat', 'torchMinutes': 5}})

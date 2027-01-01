@@ -47,6 +47,18 @@ export const SETTING_LABELS = {
   treesFall: 'Storms fell trees',
 };
 
+// how fast food, water and energy go down
+export const NEEDS = [
+  [1 / 4, '1/4'],
+  [1 / 3, '1/3'],
+  [1 / 2, '1/2'],
+  [1, 'Normal'],
+  [3 / 2, '1.5×'],
+  [2, '2×'],
+];
+/** The one of those that a rate is. */
+export const needsOf = v => NEEDS.reduce((a, b) => (Math.abs(b[0] - v) < Math.abs(a[0] - v) ? b : a))[0];
+
 const SEASONS = {
   cycle: 'they pass',
   spring: 'always spring',
@@ -79,7 +91,19 @@ function renderToggles(el, obj, live) {
     };
     el.appendChild(b);
   }
-  // the seasons aren't just on or off: each click is the next choice
+  // these aren't just on or off: each click is the next choice
+  const n = document.createElement('button');
+  const i = NEEDS.findIndex(([v]) => v === needsOf(obj.needs || 1));
+  n.className = 'toggle';
+  n.setAttribute('aria-pressed', 'true');
+  n.textContent = `Food, water, energy go down: ${NEEDS[i][1].toLowerCase()}${i < 3 ? ' speed' : ''}`;
+  n.onclick = () => {
+    const next = NEEDS[(i + 1) % NEEDS.length][0];
+    if (live) applySetting('needs', next);
+    else obj.needs = next;
+    renderToggles(el, obj, live);
+  };
+  el.appendChild(n);
   const b = document.createElement('button');
   const all = Object.keys(SEASONS);
   b.className = 'toggle';

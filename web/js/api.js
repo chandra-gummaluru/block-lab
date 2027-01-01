@@ -253,6 +253,10 @@ window.game = {
       applySetting(k, String(v)); // 'cycle', one it stays at, or 'none'
       return { ...settings };
     }
+    if (k === 'needs') {
+      applySetting(k, Math.max(0.1, Math.min(5, +v || 1))); // how fast food, water and energy go down: 1, or 0.5 for half
+      return { ...settings };
+    }
     if (!(k in SETTING_LABELS)) throw new Error(`Settings: ${Object.keys(SETTING_LABELS).join(', ')}`);
     applySetting(k, !!v);
     return { ...settings };

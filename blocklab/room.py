@@ -118,6 +118,15 @@ class PlayerRef:
         return f'<player {self.id} {self.name}>'
 
 
+def needs_rate(word):
+    """How fast food, water and energy should go down, as somebody typed it: 1/2, 0.5 or normal. None if it's neither."""
+    if word == 'normal':
+        return 1
+    m = re.fullmatch(r'(\d+(?:\.\d+)?)(?:/([1-9]\d*))?', word)
+    rate = float(m[1]) / int(m[2] or 1) if m else 0
+    return rate if 0.1 <= rate <= 5 else None
+
+
 class Room:
     def __init__(self, worlds_dir, mods_dir, *, single=False, motd='', mod_ids=None, log=print):
         self.worlds_dir, self.mods_dir = Path(worlds_dir), Path(mods_dir)
@@ -147,6 +156,7 @@ class Room:
         self.maps = Maps(self)
         self.seasons = seasons.Seasons(self)
         self.group = None  # whose copy of a course's world this is (None: the template, or no course)
+        self.needs_here = None  # how fast a course's staff say needs go down here (None: what the world says)
         self.uncraftable_here = None  # what a course's staff say can't be made here (None: what the world says)
         self.tz = None  # a course world's time zone (None outside a course: this machine's)
         self.events_done = []  # ids of the scheduled changes and template commands already made in this world
@@ -419,7 +429,8 @@ class Room:
         return self.world.settings.get('uncraftable') or []
 
     def settings_now(self):
-        return {**self.world.settings, 'uncraftable': self.uncraftable()}
+        here = {} if self.needs_here is None else {'needs': self.needs_here}
+        return {**self.world.settings, 'uncraftable': self.uncraftable(), **here}
 
     def world_info(self):
         w = self.world
@@ -675,6 +686,20 @@ class Room:
             self.set_season(SEASON_WORDS[arg])
             if p.id:
                 self.system_chat(f'{p.name} set the season to {SEASON_WORDS[arg]}')
+        elif cmd == 'needs' and allowed is None:
+            rate = needs_rate(arg)
+            if self.books.course:
+                reply('In a course, that is under Permissions on the world\'s page.')
+            elif rate is None:
+                reply('Try: /needs 1/2, /needs normal or /needs 2')
+            else:
+                self.world.settings['needs'] = rate
+                self.clock()
+                self.system_chat(
+                    'Food, water and energy go down as usual now.'
+                    if rate == 1
+                    else f'Food, water and energy go down at {arg} of the usual speed now.'
+                )
         elif cmd == 'say' and args and allowed is None:
             self.system_chat(text.split(None, 1)[1])  # staff only
         elif cmd in ('lock', 'unlock') and allowed is None:
@@ -693,6 +718,7 @@ class Room:
             }
             if allowed is None:
                 builtin['say'] = '/say MESSAGE'
+                builtin['needs'] = '/needs 1/4|1/3|1/2|normal|1.5|2'
                 builtin['lock'] = '/lock parts'
                 builtin['unlock'] = '/unlock parts|all'
                 builtin['give'] = '/give everyone|NAME BOOK or THING [HOW MANY]'

@@ -69,7 +69,7 @@ The symbols at the top left of your screen show the state of your body. Get into
 | ![Thermometer](temperature.png) | **Body temperature.** 37°C is normal. Below 34°C or above 39.5°C you lose health. | Cold: get dry, and stand by a fire. Hot: get into water. |
 | ![Bubble](air.png) | **Air.** It shows when you're under water. At 0% you drown. | Swim up. |
 
-A full bar of food, water or energy lasts for about 13 minutes of walking, and less if you run. Your health comes back by itself, but only while you are well fed and have had enough to drink, so a good meal is the best medicine you have.
+A full bar of food, water or energy lasts for about 13 minutes of walking, and less if you run. In some worlds they go down more slowly than that, or faster. Your health comes back by itself, but only while you are well fed and have had enough to drink, so a good meal is the best medicine you have.
 
 When something in particular is wrong, a word appears under the symbols.
 

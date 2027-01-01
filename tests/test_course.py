@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from blocklab.course import Course, CourseError, setup
+from blocklab.course import Course, CourseError, clean_rules, setup
 from blocklab.server import Server, ROOT
 
 
@@ -759,6 +759,14 @@ class CourseTest(unittest.TestCase):
                 self.msg(owner, t='worldSet', world=wid, rules={'uncraftable': items})
                 heard = [m for m in ann['out'] if m.get('t') == 'clock'][-1]
                 self.assertEqual(heard['settings']['uncraftable'], now)
+            # and how fast food, water and energy go down
+            for rate, now in ((0.25, 0.25), (None, 1)):
+                self.msg(owner, t='worldSet', world=wid, rules={'needs': rate})
+                heard = [m for m in ann['out'] if m.get('t') == 'clock'][-1]
+                self.assertEqual(heard['settings']['needs'], now)
+            for bad in (0, 99, 'fast', True):
+                with self.assertRaises(CourseError):
+                    clean_rules({'needs': bad})
         with mock.patch.object(
             Course, 'access', return_value={'open': False, 'closes': None, 'text': 'Opens Thu Jan 14, 2:00 PM'}
         ):
