@@ -204,7 +204,12 @@ schedule, chat, commands and building; the game mode and the script console are 
 
 ## Blocks that can't be broken
 
-Lock what a world depends on, so that nobody can take it out by accident. Take a **Padlock** from the creative inventory, in the template:
+Lock what a world depends on, so that nobody can take it out by accident. There are two ways, both in the template.
+
+**While you build**, press **K**. Everything you place from then on is locked as it goes down, until you press **K** again; a sign at the top of the screen says so.
+In this mode you can also take locked blocks out again, so a mistake is easy to fix.
+
+**Afterwards**, take a **Padlock** from the creative inventory:
 
 - **Right-click** a block to lock it, or to unlock it again.
 - **Left-click** two opposite corners to lock everything between them. If all of it was locked already, that unlocks it.
@@ -215,7 +220,7 @@ A locked block can't be broken, replaced, or moved by a piston or a machine, and
 a locked valve, open a locked chest and put wires on a locked plate. Locking in the template also reaches groups that have started, straight away, wherever
 their copy still has that block. What a group has already broken isn't put back.
 
-You have to unlock a block before you can break it in the template yourself. In a group's copy, staff can change locked blocks, to help out. Playing alone,
+To break a locked block in the template yourself, unlock it first or press **K**. In a group's copy, staff can change locked blocks, to help out. Playing alone,
 blocks can be locked in creative mode.
 
 *Wired to Survive* comes with its cables, pipes and devices locked. A template made from it before there were locks needs `/lock parts` once.

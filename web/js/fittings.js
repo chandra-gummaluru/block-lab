@@ -20,7 +20,7 @@ import {
   takesConduit,
 } from './engine.js';
 
-import { G } from './state.js';
+import { G, mayChange } from './state.js';
 import { player } from './player.js';
 import { scene } from './render.js';
 import { send } from './net.js';
@@ -80,7 +80,7 @@ export function useFitting(held, off) {
     return true;
   }
   if (off()) return true;
-  if (isLocked(...s.at) && !(G.online && !G.rules && G.place?.group)) {
+  if (isLocked(...s.at) && !mayChange()) {
     if (!kind) return false;
     hooks.toast("This is part of the world. It can't be changed");
     return true;

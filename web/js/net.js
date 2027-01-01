@@ -258,6 +258,10 @@ async function handle(data) {
     case 'stung':
       hurt(2, 'Bees stung you.');
       break;
+    case 'locking':
+      G.locking = msg.on;
+      hooks.locking(msg.on);
+      break;
     case 'locks':
       if (msg.all) locks.clear();
       for (const [k, n] of Object.entries(msg.all || msg.some)) n ? locks.set(k, n) : locks.delete(k);
@@ -487,6 +491,8 @@ async function onWelcome(msg) {
   weather.cold = !!w.cold;
   setYear(w.year);
   forceWeather(w.weather, w.force);
+  G.locking = false;
+  hooks.locking(false);
   G.rules = msg.rules || null; // a course world's limits for students; null for staff and playing alone
   for (const p of msg.players) addOther(p);
   await netModHooks.start(msg.mods || []);
@@ -508,6 +514,14 @@ hooks.blockChange = (x, y, z, from, to, meta, cause) => {
         ? [x, y, z, BLOCKS[to].name, meta, G.placing]
         : [x, y, z, BLOCKS[to].name, meta],
     );
+};
+
+/** From now on what you place is locked, or isn't. What you've placed so far goes first. */
+hooks.lockPlacing = on => {
+  if (!G.online) return;
+  if (net.outgoing.length) send({ t: 'set', list: net.outgoing });
+  net.outgoing = [];
+  send({ t: 'lock', mode: on });
 };
 
 export function netTick(tick) {

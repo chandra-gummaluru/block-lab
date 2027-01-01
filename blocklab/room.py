@@ -98,6 +98,7 @@ class Player:
         self.wanted = []  # chunks the player asked for, nearest first
         self.sent = set()  # chunks the player has
         self.rules = None  # a course world's limits for students (None: no limits)
+        self.locking = False  # what they place can't be broken (locks.py)
         self.warned = set()  # end-of-session warnings already given
 
     def ref(self):
@@ -318,6 +319,7 @@ class Room:
     def save(self):
         if self.world is None:
             return
+        self.locks.tell()
         self.worlds_dir.mkdir(parents=True, exist_ok=True)
         f = self.world_file(self.name)
         tmp = f.with_suffix('.tmp')
@@ -518,8 +520,9 @@ class Room:
                 # the item it was placed from, when that isn't the block itself
                 self.placing = via[0] if via and isinstance(via[0], str) else None
                 self.world.unlocked = self.locks.free(p)
+                self.locks.by = p if p.locking and not self.locks.may(p) else None
                 self.world.set_block(x, y, z, bid, int(meta or 0) & 255)
-                self.world.unlocked = False
+                self.world.unlocked, self.locks.by = False, None
                 self.placing = None
                 self.world.cause, self.world.actor = 'script', None
                 p.set_budget -= 1
@@ -575,6 +578,8 @@ class Room:
                 return
             if self.world.takes_conduit(self.world.get_block(*at)):
                 self.world.fit(at, side, msg.get('op'), msg.get('name') or '', turn)
+                if p.locking and not self.locks.may(p) and at in self.world.conduits:
+                    self.locks.put([at], True)
         elif t in ('boxGet', 'boxSet', 'boxTurn', 'boxShut'):
             self.box_msg(p, t, msg)
         elif t == 'chat':
@@ -590,10 +595,13 @@ class Room:
         elif t == 'mod':
             if isinstance(msg.get('mod'), str) and isinstance(msg.get('type'), str):
                 self.world.actor = p.ref()
+                self.world.unlocked = self.locks.free(p)
+                self.locks.by = p if p.locking and not self.locks.may(p) else None
                 try:
                     self.mods.deliver(msg['mod'], msg['type'], msg.get('data'), p.ref())
                 finally:
-                    self.world.actor = None
+                    self.world.actor = self.locks.by = None
+                    self.world.unlocked = False
                 self.dirty = True
         elif t == 'state':  # the player's own things (inventory, health, where they are), kept with the world
             if isinstance(msg.get('data'), dict) and len(json.dumps(msg['data'])) < 200_000:
@@ -757,6 +765,8 @@ class Room:
         self.drops.tick()
         self.farm.tick()
         self.hunting.tick()
+        if self.world.tick_count % 20 == 0:
+            self.locks.tell()
         self.orchard.tick()
         self.veins.tick()
         self.forest.tick()
@@ -1000,6 +1010,7 @@ class Room:
         self.forest.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name, meta)
         self.farm.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name, cause)
         self.hunting.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
+        self.locks.placed(x, y, z, old, new)
         self.orchard.changed(x, y, z, reg.blocks[old].name, reg.blocks[new].name)
         self.pending.append([x, y, z, reg.blocks[new].name, meta])
         self.dirty = True

@@ -39,6 +39,8 @@ export const G = {
   craftSize: 2,
   /** How fast you walk with what you carry between you, 1 for as usual. */
   burden: 1,
+  /** Everything you place can't be broken by others (the K key: blocklab/locks.py). */
+  locking: false,
   /** The id of the horse you're on, or 0. */
   riding: 0,
 
@@ -90,3 +92,6 @@ export const G = {
   /** The number the next animal gets. */
   animalIds: 0,
 };
+
+/** Whether you can change a locked block: staff in a group's copy, and whoever is placing locked blocks. */
+export const mayChange = () => G.locking || (G.online && !G.rules && !!G.place?.group);

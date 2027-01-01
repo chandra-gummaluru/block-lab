@@ -1186,3 +1186,8 @@ body:has(.screen:not(.hidden)) #chatLog { visibility: hidden; }
   box-shadow: 0 0 0 3px #0c0b10, inset 3px 3px 0 rgba(0, 0, 0, 0.5);
 }
 .modField span:empty { display: none; }
+
+/* while what you place can't be broken by others (the K key) */
+#locking { position: fixed; top: 66px; left: 50%; transform: translateX(-50%); padding: 6px 12px; background: #24252c; color: #ffe9a8; border: 2px solid #ffc53d; box-shadow: 0 0 0 2px #000; z-index: 4; pointer-events: none; }
+#locking[hidden] { display: none; }
+#locking b { margin-left: 8px; padding: 0 7px; background: #ffc53d; color: #24252c; }

@@ -1332,6 +1332,12 @@ export function forceWeather(type, force) {
   settle();
 }
 
+hooks.locking = on => {
+  if (!on !== $('locking').hidden)
+    toast(on ? "What you place now can't be broken by others" : 'What you place now can be broken');
+  $('locking').hidden = !on;
+};
+
 export function setMode(m, tell = true) {
   G.mode = m;
   if (tell) send({ t: 'admin', op: 'mode', value: m });
@@ -1357,6 +1363,7 @@ addEventListener('keydown', e => {
     if (e.code === 'KeyE' && hooks.may('pack')) openInventory(2);
     if (e.code === 'KeyQ' && hooks.may('drop')) throwHeld(e.ctrlKey || e.metaKey);
     if (e.code === 'KeyN') nameTarget();
+    if (e.code === 'KeyK' && !e.repeat && !G.rules) hooks.lockPlacing(!G.locking);
     if (e.code === 'KeyF' && G.mode === 'creative') {
       player.flying = !player.flying;
       player.vel.set(0, 0, 0);

@@ -1,5 +1,6 @@
 """Blocks that can't be broken: whoever builds a world locks them with a padlock, and then nothing takes them out, neither a player nor a
-piston. They still work as usual: a locked valve turns, a locked chest opens, and a wire goes onto a locked cover plate.
+piston. Or they press K, and everything they
+place from then on is locked as it goes down. They still work as usual: a locked valve turns, a locked chest opens, and a wire goes onto a locked cover plate.
 
 World.locks says which ({(x, y, z): the block that was locked there}), and World.set_block keeps to it. In a course they belong to the
 template: every group's copy, also one that has started, goes by the template's. Where a copy has something else in that place by now, nothing is
@@ -26,6 +27,8 @@ class Locks:
         self.room = room
         self.template = lambda: None  # in a group's copy: the template's locks as saved (server.py)
         self.on_change = lambda: None  # in a template: tell the copies that are open
+        self.news = False  # they haven't been told yet
+        self.by = None  # who is placing something right now, with their blocks being locked as they go
 
     @property
     def w(self):
@@ -54,8 +57,8 @@ class Locks:
             return 'Blocks can only be locked in creative mode.'
 
     def free(self, p):
-        """Staff helping out in a group's copy can change anything."""
-        return p.rules is None and self.room.group is not None
+        """Who can change what's locked: staff helping out in a group's copy, and whoever is placing locked blocks."""
+        return p.rules is None and self.room.group is not None or p.locking and not self.may(p)
 
     def put(self, cells, on):
         w, new = self.w, {}
@@ -69,15 +72,37 @@ class Locks:
         if new:
             self.room.dirty = True
             self.room.broadcast({'t': 'locks', 'some': {','.join(map(str, c)): n for c, n in new.items()}})
-            self.on_change()
+            self.news = True
         return len(new)
+
+    def tell(self):
+        """(Once a second: whoever builds places a lot of them.)"""
+        for p in self.room.players.values():
+            if p.locking and self.may(p):  # (the world isn't in creative mode any more)
+                p.locking = False
+                p.send({'t': 'locking', 'on': False})
+        if self.news:
+            self.news = False
+            self.on_change()
+
+    def placed(self, x, y, z, old, new):
+        """A block changed. In the mode that locks what you place, it's locked; what you take out isn't any more."""
+        if self.by and self.w.base(old) != self.w.base(new):
+            self.put([(x, y, z)], new != 0)
 
     def message(self, p, m):
         """{'at', 'to'}: a block, or everything from one corner to the other. What's locked is unlocked, if all of it was."""
         say = lambda text: p.send({'t': 'toast', 'message': text})
         why = self.may(p)
         if why:
+            if p.locking:
+                p.locking = False
+                p.send({'t': 'locking', 'on': False})
             say(why)
+            return
+        if 'mode' in m:
+            p.locking = bool(m['mode'])
+            p.send({'t': 'locking', 'on': p.locking})
             return
         a, b = m.get('at'), m.get('to') or m.get('at')
         if not all(isinstance(q, list) and len(q) == 3 and all(type(v) is int for v in q) for q in (a, b)):

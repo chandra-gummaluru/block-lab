@@ -1,5 +1,5 @@
 // Interaction: what the player looks at, mining, placing, using blocks, hitting animals, fishing, sleeping.
-import { G } from './state.js';
+import { G, mayChange } from './state.js';
 import './inventory.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
 
@@ -216,7 +216,7 @@ function buildingOff() {
 }
 
 // whoever builds the world has locked this one (locks.py). Staff in a group's copy can still change it
-const fixed = t => !!t && isLocked(t.x, t.y, t.z) && !(G.online && !G.rules && G.place?.group);
+const fixed = t => !!t && isLocked(t.x, t.y, t.z) && !mayChange();
 let lockToastAt = 0;
 function saysFixed() {
   if (performance.now() - lockToastAt < 2000) return;

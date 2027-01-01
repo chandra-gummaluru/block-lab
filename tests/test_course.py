@@ -453,6 +453,8 @@ class CourseTest(unittest.TestCase):
             r.world.chunk(0, 0)
             r.world.set_block(1, 90, 1, r.registry.B['stone'])
         t.locks.put([(1, 90, 1)], True)
+        for _ in range(20):
+            t.tick()
         self.assertFalse(g.world.set_block(1, 90, 1, 0), 'one that is open hears of it at once')
         t.save()
         late = self.srv.course_room(wid, 'g02')

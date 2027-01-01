@@ -56,6 +56,7 @@ const RESERVED = new Set([
   'KeyD',
   'KeyE',
   'KeyF',
+  'KeyK',
   'KeyT',
   'Space',
   'Enter',

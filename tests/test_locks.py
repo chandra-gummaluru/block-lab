@@ -110,6 +110,35 @@ class LocksTest(unittest.TestCase):
         self.assertEqual([self.at(x, Y, 0) for x in range(5)], ['machines:piston', 'stone', 'air', 'air', 'together:boulder'])
         self.assertEqual((self.at(6, Y + 2, 0), self.at(6, Y + 1, 0), self.at(6, Y, 0)), ('sand', 'air', 'air'))
 
+    def test_placing_locked_blocks(self):
+        self.lock_mode(self.stu, True)
+        self.assertFalse(self.stu.locking, 'not for students')
+        self.set(self.ada, 0, Y, 0, 'stone', 0)
+        self.lock_mode(self.ada, True)
+        self.set(self.ada, 1, Y, 0, 'stone', 0)
+        self.set(self.ada, 2, Y, 0, 'stone', 0)
+        self.set(self.ada, 2, Y, 0, 'air', 0)  # a mistake: in this mode it comes out again
+        self.r.handle(self.ada, {'t': 'fit', 'at': [0, Y, 0], 'side': 0, 'op': 'plate'})
+        self.lock_mode(self.ada, False)
+        self.set(self.ada, 3, Y, 0, 'stone', 0)
+        self.assertEqual(set(self.r.world.locks), {(1, Y, 0), (0, Y, 0)})
+        for x in range(4):
+            for p in (self.stu, self.ada):
+                self.set(p, x, Y, 0, 'air', 0)
+        self.assertEqual([self.at(x, Y, 0) for x in range(4)], ['stone', 'stone', 'air', 'air'])
+        # using something in this mode locks nothing, and out of creative mode it's off
+        self.put(5, Y, 0, 'circuits:switch')
+        self.lock_mode(self.ada, True)
+        self.r.handle(self.ada, {'t': 'use', 'at': [5, Y, 0]})
+        self.assertNotIn((5, Y, 0), self.r.world.locks)
+        self.r.mode = 'survival'
+        for _ in range(20):
+            self.r.tick()
+        self.assertFalse(self.ada.locking)
+
+    def lock_mode(self, p, on):
+        self.r.handle(p, {'t': 'lock', 'mode': on})
+
     def test_saved_with_the_world(self):
         self.put(1, Y, 0, 'stone')
         self.lock(self.ada, (1, Y, 0))

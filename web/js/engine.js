@@ -567,6 +567,8 @@ export const hooks = {
   light(_x, _y, _z, _id) {}, // a light-giving block appeared or disappeared
   blockChange(_x, _y, _z, _from, _to, _meta, _cause) {}, // cause: 'player' | 'script' | 'net'
   changed(_x, _y, _z, _from, _to, _meta, _cause) {}, // the same, to be heard (doings.js)
+  locking(_on) {}, // what you place is locked now, or isn't (ui.js shows it)
+  lockPlacing(_on) {}, // ask for that (net.js)
   hear(_kind, _at, _what) {}, // something was done: at a place, or by you (doings.js)
   chunkReady(_ch) {}, // a chunk arrived from the server
   chunkReplaced(_old) {}, // a chunk was replaced by a newer copy
