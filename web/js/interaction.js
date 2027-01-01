@@ -1495,7 +1495,7 @@ export function dropsCame(msg) {
 /** The server handed over something that was on the ground. */
 export function gotDrop({ item, count, keep }) {
   const left = takeIn(item, count, keep);
-  if (left) dropAtFeet(item, left);
+  if (left) dropAtFeet(item, left, keep);
   hooks.did?.('pickup');
   hooks.hear('pop');
 }
@@ -1589,8 +1589,8 @@ export function throwHeld(all) {
 /** Items that don't fit anywhere land at your feet instead of being lost. */
 hooks.dropAtFeet = (item, count) => dropAtFeet(item, count);
 
-export function dropAtFeet(item, count) {
-  if (count) spawnDrop(item, count, player.pos.x, player.pos.y + 1.2, player.pos.z, null, 1.5);
+export function dropAtFeet(item, count, keep) {
+  if (count) spawnDrop(item, count, player.pos.x, player.pos.y + 1.2, player.pos.z, null, 1.5, keep);
 }
 
 hooks.spawnDrop = spawnDrop;

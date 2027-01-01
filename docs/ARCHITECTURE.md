@@ -32,7 +32,7 @@ wildlife.py    the animals, the same ones for everybody in a shared world
 seasons.py     the time of year: the weather it makes likelier, and which animals are about
 fires.py       campfires, cooking on them             kitchen.py   counter, stove and oven
 drops.py       things lying on the ground       farm.py      tired soil, compost, crows, squirrels and nuts
-locks.py       blocks that can't be broken
+locks.py       blocks that can't be broken    larder.py     food goes bad in boxes, ice boxes
 pets.py        dogs and horses that are somebody's   hunting.py   snares, the drying rack, the bow's items
 orchard.py     fruit trees and beehives       ruins.py      old walls, a chest and a note
 benches.py     how things are laid out on a workbench's grid

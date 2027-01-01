@@ -21,7 +21,7 @@ NOTES = [
     ('The same field', 'Three harvests of wheat and the soil was tired. Peas or beans did it good, and so did compost. Now we change what we grow each time.'),
     ('Hearing them first', 'The dog knows a wolf is there long before we do. It took three pieces of meat before it came with us.'),
     ('Up the hill', 'A piston in the floor lifts whoever stands on it by one block. Five of them, each a little later than the last, make a slow lift. What tells them when?'),
-    ('Winter food', 'Smoked meat keeps for forty days. Hang it over the campfire: that is four times as quick as in the wind.'),
+    ('Winter food', 'Smoked meat keeps twenty times as long as fresh. Hang it over the campfire: that is four times as quick as in the wind.'),
 ]
 
 # item, how many, and how often

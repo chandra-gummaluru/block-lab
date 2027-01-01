@@ -7,6 +7,8 @@ A block can do something with what lies on top of it (Drops.tops): a conveyor be
 import math
 import random
 
+from .larder import mix
+
 TICK = 1 / 20
 GRAVITY, REST = 20, 0.21  # blocks a second a second; how high over the ground its middle is
 LAST, MOST = 300, 500  # seconds it lies there, and how many there can be
@@ -190,11 +192,14 @@ class Drops:
         for here in self.cells.values():
             first = {}
             for d in here:
-                if d['id'] not in self.all or not d['g'] or any(d['v']) or d['keep'] or self.carried(d):
+                if d['id'] not in self.all or not d['g'] or any(d['v']) or set(d['keep']) - {'age'} or self.carried(d):
                     continue
                 o = first.setdefault(d['item'], d)
                 if o is not d and o['count'] + d['count'] <= items[d['item']].get('stack', 64):
-                    o['count'] += d['count']
+                    s = {'count': o['count'], **o['keep']}
+                    mix(s, d['count'], d['keep'].get('age', 0))
+                    o['count'] = s.pop('count')
+                    o['keep'] = s
                     o['age'] = min(o['age'], d['age'])
                     self.fresh[o['id']] = o
                     self.remove(d)

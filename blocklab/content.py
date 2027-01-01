@@ -9,7 +9,7 @@ Workstation recipes are {"station": name, "in": [[item, count], ...], "out": [it
 its shaped recipes (recipes.json).
 """
 
-from . import benches, decor, farm, forest, homes, hunting, kitchen, locks, maps, orchard, ruins
+from . import benches, decor, farm, forest, homes, hunting, kitchen, larder, locks, maps, orchard, ruins
 
 # ----- wood: real species. The first five grow in the world already (their logs exist under these names). -----
 WOODS = [
@@ -529,6 +529,7 @@ def build(reg):
     maps.add(g)
     ruins.add(g)
     locks.add(g)
+    larder.add(g)
     benches.add(reg)
     # (what's new goes last: the numbers of the ones before it stay the same)
     return g

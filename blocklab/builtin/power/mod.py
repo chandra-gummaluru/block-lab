@@ -14,7 +14,8 @@ its pin cuts it, so that when a circuit loses its power the breaker is back to w
 puts out how full it is, 0 to 6, in 3 bits.
 
 What uses it, in watts: a device (a light, a pump, a heater, the computer...) DEVICE while it's on, and a gate or a
-flip-flop GATE all the time. A chip uses as much as the gates in it. Wires, switches, sensors, valves, lamps and
+flip-flop GATE all the time. A refrigerator uses FRIDGE, and is
+on unless there's a 1 on its pin. A chip uses as much as the gates in it. Wires, switches, sensors, valves, lamps and
 displays use none. One coal runs one device for one sol. A generator that's giving power, however little, burns
 HEAT as well, so it's cheaper to fill the battery now and then and cut the generator off in between. When a cable
 has nothing left, everything on it stops: gates put out 0, and flip-flops forget what they held. None is used while
@@ -28,6 +29,7 @@ from wires import setup_wires
 from blocklab import kit
 
 DEVICE, GATE = 500, 1  # watts
+FRIDGE = 100
 SOL = 24000  # ticks
 COAL = DEVICE * SOL  # what one coal gives, in watts for a tick
 CELLS = 6  # what the gauge on its front shows
@@ -177,6 +179,37 @@ def setup(api):
         },
         ['power:light', 'power:light_on'],
     )
+
+    # the refrigerator: it's on whenever it has power (larder.py says what that does for what's in it)
+    for on in (False, True):
+        api.blocks.define(
+            'fridge_on' if on else 'fridge',
+            display='Refrigerator',
+            facing=True,
+            shape='model',
+            solid=True,
+            hardness=1.5,
+            drops='fridge' if on else None,
+            container=19,
+            layout=[{'slots': 18, 'cols': 6}, 'row', {'slots': 1, 'out': True, 'ghost': 'ice_chunk'}],
+            connects=kit.JOINS['in'],
+            feeds=['left', 'right'],
+            **looks.fridge(on),
+        )
+    cat.add(
+        'power:fridge',
+        {
+            'kind': 'sink',
+            'display': 'Refrigerator (1 turns it off)',
+            'watts': FRIDGE,
+            'always': True,
+            'ports': kit.PORT['in'],
+            'in_chips': False,
+            'lit': lambda b, c: wants(c) and (fed(c) or not room.electric),
+        },
+        ['power:fridge', 'power:fridge_on'],
+    )
+    api.recipes.add(('fridge', 1), ['ppp', 'pwp', 'rcr'], {'p': 'iron_plate', 'w': 'power:wire', 'r': 'iron_rod', 'c': 'copper_ingot'})
 
     api.blocks.define(
         'daylight',
@@ -444,7 +477,7 @@ def setup(api):
         )
 
     def wants(c):
-        return any(board.sim.read(n)[0] for n in board.sim.wired.get(c['part'], board.sim.ins[c['part']]))
+        return bool(cat.specs[c['family']].get('always')) != any(board.sim.read(n)[0] for n in board.sim.wired.get(c['part'], board.sim.ins[c['part']]))
 
     def fed(c):
         return c['part'] not in board.sim.dead

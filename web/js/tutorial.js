@@ -1202,7 +1202,7 @@ const PARTS = [
         keys: ['left'],
         inside: 'chest',
         more: 'Hold Shift and click something in your inventory.',
-        know: "Food in a chest stays fresh. Leave what you don't need at home, and take only what you do.",
+        know: "Food lasts twice as long in a chest as it does in your inventory, and longer still in an ice box. Leave what you don't need at home, and take only what you do.",
         use: t => !!t && same(cell(t), SPOTS.chest),
         mark: SPOTS.chest,
         done: () => !!boxes.get(SPOTS.chest.join())?.slots.some(Boolean),

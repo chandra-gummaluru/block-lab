@@ -430,3 +430,22 @@ def outlet(on):
     tex = {**MATERIALS, **POWER, 'lid': top, 'side': MATERIALS['steel'], 'bottom': MATERIALS['steel']}
     tex['top'] = view(parts, tex)
     return dict(texture=tex, parts=parts)
+
+
+def fridge(on):
+    """A white enamel cabinet with a coil on top, a door with a handle, and a light that says it's cold."""
+    white = metal('#dfe3e6', '#f4f6f7', '#bcc3c9')
+    parts = [
+        {'box': [1, 0, 2, 15, 1, 15], 'tex': 'iron'},
+        {'box': [0, 1, 2, 16, 13, 16], 'tex': 'white'},
+        {'box': [1, 2, 1, 15, 12, 2], 'tex': 'white'},
+        {'box': [12, 5, 0, 13, 9, 1], 'tex': 'steel'},
+        {'box': [2, 10, 0.6, 4, 11, 1], 'tex': 'lamp'},
+        {'box': [4, 13, 4, 12, 15, 13], 'tex': 'steel'},
+        {'box': [5, 15, 5, 11, 16, 12], 'tex': 'iron'},
+        *kit.contacts({'back': 'in'}, reach=2),
+        *sockets('left', 'right', reach=1),
+    ]
+    tex = {**MATERIALS, **POWER, 'white': white, 'iron': IRON, 'lamp': metal(*[kit.GREEN if on else '#3a4048'] * 3), 'side': white, 'bottom': white}
+    tex['top'] = kit.portrait(parts, tex)
+    return dict(texture=tex, parts=parts)

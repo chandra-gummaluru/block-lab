@@ -254,7 +254,7 @@ saved with it (`blocklab/pets.py`, `web/js/pets.js`).
 - **The bow** (`web/js/bow.js`): hold right-click to draw it, 0.9 s for a full shot. An arrow does 2 to 8 damage, and four out of five can be picked up again.
 - **A snare** catches something every five minutes or so while nobody is within 7 blocks, where rabbits live; three times as often with a carrot,
   berries or other bait (`blocklab/hunting.py`).
-- **The drying rack** takes a minute for each piece of meat or fish, and 15 seconds with a lit campfire under it or beside it. Smoked food keeps for 40 days.
+- **The drying rack** takes a minute for each piece of meat or fish, and 15 seconds with a lit campfire under it or beside it. Smoked food keeps 20 times as long as raw.
 
 ## Fruit trees and bees
 
@@ -272,4 +272,15 @@ A beehive fills in 8 minutes by day with a dozen flowers within 8 blocks, faster
   (`blocklab/maps.py`: `charts`, saved with the world).
 - **Ruins** (`blocklab/ruins.py`): about one in every 50 to 100 chunks of dry, fairly flat ground. The chest in it is filled when it's first opened: a note
   (`NOTES`, an idea to try) and some of `LOOT`. Only in worlds with the setting `ruins`, which new ones have and older ones don't.
+
+## Food that goes bad
+
+A food's `spoil` is how long it lasts, in units of 10 minutes of being carried. In survival worlds with the setting `spoilage`, food ages
+in inventories (`web/js/survival.js`) and in every box (`blocklab/larder.py`), and turns into rotten food. In a chest or any other box it ages half as fast, in an
+ice box with ice a sixth, and in a refrigerator with power a fifteenth. Boxes far from everybody go on too. Nothing ages while nobody is in the world, or in a course's
+template. Stacks that are put together get the average of their ages.
+
+- **Ice box**: 12 slots and one for ice. A piece of ice lasts 20 minutes, a snow block 5. No electricity.
+- **Refrigerator** (`power:fridge`): 18 slots, 100 W, on whenever it has power. A 1 on its pin turns it off. It makes a piece of ice every 5 minutes, up to 8.
+- **Ice** comes from ice blocks (2 each), or a refrigerator.
 

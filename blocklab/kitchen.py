@@ -10,6 +10,7 @@ left of the piece that's burning), done (ticks of cooking so far) and what (the 
 """
 
 from .hunting import smoky
+from .larder import mix
 
 CARD, PREP, OUT, FUEL = 0, range(1, 7), range(7, 13), 13  # which slot is for what
 MELT = (None, range(0, 3), range(3, 6), 6)  # and in a furnace or a kiln
@@ -86,7 +87,8 @@ class Kitchen:
             s = slots[i]
             if n and (s is None or s['item'] == item and s['count'] < most):
                 k = min(n, most - (s['count'] if s else 0))
-                slots[i] = {'item': item, 'count': (s['count'] if s else 0) + k}
+                slots[i] = s = dict(s) if s else {'item': item, 'count': 0}
+                mix(s, k, 0)
                 n -= k
         return n
 

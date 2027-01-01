@@ -20,6 +20,7 @@ from .books import EVERYONE, Books
 from .drops import Drops
 from .farm import Farm
 from .hunting import Hunting
+from .larder import Larder
 from .locks import Locks
 from .kitchen import Kitchen
 from .orchard import Orchard
@@ -138,6 +139,7 @@ class Room:
         self.hoppers = None  # what puts things in a hopper and takes them out (builtin/machines/belts.py)
         self.farm = Farm(self)
         self.locks = Locks(self)
+        self.larder = Larder(self)
         self.pets, self.hunting, self.orchard = Pets(self), Hunting(self), Orchard(self)
         self.veins = Veins(self)
         self.forest = Forest(self)
@@ -271,6 +273,7 @@ class Room:
         self.orchard.load((d or {}).get('orchard'))
         self.maps.load((d or {}).get('charts'))
         self.hunting.load((d or {}).get('snares'))
+        self.larder.load((d or {}).get('melt'))
         self.log(
             f'World "{name}" seed {self.world.seed} ({"new" if create is not None else "loaded"}){", mods: " + ", ".join(self.added_mods()) if self.added_mods() else ""}'
         )
@@ -309,6 +312,7 @@ class Room:
                 'farm': self.farm.to_json(),
                 'pets': self.pets.to_json(),
                 'snares': self.hunting.to_json(),
+                'melt': self.larder.melt,
                 'orchard': self.orchard.to_json(),
                 'charts': self.maps.to_json(),
                 'eventsDone': self.events_done[-500:],
@@ -765,6 +769,7 @@ class Room:
         self.drops.tick()
         self.farm.tick()
         self.hunting.tick()
+        self.larder.tick()
         if self.world.tick_count % 20 == 0:
             self.locks.tell()
         self.orchard.tick()
@@ -931,6 +936,7 @@ class Room:
             self.broadcast({'t': 'box', 'at': [x, y, z], 'slots': w.boxes[key]}, except_=p)
             self.shown((x, y, z))
             self.kitchen.changed((x, y, z))
+            self.larder.changed((x, y, z))
             self.mods.emit('box_change', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
         elif t == 'boxShut':
             self.look_in(p, None)
@@ -940,6 +946,7 @@ class Room:
                 self.dirty = True
             self.look_in(p, (x, y, z))
             self.kitchen.changed((x, y, z))
+            self.larder.changed((x, y, z))
             self.mods.emit('box_open', {'x': x, 'y': y, 'z': z, 'player': p.ref()})
             p.send(
                 {

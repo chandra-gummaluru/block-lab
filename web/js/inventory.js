@@ -33,7 +33,12 @@ export const stackMax = name =>
 export const roomOn = s => Math.max(0, stackMax(s.item) - s.count);
 
 /** out: how much longer the torch in this stack that's been lit burns (see below); it goes to the first slot that takes some. Returns how many didn't fit. */
-export function addItem(name, count = 1, out) {
+/** n more of the same, this old, go onto the stack s: its age is what they come to together (as mix in blocklab/larder.py). */
+function older(s, n, age = 0) {
+  if (s.age || age) s.age = ((s.age || 0) * s.count + age * n) / (s.count + n);
+}
+
+export function addItem(name, count = 1, out, age = 0) {
   if (!ITEMS[name]) return count;
   const lit = s => {
     if (out !== undefined) {
@@ -48,6 +53,7 @@ export function addItem(name, count = 1, out) {
     const s = G.inv[i];
     if (s && s.item === name && s.count < max) {
       const mv = Math.min(count, max - s.count);
+      older(s, mv, age);
       s.count += mv;
       count -= mv;
       lit(s);
@@ -57,7 +63,7 @@ export function addItem(name, count = 1, out) {
     if (!count) break;
     if (!G.inv[i]) {
       const mv = Math.min(count, max);
-      G.inv[i] = { item: name, count: mv };
+      G.inv[i] = { item: name, count: mv, ...(age && { age }) };
       count -= mv;
       lit(G.inv[i]);
     }
@@ -80,7 +86,7 @@ export function takeIn(name, count, keep = {}) {
       return 0;
     }
   }
-  return addItem(name, count, out);
+  return addItem(name, count, out, own.age);
 }
 
 export const canAdd = (name, count) => roomFor(name) >= count;
@@ -98,6 +104,7 @@ export function roomFor(name) {
 
 /** Move n of the things in s onto the stack t, which holds the same. */
 export function pour(s, t, n) {
+  older(t, n, s.age);
   t.count += n;
   s.count -= n;
   if (!s.count && s.out !== undefined) t.out = Math.min(t.out ?? Infinity, s.out);

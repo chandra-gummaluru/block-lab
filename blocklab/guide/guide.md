@@ -150,7 +150,20 @@ Once you have tools and a fire, there are better ways to feed yourself.
 
 Always cook meat and fish. Raw meat makes you sick about half the time and raw fish about one time in three. Raw kidney beans are worse than either.
 
-Food that you carry slowly goes bad, and the bar under it shows how fresh it still is. Food in a chest keeps, so leave most of it at home and take only what you expect to eat on the way. If something has rotted, throw it out, however hungry you are.
+Food goes bad from the moment you pick it, and the bar under it shows how fresh it still is. The tables below say how long it lasts while you carry it. Where you keep it makes a difference:
+
+| Kept in | It lasts |
+|---|---|
+| your inventory | as long as the table says |
+| a chest, a barrel or a shelf | twice as long |
+| an ice box with ice in it | 6 times as long |
+| a refrigerator with power | 15 times as long |
+
+An **ice box** takes 8 planks and an iron plate. It needs no electricity, only ice: a piece lasts 20 minutes, and a block of snow 5. Break the ice on a lake in cold country and you get two pieces.
+
+A **refrigerator** takes 5 iron plates, a copper wire, 2 iron rods and a copper ingot. It works wherever there is electricity, and uses a fifth of what a house light does. It also makes a piece of ice every 5 minutes, which you can carry to an ice box somewhere else. When the power goes out, it's no better than a chest.
+
+If something has rotted, throw it out or put it in a compost bin, however hungry you are.
 
 The tables below list everything that you can eat, starting with the most filling.
 
@@ -362,7 +375,7 @@ A wild horse is won over in the same way, with apples, carrots or grain. Walk up
 
 ### Meat that keeps
 
-Fresh meat lasts for two days. Hang it on a drying rack, which takes 7 sticks and a plant fibre, and it will keep for forty. The rack takes a minute for each piece, or 15 seconds with a campfire under it.
+Fresh meat goes bad in 20 minutes. Hang it on a drying rack, which takes 7 sticks and a plant fibre, and it will keep twenty times as long. The rack takes a minute for each piece, or 15 seconds with a campfire under it.
 
 ## Hunting
 

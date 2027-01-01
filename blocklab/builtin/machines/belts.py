@@ -10,6 +10,7 @@ one thing at a time.
 import math
 import re
 
+from blocklab.larder import mix, plain
 import looks
 from blocklab import kit
 
@@ -59,12 +60,12 @@ def setup(api, board, wires, loaded):
         each = rules(b)
         fits = [i for i, r in enumerate(each) if not r.get('out') and (not r.get('only') or re.search(r['only'], item))]
         fits.sort(key=lambda i: not each[i].get('first'))
-        there = [i for i in fits if slots[i] and slots[i]['item'] == item and not keep and len(slots[i]) == 2]
+        there = [i for i in fits if slots[i] and slots[i]['item'] == item and not set(keep or ()) - {'age'} and plain(slots[i])]
         left = count
         for i in there:
             n = min(left, most - slots[i]['count'])
             if n > 0:
-                slots[i]['count'] += n
+                mix(slots[i], n, (keep or {}).get('age', 0))
                 left -= n
         # (a machine's squares are for different things: one kind doesn't fill them all)
         if not there or not b.extra.get('layout'):

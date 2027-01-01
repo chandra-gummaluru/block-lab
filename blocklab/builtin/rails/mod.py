@@ -11,6 +11,7 @@ import math
 
 import looks
 from blocklab import kit
+from blocklab.larder import mix, plain
 
 WAYS = ((0, -1), (1, 0), (0, 1), (-1, 0))  # north, east, south, west
 SLOW, HILL = 0.12, 2.2  # blocks a second lost every second on the level, and on a slope
@@ -323,9 +324,9 @@ def setup(api):
             if got:
                 item, keep, done = got
                 most = W().reg.items[item].get('stack', 64)
-                s = None if keep else next((s for s in load if s['item'] == item and len(s) == 2 and s['count'] < most), None)
+                s = None if set(keep) - {'age'} else next((s for s in load if s['item'] == item and plain(s) and s['count'] < most), None)
                 if s:
-                    s['count'] += 1
+                    mix(s, 1, keep.get('age', 0))
                 elif len(load) < SLOTS:
                     load.append({'item': item, 'count': 1, **keep})
                 else:
