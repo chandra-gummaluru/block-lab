@@ -180,6 +180,9 @@ def setup(api):
         if n not in HEAVY:
             say(player.id, 'That isn\'t something you lift')
             return
+        if W().locked(p):
+            say(player.id, 'It\'s fixed in place')
+            return
         if not by(player.id, p) or any(q.box == p for q in room.players.values()):
             return
         first = waiting.pop(p, None)

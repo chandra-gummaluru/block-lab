@@ -20,6 +20,7 @@ from .books import EVERYONE, Books
 from .drops import Drops
 from .farm import Farm
 from .hunting import Hunting
+from .locks import Locks
 from .kitchen import Kitchen
 from .orchard import Orchard
 from .pets import Pets
@@ -135,6 +136,7 @@ class Room:
         self.drops = Drops(self)
         self.hoppers = None  # what puts things in a hopper and takes them out (builtin/machines/belts.py)
         self.farm = Farm(self)
+        self.locks = Locks(self)
         self.pets, self.hunting, self.orchard = Pets(self), Hunting(self), Orchard(self)
         self.veins = Veins(self)
         self.forest = Forest(self)
@@ -355,6 +357,8 @@ class Room:
         # students play in the mode staff chose
         if p.rules and p.rules.get('mode'):
             info['mode'] = p.rules['mode']
+        for b in self.registry.blocks:
+            self.world.base(b.id)
         reg = self.registry.to_client()
         p.send(
             {
@@ -394,6 +398,7 @@ class Room:
                 'lids': [list(q.box) for q in self.players.values() if q.box and q is not p],
             }
         )
+        p.send(self.locks.message_all())
         self.drops.welcome(p)
         if self.wildlife.all:
             p.send({'t': 'wild', 'list': [self.wildlife.entry(c) for c in self.wildlife.all.values()], 'gone': []})
@@ -498,6 +503,10 @@ class Room:
                     continue
                 self.world.chunk(x >> 4, z >> 4)
                 old = self.registry.blocks[self.world.get_block(x, y, z)]
+                if old.id != bid and self.world.locked((x, y, z)) and not self.locks.free(p):
+                    # (their browser may have taken it out already)
+                    p.send({'t': 'blocks', 'list': [[x, y, z, old.name, self.world.get_meta(x, y, z)]]})
+                    continue
                 # breaking a chest spills what's in it
                 if old.extra.get('container') and self.registry.blocks[bid].name != old.name:
                     if old.name == 'old_chest':
@@ -508,7 +517,9 @@ class Room:
                 self.world.cause, self.world.actor = 'player', p.ref()
                 # the item it was placed from, when that isn't the block itself
                 self.placing = via[0] if via and isinstance(via[0], str) else None
+                self.world.unlocked = self.locks.free(p)
                 self.world.set_block(x, y, z, bid, int(meta or 0) & 255)
+                self.world.unlocked = False
                 self.placing = None
                 self.world.cause, self.world.actor = 'script', None
                 p.set_budget -= 1
@@ -558,6 +569,10 @@ class Room:
             if len(at) != 3 or not 0 <= side < 6 or not 0 < at[1] < HEIGHT or abs(at[0]) > 1e6 or abs(at[2]) > 1e6:
                 return
             self.world.chunk(at[0] >> 4, at[2] >> 4)
+            if self.world.locked(at) and not self.locks.free(p):
+                v = self.world.conduits.get(at)
+                p.send({'t': 'conduit', 'at': list(at), 'v': self.world.conduit_json(v) if v else None})
+                return
             if self.world.takes_conduit(self.world.get_block(*at)):
                 self.world.fit(at, side, msg.get('op'), msg.get('name') or '', turn)
         elif t in ('boxGet', 'boxSet', 'boxTurn', 'boxShut'):
@@ -592,6 +607,8 @@ class Room:
             self.farm.message(p, msg)
         elif t == 'pet':
             self.pets.message(p, msg)
+        elif t == 'lock':
+            self.locks.message(p, msg)
         elif t == 'hunt':
             self.hunting.message(p, msg)
         elif t == 'fire':
@@ -646,6 +663,8 @@ class Room:
                 self.system_chat(f'{p.name} set the season to {SEASON_WORDS[arg]}')
         elif cmd == 'say' and args and allowed is None:
             self.system_chat(text.split(None, 1)[1])  # staff only
+        elif cmd in ('lock', 'unlock') and allowed is None:
+            reply(self.locks.command(p, cmd, arg))
         elif cmd == 'give' and allowed is None:
             self.books.give(args, reply, p)
         elif self.mods.run_command(text, p.ref(), reply):
@@ -660,6 +679,8 @@ class Room:
             }
             if allowed is None:
                 builtin['say'] = '/say MESSAGE'
+                builtin['lock'] = '/lock parts'
+                builtin['unlock'] = '/unlock parts|all'
                 builtin['give'] = '/give everyone|NAME BOOK or THING [HOW MANY]'
             ok = lambda n: (
                 allowed is None or (n in allowed and not (n in self.mods.commands and self.mods.commands[n][4] is True))

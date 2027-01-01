@@ -321,7 +321,8 @@ def setup_computer(api, board, tx, ctx):
                 name = w.get_block(*to)
                 code = block_code(name)
                 if code not in (AIR, WATER, ROBOT) and name != 'bedrock':
-                    w.set_block(*to, 'air')
+                    if not w.set_block(*to, 'air'):
+                        return  # (locked)
                     for ore, k in (('coal', COAL), ('iron', IRON), ('copper', COPPER)):
                         if code == k:
                             r[ore] += 1

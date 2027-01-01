@@ -107,6 +107,13 @@ def setup(api):
         b = W().reg.blocks[W().get_block(*p)]
         return b.id == 0 or b.liquid or b.cross
 
+    def stuck(cells, player):
+        """Something in it can't be taken out of its place (locks.py)."""
+        if any(W().locked(c) for c in cells):
+            tell(player, 'Part of it is locked in place.')
+            return True
+        return False
+
     # ===================== lifting blocks out and putting them back =====================
     def lift_out(cells, origin):
         """Take these blocks out of the world. Returns [[dx, dy, dz, name, meta]] around origin. Cells beside standing
@@ -262,6 +269,8 @@ def setup(api):
             return
         if any(names(n) == name(c) for c in cells for n in ('axle', 'motor')):
             tell(player, 'There\'s another axle in the wheel.')
+            return
+        if stuck(cells, player):
             return
         mid = new_id()
         r = max(math.dist(c, centre) for c in cells)
@@ -714,6 +723,8 @@ def setup(api):
             if not cells:
                 tell(player, 'This lift has no platform. Put lift platform plates right above its base.')
                 return False
+            if stuck(cells, player):
+                return False
             m['blocks'] = lift_out(cells, (m['at'][0], m['at'][1] + 1 + int(m['off']), m['at'][2]))
         m['to'], m['dir'] = to, (to > m['off']) - (to < m['off'])
         room.dirty = True
@@ -1016,6 +1027,8 @@ def setup(api):
             return False
         m['off'] = off
         if m['blocks'] is None:
+            if stuck(cells, None):
+                return False
             m['blocks'] = lift_out(cells, top) if cells else []
         m['to'], m['dir'], m['last'] = int(off + way * n), way, way
         room.dirty = True
@@ -1167,6 +1180,8 @@ def setup(api):
         )
         if not land and not afloat:
             tell(player, 'Add at least two wheels to drive on land, or build it on water to sail it.')
+            return None
+        if stuck(cells, player):
             return None
         ox, oz = (lo[0] + hi[0]) // 2, (lo[2] + hi[2]) // 2
         seats = sorted((c for c in cells if name(c) == names('seat')), key=lambda c: c != p)

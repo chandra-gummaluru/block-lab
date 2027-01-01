@@ -689,6 +689,14 @@ export function addChunk(ch) {
 
 // 'x,y,z' -> { x, y, z, o: the sides a wire comes out of, a bit for each of DIRS6, p: { side: [name, turn] }, w:
 // power cable }
+/** What can't be broken (blocklab/locks.py): 'x,y,z' -> the block it was locked as. */
+export const locks = new Map();
+export const isLocked = (x, y, z) => {
+  const want = locks.size ? locks.get(`${x},${y},${z}`) : undefined;
+  const b = BLOCKS[getBlock(x, y, z)];
+  return want !== undefined && want === (b.base || b.name);
+};
+
 export const conduits = new Map();
 export const conduitsIn = new Map(); // chunk key -> the ones in it
 export const cell = (x, y, z) => `${x},${y},${z}`;

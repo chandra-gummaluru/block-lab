@@ -4,6 +4,7 @@ import './inventory.js'; // load order: the module before this one runs first
 import * as THREE from 'three';
 
 import {
+  isLocked,
   DIRS6,
   opens,
   hingeAxis,
@@ -214,9 +215,38 @@ function buildingOff() {
   return true;
 }
 
+// whoever builds the world has locked this one (locks.py). Staff in a group's copy can still change it
+const fixed = t => !!t && isLocked(t.x, t.y, t.z) && !(G.online && !G.rules && G.place?.group);
+let lockToastAt = 0;
+function saysFixed() {
+  if (performance.now() - lockToastAt < 2000) return;
+  lockToastAt = performance.now();
+  toast("This is part of the world. It can't be taken out");
+}
+
+// the padlock: right-click one block; left-click two corners for everything between them
+let corner = null;
+function padlock() {
+  const t = G.target;
+  if (!t || !(mouse.clicked || mouse.rightEdge)) return;
+  const at = [t.x, t.y, t.z];
+  if (mouse.rightEdge) send({ t: 'lock', at });
+  else if (corner) {
+    send({ t: 'lock', at: corner, to: at });
+    corner = null;
+  } else {
+    corner = at;
+    toast('Now left-click the opposite corner');
+  }
+}
+
 // the player breaks a block (water flows in by itself through block updates)
 function breakBlock(x, y, z) {
   if (buildingOff()) return;
+  if (fixed({ x, y, z })) {
+    saysFixed();
+    return;
+  }
   const id = getBlock(x, y, z);
   const b = BLOCKS[id];
   const breakMeta = getMeta(x, y, z);
@@ -1134,6 +1164,11 @@ export function updateInteraction(dt) {
   mouse.breakCd -= dt;
   mouse.attackCd -= dt;
   const book = ITEMS[G.inv[G.selected]?.item]?.read;
+  if (G.inv[G.selected]?.item === 'padlock') {
+    padlock();
+    mouse.left = mouse.right = mouse.rightEdge = false;
+    G.mining = null;
+  } else corner = null;
   if (mouse.clicked && hooks.hitMachine?.(eye, lookDir, G.target ? G.target.t : REACH)) G.mining = null;
   else if (book && (mouse.left || mouse.clicked)) {
     // (either button opens it: for the right one see useItem)
@@ -1146,7 +1181,10 @@ export function updateInteraction(dt) {
       mouse.attackCd = 0.4;
     }
   } else if (mouse.left && !hooks.may('break', G.target)) G.mining = null;
-  else if (mouse.left && breakFitting(heldTool()?.type, mouse.clicked, buildingOff))
+  else if (mouse.left && fixed(G.target)) {
+    G.mining = null;
+    if (mouse.clicked) saysFixed();
+  } else if (mouse.left && breakFitting(heldTool()?.type, mouse.clicked, buildingOff))
     G.mining = null; // there's a conduit or a plate in the way
   else if (mouse.left && G.target && !rightTool(BLOCKS[G.target.id])) {
     // a wire or a part: safe from a stray click

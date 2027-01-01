@@ -790,6 +790,13 @@ class Server:
             known = {e['id'] for e in c.events(wid)} | {tc['id'] for tc in c.template_commands(wid)}
             r.events_done = [i for i in r.events_done if i in known]
 
+    def share_locks(self, wid):
+        """What's locked in the template changed: the groups' copies that are open go by it at once."""
+        t = self.rooms.get((wid, ''))
+        for (rw, g), copy in list(self.rooms.items()):
+            if t and rw == wid and g:
+                copy.locks.replace(t.locks.to_json())
+
     def share_template_command(self, wid, p, r, text):
         """Staff ran a command in the template: run it in every group's copy too (the ones that aren't open get it when
         they're next opened). Copies made from the template later already have it."""
@@ -876,6 +883,11 @@ class Server:
                 self.log(f'[course] {wid}: made a copy for group {group}')
             r = Room(copies, self.mods_dir, mod_ids=self.mod_ids, log=self.log)
             self.with_books(r, wid, str(group)).open(name)
+        if group is None:
+            r.locks.on_change = lambda: self.share_locks(wid)
+        else:
+            t = self.rooms.get((wid, ''))
+            r.locks.replace(t.locks.to_json() if t else c.world_locks(wid))
         r.title = w.get('title', wid)
         r.idle_since = None
         r.maker = self.maker

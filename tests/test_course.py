@@ -442,6 +442,28 @@ class CourseTest(unittest.TestCase):
         self.assertTrue(any(m.get('t') == 'kicked' for m in a['out']))
         self.assertEqual(next(m for m in b['out'] if m.get('t') == 'welcome')['you']['inv'], ['x'])
 
+    def test_what_is_locked_in_the_template_is_locked_for_groups_that_have_started(self):
+        owner = self.conn()
+        self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')
+        self.msg(owner, t='worldCreate', title='Lab 1', settings={'worldType': 'flat'})
+        wid = 'lab-1'
+        t, g = self.srv.course_room(wid, None), self.srv.course_room(wid, 'g01')
+        self.assertEqual(g.world.locks, {})
+        for r in (t, g):
+            r.world.chunk(0, 0)
+            r.world.set_block(1, 90, 1, r.registry.B['stone'])
+        t.locks.put([(1, 90, 1)], True)
+        self.assertFalse(g.world.set_block(1, 90, 1, 0), 'one that is open hears of it at once')
+        t.save()
+        late = self.srv.course_room(wid, 'g02')
+        late.world.chunk(0, 0)
+        late.world.set_block(1, 90, 1, late.registry.B['stone'])
+        self.assertFalse(late.world.set_block(1, 90, 1, 0))
+        # and from the file, when nobody is in the template
+        self.srv.rooms.clear()
+        again = self.srv.course_room(wid, 'g01')
+        self.assertEqual(again.world.locks, {(1, 90, 1): 'stone'})
+
     def test_copies(self):
         owner = self.conn()
         self.msg(owner, t='staffSignIn', email='prof@utoronto.ca', password='correct horse')

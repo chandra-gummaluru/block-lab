@@ -63,6 +63,8 @@ class BlockDef:
             v = getattr(self, k)
             if v not in (None, 0, False):
                 o[k] = v
+        if self.extra.get('base') not in (None, self.name):
+            o['base'] = self.extra['base']
         if self.tint_top:
             o['tintTop'] = True
         for k in ('liquid', 'cross', 'flat'):

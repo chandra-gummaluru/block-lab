@@ -33,7 +33,7 @@ def setup(api, board, wires, loaded):
         """What it can't move: bedrock, anything with things in it, a machine at work, a door."""
         b = W().reg.blocks[W().get_block(*p)]
         e = b.extra
-        return b.hardness < 0 or e.get('container') or e.get('only') or e.get('toggle') or e.get('sleep') or b.name in HEADS or b.name.endswith('_out') or not (p[1] < 127)
+        return W().locked(p) or b.hardness < 0 or e.get('container') or e.get('only') or e.get('toggle') or e.get('sleep') or b.name in HEADS or b.name.endswith('_out') or not (p[1] < 127)
 
     def shift(cells, d):
         """Move these blocks a step that way, the farthest first, with whoever and whatever is there."""

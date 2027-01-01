@@ -12,6 +12,8 @@ import {
   getBlock,
   getMeta,
   hooks,
+  isLocked,
+  locks,
   mountOf,
   mountTurn,
   setConduit,
@@ -78,6 +80,11 @@ export function useFitting(held, off) {
     return true;
   }
   if (off()) return true;
+  if (isLocked(...s.at) && !(G.online && !G.rules && G.place?.group)) {
+    if (!kind) return false;
+    hooks.toast("This is part of the world. It can't be changed");
+    return true;
+  }
   if (kind === 'conduit') {
     fit(s.at, s.side, 'open');
     hooks.did?.('place');
@@ -121,8 +128,46 @@ const OFF = new THREE.Color('#e08a4a');
 const ON = new THREE.Color('#ffc070');
 const VOLT = new THREE.Color('#f2e23c');
 
+// ----- with a padlock in your hand, everything that's locked -----
+const LOOK = 20;
+const DEEP = 7; // and the ones behind something, as a small dot
+const MOST = 4000;
+const look = (size, o) => {
+  const m = new THREE.InstancedMesh(
+    new THREE.BoxGeometry(size, size, size),
+    new THREE.MeshBasicMaterial({ color: '#ffc53d', transparent: true, depthWrite: false, ...o }),
+    MOST,
+  );
+  m.frustumCulled = false;
+  m.renderOrder = 5;
+  return m;
+};
+const tint = look(1.01, { opacity: 0.38 });
+const dots = look(0.16, { opacity: 0.85, depthTest: false });
+
+function showLocks() {
+  const n = [0, 0];
+  if (G.state === 'playing' && G.inv[G.selected]?.item === 'padlock')
+    for (const k of locks.keys()) {
+      const [x, y, z] = k.split(',').map(Number);
+      const p = player.pos;
+      const far = Math.max(Math.abs(x - p.x), Math.abs(y - p.y), Math.abs(z - p.z));
+      if (far > LOOK || !isLocked(x, y, z)) continue;
+      M.makeTranslation(x + 0.5, y + 0.5, z + 0.5);
+      if (n[0] < MOST) tint.setMatrixAt(n[0]++, M);
+      if (far < DEEP && n[1] < MOST) dots.setMatrixAt(n[1]++, M);
+    }
+  [tint, dots].forEach((m, i) => {
+    if (n[i] && !m.parent) scene.add(m);
+    if (!n[i] && m.parent) scene.remove(m);
+    m.count = n[i];
+    m.instanceMatrix.needsUpdate = true;
+  });
+}
+
 export function showInside() {
   const held = ITEMS[G.inv[G.selected]?.item];
+  showLocks();
   const on = G.state === 'playing' && conduits.size && (held?.fitting || held?.tool?.type === 'pliers');
   let n = 0;
   if (on)

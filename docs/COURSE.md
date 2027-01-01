@@ -202,6 +202,24 @@ can't be done while someone is playing in it. The world, with its template and i
 Changes apply straight away, also to students who are playing. Staff are never limited. The server enforces the
 schedule, chat, commands and building; the game mode and the script console are applied in each player's browser.
 
+## Blocks that can't be broken
+
+Lock what a world depends on, so that nobody can take it out by accident. Take a **Padlock** from the creative inventory, in the template:
+
+- **Right-click** a block to lock it, or to unlock it again.
+- **Left-click** two opposite corners to lock everything between them. If all of it was locked already, that unlocks it.
+- While you hold the padlock, locked blocks are tinted yellow, and the ones behind a wall near you show as a yellow dot.
+- `/lock parts` locks every cable, cover plate, pipe and device that's in the template now. `/unlock parts` and `/unlock all` undo it.
+
+A locked block can't be broken, replaced, or moved by a piston or a machine, and its cable and cover plates stay in. It still works: students can turn
+a locked valve, open a locked chest and put wires on a locked plate. Locking in the template also reaches groups that have started, straight away, wherever
+their copy still has that block. What a group has already broken isn't put back.
+
+You have to unlock a block before you can break it in the template yourself. In a group's copy, staff can change locked blocks, to help out. Playing alone,
+blocks can be locked in creative mode.
+
+*Wired to Survive* comes with its cables, pipes and devices locked. A template made from it before there were locks needs `/lock parts` once.
+
 ## Commands in the template
 
 A command that changes the world, typed in the chat while you're in the template, also runs in every group's copy:

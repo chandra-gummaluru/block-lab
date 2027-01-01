@@ -38,8 +38,8 @@ def install(reg):
     def fall(w, x, y, z):
         id = w.get_block(x, y, z)
         if y > 0 and can_fall_into(w.get_block(x, y - 1, z)):
-            w.set_block(x, y, z, 0)
-            w.set_block(x, y - 1, z, id)
+            if w.set_block(x, y, z, 0):
+                w.set_block(x, y - 1, z, id)
 
     for n in ('sand', 'red_sand', 'gravel'):
         blocks[B[n]].on_update, blocks[B[n]].on_tick = fall_check, fall

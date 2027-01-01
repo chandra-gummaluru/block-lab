@@ -5,6 +5,7 @@ queues updates for the block and its neighbours, and tells listeners (the server
 The world advances in ticks (20 per second): world.tick() runs due scheduled ticks and queued updates.
 """
 
+import re
 from collections import deque
 from array import array
 
@@ -69,6 +70,8 @@ class Chunk:
         self.max_y = int(tops.max())
 
 
+# the end of a block's name that only says how it's doing now
+STATE = re.compile(r'(_(on|off|lit|wet|out|up|in|warm|hot|full|empty|open|down|\d+))+$')
 # blocks that go by another name than in worlds saved before (mods add theirs: api.blocks.renamed)
 RENAMED = {'outpost:book_stand': 'book_stand'}
 
@@ -82,6 +85,8 @@ class World:
         # (x, y, z) -> {'o': the sides of that block a wire comes out of, a bit for each of DIRS6, 'p': {side: [name,
         # turn]}, its cover plates, 'w': True if it's power cable}
         self.conduits = {}
+        self.locks = {}  # (x, y, z) -> what can't be taken out there, by its base (locks.py)
+        self.unlocked = False  # while staff change something in a group's copy
         self.lit = set()  # the ones of those that carry a 1 now (see circuits)
         self.on_conduit = lambda at, v: None
         # 'x,y,z' -> what a chest, barrel or shelves there holds: a list of slots, None or {item, count}
@@ -152,6 +157,34 @@ class World:
     def biome_at(self, x, z):
         return self.reg.biomes[self.gen.column_info(int(x), int(z))[7]]
 
+    # ----- locks -----
+    def base(self, id):
+        """A block by the name it has however it's doing: on or off, wet or dry, full or empty."""
+        b = self.reg.blocks[id]
+        got = b.extra.get('base')
+        if got is None:
+            n = b.name
+            drop = b.drops[0][0] if b.drops and len(b.drops) == 1 else None
+            if n in ('grass', 'dirt'):
+                n = 'dirt'  # (grass dies under something solid, and comes back)
+            elif 'state' in self.reg.items.get(n, {}):
+                n = self.reg.items[n]['state']
+            elif ':' in n and isinstance(drop, str) and ':' in drop:
+                n = drop
+            elif ':' not in n or b.drops is not None:
+                n = STATE.sub('', n)
+            got = b.extra['base'] = n
+        return got
+
+    def locked(self, at):
+        """Whether the block here can't be taken out."""
+        want = self.locks.get(at)
+        return want is not None and want == self.base(self.get_block(*at))
+
+    @staticmethod
+    def read_locks(d):
+        return {tuple(map(int, k.split(','))): str(n) for k, n in (d or {}).items()}
+
     # ----- changing -----
     def set_block(self, x, y, z, id, meta=0):
         """Change a block. Returns False if it is outside the world or in a chunk that isn't loaded."""
@@ -166,6 +199,8 @@ class World:
         old = ch.data[i]
         if old == id and ch.meta[i] == meta:
             return True
+        if old != id and self.locks and not self.unlocked and self.locked((x, y, z)) and self.base(id) != self.base(old):
+            return False
         ch.data[i] = id
         ch.meta[i] = meta
         if y > ch.max_y:
@@ -353,6 +388,7 @@ class World:
             'mined': self.mined,
             'woods': self.woods,
             'conduits': {','.join(map(str, at)): self.conduit_json(v) for at, v in self.conduits.items()},
+            'locks': {','.join(map(str, at)): n for at, n in self.locks.items()},
         }
 
     @classmethod
@@ -374,6 +410,7 @@ class World:
                 'p': {int(s): [str(p[0]), int(p[1])] for s, p in (v[1] if len(v) > 1 else {}).items()},
                 **({'w': True} if len(v) > 2 else {}),
             }
+        w.locks = cls.read_locks(d.get('locks'))
         w.jobs = {
             k: j
             for k, j in (d.get('jobs') or {}).items()

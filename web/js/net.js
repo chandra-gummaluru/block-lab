@@ -8,6 +8,7 @@ import { setYear } from './seasons.js';
 import * as THREE from 'three';
 
 import {
+  locks,
   ITEMS,
   addItems,
   lightConduits,
@@ -256,6 +257,10 @@ async function handle(data) {
       break;
     case 'stung':
       hurt(2, 'Bees stung you.');
+      break;
+    case 'locks':
+      if (msg.all) locks.clear();
+      for (const [k, n] of Object.entries(msg.all || msg.some)) n ? locks.set(k, n) : locks.delete(k);
       break;
     case 'farm':
       composted(msg);

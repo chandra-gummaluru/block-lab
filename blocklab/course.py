@@ -918,13 +918,17 @@ class Course:
         """What a world itself says can't be made in it."""
         return self._template_facts(wid)[4]
 
+    def world_locks(self, wid):
+        """What's locked in its template (see locks.py)."""
+        return self._template_facts(wid)[6]
+
     def _template_facts(self, wid):
-        """(when its template changed, its mods, its land, its story, what can't be made, whether anybody has started on it). Read again only when the file changes."""
+        """(when its template changed, its mods, its land, its story, what can't be made, whether anybody has started on it, what's locked). Read again only when the file changes."""
         f = self.world_dir(wid) / 'template.json'
         try:
             when = f.stat().st_mtime
         except OSError:
-            return (0, [], None, None, [], False)
+            return (0, [], None, None, [], False, {})
         got = self._mods.get(wid)
         if not got or got[0] != when:
             data = read_json(f, {})
@@ -936,6 +940,7 @@ class Course:
                 settings.get('story'),
                 settings.get('uncraftable') or [],
                 any(data.get(k) for k in ('edits', 'players', 'boxes', 'signs', 'conduits')),
+                data.get('locks') or {},
             )
         return got
 

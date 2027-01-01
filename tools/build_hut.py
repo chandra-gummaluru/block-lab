@@ -2327,6 +2327,8 @@ def main(out=ROOT / 'sites' / 'wired-to-survive-hut.json'):
     # let the circuits and the tanks settle
     for _ in range(45):
         r.tick()
+    # what the labs count on can't be broken
+    r.locks.put(r.locks.parts(), True)
     d = r.to_json()
     d['title'] = 'Wired to Survive: the hut'
     d['players'] = {}
