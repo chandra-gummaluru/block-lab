@@ -788,7 +788,7 @@ const PARTS = [
       {
         text: 'Plant a potato in it',
         keys: ['right'],
-        know: 'It will be ready tomorrow. Seeds go in the same way: you find those by breaking tall grass.',
+        know: 'It will be ready tomorrow. Seeds go in the same way: you find those by breaking tall grass. Grow something else in the same soil now and then, or it gets tired and gives you half as much.',
         spots: () => [SPOTS.plot],
         mark: SPOTS.plot,
         fix: () => {
@@ -850,7 +850,7 @@ const PARTS = [
       },
       {
         text: 'Wait for their lamb',
-        know: 'Two animals of a kind that you feed have a young one. Every kind has its own favourite food. Fence in a few and you never run out of wool, milk, eggs or meat.',
+        know: 'Two animals of a kind that you feed have a young one. Every kind has its own favourite food. Fence in a few and you never run out of wool, milk, eggs or meat. A stray dog or a wild horse that you feed three times is yours.',
         mark: () => whereIs('sheep') || SPOTS.sheep,
         // they may have forgotten it by now
         fix: () => {
@@ -891,7 +891,7 @@ const PARTS = [
             : fishing.active
               ? 'Watch the float. When it goes under, right-click at once.'
               : 'It got away. Cast again.',
-        know: 'Rivers, lakes and the sea never run out of fish. Cook them before you eat them.',
+        know: 'Rivers, lakes and the sea never run out of fish. Cook them before you eat them. Now and then a really big one bites, and a friend with a landing net can help you land it.',
         mark: SPOTS.pond,
         hold: is('fishing_rod'),
         name: 'the fishing rod',
@@ -1022,7 +1022,7 @@ const PARTS = [
       {
         text: 'Use the bandage',
         keys: ['right'],
-        know: 'Bleeding takes half your health in 40 seconds, so make two bandages before you need them.',
+        know: 'Bleeding takes half your health in 40 seconds, so make two bandages before you need them. If a friend goes down, you have a minute to right-click them with one.',
         hold: is('bandage'),
         name: 'the bandage',
         use: t => !(t && (BLOCKS[t.id].station || t.id === B.crafting_table)) && is('bandage')(held()),
@@ -1210,9 +1210,19 @@ const PARTS = [
       close(),
       {
         text: 'Find out where you are',
-        keys: ['F3'],
-        know: "The numbers after XYZ are where you're standing, and the middle one is how high you are. Write them down at home, and you can always walk back to them. F3 hides them again.",
-        done: () => !document.getElementById('debug').classList.contains('hidden'),
+        more: 'Turn around, and watch the compass below.',
+        know: "The letters are the way you're facing. The numbers are where you're standing: write them down at home, and you can always walk back to them. A field map draws the country you walk through, and you can mark places on it.",
+        start: m => {
+          m.seen = 0;
+        },
+        fix: () => need(is('compass'), 1, 'compass'),
+        hold: is('compass'),
+        name: 'the compass',
+        done: m => {
+          // (only what they turn with it in their hand counts)
+          if (!is('compass')(held())) m.seen = m.turned;
+          return m.turned - m.seen > 1.5;
+        },
       },
     ],
   },
@@ -1586,8 +1596,8 @@ const ended = t => t.replace(/([^.])$/, '$1.');
 function amount(item, k) {
   const name = ITEMS[item].display.replace(/ \(.*/, '').toLowerCase();
   const mass = /^(coal|dirt|cobblestone|raw \w+|flask of .*)$/.test(name);
-  if (k > 1) return `${k} ${mass || /s$/.test(name) ? name : name.replace(/o$/, 'oe').replace(/ch$/, 'che') + 's'}`;
-  if (/s$/.test(name) || (mass && !/^flask/.test(name))) return `some ${name}`;
+  if (k > 1) return `${k} ${mass || /[^s]s$/.test(name) ? name : name.replace(/o$/, 'oe').replace(/ch$/, 'che') + 's'}`;
+  if (/[^s]s$/.test(name) || (mass && !/^flask/.test(name))) return `some ${name}`;
   return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
 }
 
@@ -1603,7 +1613,7 @@ function giftRow() {
     row.append(im);
   }
   const names = [...all].map(([item, k]) => amount(item, k));
-  const one = all.size === 1 && [...all.values()][0] === 1 && !/s$/.test(names[0]);
+  const one = all.size === 1 && [...all.values()][0] === 1 && !/[^s]s$/.test(names[0]);
   const last = names.pop();
   const list = names.length ? `${names.join(', ')} and ${last}` : last;
   row.append(

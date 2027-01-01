@@ -454,6 +454,9 @@ export function updateCompass() {
   }
   strip.hidden = !on;
   if (!on) return;
+  // (under the tutorial's card, which is in the same place)
+  const card = document.getElementById('lesson')?.getBoundingClientRect();
+  strip.style.top = `${card?.height ? Math.round(card.bottom) + 10 : 8}px`;
   const g = strip.getContext('2d');
   g.imageSmoothingEnabled = false;
   g.fillStyle = '#1d1e24';
