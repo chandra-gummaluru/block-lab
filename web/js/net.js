@@ -144,7 +144,7 @@ export function connect() {
   };
 }
 
-hooks.use = (x, y, z) => send({ t: 'use', at: [x, y, z] });
+hooks.use = (x, y, z) => (G.away ? hooks.usePart(x, y, z) : send({ t: 'use', at: [x, y, z] }));
 hooks.toast = m => toast(m);
 hooks.slept = () => G.online && send({ t: 'sleep' });
 

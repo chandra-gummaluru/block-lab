@@ -151,6 +151,13 @@ input { font: inherit; width: 180px; }
   position: fixed; right: 12px; top: 64px; width: min(300px, 40vw); display: flex; flex-direction: column; gap: 10px; z-index: 5;
   pointer-events: none;
 }
+
+/* (under the tutorial's card, where there's no room beside it) */
+@media (max-width: 1240px) {
+  .inTutorial #modPanels {
+    top: 250px;
+  }
+}
 .modPanel { pointer-events: auto; }
 .modPanelBody { padding: 8px 10px; }
 .modPanelBody p { margin: 0 0 6px; }

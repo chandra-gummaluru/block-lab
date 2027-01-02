@@ -9,7 +9,7 @@ BlockLab has two halves:
 | --- | --- | --- |
 | `blocklab/` | **Python** | The server. It owns the world: terrain generation, block rules (water, falling sand, growth), time of day, weather, saving, multiplayer, chat commands and mods. |
 | `web/` | HTML, CSS, JavaScript | The game in the browser: drawing the world, walking, mining and placing, inventory, making things, survival, menus. No build step: the browser loads these files as they are. |
-| `mods/` | Python (+ optional JavaScript) | Additions a world can have or not. `csc258` has MIPS assembly for the computer, and test benches for CSC258's labs. Circuits, electricity, water, the computer and machines are part of BlockLab (`blocklab/builtin/`). See [docs/MODS.md](docs/MODS.md). |
+| `mods/` | Python (+ optional JavaScript) | Additions a world can have or not. `csc258` has MIPS assembly for the computer, test benches for CSC258's labs, and a version of the labs to work out like an escape room. Circuits, electricity, water, the computer and machines are part of BlockLab (`blocklab/builtin/`). See [docs/MODS.md](docs/MODS.md). |
 
 Playing alone works the same way as multiplayer: the Python server runs on your computer, and your browser talks
 to it.

@@ -108,10 +108,12 @@ CABLES['bcn3'][1].append((7, 61, -23))  # the one in the deck, for the light its
 
 
 class HutTest(unittest.TestCase):
+    SITE = SITE
+
     @classmethod
     def setUpClass(cls):
         cls.tmp = Path(tempfile.mkdtemp())
-        shutil.copyfile(SITE, cls.tmp / 'hut.json')
+        shutil.copyfile(cls.SITE, cls.tmp / 'hut.json')
         cls.r = Room(cls.tmp, ROOT / 'mods', log=lambda *a: None)
         cls.r.open('hut')
         cls.load()

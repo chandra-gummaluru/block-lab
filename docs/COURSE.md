@@ -195,7 +195,7 @@ template is kept in `old-templates` in the world's folder. Owners also have the 
 screen when you play alone or join a shared world. Anybody can go in as often as they like. It leads them through a first day and night of survival, a step at a time:
 moving, digging and building, making things, mining and metal, water and fire, food, a field, animals, fishing, getting a hut ready, a wolf and a storm in the dark, and a
 morning after. After it, the *Survival Guide* is for looking things up. Each step allows only what it's about and waits until it's done, and none can be skipped. What's worth
-knowing about it stays up until they press **Tab**. Their health, food and water go down as in any world, but nobody can die in it. At the end they're given the *Survival Guide*. At the end they can leave, or stay and do as they like. It's a real piece of country (the one behind the title screen, `web/js/meadow.js`), but what
+knowing about it stays up until they press **Tab**. Their health, food and water go down as in any world, but nobody can die in it. After the first night they wire up a light behind the hut, and go on to gates, numbers, memory and chips: everything the labs take for granted, without a word about them. At the end they're given the *Survival Guide*, and they can leave, or stay and do as they like. It's a real piece of country (the one behind the title screen, `web/js/meadow.js`), but what
 they do there is only in their own browser: it isn't saved, and nobody else is in it.
 
 **Deleting a world** (owners only): at the bottom of the **World** tab, type the world's name and press **Delete world**. It
@@ -383,3 +383,21 @@ Staff commands, to set up situations for a demo (`/outpost help` lists them):
 
 The `csc258` mod gives the chip tester every lab's test benches (`/benches` lists them). They run from the computer, or from the tester's own window. Lab 7's
 test benches run from the computer, on the program on the disk.
+
+## Labs to work out
+
+*Wired to Survive* comes in two versions, both in `sites`. In `wired-to-survive-hut` each lab has a book that explains everything. In
+`wired-to-survive-clues` the book is one page that says what's wrong, and how to put it right has to be found:
+
+- **Goals** at the side of the screen say what should happen, not how. They tick off when the game sees it working. The next ones show as the first are done. L hides them.
+- **Notes and labels** hang near what they're about. A click reads one, and it goes into a notebook the whole group shares (J). Each lab's come out with its book, so there's never more to read than the lab needs.
+- **A locked case** in each lab opens to something the lab has them work out, such as the output column of a truth table. It holds ready-made parts, which they can also print, so nobody is stuck without it. A wrong try jams it for a minute.
+- The computer and the Fabricator explain less: `help` doesn't say how to print, and the Fabricator's replies are only bits.
+
+Use it like the other one: as a world's template. Labs are given out the same way (`/give everyone lab 2`, or on the Schedule), and giving one out opens its goals, notes and case. What staff find and open in the
+template isn't copied to the groups.
+
+For staff, in any copy: `/clues list` shows the goals, `/clues done ID` ticks one off, `/clues open 3` opens a lab without giving out its book (for trying it alone), and `/clues reset` starts the labs over (what was built stays).
+
+To change what it says: the notes are in `mods/csc258/clues/lab1.md` to `lab7.md`, and the books in `mods/csc258/books`. Worlds that have started show the new text too. Where the notes hang, the codes and the goals are in
+`mods/csc258/labs.py`; after changing a place, run `python tools/build_clues.py` to build the world again.

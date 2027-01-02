@@ -652,6 +652,8 @@ def setup_computer(api, board, tx, ctx):
 
     def commands(c):
         """What can be typed: [(command, what it does)], for what's plugged in now."""
+        if room.terse:
+            return [('dev', 'talk to the devices'), ('help', 'show this list'), ('clear', 'clear the screen')]
         out = [('dev', 'list the devices')]
         for i, s in enumerate(c['bus'].get('sockets', ())):
             me = f'dev -# {i}'
@@ -697,7 +699,7 @@ def setup_computer(api, board, tx, ctx):
         return '\n'.join(a.ljust(w) + b for a, b in rows)
 
     def bits(key, i, way, code, words):
-        say(key, f'{"to  " if way == "to" else "from"} dev {i}  {code:04b}  {words}', 'bit')
+        say(key, f'{"to  " if way == "to" else "from"} dev {i}  {code:04b}' + ('' if room.terse else f'  {words}'), 'bit')
 
     def byte_of(text):
         try:
@@ -736,7 +738,7 @@ def setup_computer(api, board, tx, ctx):
             return
         w = w[2:] if w[1] == '-#' else w[1:]
         if not w or not w[0].isdigit():
-            return err('Say which device by its number: dev -# 0. Type dev for the list.')
+            return err('Which device?' if room.terse else 'Say which device by its number: dev -# 0. Type dev for the list.')
         i = int(w[0])
         s = plugged[i] if i < len(plugged) else None
         me = f'dev -# {i}'

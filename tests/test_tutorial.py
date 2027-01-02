@@ -139,6 +139,35 @@ class MeadowTest(unittest.TestCase):
         self.assertTrue(self.open(*s['light']))
         self.assertEqual(self.at(*s['bed']), 'bedroll')
 
+    def test_the_yard_behind_the_hut(self):
+        """Level ground for everything they wire up there, and no two parts in one place."""
+        s = self.m['SPOTS']
+        one = [s[k] for k in 'generator light2 switch branch lamp and andLamp chipper dial number flipflop data clock held chip chipLamp'.split()]
+        for k in 'mains wire toNot toAnd both bits bitLamps toFlipflop chipSwitches toChip'.split():
+            one += s[k]
+        x, y, z = s['and']
+        one.append([x + 1, y, z])
+        x, y, z = s['flipflop']
+        one.append([x, y, z - 1])
+        x, y, z = s['chip']
+        one.append([x + 1, y, z])
+        self.assertEqual(len({tuple(p) for p in one}), len(one))
+        for x, y, z in one:
+            self.assertEqual(self.at(x, y, z), 'air', (x, y, z))
+            self.assertEqual(self.at(x, y - 1, z), 'grass', (x, y, z))
+
+    def test_it_has_the_parts_it_uses(self):
+        from blocklab.mods import TUTORIAL, tutorial_parts
+
+        reg = tutorial_parts(Registry.load())
+        self.assertLessEqual({*TUTORIAL, 'machines:rowboat', 'power:soldering_iron'}, set(reg.items))
+        for n in TUTORIAL:
+            self.assertEqual(reg.blocks[reg.B[n]].name, n)
+            self.assertEqual(reg.items[n]['block'], reg.B[n])
+        text = ''.join((ROOT / 'web/js' / f).read_text(encoding='utf-8') for f in ('tutorial.js', 'wiring.js'))
+        used = set(re.findall(r"'((?:power|circuits|outpost):\w+)'", text))
+        self.assertEqual({n for n in used if n not in reg.items}, set())
+
     def test_every_place_is_within_where_they_can_go(self):
         s, a = self.m['SPOTS'], self.m['AREAS']
 
@@ -170,6 +199,7 @@ class MeadowTest(unittest.TestCase):
                 'fire', 'pond', 'bush', 'plot', 'hen', 'sheep', 'light', 'bed', 'table', 'bench', 'anvil', 'tree', 'tree2', 'wild'
             )),
             ('hut', s['light'], 1),
+            *(('yard', s[k], 0) for k in ('yard', 'switch', 'lamp', 'and', 'dial', 'flipflop', 'chip')),
             *(('lake', s[k], 0) for k in ('swim', 'shore', 'launch', 'row', 'table', 'fire')),
         ):
             self.assertTrue(near(a[area], p, reach), area)
@@ -217,7 +247,7 @@ class MeadowTest(unittest.TestCase):
 
     def test_nobody_falls_in_where_they_cant_get_out(self):
         """From wherever they can walk, drop or swim to, they can get back to the camp."""
-        for name in ('home', 'lake'):
+        for name in ('home', 'lake', 'yard'):
             area = self.m['AREAS'][name]
             r = area[-1]
             pts = [
@@ -255,7 +285,7 @@ class MeadowTest(unittest.TestCase):
                         if ok(*q):
                             yield q
 
-            start = (243, 52, 21)
+            start = (249, 52, 24) if name == 'yard' else (243, 52, 21)
             seen, todo, back = {start}, [start], {}
             while todo:
                 p = todo.pop()

@@ -600,6 +600,7 @@ function useItem() {
   }
   if (BLOCKS[it.block].mount) meta = mountMeta(BLOCKS[it.block], G.target, meta);
   meta = lineUp(BLOCKS[it.block], x, y, z, meta);
+  if (G.away) meta = hooks.turned?.([x, y, z]) ?? meta;
   G.placing = s.item;
   const placed = setBlock(x, y, z, it.block, meta);
   G.placing = null;

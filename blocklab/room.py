@@ -155,6 +155,7 @@ class Room:
         self.forest = Forest(self)
         self.maps = Maps(self)
         self.seasons = seasons.Seasons(self)
+        self.terse = False  # the computer and what's plugged in leave it to people to find out how they work (a mod says so)
         self.group = None  # whose copy of a course's world this is (None: the template, or no course)
         self.needs_here = None  # how fast a course's staff say needs go down here (None: what the world says)
         self.uncraftable_here = None  # what a course's staff say can't be made here (None: what the world says)

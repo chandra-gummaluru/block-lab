@@ -1,10 +1,12 @@
 """What CSC258's labs add to BlockLab: the computer runs programs in MIPS assembly, written the way MARS takes them
 (mips.py), and there are test benches for the chips of Labs 2 to 6 (chip_benches.py) and the program of Lab 7
-(program_benches.py).
+(program_benches.py). In a world with the story 'wired-to-survive-clues' the labs are something to work out, from
+notes, locked cases and goals (clues.py, labs.py).
 """
 
 import chip_benches
 import program_benches
+from clues import setup_clues
 from mips import CPU, AsmError, Program
 from blocklab.hardware import Fault
 
@@ -29,3 +31,4 @@ def setup(api):
     )
     for name, b in chip_benches.BENCHES.items():
         api.bench(name, **b)
+    setup_clues(api)

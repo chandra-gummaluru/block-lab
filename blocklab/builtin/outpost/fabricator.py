@@ -370,6 +370,8 @@ def setup_fabricator(api, board, S, tx, room):
         text = (
             'No power'
             if off
+            else f'Sending {now:04b}'
+            if room.terse
             else SAYS[now].capitalize()
             + (f' {job["of"] - job["left"] + 1} of {job["of"]}' if job and job['of'] > 1 else '')
         )

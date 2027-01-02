@@ -9,10 +9,12 @@ Names a mod defines get its id as a prefix ("lamps:lamp"); inside the mod the sh
 See docs/MODS.md for a guide, and ModAPI below for everything a mod can use.
 """
 
+import copy
 import importlib.util
 import json
 import re
 import sys
+import tempfile
 import traceback
 from pathlib import Path
 from types import SimpleNamespace
@@ -195,10 +197,34 @@ class ModHost:
             self.room.log_error(f'mod {mod_id}, message "{type}": {e!r}')
 
 
+# what there is of electricity and circuits in the tutorial, both the way they look off and on
+TUTORIAL = [
+    *(f'power:{n}{on}' for n in ('generator', 'cable', 'wire', 'light', 'not', 'and', 'and_b', 'dff', 'dff_b') for on in ('', '_on')),
+    *(f'circuits:{n}{on}' for n in ('switch', 'lamp') for on in ('', '_on')),
+    *(f'circuits:{n}' for n in ('cross', 'cross_ns', 'cross_ew', 'cross_on', 'pin_in', 'pin_out', 'chipper', 'chip')),
+    *(f'circuits:splitter{n}' for n in ('', '_1', '_3', '_4', '_bit0', '_bit1', '_bit2')),
+    *(f'outpost:dial{n}' for n in ('', *(f'_{k}' for k in range(1, 8)))),
+]  # fmt: skip
+
+
 def tutorial_parts(reg):
-    """What the tutorial has from the built-in mods, in the registry of its world: rowing boats. What the server does
-    for a boat, the browser does itself there (web/js/raft.js).
+    """What the tutorial has from the built-in mods, in the registry of its world: rowing boats, and some of the parts of
+    circuits. What the server does for them, the browser does itself there (web/js/raft.js and wiring.js).
     """
+    from .room import Room
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        r = Room(Path(d), Path(d) / 'mods', log=lambda *a: None)
+        r.open('parts', create={'seed': 1, 'settings': {'worldType': 'empty'}, 'mods': []})
+        have = r.registry
+    for n in TUTORIAL:
+        b = copy.copy(have.block(n))
+        b.id = len(reg.blocks)
+        reg.blocks.append(b)
+        reg.B[n] = b.id
+        reg.opaque[b.id], reg.solid[b.id], reg.cross[b.id] = b.opaque, b.solid, b.cross
+        reg.items[n] = {**have.items[n], 'block': b.id}
+    reg.items['power:soldering_iron'] = have.items['power:soldering_iron']
     host = ModHost(SimpleNamespace(registry=reg, world=None))
     machines = load_module(BUILTIN / 'machines', 'machines')
     machines.define_boats(ModAPI(host, {'id': 'machines', 'name': 'Machines', 'version': '1'}))

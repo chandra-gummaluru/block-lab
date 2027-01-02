@@ -75,6 +75,53 @@ export const SPOTS = {
     [250, 52, 24],
     [250, 53, 24],
   ],
+  // behind the hut, on the level ground there: where everything electrical goes. Each place is the part's first block
+  yard: [257, 51, 23],
+  generator: [262, 52, 21],
+  light2: [255, 52, 21],
+  mains: [261, 260, 259, 258, 257, 256].map(x => [x, 52, 21]),
+  // a switch, a wire along the hut to the light, and a lamp on a branch of it
+  switch: [255, 52, 26],
+  wire: [25, 24, 23, 22].map(z => [255, 52, z]),
+  branch: [256, 52, 25],
+  lamp: [257, 52, 25],
+  toNot: [22, 23, 24].map(z => [256, 52, z]),
+  // two switches, a gate and a lamp
+  and: [259, 52, 24],
+  toAnd: [22, 23, 24].map(z => [258, 52, z]),
+  both: [
+    [259, 52, 25],
+    [260, 52, 25],
+  ],
+  andLamp: [259, 52, 23],
+  chipper: [260, 52, 23],
+  // a dial, and its three bits
+  dial: [263, 52, 29],
+  number: [262, 52, 29],
+  bits: [29, 28, 27].map(z => [261, 52, z]),
+  bitLamps: [29, 28, 27].map(z => [260, 52, z]),
+  // a flip-flop, what goes into it and its clock, and its lamp
+  flipflop: [257, 52, 29],
+  toFlipflop: [
+    [258, 52, 25],
+    [258, 52, 26],
+    [258, 52, 27],
+    [257, 52, 27],
+  ],
+  data: [258, 52, 29],
+  clock: [258, 52, 28],
+  held: [256, 52, 29],
+  // and where the chip goes
+  chip: [262, 52, 25],
+  chipSwitches: [
+    [262, 52, 26],
+    [263, 52, 26],
+  ],
+  chipLamp: [262, 52, 24],
+  toChip: [
+    [261, 52, 24],
+    [261, 52, 25],
+  ],
 };
 
 /** The hut is five blocks square, on level ground (its floor's the grass at y 51), with a room three square inside. */
@@ -256,6 +303,8 @@ export const AREAS = {
   home: [[240, 18], [243, 24], [247, 28], [248, 31], 9],
   // and the lake
   lake: [[240, 20], [247, 28], [247, 36], [257, 38], 10],
+  // round the back of the hut
+  yard: [[247, 25], [249, 28], [257, 27], [258, 25], [261, 25], 5],
   // shut in for the night
   hut: [[252, 24], [253, 24], 1.1],
 };

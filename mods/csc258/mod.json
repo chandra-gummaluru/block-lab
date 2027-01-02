@@ -1,6 +1,16 @@
 {
   "id": "csc258",
   "name": "CSC258",
-  "version": "1.0.0",
-  "description": "MIPS assembly for the computer, and test benches for CSC258's labs."
+  "version": "1.1.0",
+  "description": "MIPS assembly for the computer, test benches for CSC258's labs, and the labs as something to work out from what's in the world.",
+  "books": [
+    {
+      "id": "labs",
+      "title": "Lab Book",
+      "folder": "books",
+      "color": "#33435e",
+      "volumes": true,
+      "story": "wired-to-survive-clues"
+    }
+  ]
 }

@@ -4,7 +4,7 @@
 // else works meanwhile: they can go no further than the step they're at, break only the marked block, put it only in
 // the marked spot, and make only what's asked for (hooks.may). At the end they can leave, or stay and do as they
 // like. It goes through a whole first day: by the end they've done everything it takes to stay alive, and the Survival
-// Guide is for looking things up. It's in survival, with hunger, thirst, cold and tiredness as in any world, but what
+// Guide is for looking things up. After that they wire up a light behind the hut, and go on to gates, numbers, memory and chips. It's in survival, with hunger, thirst, cold and tiredness as in any world, but what
 // hunts by night only comes once they stay on. It's about the game itself and never about what one world is for.
 // In every other world, a line says so when you're getting hungry or thirsty, or the first time it gets dark.
 import { G } from './state.js';
@@ -25,6 +25,7 @@ import {
   fits,
   hooks,
   setBlock,
+  setCause,
   settings,
 } from './engine.js';
 import { boxMessage } from './boxes.js';
@@ -40,6 +41,7 @@ import { quitToTitle, save } from './save.js';
 import { addItem, selectSlot, torchesBurn, usableSlots } from './inventory.js';
 import { setWeather, uiClick } from './weather.js';
 import { $, forceWeather, lockPointer, toast } from './ui.js';
+import { length, makeChip, solder, soldered, wiring } from './wiring.js';
 import { icon } from './icons.js';
 
 const survival = () => G.mode === 'survival';
@@ -101,6 +103,13 @@ when('tick', () => {
       if (!a.sp.predator && !herd.some(h => h.a === a) && Math.hypot(a.pos.x - 239.5, a.pos.z - 22.5) < 6) {
         a.fleeT = 1;
         a.fleeFrom = new THREE.Vector3(239.5, a.pos.y, 22.5);
+      }
+  // nor in the way of what's being wired up behind the hut
+  if (on() && at >= PARTS.findIndex(p => p.id === 'power'))
+    for (const a of animals)
+      if (a.pos.x > 254 && a.pos.x < 265 && a.pos.z > 19 && a.pos.z < 31) {
+        a.pos.x = 270;
+        a.pos.y = topAt(270, Math.floor(a.pos.z)) + 1;
       }
   // no animal comes in at the hut's door: shut in with them, it would stand on the bed
   if (on())
@@ -374,6 +383,80 @@ const row = (text, to, more) => ({
   },
 });
 
+// ----- electricity -----
+const N = 0;
+const EAST = 1;
+const S = 2;
+const W = 3;
+const GEN = 'power:generator';
+const isPliers = is('pliers');
+const part = (p, item) => nameAt(p).startsWith(item);
+const empties = places => places.filter(p => !getBlock(...p));
+const flip = (p, to) => {
+  if (wiring.lit(p) !== to) setBlock(...p, B[to ? 'circuits:switch_on' : 'circuits:switch'], getMeta(...p));
+  wiring.again();
+};
+
+/** A part, or several of the same, in the marked places. turn: which way it points. path: what it's one length of wire with. */
+const fit = (text, item, name, places, turn, more = '', know = '', path = null) => ({
+  text,
+  keys: ['right'],
+  more,
+  know,
+  lays: { item, places, turn },
+  spots: () => empties(places),
+  mark: () => empties(places)[0] || places[0],
+  fix: () => {
+    need(is(item), empties(places).length, item);
+    if (path) length(path);
+  },
+  auto: () => {
+    for (const p of empties(places)) {
+      take(is(item));
+      hooks.putPart(p, item, turn);
+    }
+    if (path) length(path);
+    wiring.again();
+  },
+  hold: is(item),
+  name,
+  use: t => goesIn(t, empties(places)) && is(item)(held()),
+  done: () => places.every(p => part(p, item)),
+});
+
+const cable = (text, places, more, know) => fit(text, 'power:cable', 'the power cable', places, 0, more, know);
+
+/** Parts to take out again. */
+const pull = (text, places, more, know = '') => ({
+  text,
+  keys: ['left'],
+  more,
+  know,
+  cells: () => places.filter(p => getBlock(...p)),
+  with: isPliers,
+  hold: isPliers,
+  name: 'the pliers',
+  fix: () => need(isPliers, 1, 'pliers'),
+  auto: () => {
+    for (const p of places) setBlock(...p, 0);
+    wiring.again();
+  },
+  mark: () => places.find(p => getBlock(...p)) || places[0],
+  done: () => places.every(p => !getBlock(...p)),
+});
+
+/** Switches to flip, until something's so. end: [switch, on or off], for how they'd stand then. */
+const flick = (text, switches, more, know, done, end) => ({
+  text,
+  keys: ['right'],
+  more,
+  know,
+  mark: () => end.find(([p, on]) => wiring.lit(p) !== on)?.[0] || switches[0],
+  use: t => !!t && switches.some(p => same(p, cell(t))),
+  auto: () => end.forEach(([p, on]) => flip(p, on)),
+  done,
+});
+
 const close = () => ({ shuts: true, text: 'Close it', keys: ['E'], done: () => G.state === 'playing' });
 
 // A part: { id, title, icon, steps, from: where they come back to if they fall, ready: what there is by then }. A step:
@@ -389,6 +472,7 @@ const close = () => ({ shuts: true, text: 'Close it', keys: ['E'], done: () => G
 // right-click; spots(), the marked places that aren't blocks yet; prey, the animal they can hit; take, they can pick up their boat; sky, the weather it
 // brings; time, how late it gets; shut, the hut's door stays shut; anew, coming back to the tutorial later, they go on
 // from here if they were any further in this part; wane, how far down their needs go, little by little.
+// lays: the parts it has them put down, and which way those point.
 // m: { turned, walked, ran, jumped, flew, selected, pack, moved, break, place, pickup, craft, use, out }, where out
 // is the names of the blocks they took out.
 const PARTS = [
@@ -1611,7 +1695,338 @@ const PARTS = [
       },
     ],
   },
+  {
+    id: 'power',
+    title: 'Electricity',
+    from: [249, 52, 28],
+    icon: GEN,
+    steps: [
+      {
+        text: 'Go round to the back of the hut',
+        auto: () => goTo(SPOTS.yard),
+        keys: ['W', 'A', 'S', 'D'],
+        more: "Torches burn out. With a generator, you can have light whenever you want it, and there's room for one here.",
+        area: 'yard',
+        mark: SPOTS.yard,
+        done: () => away(SPOTS.yard) < 2.5,
+      },
+      fit('Put the generator in the marked spot', GEN, 'the generator', [SPOTS.generator], S),
+      {
+        text: 'Put some coal in it',
+        keys: ['left'],
+        inside: 'generator',
+        more: 'Hold Shift and click the coal.',
+        know: 'A generator turns coal into electricity. It only burns while something is joined to it.',
+        use: t => !!t && same(cell(t), SPOTS.generator),
+        mark: SPOTS.generator,
+        fix: () => {
+          if (!boxes.get(SPOTS.generator.join())?.slots[0]) need(is('coal'), 4, 'coal');
+        },
+        auto: () => {
+          take(is('coal'), 4);
+          boxes.set(SPOTS.generator.join(), { at: SPOTS.generator, name: GEN, slots: [{ item: 'coal', count: 4 }] });
+        },
+        done: () => !!boxes.get(SPOTS.generator.join())?.slots[0],
+      },
+      close(),
+      fit('Put the light by the wall', 'power:light', 'the light', [SPOTS.light2], N),
+      cable(
+        'Join them with power cable',
+        SPOTS.mains,
+        'Put a piece in each marked spot, from the generator to the light.',
+        'The yellow stripe is bright: there is power in it. The light has power now too, but nothing tells it to come on. That takes a switch.',
+      ),
+    ],
+  },
+  {
+    id: 'wires',
+    title: 'Switches and wires',
+    from: [258, 52, 27],
+    icon: 'circuits:switch',
+    steps: [
+      fit('Put the switch in the marked spot', 'circuits:switch', 'the switch', [SPOTS.switch], N),
+      fit(
+        'Lay wire from the switch to the light',
+        'power:wire',
+        'the wire',
+        SPOTS.wire,
+        0,
+        'Copper wire this time. It carries signals, not power.',
+        'Each piece joins the one you laid before it, and the last one joins the part it reaches. Silver terminals are inputs, and copper ones are outputs.',
+        SPOTS.wire,
+      ),
+      flick(
+        'Flip the switch',
+        [SPOTS.switch],
+        '',
+        'A wire carries a 1 or a 0. The switch puts a 1 on it, and the light comes on. To turn it on a light needs both: a 1 on its wire, and power from a cable.',
+        () => wiring.lit(SPOTS.light2),
+        [[SPOTS.switch, true]],
+      ),
+      {
+        text: 'See what the wire is carrying',
+        keys: ['I'],
+        more: 'Press I, and look at the wire.',
+        know: 'It shows what goes into a part or a wire and what comes out, so look there first when something you build does nothing. I closes it again, and N says what a part is.',
+        mark: SPOTS.wire[1],
+        done: m => m.probe && SPOTS.wire.some(p => G.target && same(p, cell(G.target))),
+      },
+      fit('Put a lamp beside the wire', 'circuits:lamp', 'the lamp', [SPOTS.lamp], EAST, 'Leave a gap between them.'),
+      fit(
+        'Put a piece of wire in the gap',
+        'power:wire',
+        'the wire',
+        [SPOTS.branch],
+        0,
+        '',
+        'The lamp is still dark. Wires side by side only touch: they are not joined until you solder them.',
+      ),
+      {
+        text: 'Solder them together',
+        keys: ['right'],
+        more: 'Right-click the new piece of wire, on the side by the long one.',
+        know: 'The silver dot shows that they are joined. Use the iron again to take a join apart. To cross a wire without joining it, click it with wire in your hand and carry on from the other side. These small lamps need no power cable.',
+        start: () => {
+          solder(SPOTS.branch, SPOTS.wire[0], false);
+          wiring.again();
+        },
+        fix: () => need(is('power:soldering_iron'), 1, 'power:soldering_iron'),
+        auto: () => {
+          solder(SPOTS.branch, SPOTS.wire[0]);
+          wiring.again();
+        },
+        mark: SPOTS.branch,
+        hold: is('power:soldering_iron'),
+        name: 'the soldering iron',
+        use: t => !!t && [SPOTS.branch, SPOTS.wire[0]].some(p => same(p, cell(t))),
+        done: () => soldered(SPOTS.branch, SPOTS.wire[0]),
+      },
+    ],
+  },
+  {
+    id: 'gates',
+    title: 'Gates',
+    from: [258, 52, 27],
+    icon: 'power:and',
+    steps: [
+      pull(
+        'Take out the marked piece of wire',
+        [SPOTS.wire[1]],
+        'Hit it with the pliers in your hand.',
+        'Only pliers take out wires and parts, so you cannot knock one loose by accident.',
+      ),
+      fit(
+        'Put the NOT gate in its place',
+        'power:not',
+        'the NOT gate',
+        [SPOTS.wire[1]],
+        N,
+        '',
+        "A part's output points away from you when you put it down. The light is off: gates need power too.",
+      ),
+      cable('Give it power', SPOTS.toNot, 'Bring cable to its side from the one you laid.', ''),
+      flick(
+        'Flip the switch, and flip it again',
+        [SPOTS.switch],
+        'Watch the light and the lamp.',
+        'The lamp does what the switch says, and the light does the opposite. A NOT gate turns a 1 into a 0, and a 0 into a 1.',
+        m => {
+          m.seen ||= new Set();
+          if (wiring.lit(SPOTS.switch) !== wiring.lit(SPOTS.light2)) m.seen.add(wiring.lit(SPOTS.switch));
+          return m.seen.size > 1;
+        },
+        [[SPOTS.switch, false]],
+      ),
+      fit('Put down an AND gate', 'power:and', 'the AND gate', [SPOTS.and], N, 'It takes up two blocks.'),
+      cable('Give it power', SPOTS.toAnd, '', ''),
+      fit(
+        'Put a switch behind each of its inputs',
+        'circuits:switch',
+        'the switches',
+        SPOTS.both,
+        N,
+        '',
+        'Parts that touch, with an output against an input, need no wire between them.',
+      ),
+      fit('Put a lamp at its output', 'circuits:lamp', 'the lamp', [SPOTS.andLamp], N),
+      flick(
+        'Turn the lamp on',
+        SPOTS.both,
+        'Try each switch on its own first.',
+        'An AND gate gives a 1 only when both of its inputs are 1. An OR gate gives a 1 when either is, and a XOR gate when they are different. With a few gates you can build anything that decides.',
+        () => wiring.lit(SPOTS.andLamp),
+        SPOTS.both.map(p => [p, true]),
+      ),
+    ],
+  },
+  {
+    id: 'numbers',
+    title: 'Numbers',
+    from: [259, 52, 27],
+    icon: 'outpost:dial',
+    steps: [
+      fit('Put down the dial', 'outpost:dial', 'the dial', [SPOTS.dial], W),
+      fit(
+        'Put three splitters side by side',
+        'circuits:splitter',
+        'the splitters',
+        SPOTS.bits,
+        W,
+        '',
+        'Side by side they become one part. It takes a number in at the back, and gives out its bits at the front, with the highest on the left.',
+      ),
+      fit('Join the dial to them with wire', 'power:wire', 'the wire', [SPOTS.number], 0, 'One piece is enough.'),
+      fit('Put a lamp on each bit', 'circuits:lamp', 'the lamps', SPOTS.bitLamps, W),
+      {
+        text: 'Turn the dial to 5',
+        keys: ['right'],
+        more: 'Right-click it, and watch the lamps count.',
+        know: 'From the left, the lamps stand for 4, 2 and 1. On, off, on is 101: a 4 and a 1 make 5. One wire can carry a number with many bits, and I shows it both ways.',
+        use: t => !!t && same(cell(t), SPOTS.dial),
+        auto: () => {
+          setBlock(...SPOTS.dial, B['outpost:dial_5'], getMeta(...SPOTS.dial));
+          wiring.again();
+        },
+        mark: SPOTS.dial,
+        done: () => nameAt(SPOTS.dial) === 'outpost:dial_5',
+      },
+    ],
+  },
+  {
+    id: 'memory',
+    title: 'Memory',
+    from: [259, 52, 27],
+    icon: 'power:dff',
+    steps: [
+      fit(
+        'Put down the flip-flop',
+        'power:dff',
+        'the flip-flop',
+        [SPOTS.flipflop],
+        W,
+        'Everything so far forgets at once. This part remembers.',
+      ),
+      cable('Give it power', SPOTS.toFlipflop, '', ''),
+      fit('Put a switch behind each of its inputs', 'circuits:switch', 'the switches', [SPOTS.data, SPOTS.clock], W),
+      fit('Put a lamp at its output', 'circuits:lamp', 'the lamp', [SPOTS.held], W),
+      flick(
+        'Turn on the left switch',
+        [SPOTS.data],
+        '',
+        'Nothing happens. The left input is what to remember, but it only looks at it when the right one, its clock, goes from 0 to 1.',
+        () => wiring.lit(SPOTS.data),
+        [[SPOTS.data, true]],
+      ),
+      flick('Now the right switch', [SPOTS.clock], '', '', () => wiring.lit(SPOTS.clock) && wiring.lit(SPOTS.held), [
+        [SPOTS.clock, true],
+      ]),
+      flick(
+        'Turn off the left switch again',
+        [SPOTS.data],
+        '',
+        'The lamp is still on: the flip-flop holds what it had until its clock goes from 0 to 1 again. There is also a clock that does that by itself, over and over, so that a circuit can count, or go through one thing after another.',
+        () => !wiring.lit(SPOTS.data),
+        [[SPOTS.data, false]],
+      ),
+    ],
+  },
+  {
+    id: 'chips',
+    title: 'Chips',
+    from: [259, 52, 27],
+    icon: 'circuits:chip',
+    steps: [
+      pull(
+        'Take out both switches and the lamp of the AND gate',
+        [...SPOTS.both, SPOTS.andLamp],
+        'You can turn a circuit into a part of its own. First, clear what was around it.',
+      ),
+      fit(
+        'Put a pin at each input',
+        'circuits:pin_in',
+        'the input pins',
+        SPOTS.both,
+        N,
+        'Pins are where wires go into a chip.',
+      ),
+      fit('And one at the output', 'circuits:pin_out', 'the output pin', [SPOTS.andLamp], N),
+      {
+        text: 'Give the marked pin a name',
+        keys: ['R'],
+        more: 'Look at it, press R, and call it a.',
+        know: 'R changes the settings of a part. The other two are b and y now.',
+        spots: () => [SPOTS.both[0]],
+        mark: SPOTS.both[0],
+        auto: () => wiring.name(SPOTS.both[0], 'a'),
+        done: () => {
+          const name = wiring.name(SPOTS.both[0]);
+          if (!name) return false;
+          wiring.name(SPOTS.both[1], name === 'b' ? 'a' : 'b');
+          wiring.name(SPOTS.andLamp, name === 'y' ? 'z' : 'y');
+          return true;
+        },
+      },
+      fit('Put a Circuit Chipper against the gate', 'circuits:chipper', 'the Circuit Chipper', [SPOTS.chipper], 0),
+      {
+        text: 'Make a chip',
+        keys: ['right'],
+        more: 'Right-click the Chipper, and give the chip a name.',
+        use: t => !!t && same(cell(t), SPOTS.chipper),
+        mark: SPOTS.chipper,
+        auto: () => {
+          SPOTS.both.forEach((p, i) => wiring.name(p, 'ab'[i]));
+          wiring.name(SPOTS.andLamp, 'y');
+          makeChip('both', SPOTS.both, [SPOTS.andLamp]);
+          give('circuits:chip');
+        },
+        done: () => count(is('circuits:chip')) > 0,
+      },
+      {
+        ...fit(
+          'Put the chip in the marked spot',
+          'circuits:chip',
+          'the chip',
+          [SPOTS.chip],
+          N,
+          'Two switches, a lamp and power are ready for it.',
+        ),
+        start: () => {
+          for (const p of empties(SPOTS.toChip)) hooks.putPart(p, 'power:cable', 0);
+          for (const p of empties(SPOTS.chipSwitches)) hooks.putPart(p, 'circuits:switch', N);
+          for (const p of empties([SPOTS.chipLamp])) hooks.putPart(p, 'circuits:lamp', N);
+          wiring.again();
+        },
+      },
+      flick(
+        'Try it out',
+        SPOTS.chipSwitches,
+        'It should do just what the gate did.',
+        'Everything you build can become a chip, and chips can go inside other chips. That is how something big is made out of small parts that each work.',
+        () => wiring.lit(SPOTS.chipLamp),
+        SPOTS.chipSwitches.map(p => [p, true]),
+      ),
+    ],
+  },
 ];
+
+/** Put a part down the way a player would, pointing this way. */
+hooks.putPart = (p, item, turn) => {
+  setCause('player');
+  setBlock(...p, ITEMS[item].block, turn);
+  setCause('script');
+};
+/** Which way a part goes when they put it in its marked place. */
+hooks.turned = p => {
+  const l = on() && next()?.lays;
+  return l && l.places.some(q => same(p, q)) ? l.turn : undefined;
+};
+/** A generator takes the next piece of coal. While they're still being shown round it never runs out. */
+hooks.burnCoal = p => {
+  const s = boxes.get(p.join())?.slots;
+  if (!s?.[0]) return false;
+  if (!on() && --s[0].count <= 0) s[0] = null;
+  return true;
+};
 
 // What a line on the screen says when it happens, for a few seconds. Hunger and thirst say it again the next time,
 // once they've been better (over); the dark only the first time
@@ -1672,8 +2087,8 @@ const open = name =>
     : G.state === 'inventory' &&
       (name === 'table'
         ? G.craftSize === 3 && !G.station
-        : name === 'furnace' || name === 'chest'
-          ? !!G.box && G.boxName.endsWith(name)
+        : ['furnace', 'chest', 'generator'].includes(name)
+          ? !!G.box && G.boxName.replace(/_on$/, '').endsWith(name)
           : !!G.station);
 let laid = ''; // which step's recipe the open grid shows
 // how long they've been at this step (or since they asked for help with it), and how often they've asked
@@ -1812,6 +2227,7 @@ hooks.keepPlace = () => {
     changed: [...G.away.changed.values()],
     boxes: [...boxes].map(([k, b]) => [k, { ...b, making: null }]),
     fire: onFire,
+    wiring: wiring.save(),
   });
 };
 addEventListener('pagehide', () => hooks.keepPlace());
@@ -1855,6 +2271,8 @@ function upTo(i) {
     SPOTS.door.forEach((p, k) => put(p, 'oak_door', 1 | (8 * k)));
   }
   if (past('night')) put(SPOTS.light, 'torch');
+  if (past('wires')) has('power:soldering_iron');
+  if (past('gates')) has('pliers');
   return {
     part: PARTS[i].id,
     inv: Object.assign(new Array(36).fill(null), inv),
@@ -1920,6 +2338,14 @@ async function begin(from) {
   while (G.away && !ground() && performance.now() - t < 20000) await new Promise(r => setTimeout(r, 100));
   waiting = false;
   if (!G.away) return;
+  wiring.load(from?.wiring);
+  // somebody who starts from a part with wires in it has what's built in the ones before
+  if (from && !from.wiring)
+    for (const p of PARTS.slice(
+      PARTS.findIndex(p => p.id === 'power'),
+      i,
+    ))
+      for (const s of p.steps) (s.start?.(fresh()), s.auto?.());
   step(i, k);
   if (from?.pos) G.spawn = stand(part.from);
   draw();
@@ -2023,8 +2449,8 @@ function finish() {
   }
   const box = elt('div', 'endCard');
   box.append(
-    elt('h2', '', 'You made it through the night'),
-    elt('p', 'endLead', 'You can find water, cook, build, farm, fight and sleep safely.'),
+    elt('h2', '', 'You know your way around'),
+    elt('p', 'endLead', 'You can find water, cook, build, farm, fight, sleep safely and wire things up.'),
     ...(book ? [row] : []),
     buttons,
   );
@@ -2183,6 +2609,8 @@ const CODES = {
   E: ['KeyE'],
   F: ['KeyF'],
   T: ['KeyT'],
+  I: ['KeyI'],
+  R: ['KeyR'],
   Shift: ['ShiftLeft', 'ShiftRight'],
   Space: ['Space'],
   Esc: ['Escape'],
@@ -2215,11 +2643,11 @@ const ended = t => t.replace(/([^.])$/, '$1.');
 
 /** So many of an item, in words: 'a backpack', '6 planks', '2 coal'. */
 function amount(item, k) {
-  const name = ITEMS[item].display.replace(/ \(.*/, '').toLowerCase();
+  const name = ITEMS[item].display.replace(/ \(.*/, '').replace(/[A-Z][a-z]+/g, w => w.toLowerCase());
   const mass = /^(coal|dirt|cobblestone|raw \w+|flask of .*)$/.test(name);
   if (k > 1) return `${k} ${mass || /[^s]s$/.test(name) ? name : name.replace(/o$/, 'oe').replace(/ch$/, 'che') + 's'}`;
   if (/[^s]s$/.test(name) || (mass && !/^flask/.test(name))) return `some ${name}`;
-  return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`;
+  return `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`;
 }
 
 /** What they've just been handed, with its picture. */
@@ -2641,9 +3069,10 @@ hooks.boxAway = msg => {
   const k = msg.at.join();
   const def = BLOCKS[getBlock(...msg.at)];
   let b = boxes.get(k);
-  if (!b || b.name !== def.name) {
+  const name = def.name.replace(/_on$/, '');
+  if (!b || b.name !== name) {
     if (!def.container) return;
-    b = { at: msg.at, name: def.name, slots: new Array(def.container).fill(null), on: false, done: 0, fuel: 0 };
+    b = { at: msg.at, name, slots: new Array(def.container).fill(null), on: false, done: 0, fuel: 0 };
     if (def.cooker?.melts) b.station = def.cooker.station;
     boxes.set(k, b);
   }

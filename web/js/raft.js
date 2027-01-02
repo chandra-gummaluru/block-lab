@@ -47,6 +47,7 @@ hooks.boatyard = async () => {
     if (boats.has(id)) tell('machine', { ...boats.get(id) });
   });
   tell = mod.tell;
+  await hooks.workshop();
 };
 
 /** What the tutorial does with it itself, when a step is skipped. */

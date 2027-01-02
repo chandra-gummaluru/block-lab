@@ -448,9 +448,9 @@ async function load(url) {
 }
 
 /** The browser half of a built-in mod on its own, for the tutorial: nothing it sends goes to the server, answer(type,
- *  data) gets it instead. Returns what the server would say: tell(type, data), and its api. */
-export async function startAlone(mod, answer) {
-  clearMods();
+ *  data) gets it instead. more: as well as the ones there are. Returns what the server would say: tell(type, data), and its api. */
+export async function startAlone(mod, answer, more = false) {
+  if (!more) clearMods();
   const api = clientAPI(mod);
   api.net.send = answer;
   api.machines.onBigFish = () => {};
