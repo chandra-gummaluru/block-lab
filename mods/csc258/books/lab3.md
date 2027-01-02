@@ -8,6 +8,27 @@ There are temperature sensors outside, in the house and in the greenhouse, and t
 
 Look on the back wall, and out at the weather station. There's no power there yet.
 
+## What you need to do
+
+### Get power to the weather station
+
+There's an outlet on the outside of the house's back wall, and one in the stone post at the weather station. Run power cable over the ground between them, about 9 pieces.
+
+### Hang up the dial and the displays
+
+They go on the five plug points in a row on the back wall inside. From left to right: the dial (`sel1`), a letter for the place (`lbl1`), the minus sign (`sgn1`), the tens (`ten1`) and the ones (`one1`). The note beside them says how you'd like to read it.
+
+### Make the parts
+
+The drawings at the weather station split the work into small chips. Build each one in the clearing, test it in the house, and take it down again. Everything a display shows, down to which segments make a 3, is for you to work out from the drawing of the segments.
+
+### Put in the station
+
+Only the last one, `station`, stays. The sensors and the dial come in on one side of the clearing, and the displays go out on the side facing the house.
+
+- Stand with your back to the sensors. The chip goes in the middle and runs to your right. It's 4 blocks long, and its first pin is in line with `sel1` and `lbl1`.
+- Leave 8 blocks behind it and 9 in front: 72 wires, and 9 pieces of power cable from the outlet.
+
 ## Demo Checklist
 
 - [ ] every chip on the drawing passing its test

@@ -156,6 +156,7 @@ class Room:
         self.maps = Maps(self)
         self.seasons = seasons.Seasons(self)
         self.terse = False  # the computer and what's plugged in leave it to people to find out how they work (a mod says so)
+        self.topics = {}  # more that the computer's help knows: {word: (what it's about, the text)} (from mods)
         self.group = None  # whose copy of a course's world this is (None: the template, or no course)
         self.needs_here = None  # how fast a course's staff say needs go down here (None: what the world says)
         self.uncraftable_here = None  # what a course's staff say can't be made here (None: what the world says)
@@ -295,6 +296,7 @@ class Room:
             self.save()
         for p in self.players.values():
             self.welcome(p)
+            self.mods.emit('player_join', p.ref())
 
     def close(self):
         """Save and close the open world (playing alone: back to the title screen)."""

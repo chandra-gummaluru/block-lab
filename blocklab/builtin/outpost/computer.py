@@ -650,49 +650,72 @@ def setup_computer(api, board, tx, ctx):
     # ----- the shell -----
     tests = lambda: (api._host.language or {}).get('tests') or {}
 
+    def words_of(kind):
+        """What can be said to a device: [(words, what they do)]."""
+        return {
+            'disk': [
+                ('open', 'open what\'s on the disk to edit it'),
+                ('save hello', 'write it to the disk under that name'),
+                *([('run', 'run it (Ctrl+C stops it)')] if api._host.language else []),
+                *(
+                    [
+                        ('test', 'list the test benches for programs'),
+                        (f'test {next(iter(tests()))}', 'run one'),
+                    ]
+                    if tests()
+                    else []
+                ),
+                ('eject', 'take the disk out'),
+            ],
+            'fab': [
+                ('', 'what the Fabricator is doing'),
+                ('run', 'print once'),
+                ('run 3', 'print three times'),
+                ('stop', 'stop printing'),
+            ],
+            'test': [
+                ('test', 'list the test benches for chips'),
+                (f'test {next(iter(board.benches), "NAME")}', 'run one on the chip in the tester'),
+            ],
+            'radio': [
+                ('link 42', 'set its link address'),
+                ('send 5', 'send a byte'),
+                ('read', 'show the next picture it hears'),
+            ],
+        }[kind]
+
     def commands(c):
         """What can be typed: [(command, what it does)], for what's plugged in now."""
+        ours = [(f'help {k}', does) for k, (does, _) in room.topics.items()]
+        end = [*ours, ('clear', 'clear the screen')]
         if room.terse:
-            return [('dev', 'talk to the devices'), ('help', 'show this list'), ('clear', 'clear the screen')]
+            return [
+                ('dev', 'list the devices'),
+                ('dev -# N', 'ask device number N how it\'s doing'),
+                ('dev -# N WORD', 'tell it to do something'),
+                ('help -# N', 'what device number N is, and the words it knows'),
+                *end,
+            ]
         out = [('dev', 'list the devices')]
         for i, s in enumerate(c['bus'].get('sockets', ())):
-            me = f'dev -# {i}'
             if s:
-                out += [
-                    (f'{me} {w}'.strip(), does)
-                    for w, does in {
-                        'disk': [
-                            ('open', 'open what\'s on the disk to edit it'),
-                            ('save hello', 'write it to the disk under that name'),
-                            *([('run', 'run it (Ctrl+C stops it)')] if api._host.language else []),
-                            *(
-                                [
-                                    ('test', 'list the test benches for programs'),
-                                    (f'test {next(iter(tests()))}', 'run one'),
-                                ]
-                                if tests()
-                                else []
-                            ),
-                            ('eject', 'take the disk out'),
-                        ],
-                        'fab': [
-                            ('', 'what the Fabricator is doing'),
-                            ('run', 'print once'),
-                            ('run 3', 'print three times'),
-                            ('stop', 'stop printing'),
-                        ],
-                        'test': [
-                            ('test', 'list the test benches for chips'),
-                            (f'test {next(iter(board.benches), "NAME")}', 'run one on the chip in the tester'),
-                        ],
-                        'radio': [
-                            ('link 42', 'set its link address'),
-                            ('send 5', 'send a byte'),
-                            ('read', 'show the next picture it hears'),
-                        ],
-                    }[s[0]]
-                ]
-        return out + [('help', 'show this list'), ('clear', 'clear the screen')]
+                out += [(f'dev -# {i} {w}'.strip(), does) for w, does in words_of(s[0])]
+        return out + [('help', 'show this list'), ('help -# N', 'more about device number N'), *end]
+
+    ABOUT = {
+        'disk': 'Keeps a program on a disk.',
+        'fab': 'Prints what\'s on the schematic in it, from the materials in it.',
+        'test': 'Checks the chip in it. Its pins need the names the test uses.',
+        'radio': 'Hears any radio with the same link address, and sends it one byte at a time.',
+    }
+
+    def about_device(kind, i):
+        """What help -# says about a device."""
+        lines = [f'{i}  {SHOWN[kind]}', ABOUT[kind], '']
+        lines += table([(f'dev -# {i} {w}'.strip(), does) for w, does in words_of(kind)]).split('\n')
+        if kind == 'fab':
+            lines += ['', 'It answers with 4 bits:', *(f'  {code:04b}  {says}' for code, says in fab['CODES'].items())]
+        return '\n'.join(lines)
 
     def table(rows):
         w = max(len(a) for a, _ in rows) + 2
@@ -726,7 +749,16 @@ def setup_computer(api, board, tx, ctx):
         if c['cpu']:
             return err('A program is running. Ctrl+C stops it.')
         if w[0] == 'help':
-            return say(key, table(commands(c)))
+            about = w[2:] if w[1:2] == ['-#'] else w[1:]
+            if not about:
+                return say(key, table(commands(c)) if w[1:2] != ['-#'] else 'Which device? Type dev for the list.')
+            if about[0] in room.topics:
+                return say(key, room.topics[about[0]][1])
+            i = int(about[0]) if about[0].isdigit() else -1
+            s = c['bus']['sockets'][i] if 0 <= i < len(c['bus']['sockets']) else None
+            if not s:
+                return err(f'There\'s nothing about "{" ".join(about)}". Type dev for the list of devices.')
+            return say(key, about_device(s[0], i))
         if w[0] != 'dev':
             return err(f'I don\'t know "{line}". Type help for the commands.')
         plugged = c['bus']['sockets']
@@ -738,7 +770,7 @@ def setup_computer(api, board, tx, ctx):
             return
         w = w[2:] if w[1] == '-#' else w[1:]
         if not w or not w[0].isdigit():
-            return err('Which device?' if room.terse else 'Say which device by its number: dev -# 0. Type dev for the list.')
+            return err('Say which device by its number: dev -# 0. Type dev for the list.')
         i = int(w[0])
         s = plugged[i] if i < len(plugged) else None
         me = f'dev -# {i}'

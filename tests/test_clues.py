@@ -117,15 +117,15 @@ class CluesTest(unittest.TestCase):
 
     def test_notes_come_out_with_their_lab(self):
         name = lambda id: self.r.world.block_name(*self.where('notes', id))
-        self.assertEqual((name('gates'), name('morse')), ('csc258:note', 'air'))
+        self.assertEqual((name('materials'), name('morse')), ('csc258:note', 'air'))
         at = self.where('notes', 'timing')
         self.set(at, 'stone')
         self.every_lab()
-        self.assertEqual((name('gates'), name('morse')), ('csc258:note', 'csc258:note'))
+        self.assertEqual((name('materials'), name('morse')), ('csc258:note', 'csc258:note'))
         self.assertTrue(self.r.world.locked(self.where('notes', 'morse')))
         self.assertIn('timing', self.c['progress']()['found'], 'somebody has built there')
         self.r.handle(self.p, {'t': 'chat', 'text': '/clues reset'})
-        self.assertEqual((name('gates'), name('morse')), ('csc258:note', 'air'))
+        self.assertEqual((name('materials'), name('morse')), ('csc258:note', 'air'))
 
     def test_every_note_can_be_found_and_read(self):
         self.every_lab()
@@ -136,10 +136,89 @@ class CluesTest(unittest.TestCase):
             self.assertEqual(set(page['pictures']), set(re.findall(r'\]\(([^)]+)\)', page['text'])), id)
         self.assertEqual(set(self.c['progress']()['found']), set(self.c['notes']))
         self.msg('notebook?')
-        self.assertTrue(all(len(s['pages']) == s['all'] for s in self.said('notebook')[-1]['book']))
+        self.assertEqual([l['lab'] for l in self.said('notebook')[-1]['book']], list(range(1, 8)))
+        self.msg('page?', id='basics')
+        text = self.said('page')[-1]['text']
+        self.assertTrue(all(f'Lab {n}, {t}.' in text for n, t in self.labs.LABS.items()))
+
+    def test_things_say_what_they_are(self):
+        def ask(at, **more):
+            self.p.pos = tuple(c + 0.5 for c in at)
+            self.got.clear()
+            self.msg('about', x=at[0], y=at[1], z=at[2], **more)
+            return (self.said('page') or [{}])[-1].get('title'), (self.said('what') or [{}])[-1].get('text')
+
+        self.assertEqual(ask((5, 50, -28)), ('Coal generator', None))
+        self.assertEqual(ask((6, 50, -28)), ('Breaker', None))
+        self.assertEqual(ask((4, 59, -23))[0], 'Fabricator')
+        # a plug point: N has a line of its own for it, and the glass tells all
+        up, low = (5, 61, -29), (5, 59, -29)
+        self.assertEqual(ask(up), (None, None))
+        self.assertEqual((ask(up, glass=True)[0], ask(low, glass=True)[0]), ('Plug point bcn3', 'Plug point swt1'))
+        self.tick()
+        line = self.board.describe(up)
+        self.assertIn('Roof deck', line[1])
+        self.assertIn('switch', self.board.describe(low)[1])
+        # anything at all
+        self.assertEqual(ask((0, 57, -25)), (None, None))
+        self.assertTrue(ask((0, 57, -25), glass=True)[1])
+
+    def test_every_word_is_about_something_there_is(self):
+        mod = sys.modules['blocklab_mod_csc258.clues']
+        blocks = [b.name for b in self.r.registry.blocks if b]
+        for (block, _), text in mod.sections('machines.md'):
+            self.assertTrue([b for b in blocks if b.startswith(block)], block)
+            self.assertTrue(text)
+        have = {n for v in self.r.world.conduits.values() for n, _ in v['p'].values() if n}
+        self.assertEqual(set(mod.read_plugs()), have)
+
+    def test_the_breaker_box_lists_the_plug_points_of_the_labs_they_have(self):
+        self.use(self.where('notes', 'box'))
+        text = self.said('page')[-1]['text']
+        self.assertTrue('`bcn3`' in text and '`lvl1`' not in text, text)
+        self.every_lab()
+        self.use(self.where('notes', 'plugs'))
+        self.assertIn('`lvl1`', self.said('page')[-1]['text'])
+
+    def test_a_world_from_before_puts_itself_right(self):
+        """Papers that aren't used any more go, and what's new comes out."""
+        old = json.loads((self.tmp / 'w.json').read_text())
+        d = old['modData']['csc258']
+        box = self.where('notes', 'box')
+        d['notes'] = {'-2,59,-21': 'keys', ','.join(map(str, self.where('notes', 'materials'))): 'materials'}
+        (self.tmp / 'w.json').write_text(json.dumps(old))
+        self.start()
+        w = self.r.world
+        for at, name in (((-2, 59, -21), 'note'), (box, 'label')):
+            w.locks.pop(at, None)
+            w.set_block(*at, self.r.registry.B[f'csc258:{name}'], 1 << 2)
+            self.r.locks.put([at], True)
+        self.mod.data['notes'] = {'-2,59,-21': 'keys', ','.join(map(str, box)): 'breaker'}
+        self.r.save()
+        self.start()
+        w = self.r.world
+        self.assertEqual(w.block_name(-2, 59, -21), 'air')
+        self.assertEqual(w.block_name(*box), 'csc258:breaker_box')
+        self.assertTrue(w.locked(box))
+
+    def test_playing_alone_they_get_the_first_book_too(self):
+        r, got = Room(self.tmp, ROOT / 'mods', log=lambda *a: None, single=True), []
+        r.join('You', got.append, welcome=False)
+        r.open('w')
+        kinds = [m.get('item') or m['t'] for m in got if isinstance(m, dict)]
+        self.assertLess(kinds.index('welcome'), kinds.index('csc258:glass'))
+        self.assertIn('book.csc258:labs.lab1', kinds)
+
+    def test_everybody_gets_a_magnifying_glass_once(self):
+        given = lambda: [m for m in self.got if isinstance(m, dict) and m.get('item') == 'csc258:glass']
+        self.assertEqual(len(given()), 1)
+        self.r.leave(self.p)
+        self.got.clear()
+        self.p = self.r.join('Ada', self.got.append)
+        self.assertEqual(given(), [])
 
     def test_what_nobody_found_is_not_sent(self):
-        self.msg('page?', id='codes')
+        self.msg('page?', id='materials')
         self.assertEqual(self.said('page'), [])
         self.msg('notebook?')
         self.assertEqual(self.said('notebook')[-1]['book'], [])
@@ -188,31 +267,46 @@ class CluesTest(unittest.TestCase):
         self.open_case(1)
         self.assertTrue(self.said('tried')[-1]['ok'])
 
-    def test_the_computer_leaves_it_to_them(self):
+    def test_the_computer_explains_its_devices(self):
         self.switch_on()
         self.use((4, 58, -25))
-        say = lambda t: self.r.handle(self.p, {'t': 'mod', 'mod': 'outpost', 'type': 'pcCmd', 'data': {'pos': '4,58,-25', 'text': t}})
-        for t in ('help', 'dev', 'dev -# 1', 'dev -# 1 run'):
-            say(t)
-        text = [t for m in self.said('pcLog') for t, _ in m['lines']]
-        self.assertFalse([t for t in text if 'print' in t or 'schematic' in t], text)
-        self.assertTrue([t for t in text if t.strip().endswith('0011')], text)
-        self.assertIn('1  Fabricator', text)
+
+        def say(text):
+            self.got.clear()
+            self.r.handle(self.p, {'t': 'mod', 'mod': 'outpost', 'type': 'pcCmd', 'data': {'pos': '4,58,-25', 'text': text}})
+            return '\n'.join(t for m in self.said('pcLog') for t, _ in m['lines'][1:] or m['lines'])
+
+        said = say('help')
+        self.assertIn('help -# N', said)
+        self.assertNotIn('run', said)
+        self.assertIn('1  Fabricator', '\n'.join(t for m in (say('dev'), ) for t in [m]) + '\n'.join(t for m in self.said('pcLog') for t, _ in m['lines']))
+        say('help -# 1')
+        said = '\n'.join(t for m in self.said('pcLog') for t, _ in m['lines'])
+        self.assertIn('dev -# 1 run', said)
+        self.assertIn('0011  no schematic', said)
+        say('dev -# 1 run')
+        self.assertIn('0011', '\n'.join(t for m in self.said('pcLog') for t, _ in m['lines']))
+        say('help -# 99')
+        self.assertIn('nothing about', '\n'.join(t for m in self.said('pcLog') for t, _ in m['lines']))
+        self.assertEqual(self.r.topics, {})
+        self.every_lab()
+        say('help programs')
+        self.assertIn('0xFFFF0000', '\n'.join(t for m in self.said('pcLog') for t, _ in m['lines']))
 
     def test_a_groups_copy_starts_from_nothing(self):
         """Whatever staff found and opened in the template."""
-        self.use(self.where('notes', 'codes'))
+        self.use(self.where('notes', 'materials'))
         at = self.open_case(1)
         self.r.save()
         self.start(group='A')
         self.assertEqual(self.c['progress']()['found'], {})
         self.assertEqual(self.r.world.block_name(*at), 'csc258:case')
-        self.use(self.where('notes', 'gates'))
+        self.use(self.where('notes', 'materials'))
         self.r.save()
         self.start(group='A')
-        self.assertEqual(set(self.c['progress']()['found']), {'gates'})
+        self.assertEqual(set(self.c['progress']()['found']), {'materials'})
         self.r.group = 'B'  # new teams, and this world goes with them
-        self.assertEqual(set(self.c['progress']()['found']), {'gates'})
+        self.assertEqual(set(self.c['progress']()['found']), {'materials'})
 
     def test_a_course_gives_out_the_labs(self):
         self.r.books.course, self.r.group = True, 'A'
@@ -228,9 +322,12 @@ class CluesTest(unittest.TestCase):
         self.assertIn('book.csc258:labs.lab1', [m.get('item') for m in self.got if isinstance(m, dict)])
         self.tick()
         self.assertEqual(self.goals(), ['power'])
+        note = lambda id: next(g['note'] for g in self.c['list']()['goals'] if g['id'] == id)
+        self.assertEqual(note('power'), 'The generator is cold.')
         self.r.set_box((5, 50, -28), [{'item': 'coal', 'count': 24}])
         self.tick(80)
         self.assertEqual(self.done(), set(), 'the breaker is off')
+        self.assertIn('has coal', note('power'))
         self.use((6, 50, -28))
         self.tick(80)
         self.assertEqual(self.done(), {'power'})
@@ -242,6 +339,7 @@ class CluesTest(unittest.TestCase):
         self.assertIn('quiet', self.done())
         self.use((6, 50, -28))
         # the beacon
+        self.assertIn('no light on the roof deck', note('beacon'))
         self.load()
         for y in (60, 61):
             self.put((4, y, -29), 'power:wire', 1 << 2)

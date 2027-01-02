@@ -629,6 +629,7 @@ def setup_fabricator(api, board, S, tx, room):
         'stop': stop,
         'status': status,
         'busy': lambda at: at in jobs,
+        'CODES': SAYS,
         'START': (START, ORDERS[START]),
         'STOP': (STOP, ORDERS[STOP]),
     }

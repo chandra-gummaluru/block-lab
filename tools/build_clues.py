@@ -41,7 +41,7 @@ def main(out=OUT):
         w.set_block(*at, B[f'csc258:{name}'], meta)
         cells.append(at)
 
-    for id in mod.clues['notes']:
+    for id in mod.clues['notes']:  # (the breaker box and its list are two of them)
         if id not in labs.PLACES:
             wrong.append(('no place for', id))
             continue

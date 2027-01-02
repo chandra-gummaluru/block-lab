@@ -3,12 +3,7 @@ I've seen lights up there twice now, both times in the middle of the night. They
 
 SOS in Morse code: three short, three long, three short.
 
-Nobody can sit at that switch every night. It has to call by itself.
-
-=== night-only | Crew notebook | When to call
-Only when it's dark, and only while the switch in the house is on.
-
-When it's turned on again it should start from the beginning. Half an SOS is no use to anybody.
+Nobody can sit at that switch every night. It has to call by itself: only when it's dark, and only while the switch in the house is on. When the switch is turned on again it should start from the beginning, because half an SOS is no use to anybody.
 
 The switch is wired straight to the light now. Once the circuit is up at the lookout, the switch should only reach `swt1`, and the light should only hear from `bcn3`.
 
@@ -25,15 +20,6 @@ Everything is counted in *units*.
 The whole call is 40 units long, and starts at unit 0 with a flash. Whatever is left at the end is dark, and then it starts again.
 
 One unit is 4 ticks of the clock.
-
-=== flipflop | Machine labels | D flip-flop and clock
-**D FLIP-FLOP**
-
-Takes in `d` when the clock goes from 0 to 1, and holds it until the next time. `d` is at the back on the left, the clock at the back on the right, and the output at the front on the left. It takes a value of any width.
-
-**CLOCK**
-
-Ticks by itself. R sets how fast.
 
 === ring | Drawings: beacon | Sheet 2: the ring
 A shift register passes its bits along one place at a time. Join its end to its beginning, and the pattern goes round and round.
@@ -61,10 +47,3 @@ Unit 0 has to be at the front when it starts: bit 7 of number 1. So number 1 hol
 - `ring40`: `load` fills it with the call, `shift` moves it on one unit, `bit` is the one at the front.
 
 No clocks inside a chip: give it a `clk` pin. The tester works the clock itself.
-
-=== sos-place | Drawings: beacon | Sheet 4: where it goes
-Stand with your back to the inputs, facing the lake. `sos` goes in the middle, in line with `bcn3`, 3 blocks long. Its pins are `clk`, `day3`, `swt1`.
-
-There's no cable for the clock. Put it right behind its pin, facing the same way as the chip.
-
-Print 24 wires, and 8 pieces of power cable from the outlet. The outlet has power only once there's cable over the ground to the one in the stone post, from the outlet on the back wall of the house: about 15 pieces.

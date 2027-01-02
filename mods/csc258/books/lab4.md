@@ -8,7 +8,32 @@ There's a stove that heats the house, a heater in the greenhouse, and vents in i
 
 **Make the house and the greenhouse keep themselves at the temperature you set, without burning more coal than it takes.**
 
-Look around the greenhouse, by the stove in the house, and on the terrace: the shelf of rock on the far side of the greenhouse, where all the cables end. There's no power there yet.
+Look around the greenhouse, at the stove in the house, and on the terrace: the shelf of rock on the far side of the greenhouse, where all the cables end. There's no power there yet.
+
+## What you need to do
+
+### Get power to the terrace
+
+There's an outlet by the front door of the house and one in the stone post on the terrace. Run power cable over the ground between them, about 30 pieces.
+
+### Hang up the dials and the frost light
+
+- The dial for the house (`set1`) goes on the back wall, inside.
+- The two for the greenhouse go on its end wall: how warm it should be (`set2`, 0 to 15), and how far it may drift (`dft2`, 0 to 3).
+- The frost light (`frs2`) goes outside, beside the greenhouse door.
+
+### Make the parts
+
+The drawings on the terrace split the work into small chips. Build each one there, test it in the house, and take it down again. Every decision here is a comparison, so most of the work is one good subtractor.
+
+The notes in the greenhouse say how it behaves and when you want it left alone.
+
+### Put in the controller
+
+Only the last one, `heatctl`, stays.
+
+- Stand with your back to the sensors and dials. The chip goes in the middle of the terrace and runs to your right. It's 6 blocks long, and its first pin is in line with `dft2` and `frs2`.
+- That takes 56 wires, and 6 pieces of power cable from the outlet.
 
 ## Demo Checklist
 

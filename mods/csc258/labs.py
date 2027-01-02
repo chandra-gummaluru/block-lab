@@ -30,78 +30,39 @@ ENDS = {
 N, E, S, W = 1, 2, 3, 4
 PLACES = {
     # Lab 1: the cellar, the house, the loft
-    'generator': ('label', (5, 51, -28), N),
-    'breaker': ('label', (6, 51, -28), N),
-    'battery': ('label', (7, 51, -28), N),
-    'cables': ('note', (-6, 51, -26), W),
-    'codes': ('note', (5, 51, -20), S),
-    'fabricator': ('label', (3, 58, -23), E),
-    'manual-11': ('note', (4, 59, -30), E),
-    'manual-12': ('note', (-4, 59, -22), W),
-    'sensor': ('label', (1, 58, -19), N),
+    # (the breaker box, over the breaker, and the list beside it)
+    'box': ('breaker_box', (6, 51, -28), N),
+    'plugs': ('note', (7, 51, -28), N),
     'light-rule': ('note', (3, 62, -21), E),
-    'wires': ('note', (-1, 59, -21), S),
-    'gates': ('note', (1, 59, -21), S),
-    'keys': ('note', (-2, 59, -21), S),
     'materials': ('note', (8, 51, -26), E),
     # Lab 2: the cellar and the pump room, the shore
-    'names': ('note', (-5, 51, -28), N),
-    'tanks': ('label', (-8, 51, -26), E),
-    'barrel': ('label', (6, 59, -19), N),
-    'lake': ('label', (-13, 51, -27), N),
-    'valves': ('label', (-12, 51, -27), N),
     'water-first': ('note', (-14, 51, -25), W),
-    'chips': ('note', (3, 51, -26), E),
-    'bench': ('label', (4, 60, -30), E),
     'water-parts': ('note', (-3, 51, -28), N),
     'water-control': ('note', (-3, 51, -20), S),
-    'place-chip': ('note', (1, 51, -28), N),
     'coal-saving': ('note', (-5, 51, -20), S),
     # Lab 3: the back wall of the house, the weather station
-    'notches': ('note', (-3, 60, -31), N),
-    'temperature': ('label', (-1, 60, -57), N),
-    'dial': ('label', (-1, 60, -31), N),
-    'display': ('label', (1, 60, -31), N),
     'digits': ('note', (5, 60, -57), N),
     'readings': ('note', (3, 60, -31), N),
     'wide': ('note', (3, 60, -57), N),
     'station-parts': ('note', (1, 60, -57), N),
-    'station-place': ('note', (2, 60, -38), S),
     # Lab 4: the greenhouse and the terrace
     'heat': ('note', (18, 61, -24), E),
-    'stove': ('label', (-4, 60, -26), W),
-    'greenhouse-heater': ('label', (12, 59, -18), S),
-    'vents': ('label', (18, 61, -19), E),
     'drift': ('note', (12, 61, -20), W),
     'overflow': ('note', (28, 62, -33), N),
     'heat-parts': ('note', (30, 62, -33), N),
-    'heat-control': ('note', (29, 62, -21), S),
     # Lab 5: the loft, the lookout
     'morse': ('note', (-1, 64, -23), W),
     'timing': ('note', (-19, 64, -53), N),
-    'flipflop': ('label', (-18, 63, -53), N),
     'ring': ('note', (-22, 63, -53), N),
     'sos-parts': ('note', (-20, 64, -53), N),
-    'night-only': ('note', (-3, 62, -23), W),
-    'sos-place': ('note', (-16, 63, -37), S),
     # Lab 6: the yard
     'by-hand': ('note', (-24, 57, -23), N),
-    'bait': ('label', (-27, 57, -23), N),
-    'float': ('label', (-20, 58, -23), N),
-    'reel': ('label', (-18, 58, -23), N),
     'states': ('note', (-26, 57, -23), N),
     'counting': ('note', (-25, 57, -23), N),
     'fish-parts': ('note', (-19, 58, -23), N),
-    'fish-place': ('note', (-27, 58, -23), N),
     # Lab 7: by the computer, and down by the robot
-    'bus': ('label', (-4, 59, -24), W),
-    'robot': ('label', (15, 5, -18), N),
     'robot-orders': ('note', (16, 5, -15), E),
     'camera': ('note', (13, 5, -18), N),
-    'registers': ('note', (-2, 59, -31), N),
-    'screen': ('note', (4, 59, -31), N),
-    'manual-20': ('note', (-4, 59, -21), W),
-    'calls': ('note', (2, 62, -21), S),
     'robot-parts': ('note', (0, 60, -31), N),
 }
 CASE_AT = {  # where each case stands, and which way it faces (0 north, 1 east, 2 south, 3 west)
@@ -125,7 +86,7 @@ CASES = {
     for c in (
         # when the light is on, for s and d: 00, 01, 10, 11
         case(
-            1, 'Equipment case: lighting', 'Four switches, left to right. Set by the rule for the light.', '0010',
+            1, 'Equipment case: lighting', 'Set by the rule for the light: one switch for each row of its truth table, from 00 to 11. Its switch first, then the daylight sensor.', '0010',
             [('power:and', 1), ('power:not', 1), ('power:light', 1), ('circuits:switch', 1), ('circuits:lamp', 1), ('power:wire', 16), ('power:cable', 8)],
         ),
         # vlv1 to vlv4: the barrel's water to the garden, then the lake's to the house
@@ -192,6 +153,13 @@ def holds(ok, mem, seconds):
 
 
 # Lab 1
+def power_on(v, mem, p):
+    if holds(v.power, mem, 2):
+        return True
+    coal = any(v.room.world.boxes.get('5,50,-28') or ())
+    return 'The generator has coal, but the house still has no power.' if coal else 'The generator is cold.'
+
+
 def breaker_off(v, mem, p):
     off = all(not v.lit(c) for c in v.parts('power:breaker'))
     return holds(v.power and off and not v.mod('power').power['grid']['mains']['generator'], mem, 5)
@@ -199,8 +167,8 @@ def breaker_off(v, mem, p):
 
 def switched(v, mem, lights, seen_as, want, told):
     """A light that goes by a switch: for each switch in the house, what has been seen so far. want: {what's seen: lit}."""
-    if not v.power or not lights:
-        return False
+    if not v.power:
+        return 'There\'s no power.'
     best = 0
     tried = mem.setdefault('tried', {})
     here = set()
@@ -228,16 +196,22 @@ def switched(v, mem, lights, seen_as, want, told):
 def beacon(v, mem, p):
     # (only the one out on the deck)
     lights = [c for c in v.parts('beacon') if v.room.world.conduits.get((c['pos'][0], c['pos'][1] - 1, c['pos'][2]), {}).get('p')]
-    return switched(v, mem, lights, lambda s: str(s), {'0': 0, '1': 1}, 'seen: on, and off')
+    if not lights:
+        return 'There\'s no light on the roof deck yet.'
+    got = switched(v, mem, lights, lambda s: str(s), {'0': 0, '1': 1}, 'seen working: on, and off')
+    return got or 'The light is up, but no switch in the house works it yet.'
 
 
 def house_light(v, mem, p):
     lights = [c for c in v.parts('power:light') if v.in_house(c)]
+    if not lights:
+        return 'There\'s no light in the house yet.'
     day = int(v.day)
-    return switched(v, mem, lights, lambda s: f'{s}{day}', {'00': 0, '01': 0, '10': 1, '11': 0}, 'seen working: switch on and off, by day and by night')
+    got = switched(v, mem, lights, lambda s: f'{s}{day}', {'00': 0, '01': 0, '10': 1, '11': 0}, 'seen working: switch on and off, by day and by night')
+    return got or 'It isn\'t right yet, by day or at night.'
 
 
-goal(1, 'power', 'Nothing in the house works. Get the power on.', lambda v, mem, p: holds(v.power, mem, 2))
+goal(1, 'power', 'Nothing in the house works. Get the power on.', power_on)
 goal(1, 'quiet', 'Keep the house running with the generator cut off.', breaker_off, ['power'])
 goal(1, 'beacon', 'Get the plane\'s beacon light shining from the roof deck, and turn it on and off from inside the house.', beacon, ['power'])
 ONE = [['', '?'], ['0', '0'], ['1', '1']]

@@ -1,12 +1,15 @@
-"""The labs as something to work out: each book says only what's wrong, and what's needed to put it right is found in the world.
+"""The labs as something to work out: each book says only what's wrong, and what's needed to put it right is in the world.
 
-Notes hang where they're about something, and what somebody finds goes into a notebook the whole group shares (J). A
-locked case opens to what the lab has them work out, and holds some of the parts it needs, which they can also print.
-The goals say what should happen, never how, and the game sees for itself when it does.
+The things in the house explain themselves. N says what a machine is and how it behaves, or what a plug point on a wall is for; the
+breaker box in the cellar has a list of all the plug points; and the computer's help says what its devices understand. Notes
+hang only where somebody would have left one: drawings where something is to be built, and what the group has agreed on. Any that
+somebody has read can be read again with J. A locked case opens to what the lab has them work out, and holds some of the parts it
+needs, which they can also print. The goals say what should happen, never how, and the game sees for itself when it does.
 
-Only in worlds whose story is STORY. What the notes say is in clues/lab1.md to lab7.md, one after another under lines
-'=== id | what it's a page of | its title'; where they hang, what opens the cases and the goals are in labs.py.
-tools/build_clues.py puts them all in the hut.
+Only in worlds whose story is STORY. The words are in clues/: lab1.md to lab7.md are the notes, one after another under lines
+'=== id | what it's a page of | its title'; machines.md is what N says, under '=== block | its name'; plugs.md is the breaker box's list;
+computer.md is what help says about programs. Where the notes hang, what opens the cases and the goals are in labs.py.
+tools/build_clues.py puts them all in the hut. A world that was made before the notes last changed puts itself right when it opens.
 """
 
 import json
@@ -34,6 +37,21 @@ def read_notes():
             assert id not in out, id
             out[id] = {'lab': lab, 'of': of, 'title': title, 'text': text.strip()}
     return out
+
+
+def sections(name):
+    """[(what's on a '===' line, the text under it)] of a file in clues/."""
+    text = (HERE / 'clues' / name).read_text(encoding='utf-8')
+    for part in re.split(r'^=== ', text, flags=re.M)[1:]:
+        head, text = part.split('\n', 1)
+        yield [s.strip() for s in head.split('|')], text.strip()
+
+
+def read_plugs():
+    """{name: (lab, where it is, what it's for)}, in order."""
+    lines = (HERE / 'clues' / 'plugs.md').read_text(encoding='utf-8').split('\n')
+    rows = [[c.strip() for c in l.split('|')] for l in lines if l[:1].isdigit()]
+    return {name: (int(lab), where, what) for lab, name, where, what in rows}
 
 
 def pictures(text):
@@ -139,12 +157,58 @@ def sheet(ink, edge='#a8966a', paper='#efe4c4', lines=(4, 6, 8, 10)):
 
 def blocks(api, use_note, use_case):
     page, tag = sheet('#6a5a3e'), sheet('#e9edf2', '#7d8794', '#3f4a58', (5, 8, 11))
+    api.items.define(
+        'glass',
+        display='Magnifying glass (click something to see what it is)',
+        stack=1,
+        icon={
+            'pal': {'r': '#c9a24a', 'd': '#8a6a24', 'g': '#bfe3ee', 'w': '#ffffff', 'h': '#6b4526', 'k': '#4a2f19'},
+            'rows': [
+                '                ',
+                '     rrrr       ',
+                '   rrggggrr     ',
+                '   rgwwgggr     ',
+                '  rgwwgggggr    ',
+                '  rgwggggggr    ',
+                '  rggggggggd    ',
+                '  rggggggggd    ',
+                '   rggggggd     ',
+                '   rdggggdd     ',
+                '     ddddhh     ',
+                '          hhk   ',
+                '           hhk  ',
+                '            hhk ',
+                '             kk ',
+                '                ',
+            ],
+        },
+    )
     flat = lambda tex: dict(
         shape='model', mount=True, facing=True, solid=False, hardness=0.3, on_use=use_note,
         texture={'top': tex, 'side': tex, 'page': tex},
     )  # fmt: skip
     api.blocks.define('note', display='Note (click to read it)', parts=[{'box': [3, 0, 2, 13, 1, 14], 'tex': 'page', 'fit': True}], **flat(page))
     api.blocks.define('label', display='Label (click to read it)', parts=[{'box': [3, 0, 4, 13, 1, 12], 'tex': 'page', 'fit': True}], **flat(tag))
+    g = kit.Grid('g')
+    g.frame('d')
+    g.rect(2, 2, 13, 13, 'l')
+    for y in range(3, 13, 2):  # two rows of breakers, and a label by each
+        for x in (4, 9):
+            g.rect(x, y, x + 1, y, 'k')
+            g.rect(x + 2, y, x + 3, y, 'w')
+    front = g.tex({'g': '#8b949e', 'd': '#555d66', 'l': '#a9b1ba', 'k': '#22262c', 'w': '#f1ead2'})
+    api.blocks.define(
+        'breaker_box',
+        display='Breaker box (click to read the list)',
+        shape='model',
+        mount=True,
+        facing=True,
+        solid=False,
+        hardness=3,
+        on_use=use_note,
+        texture={'top': '#8b949e', 'side': '#6d757e', 'front': front},
+        parts=[{'box': [1, 0, 0, 15, 4, 16], 'tex': 'front', 'fit': True}],
+    )
     for opened in (False, True):
         g = kit.Grid('b')
         g.frame('d')
@@ -182,7 +246,12 @@ def blocks(api, use_note, use_case):
 def setup_clues(api):
     host = api._host
     room = host.room
-    NOTES, GOALS, CASES = read_notes(), labs.GOALS, labs.CASES
+    NOTES, GOALS, CASES, PLUGS = read_notes(), labs.GOALS, labs.CASES, read_plugs()
+    MACHINES = {block: (name, text) for (block, name), text in sections('machines.md')}
+    for id in ('box', 'plugs'):
+        NOTES[id] = {'lab': 1, 'of': 'Breaker box', 'title': 'What the plug points are for', 'text': ''}
+    STORY_SO_FAR = {int(n): (title, text) for (n, title), text in sections('story.md')}
+    topics = {word: (about, text) for (word, about), text in sections('computer.md')}
     k_ = lambda *p: ','.join(map(str, p))
     unk = lambda k: tuple(int(v) for v in k.split(','))
     view = View(room)
@@ -252,21 +321,41 @@ def setup_clues(api):
         }
 
     def page(id):
-        return {**NOTES[id], 'id': id, 'by': P()['found'].get(id, ''), 'pictures': pictures(NOTES[id]['text'])}
+        text = list_of_plugs() if id in ('box', 'plugs') else NOTES[id]['text']
+        return {**NOTES[id], 'id': id, 'text': text, 'pictures': pictures(text)}
+
+    def list_of_plugs():
+        """What's written beside the breaker box: the plug points of the labs they have."""
+        rows = [f'| `{n}` | {where} | {what} |' for n, (lab, where, what) in PLUGS.items() if lab in given()]
+        return '\n'.join(
+            [
+                'What goes in at one end of a cable comes out at the other, and both ends have its name on them.',
+                '',
+                '| Name | Where | What it\'s for |',
+                '|---|---|---|',
+                *rows,
+                '',
+                'Power is separate: it comes from the outlets, and a green light on one means it has power.',
+            ]
+        )
+
+    def basics():
+        """The front of the notebook: where they are, and what each lab they've had is about."""
+        text = [STORY_SO_FAR[0][1], *(f'**Lab {n}, {STORY_SO_FAR[n][0]}.** {STORY_SO_FAR[n][1]}' for n in given())]
+        text += [
+            '| Key | |\n|---|---|\n| N | what the thing you\'re looking at is. Clicking it with the magnifying glass says the same. |\n'
+            '| I | what a wire or a part carries right now |\n| R | the settings of a part |\n| O | the time, the weather and your supplies |\n'
+            '| J | this notebook |'
+        ]
+        return {'of': '', 'title': 'Where you are', 'text': '\n\n'.join(text), 'id': 'basics', 'pictures': {}}
 
     def notebook():
-        """Every page they've found, by what it's from, and how many more of those there are."""
-        found = P()['found']
-        of = {}
-        for id, n in NOTES.items():
-            if n['lab'] not in given() and id not in found:
-                continue
-            of.setdefault(n['of'], []).append(id)
-        return [
-            {'of': name, 'pages': [{'id': i, 'title': NOTES[i]['title'], 'lab': NOTES[i]['lab']} for i in ids if i in found], 'all': len(ids)}
-            for name, ids in of.items()
-            if any(i in found for i in ids)
-        ]  # fmt: skip
+        """The notes they've read, by lab."""
+        seen = {}
+        for id in NOTES:
+            if id in P()['found'] and id != 'box':
+                seen.setdefault(NOTES[id]['lab'], []).append({'id': id, 'title': f'{NOTES[id]["of"]}: {NOTES[id]["title"]}'})
+        return [{'lab': lab, 'notes': notes} for lab, notes in sorted(seen.items())]
 
     def tell(to=None):
         api.net.send('goals', list_of(), to=to)
@@ -283,32 +372,45 @@ def setup_clues(api):
             hand_all()
         tell()
 
+    def clear(at):
+        """Take away a note or a case, which nobody else can."""
+        w = room.world
+        w.chunk(at[0] >> 4, at[2] >> 4)
+        if w.block_name(*at).startswith('csc258:'):
+            w.locks.pop(at, None)
+            w.set_block(*at, 0, 0)
+
     def set_out():
         """The notes and the case of a lab are there once they have that lab, so that there's no more to read than they need."""
         have, w, B = given(), room.world, room.registry.B
+        if 'notes' not in api.data:  # not a world that was built for them
+            return
+        # where they hang now: a world made before that changed has some in other places
+        now = {k_(*labs.PLACES[id][1]): id for id in NOTES}
+        for k, id in api.data['notes'].items():
+            if now.get(k) != id:
+                clear(unk(k))
+        api.data['notes'] = now
         for table in ('notes', 'cases'):
-            for k, id in api.data.get(table, {}).items():
+            for k, id in api.data[table].items():
                 at = unk(k)
                 if table == 'notes':
-                    if id not in NOTES or id not in labs.PLACES:
-                        continue
                     lab, name, meta = NOTES[id]['lab'], labs.PLACES[id][0], labs.PLACES[id][2] << 2
                 else:
                     lab, name, meta = CASES[id]['lab'], 'case', labs.CASE_AT[CASES[id]['lab']][1]
                 w.chunk(at[0] >> 4, at[2] >> 4)
-                now = w.reg.blocks[w.get_block(*at)]
-                if (lab in have) == now.name.startswith('csc258:'):
+                there = w.reg.blocks[w.get_block(*at)]
+                if (lab in have) == there.name.startswith('csc258:'):
                     continue
-                if lab in have:
-                    if now.id == 0 or now.cross:
-                        w.set_block(*at, B[f'csc258:{name}'], meta)
-                    elif table == 'notes':  # somebody has built there: it goes straight into the notebook
-                        P()['found'].setdefault(id, '')
-                else:
-                    lock = w.locks.pop(at, None)
-                    w.set_block(*at, 0, 0)
-                    if lock:
-                        w.locks[at] = lock
+                if lab not in have:
+                    clear(at)
+                elif there.id == 0 or there.cross:
+                    w.locks.pop(at, None)
+                    w.set_block(*at, B[f'csc258:{name}'], meta)
+                    room.locks.put([at], True)
+                elif table == 'notes':  # somebody has built there: it's with the ones they've read
+                    P()['found'].setdefault(id, '')
+        room.topics = topics if 7 in have else {}
         out['labs'] = have
 
     out = {'labs': None}  # the labs whose notes are out
@@ -321,16 +423,51 @@ def setup_clues(api):
         if room.story != STORY or id not in NOTES:
             api.chat('There\'s nothing written on it.', to=who)
             return True
-        found = P()['found']
-        new = id not in found
-        if new:
-            found[id] = who.name
-            room.dirty = True
-            for q in api.players():
-                if q.id != who.id:
-                    api.chat(f'{who.name} found a page: {NOTES[id]["of"]}, {NOTES[id]["title"]}. It\'s in your notebook (J).', to=q)
-        api.net.send('page', {**page(id), 'new': new}, to=who)
+        for i in ('box', 'plugs') if id in ('box', 'plugs') else (id,):
+            if i not in P()['found']:
+                P()['found'][i] = who.name
+                room.dirty = True
+        api.net.send('page', page(id), to=who)
         return True
+
+    # ----- what things are (N) -----
+    @api.net.on('about')
+    def about(data, player):
+        try:
+            at = tuple(int((data or {})[c]) for c in 'xyz')
+        except (KeyError, TypeError, ValueError):
+            return
+        if sum((a - b) ** 2 for a, b in zip(at, player.pos)) > 150:
+            return
+        name = room.world.block_name(*at)
+        v = room.world.conduits.get(at)
+        plug = next((n for n, _ in v['p'].values() if n in PLUGS), '') if v else ''
+        m = max((b for b in MACHINES if name.startswith(b)), key=len, default=None)
+        of = lambda title, text: api.net.send(
+            'page', {'of': '', 'title': title, 'text': text, 'id': '', 'pictures': pictures(text)}, to=player
+        )
+        if m:
+            of(*MACHINES[m])
+        elif plug and data.get('glass'):  # (N says it in a line of its own)
+            _, where, what = PLUGS[plug]
+            now = [f'- {l}' for l in (view.board.describe(at) or [])[2:]]
+            of(f'Plug point {plug}', '\n'.join([f'{what}.'.replace('..', '.'), '', f'**Where it comes out:** {where}', '', *now]))
+        elif data.get('glass'):
+            display = room.world.reg.blocks[room.world.get_block(*at)].display
+            lines = [] if v else [l for l in view.board.describe(at) or [] if not l.startswith(('Inputs,', 'Outputs,'))]
+            text = f'{display}, with a cable running inside it' if v else ' · '.join(lines[:3]) or display
+            api.net.send('what', {'text': text}, to=player)
+
+    def purposes(before):
+        """What a plug point is for goes under its name, wherever the game says what it is."""
+
+        def about_plug(pos, lines):
+            lines = before(pos, lines) if before else lines
+            v = room.world.conduits.get(tuple(pos))
+            name = next((n for n, _ in v['p'].values() if n), '') if v else ''
+            return [lines[0], f'{PLUGS[name][2]} ({PLUGS[name][1].rstrip(".")})', *lines[1:]] if lines and name in PLUGS else lines
+
+        return about_plug
 
     # ----- the cases -----
     jammed = {}  # case -> the tick it can be tried again
@@ -371,8 +508,9 @@ def setup_clues(api):
 
     @api.net.on('page?')
     def turn_to(data, player):
-        if (data or {}).get('id') in P()['found']:
-            api.net.send('page', page(data['id']), to=player)
+        id = (data or {}).get('id')
+        if id == 'basics' or id in P()['found']:
+            api.net.send('page', basics() if id == 'basics' else page(id), to=player)
 
     @api.net.on('lab')
     def pick(data, player):
@@ -398,9 +536,13 @@ def setup_clues(api):
     # ----- who comes in, and what goes on -----
     def hand_all():
         """Outside a course nobody gives out the books: each comes when the lab before it is done."""
+        p = P()
+        for q in room.players.values():
+            if given() and 'glass' not in p['got'].setdefault(q.key, []):
+                p['got'][q.key].append('glass')
+                room.books.hand(q, 'csc258:glass', 1)
         if room.books.course:
             return
-        p = P()
         for q in room.players.values():
             got = p['got'].setdefault(q.key, [])
             for n in given():
@@ -411,12 +553,14 @@ def setup_clues(api):
     if room.story != STORY:
         blocks(api, use_note, use_case)
         return
-    room.terse = True  # the computer and the Fabricator leave more to find out
+    room.terse = True  # the computer says what there is to ask it, and leaves the asking to them
     blocks(api, use_note, use_case)
 
     @api.on('world_start')
     def begin():
         P()
+        board = view.board
+        board.about = purposes(board.about)
         set_out()
 
     @api.on('player_join')
@@ -442,6 +586,7 @@ def setup_clues(api):
         have, p = given(), P()
         if have != out['labs']:
             set_out()
+            hand_all()
         for g in GOALS:
             if g['lab'] not in have or g['id'] in p['done'] or not all(a in p['done'] for a in g['after']):
                 continue

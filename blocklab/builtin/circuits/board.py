@@ -334,13 +334,15 @@ def build(blocks, cat, params, chips, chip_at, mode='world', conduits=None):
         parts.append(part)
     wire_net = {pos: net(node) for pos, node in wire_node.items()}
     cross_net = {at: net(node) for at, node in cross_node.items()}
+    # (first, since a cable with nothing on it gets its number only here, and the count has to take it in)
+    conduit_net = {pos: net(node) for pos, node in conduit_node.items()}
     return {
         'nets': len(net_of_root),
         'parts': parts,
         'comps': comps,
         'wire_net': wire_net,
         'cross_net': cross_net,
-        'conduit_net': {pos: net(node) for pos, node in conduit_node.items()},
+        'conduit_net': conduit_net,
         'problems': problems,
         'pins': {*port_at, *((p, d) for p, d in end_at if p not in blocks)},
     }

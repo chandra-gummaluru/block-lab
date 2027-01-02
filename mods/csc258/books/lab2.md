@@ -8,7 +8,30 @@ There's rain now and then, and a whole lake at the door. There are tanks, pipes,
 
 **Build something that keeps both tanks filled by itself, never wastes rain, and never pumps dirty water. And while you're down there, stop the generator from burning coal it doesn't need to.**
 
-Everything you need is in the cellar and the pump room beside it, by the chip tester in the house, and by the rain barrel at the front door.
+Everything you need is in the cellar and the pump room beside it. The chip tester is upstairs, by the computer.
+
+## What you need to do
+
+### Make the parts
+
+There's too much here for one big tangle of gates. The drawings on the cellar walls split it into small parts, each of them a chip. Build one on the cellar floor, make it a chip, test it upstairs, and take it down to make room for the next. Later ones are made out of earlier ones.
+
+What you've all agreed on, such as who gets water first, is on the wall of the pump room.
+
+### Put in the controller
+
+Only the last two go on the walls for good: `waterctl`, and `powerctl` for the generator.
+
+The sensors come in through the plug points on the wall by the generator, and the pump and the valves are on the wall across from it. Both are in the order of the chips' pins, so every wire can be a straight line:
+
+- Stand with your back to the sensors. The chips go in the middle of the room and run to your right.
+- `waterctl` is 7 blocks long and starts in line with `clg4` and `low1`.
+- `powerctl` goes right after it, in line with `bat1` and `brk1`. Power passes from one to the other.
+- That's 15 lines of 4 wires, and 5 pieces of power cable from the outlet.
+
+### Hang up the warning light
+
+Beside the house tank is a plug point for a light, the other end of `low1`.
 
 ## Demo Checklist
 

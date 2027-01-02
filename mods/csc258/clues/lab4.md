@@ -5,29 +5,6 @@ The heaters take a while to warm anything up.
 
 If it ever goes below zero in here, we want a light outside by the door (`frs2`), so somebody comes to cover the plants.
 
-=== stove | Machine labels | Heating stove
-**HEATING STOVE**
-
-`fur1`: 1 lights it. It warms the house.
-
-Light it whenever it's colder in here than the dial on `set1` says.
-
-*Dial: 0 to 15 notches, 4 bits.*
-
-=== greenhouse-heater | Machine labels | Greenhouse heater
-**GREENHOUSE HEATER**
-
-`htr2`: 1 turns it on.
-
-The dial for how warm it should be goes on the wall, on `set2`: 0 to 15 notches, 4 bits. The one on the other side of the water, `dft2`, is for the drift.
-
-=== vents | Machine labels | Roof vents
-**ROOF VENTS**
-
-`vnt2`: 1 opens them.
-
-They let in the air from outside. If that's as warm as it is in here, or warmer, they don't help. Keep them shut.
-
 === drift | Crew notebook | Leaving it alone
 If the heater goes on every time it's one notch too cold, it never rests. So there's a dial for how far the greenhouse may drift from its setting, up or down, before anything happens: 0 to 3 notches, 2 bits. (R sets how far a dial goes.)
 
@@ -52,8 +29,3 @@ How far apart can a reading and a setting be? Work that out before you trust the
 
 - `addsub`: `a + b` when `sub` is 0, and `a − b` when it's 1. `zero`: the result is 0. `neg`: its top bit. `ovf`: it overflowed, as two's complement.
 - `heatctl` is `househeat` and `greenheat` side by side.
-
-=== heat-control | Drawings: heating | Sheet 3: where it goes
-Stand with your back to the inputs. `heatctl` goes in the middle of the terrace, 6 blocks long, with its first pin in line with `dft2` and `frs2`. Print 56 wires, and 6 pieces of power cable from the outlet.
-
-The outlet has power only once there's cable over the ground to the one in the stone post, from the outlet by the front door of the house. That's about 30 pieces.

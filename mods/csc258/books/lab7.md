@@ -6,7 +6,27 @@ Before the cold came, you built a small robot out of parts from the plane, and l
 
 **Write the program that lets you see what the robot sees, and drive it from a warm chair.**
 
-Somebody has to go down to it once. Follow the cave from its mouth, past the greenhouse, all the way to the bottom, and read what's there. Take torches, food and warm clothes. The rest is in the house, by the computer, on the back wall and in the loft.
+## What you need to do
+
+### Find the robot
+
+Somebody has to go down to it once. Follow the cave from its mouth, past the greenhouse, all the way to the bottom. Take torches, food and warm clothes. Two things down there you'll want to know: the address the robot listens on, and what's on the notes beside it, which is how it talks.
+
+### Put up the radio
+
+The computer needs a radio of its own. It goes on the free socket of the bus beside the computer. Then tell it the robot's address. `help` on the computer says how, and you can send the robot an order by hand to see that it listens.
+
+### Write the program
+
+Programs go on a disk in the drive. The page on the back wall splits the work into subroutines. Write and test them one at a time: the drive has a test for each.
+
+On the computer, `help programs`, `help screen` and `help calls` say how a program talks to the devices and what a subroutine has to leave alone.
+
+The last part, `main`, does two jobs at once: it draws the pictures as they come in, and passes on the keys you press. If it ever stops to wait for one, it misses the other.
+
+### Drive
+
+`w`, `s`, `a` and `d` drive, and the space bar digs. Bring home some coal.
 
 ## Demo Checklist
 

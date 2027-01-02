@@ -387,17 +387,19 @@ test benches run from the computer, on the program on the disk.
 ## Labs to work out
 
 *Wired to Survive* comes in two versions, both in `sites`. In `wired-to-survive-hut` each lab has a book that explains everything. In
-`wired-to-survive-clues` the book is one page that says what's wrong, and how to put it right has to be found:
+`wired-to-survive-clues` the book is a few pages: the story, then what goes where. How to build it has to be worked out. They should have done the tutorial first.
 
-- **Goals** at the side of the screen say what should happen, not how. They tick off when the game sees it working. The next ones show as the first are done. L hides them.
-- **Notes and labels** hang near what they're about. A click reads one, and it goes into a notebook the whole group shares (J). Each lab's come out with its book, so there's never more to read than the lab needs.
+- **Goals** at the side of the screen say what should happen, and what's still missing ("There's no light on the roof deck yet."). They tick off when the game sees it working. The next ones show as the first are done. L hides them.
+- **A magnifying glass**, which everybody gets, says what a thing is when it's clicked with it: what a machine does, or what a plug point is for and where it comes out. N does the same for what they're looking at.
+- **The breaker box** in the cellar lists every plug point of the labs they've had, and so does the sheet beside it.
+- **The computer's** `help` lists its commands, and `help -# 1` explains device 1.
+- **Notes** hang near what they're about. The notebook the whole group shares (J) keeps the ones they've read, along with the story so far and what each lab is about.
 - **A locked case** in each lab opens to something the lab has them work out, such as the output column of a truth table. It holds ready-made parts, which they can also print, so nobody is stuck without it. A wrong try jams it for a minute.
-- The computer and the Fabricator explain less: `help` doesn't say how to print, and the Fabricator's replies are only bits.
 
 Use it like the other one: as a world's template. Labs are given out the same way (`/give everyone lab 2`, or on the Schedule), and giving one out opens its goals, notes and case. What staff find and open in the
 template isn't copied to the groups.
 
 For staff, in any copy: `/clues list` shows the goals, `/clues done ID` ticks one off, `/clues open 3` opens a lab without giving out its book (for trying it alone), and `/clues reset` starts the labs over (what was built stays).
 
-To change what it says: the notes are in `mods/csc258/clues/lab1.md` to `lab7.md`, and the books in `mods/csc258/books`. Worlds that have started show the new text too. Where the notes hang, the codes and the goals are in
-`mods/csc258/labs.py`; after changing a place, run `python tools/build_clues.py` to build the world again.
+To change what it says: the notes are in `mods/csc258/clues/lab1.md` to `lab7.md`, what things say about themselves is in `machines.md` and `plugs.md` beside them, the computer's in `computer.md` and the notebook's first page in `story.md`, and the books in `mods/csc258/books`. Worlds that have started show the new text too. Where the notes hang, the codes and the goals are in
+`mods/csc258/labs.py`; worlds that have started hang their notes again by themselves. Run `python tools/build_clues.py` to build the world for new ones.

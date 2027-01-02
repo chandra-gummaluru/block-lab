@@ -1,5 +1,5 @@
-// The labs as something to work out (clues.py): the goals at the side of the screen, notes to read, the notebook
-// (J) with everything the group has found, and the locks on the cases.
+// The labs as something to work out (clues.py): the goals at the side of the screen, what things are (N), notes to read, the
+// notebook (J) with what there is to answer and the notes they've read, and the locks on the cases.
 import { chapterView } from '../../js/books.js';
 
 const CSS = `
@@ -18,7 +18,7 @@ const CSS = `
 .clPaper figure{margin:0 0 12px}.clPaper img{max-width:100%;image-rendering:pixelated}.clPaper figcaption{font-size:18px;opacity:.7}.clPaper i{opacity:.85}.clPaper p,.clPaper li,.clPaper td,.clPaper th,.clPaper b,.clPaper i,.clPaper div,.clPaper h2,.clPaper figcaption{font-family:inherit}
 .clList{max-width:640px;margin:0 auto}.clList>div{margin:0 0 16px;padding:12px 14px;background:rgba(0,0,0,.2);line-height:1.35}.clList .ok{opacity:.6}.clList .ok::before{content:"✓ "}.clList small{display:block;opacity:.8;margin-top:3px}
 .clList form{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:end;margin-top:10px}.clList label{display:block}.clList label span{display:block;margin-bottom:3px}.clList input{width:110px}.clList select{min-width:64px;font:inherit;padding:6px 8px;background:#1b1d23;color:inherit;border:0;box-shadow:0 0 0 2px #0c0b10}.clList .no{flex-basis:100%;color:#ffb3a1;margin:0}
-.modWindow.clCase{width:min(560px,92vw);height:auto}.clLock{text-align:center;padding:6px 0}.clLock .modButtons{justify-content:center}.clLock .card{max-width:420px;margin:0 auto 16px;padding:12px 16px;background:#efe4c4;color:#33261a;font:21px/1.25 VT323,ui-monospace,monospace;text-shadow:none;text-align:left}
+.modWindow.clCase{width:min(560px,92vw);height:auto}.modWindow.clSheet{width:min(720px,94vw);height:auto;max-height:90vh}.clSheet .modPanelBody{padding:20px;overflow-y:auto}.clLock{text-align:center;padding:6px 0}.clLock .modButtons{justify-content:center}.clLock .card{max-width:420px;margin:0 auto 16px;padding:12px 16px;background:#efe4c4;color:#33261a;font:21px/1.25 VT323,ui-monospace,monospace;text-shadow:none;text-align:left}
 .clKeys{display:flex;justify-content:center;gap:8px;margin:0 0 16px}.clKeys .gap{width:14px}
 .clKeys button{width:42px;height:74px;padding:0;position:relative;min-height:0;font-size:20px;background:#2b2f36}.clKeys button::after{content:"";position:absolute;left:9px;right:9px;height:26px;bottom:7px;background:#9aa3ad;box-shadow:inset 0 -5px 0 rgba(0,0,0,.3)}.clKeys button[aria-pressed=true]::after{bottom:auto;top:7px;background:#e8c14a}
 .clKeys input{width:42px;text-align:center;font-size:24px;padding:8px 0}
@@ -59,7 +59,7 @@ export default function setup(api) {
         )
         .join('') +
       (open.length ? '' : '<p class="key">Everything is done.</p>') +
-      '<p class="key">J: notebook. L: hide this.</p>';
+      '<p class="key">N: what you\'re looking at. J: notebook. L: hide this.</p>';
     panel.show();
   }
   api.net.on('goals', d => {
@@ -76,7 +76,7 @@ export default function setup(api) {
   // ----- paper -----
   const paper = d => {
     const v = chapterView(`# \n${d.text}`, d.pictures || {});
-    return `<article class="clPaper ${d.of.endsWith('labels') ? 'tag' : ''}"><div class="of">${esc(d.of)}</div><h2>${esc(d.title)}</h2>${v.html}</article>`;
+    return `<article class="clPaper ${d.id ? '' : 'tag'}">${d.of ? `<div class="of">${esc(d.of)}</div>` : ''}<h2>${esc(d.title)}</h2>${v.html}</article>`;
   };
 
   // ----- the notebook: what there is to do, and every page they've found -----
@@ -106,18 +106,18 @@ export default function setup(api) {
     const el = book.win.el.querySelector('.clSide');
     const b = (attr, text, on) => `<button ${attr} aria-current="${on}">${esc(text)}</button>`;
     el.innerHTML =
+      b('data-page="basics"', 'Where you are', book.at === 'basics') +
       b('data-goals="1"', 'What to do', book.at === null) +
       (d.labs.length > 1
         ? `<h4>Labs</h4>${d.labs.map(n => b(`data-lab="${n}"`, `Lab ${n}`, n === d.lab)).join('')}`
         : '') +
       d.book
         .map(
-          s =>
-            `<h4>${esc(s.of)} (${s.pages.length} of ${s.all})</h4>` +
-            s.pages.map(p => b(`data-page="${p.id}"`, p.title, p.id === book.at)).join(''),
+          l =>
+            `<h4>Notes you've read${d.labs.length > 1 ? `, Lab ${l.lab}` : ''}</h4>` +
+            l.notes.map(p => b(`data-page="${p.id}"`, p.title, p.id === book.at)).join(''),
         )
-        .join('') +
-      (d.book.length ? '' : '<h4>No pages yet. Click a note or a label to read it, and it goes in here.</h4>');
+        .join('');
   }
   const main = () => book.win.el.querySelector('.clMain');
   function goals(d) {
@@ -153,14 +153,28 @@ export default function setup(api) {
     const busy = main().querySelector('input:focus,select:focus');
     if (book.at === null && !busy) goals(d);
   });
+  // a note, or what something is: on its own, unless they turned to it in the notebook
+  let sheet = null;
   api.net.on('page', d => {
-    if (d.new) api.toast('This page is now in your notebook (J).', 3500);
-    if (!book?.win.open) openBook(d.id);
-    book.at = d.id;
-    main().innerHTML = paper(d);
-    main().scrollTop = 0;
-    api.net.send('notebook?');
+    if (book?.win.open) {
+      book.at = d.id;
+      main().innerHTML = paper(d);
+      main().scrollTop = 0;
+      return api.net.send('notebook?');
+    }
+    if (sheet?.open) sheet.close();
+    sheet = api.window(d.of || d.title, 'clSheet');
+    sheet.el.innerHTML = paper(d);
+    sheet.el.closest('.modWindow').addEventListener('keydown', e => e.code === 'KeyN' && sheet.close());
   });
+  // the magnifying glass: what you click, whatever it is
+  api.onBlock(({ x, y, z, item }) => {
+    if (item !== 'csc258:glass') return false;
+    api.net.send('about', { x, y, z, glass: true });
+    return true;
+  });
+  api.net.on('what', d => api.toast(d.text, 4000));
+  api.onName(t => api.net.send('about', { x: t.x, y: t.y, z: t.z }));
   api.net.on('answered', d => {
     const f = book?.win.open && main().querySelector(`form[data-goal="${d.id}"]`);
     if (f && d.ok) document.activeElement?.blur();
