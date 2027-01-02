@@ -1,13 +1,15 @@
-=== morse | Crew notebook | SOS
+# Beacon manual | #573a52
+
+=== 5 | SOS
 I've seen lights up there twice now, both times in the middle of the night. They're much too high to see us, unless the beacon calls.
 
 SOS in Morse code: three short, three long, three short.
 
 Nobody can sit at that switch every night. It has to call by itself: only when it's dark, and only while the switch in the house is on. When the switch is turned on again it should start from the beginning, because half an SOS is no use to anybody.
 
-The switch is wired straight to the light now. Once the circuit is up at the lookout, the switch should only reach `swt1`, and the light should only hear from `bcn3`.
+The switch is wired straight to the light now. Once the circuit is up here at the lookout, the switch should only reach `swt1`, and the light should only hear from `bcn3`.
 
-=== timing | Drawings: beacon | Sheet 1: timing
+=== 5 | Timing
 Everything is counted in *units*.
 
 | | Units |
@@ -21,7 +23,7 @@ The whole call is 40 units long, and starts at unit 0 with a flash. Whatever is 
 
 One unit is 4 ticks of the clock.
 
-=== ring | Drawings: beacon | Sheet 2: the ring
+=== 5 | The ring
 A shift register passes its bits along one place at a time. Join its end to its beginning, and the pattern goes round and round.
 
 Five of 8 bits make 40. Number them 1 to 5 from the front. The `in` of each comes from the `out` of the one after it, and the last one's comes from the first.
@@ -30,7 +32,7 @@ Unit 0 has to be at the front when it starts: bit 7 of number 1. So number 1 hol
 
 *What to load in each of them? Write the whole pattern out in 1s and 0s, and cut it in five.*
 
-=== sos-parts | Drawings: beacon | Sheet 3: the parts
+=== 5 | The parts
 | Chip | In | Out |
 |---|---|---|
 | `reg8` | `d` (8), `load`, `clk` | `q` (8) |

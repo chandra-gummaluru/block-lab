@@ -1,15 +1,17 @@
 """The labs as something to work out: each book says only what's wrong, and what's needed to put it right is in the world.
 
 The things in the house explain themselves. N says what a machine is and how it behaves, or what a plug point on a wall is for; the
-breaker box in the cellar has a list of all the plug points; and the computer's help says what its devices understand. Notes
-hang only where somebody would have left one: drawings where something is to be built, and what the group has agreed on. Any that
-somebody has read can be read again with J. A locked case opens to what the lab has them work out, and holds some of the parts it
-needs, which they can also print. The goals say what should happen, never how, and the game sees for itself when it does.
+breaker box in the cellar has a list of all the plug points; and the computer's help says what its devices understand. The rest is in
+a few manuals, each where it's used: one on power by the breaker, one on the computer over the computer, and one at each place where
+a controller is built, with its drawings. A chapter is there once they have its lab. A locked case opens to what the lab has them work
+out, and holds some of the parts it needs, which they can also print. The goals say what should happen, never how, and the game sees
+for itself when it does.
 
-Only in worlds whose story is STORY. The words are in clues/: lab1.md to lab7.md are the notes, one after another under lines
-'=== id | what it's a page of | its title'; machines.md is what N says, under '=== block | its name'; plugs.md is the breaker box's list;
-computer.md is what help says about programs. Where the notes hang, what opens the cases and the goals are in labs.py.
-tools/build_clues.py puts them all in the hut. A world that was made before the notes last changed puts itself right when it opens.
+Only in worlds whose story is STORY. The words are in clues/: manuals/*.md, each with '# its title | its colour' and then its chapters
+under '=== lab | title', where '@block' stands for what machines.md says of that block;
+machines.md is what N says, under '=== block | its name'; plugs.md is the breaker box's list; computer.md is what help says about
+programs. Where the manuals hang, what opens the cases and the goals are in labs.py. tools/build_clues.py puts them all in the hut. A
+world that was made before they last changed puts itself right when it opens.
 """
 
 import json
@@ -26,17 +28,16 @@ JAM = 60  # seconds a case is stuck for after a wrong try
 BOOK = 'book.csc258:labs.lab{}'
 
 
-def read_notes():
-    """{id: {'lab', 'of', 'title', 'text'}}, in order."""
+def read_manuals():
+    """{id: {'title', 'colour', 'chapters': [(lab, title, text)]}}, in the order of their first labs."""
+    machines = {block: (name, text) for (block, name), text in sections('machines.md')}
+    fill = lambda m: '### {}\n\n{}\n'.format(*machines[m[1]])
     out = {}
-    for f in sorted((HERE / 'clues').glob('lab*.md')):
-        lab = int(re.search(r'\d+', f.stem).group())
-        for part in re.split(r'^=== ', f.read_text(encoding='utf-8'), flags=re.M)[1:]:
-            head, text = part.split('\n', 1)
-            id, of, title = (s.strip() for s in head.split('|'))
-            assert id not in out, id
-            out[id] = {'lab': lab, 'of': of, 'title': title, 'text': text.strip()}
-    return out
+    for f in (HERE / 'clues' / 'manuals').glob('*.md'):
+        title, colour = (s.strip() for s in f.read_text(encoding='utf-8').split('\n', 1)[0].lstrip('# ').split('|'))
+        chapters = [(int(lab), name, re.sub(r'^@(\S+)$', fill, text, flags=re.M)) for (lab, name), text in sections(f'manuals/{f.name}')]
+        out[f.stem] = {'title': title, 'colour': colour, 'chapters': chapters, 'lab': min(c[0] for c in chapters)}
+    return dict(sorted(out.items(), key=lambda m: (m[1]['lab'], m[0])))
 
 
 def sections(name):
@@ -155,6 +156,35 @@ def sheet(ink, edge='#a8966a', paper='#efe4c4', lines=(4, 6, 8, 10)):
     return g.tex({'p': paper, 'e': edge, 'i': ink})
 
 
+# what's on the cover of each manual, 8 x 8
+SIGNS = {
+    'power': ['....##..', '...##...', '..##....', '.######.', '....##..', '...##...', '..##....', '..#.....'],
+    'computer': ['########', '#......#', '#.##...#', '#......#', '########', '...##...', '.######.', '........'],
+    'workshop': ['.##..##.', '.#....#.', '.##..##.', '..####..', '...##...', '...##...', '...##...', '...##...'],
+    'water': ['...#....', '...##...', '..####..', '.######.', '.######.', '.######.', '..####..', '........'],
+    'weather': ['..###...', '..#.#...', '..#.#...', '..###...', '..###...', '.#####..', '.#####..', '..###...'],
+    'heating': ['...#....', '..##.#..', '..####..', '.######.', '.##.###.', '.#...##.', '..#.##..', '........'],
+    'beacon': ['#..##..#', '.#.##.#.', '..####..', '########', '########', '..####..', '.#.##.#.', '#..##..#'],
+    'fishing': ['........', '..###..#', '.#####.#', '########', '########', '.#####.#', '..###..#', '........'],
+    'robot': ['...##...', '.######.', '.#.##.#.', '.######.', '..####..', '########', '#.####.#', '..#..#..'],
+}
+
+
+def cover(colour, sign):
+    """The front of a manual: a frame, a spine down the left, and the sign."""
+    g = kit.Grid('c')
+    g.frame('e')
+    g.rect(1, 1, 2, 14, 'd')
+    g.rect(4, 2, 13, 11, 'p')
+    for y, row in enumerate(sign):
+        for x, on in enumerate(row):
+            if on == '#':
+                g.rect(5 + x, 3 + y, 5 + x, 3 + y, 'd')
+    g.rect(5, 13, 12, 13, 'p')
+    dark = '#' + ''.join(f'{int(int(colour[i : i + 2], 16) * 0.55):02x}' for i in (1, 3, 5))
+    return g.tex({'c': colour, 'e': dark, 'd': dark, 'p': '#efe4c4'})
+
+
 def blocks(api, use_note, use_case):
     page, tag = sheet('#6a5a3e'), sheet('#e9edf2', '#7d8794', '#3f4a58', (5, 8, 11))
     api.items.define(
@@ -189,6 +219,23 @@ def blocks(api, use_note, use_case):
     )  # fmt: skip
     api.blocks.define('note', display='Note (click to read it)', parts=[{'box': [3, 0, 2, 13, 1, 14], 'tex': 'page', 'fit': True}], **flat(page))
     api.blocks.define('label', display='Label (click to read it)', parts=[{'box': [3, 0, 4, 13, 1, 12], 'tex': 'page', 'fit': True}], **flat(tag))
+    for id, m in read_manuals().items():
+        api.blocks.define(
+            f'manual_{id}',
+            display=f'{m["title"]} (click to read it)',
+            shape='model',
+            mount=True,
+            facing=True,
+            solid=False,
+            hardness=0.3,
+            on_use=use_note,
+            texture={'top': '#efe4c4', 'side': '#e2d5b0', 'front': cover(m['colour'], SIGNS[id]), 'body': m['colour']},
+            parts=[
+                {'box': [2, 0, 1, 14, 1, 15], 'tex': 'body'},
+                {'box': [3, 1, 2, 14, 2, 14], 'tex': 'side'},
+                {'box': [2, 2, 1, 14, 3, 15], 'tex': 'front', 'fit': True},
+            ],
+        )
     g = kit.Grid('g')
     g.frame('d')
     g.rect(2, 2, 13, 13, 'l')
@@ -246,11 +293,10 @@ def blocks(api, use_note, use_case):
 def setup_clues(api):
     host = api._host
     room = host.room
-    NOTES, GOALS, CASES, PLUGS = read_notes(), labs.GOALS, labs.CASES, read_plugs()
+    NOTES, GOALS, CASES, PLUGS = read_manuals(), labs.GOALS, labs.CASES, read_plugs()
     MACHINES = {block: (name, text) for (block, name), text in sections('machines.md')}
     for id in ('box', 'plugs'):
-        NOTES[id] = {'lab': 1, 'of': 'Breaker box', 'title': 'What the plug points are for', 'text': ''}
-    STORY_SO_FAR = {int(n): (title, text) for (n, title), text in sections('story.md')}
+        NOTES[id] = {'lab': 1, 'of': 'Breaker box', 'title': 'What the plug points are for'}
     topics = {word: (about, text) for (word, about), text in sections('computer.md')}
     k_ = lambda *p: ','.join(map(str, p))
     unk = lambda k: tuple(int(v) for v in k.split(','))
@@ -264,7 +310,7 @@ def setup_clues(api):
             p['for'] = who or p['for']  # (a copy that goes on with a new team)
         elif not p or who:
             p = api.data['progress'] = {
-                'for': who, 'found': {}, 'done': {}, 'mem': {}, 'open': [], 'labs': [], 'got': {}, 'lab': 0
+                'for': who, 'done': {}, 'mem': {}, 'open': [], 'labs': [], 'got': {}, 'lab': 0
             }  # fmt: skip
             for at in api.data.get('cases', {}):
                 shut(unk(at))
@@ -288,7 +334,7 @@ def setup_clues(api):
     finished = lambda n: all(g['id'] in P()['done'] for g in GOALS if g['lab'] == n)
 
     def current():
-        """The lab on the screen: the one they picked, or the newest they have."""
+        """The lab on the screen: the newest they have, or the one staff opened."""
         have = given()
         return P()['lab'] if P()['lab'] in have else have[-1] if have else 0
 
@@ -314,15 +360,19 @@ def setup_clues(api):
                     'text': g['text'],
                     'done': g['id'] in done,
                     'note': '' if g['id'] in done else said.get(g['id'], ''),
-                    'ask': g['ask'] if g['id'] not in done else None,
                 }
                 for g in shown(n)
             ],
         }
 
     def page(id):
-        text = list_of_plugs() if id in ('box', 'plugs') else NOTES[id]['text']
-        return {**NOTES[id], 'id': id, 'text': text, 'pictures': pictures(text)}
+        """What somebody who clicks it reads: a manual with the chapters of the labs they have, or the list of plug points."""
+        m = NOTES[id]
+        if 'chapters' in m:
+            have = given()
+            text = '\n\n'.join([f'# {m["title"]}', *(f'## {title}\n\n{text}' for lab, title, text in m['chapters'] if lab in have)])
+            return {'id': id, 'manual': m['colour'], 'text': text, 'pictures': pictures(text)}
+        return {**m, 'id': id, 'text': list_of_plugs(), 'pictures': {}}
 
     def list_of_plugs():
         """What's written beside the breaker box: the plug points of the labs they have."""
@@ -338,24 +388,6 @@ def setup_clues(api):
                 'Power is separate: it comes from the outlets, and a green light on one means it has power.',
             ]
         )
-
-    def basics():
-        """The front of the notebook: where they are, and what each lab they've had is about."""
-        text = [STORY_SO_FAR[0][1], *(f'**Lab {n}, {STORY_SO_FAR[n][0]}.** {STORY_SO_FAR[n][1]}' for n in given())]
-        text += [
-            '| Key | |\n|---|---|\n| N | what the thing you\'re looking at is. Clicking it with the magnifying glass says the same. |\n'
-            '| I | what a wire or a part carries right now |\n| R | the settings of a part |\n| O | the time, the weather and your supplies |\n'
-            '| J | this notebook |'
-        ]
-        return {'of': '', 'title': 'Where you are', 'text': '\n\n'.join(text), 'id': 'basics', 'pictures': {}}
-
-    def notebook():
-        """The notes they've read, by lab."""
-        seen = {}
-        for id in NOTES:
-            if id in P()['found'] and id != 'box':
-                seen.setdefault(NOTES[id]['lab'], []).append({'id': id, 'title': f'{NOTES[id]["of"]}: {NOTES[id]["title"]}'})
-        return [{'lab': lab, 'notes': notes} for lab, notes in sorted(seen.items())]
 
     def tell(to=None):
         api.net.send('goals', list_of(), to=to)
@@ -380,17 +412,43 @@ def setup_clues(api):
             w.locks.pop(at, None)
             w.set_block(*at, 0, 0)
 
+    def place(id, have):
+        """Where a manual hangs: in its own place or, if somebody has built there, on the nearest free bit of the same wall."""
+        _, at, side = labs.PLACES[id]
+        w = room.world
+        w.chunk(at[0] >> 4, at[2] >> 4)
+
+        def block(p):
+            return w.reg.blocks[w.get_block(*p)]
+
+        free = lambda p: block(p).id == 0 or block(p).cross or block(p).name.startswith('csc258:')
+        if NOTES[id]['lab'] not in have or free(at):
+            return at
+        was = next((unk(k) for k, i in api.data['notes'].items() if i == id), at)
+        if was != at and block(was).name.startswith('csc258:'):
+            return was
+        dx, dz = {1: (0, -1), 2: (1, 0), 3: (0, 1), 4: (-1, 0)}[side]  # towards the wall
+        taken = {labs.PLACES[i][1] for i in NOTES} | {unk(k) for t in ('notes', 'cases') for k in api.data[t]}
+        for a, up in sorted(((a, up) for a in range(-3, 4) for up in range(-1, 2)), key=lambda s: abs(s[0]) + abs(s[1])):
+            p = (at[0] + a * dz, at[1] + up, at[2] + a * dx)
+            behind = (p[0] + dx, p[1], p[2] + dz)
+            if p not in taken and block(p).id == 0 and block(behind).solid and behind not in w.conduits:
+                return p
+        return at
+
     def set_out():
-        """The notes and the case of a lab are there once they have that lab, so that there's no more to read than they need."""
+        """The manual and the case of a lab are there once they have that lab, so that there's no more to read than they need."""
         have, w, B = given(), room.world, room.registry.B
         if 'notes' not in api.data:  # not a world that was built for them
             return
-        # where they hang now: a world made before that changed has some in other places
-        now = {k_(*labs.PLACES[id][1]): id for id in NOTES}
+        # where they hang now: a world made before that changed has others, in other places
+        now = {k_(*place(id, have)): id for id in NOTES}
         for k, id in api.data['notes'].items():
             if now.get(k) != id:
                 clear(unk(k))
         api.data['notes'] = now
+        if have != out['labs'] and (out['labs'] is not None or room.group is not None):
+            P()['lab'] = 0  # a new one: that's what's on the screen
         for table in ('notes', 'cases'):
             for k, id in api.data[table].items():
                 at = unk(k)
@@ -408,14 +466,12 @@ def setup_clues(api):
                     w.locks.pop(at, None)
                     w.set_block(*at, B[f'csc258:{name}'], meta)
                     room.locks.put([at], True)
-                elif table == 'notes':  # somebody has built there: it's with the ones they've read
-                    P()['found'].setdefault(id, '')
         room.topics = topics if 7 in have else {}
         out['labs'] = have
 
-    out = {'labs': None}  # the labs whose notes are out
+    out = {'labs': None}  # the labs whose manuals are out
 
-    # ----- the notes -----
+    # ----- the manuals -----
     def use_note(x, y, z, w):
         who, id = api.actor(), api.data.get('notes', {}).get(k_(x, y, z))
         if who is None:
@@ -423,10 +479,6 @@ def setup_clues(api):
         if room.story != STORY or id not in NOTES:
             api.chat('There\'s nothing written on it.', to=who)
             return True
-        for i in ('box', 'plugs') if id in ('box', 'plugs') else (id,):
-            if i not in P()['found']:
-                P()['found'][i] = who.name
-                room.dirty = True
         api.net.send('page', page(id), to=who)
         return True
 
@@ -501,38 +553,6 @@ def setup_clues(api):
         api.sound('ding', *at)
         api.net.send('tried', {'ok': True}, to=player)
 
-    # ----- the notebook -----
-    @api.net.on('notebook?')
-    def open_book(data, player):
-        api.net.send('notebook', {**list_of(), 'book': notebook()}, to=player)
-
-    @api.net.on('page?')
-    def turn_to(data, player):
-        id = (data or {}).get('id')
-        if id == 'basics' or id in P()['found']:
-            api.net.send('page', basics() if id == 'basics' else page(id), to=player)
-
-    @api.net.on('lab')
-    def pick(data, player):
-        if (data or {}).get('lab') in given():
-            P()['lab'] = data['lab']
-            tell()
-            open_book(None, player)
-
-    @api.net.on('answer')
-    def answered(data, player):
-        data = data or {}
-        g = next((g for g in shown(current()) if g['id'] == data.get('id') and g['ask'] and g['id'] not in P()['done']), None)
-        if not g:
-            return
-        says = data.get('values') if isinstance(data.get('values'), dict) else {}
-        ok = all(str(says.get(f['name'], '')).strip() == f['is'] for f in g['answers'])
-        if ok:
-            finish(g, player.name)
-        api.net.send('answered', {'id': g['id'], 'ok': ok}, to=player)
-        if ok:
-            open_book(None, player)
-
     # ----- who comes in, and what goes on -----
     def hand_all():
         """Outside a course nobody gives out the books: each comes when the lab before it is done."""
@@ -592,8 +612,6 @@ def setup_clues(api):
                 continue
             if g['id'] not in said:
                 said[g['id']] = ''
-            if g['ask']:
-                continue
             ok = g['check'](view, p['mem'].setdefault(g['id'], {}), p)
             if isinstance(ok, str):  # not yet, and how far it is
                 said[g['id']] = ok
@@ -613,10 +631,11 @@ def setup_clues(api):
             P()
             set_out()
             tell()
-            return 'The labs start over: no pages found, no goals done, and the cases are locked.'
+            return 'The labs start over: no goals done, and the cases are locked.'
         if args[:1] == ['open'] and len(args) == 2 and args[1].isdigit() and int(args[1]) in labs.LABS:
             n = int(args[1])
             P()['labs'] = sorted({*P()['labs'], n})
+            set_out()
             P()['lab'] = n
             hand_all()
             tell()

@@ -39,7 +39,7 @@ Put a device on top of a free socket and it's plugged in.
 === circuits:tester | Chip tester
 Checks whether a chip does what it should. Right-click it with the chip in your hand, and start the test from the computer.
 
-The chip's pins have to have the names on its drawing.
+The chip's pins need the names that the manual gives them.
 
 === outpost:disk_drive | Disk drive
 Holds one disk, and a disk holds one program. Right-click it with a disk in your hand. The rest is done from the computer.

@@ -26,44 +26,23 @@ ENDS = {
     7: 'The robot is digging, and you never have to go out in the cold for coal again. All that\'s left is to wait for a plane.',
 }
 
-# ----- where the notes hang: the block the paper is in, and what it's on: N, E, S or W, the wall on that side -----
+# ----- where the manuals hang: the block the manual is in, and what it's on: N, E, S or W, the wall on that side -----
 N, E, S, W = 1, 2, 3, 4
 PLACES = {
-    # Lab 1: the cellar, the house, the loft
-    # (the breaker box, over the breaker, and the list beside it)
+    # the cellar: the breaker box, over the breaker, the list beside it, and the manual beside that
     'box': ('breaker_box', (6, 51, -28), N),
     'plugs': ('note', (7, 51, -28), N),
-    'light-rule': ('note', (3, 62, -21), E),
-    'materials': ('note', (8, 51, -26), E),
-    # Lab 2: the cellar and the pump room, the shore
-    'water-first': ('note', (-14, 51, -25), W),
-    'water-parts': ('note', (-3, 51, -28), N),
-    'water-control': ('note', (-3, 51, -20), S),
-    'coal-saving': ('note', (-5, 51, -20), S),
-    # Lab 3: the back wall of the house, the weather station
-    'digits': ('note', (5, 60, -57), N),
-    'readings': ('note', (3, 60, -31), N),
-    'wide': ('note', (3, 60, -57), N),
-    'station-parts': ('note', (1, 60, -57), N),
-    # Lab 4: the greenhouse and the terrace
-    'heat': ('note', (18, 61, -24), E),
-    'drift': ('note', (12, 61, -20), W),
-    'overflow': ('note', (28, 62, -33), N),
-    'heat-parts': ('note', (30, 62, -33), N),
-    # Lab 5: the loft, the lookout
-    'morse': ('note', (-1, 64, -23), W),
-    'timing': ('note', (-19, 64, -53), N),
-    'ring': ('note', (-22, 63, -53), N),
-    'sos-parts': ('note', (-20, 64, -53), N),
-    # Lab 6: the yard
-    'by-hand': ('note', (-24, 57, -23), N),
-    'states': ('note', (-26, 57, -23), N),
-    'counting': ('note', (-25, 57, -23), N),
-    'fish-parts': ('note', (-19, 58, -23), N),
-    # Lab 7: by the computer, and down by the robot
-    'robot-orders': ('note', (16, 5, -15), E),
-    'camera': ('note', (13, 5, -18), N),
-    'robot-parts': ('note', (0, 60, -31), N),
+    'power': ('manual_power', (8, 51, -28), N),
+    # over the computer, on the shelf with the disks, and next to it
+    'computer': ('manual_computer', (4, 61, -25), E),
+    'workshop': ('manual_workshop', (4, 61, -26), E),
+    # where each of the others is built
+    'water': ('manual_water', (-3, 51, -28), N),
+    'weather': ('manual_weather', (1, 60, -57), N),
+    'heating': ('manual_heating', (30, 62, -33), N),
+    'beacon': ('manual_beacon', (-22, 63, -53), N),
+    'fishing': ('manual_fishing', (-25, 57, -23), N),
+    'robot': ('manual_robot', (16, 5, -15), E),
 }
 CASE_AT = {  # where each case stands, and which way it faces (0 north, 1 east, 2 south, 3 west)
     1: ((-1, 58, -31), 2),
@@ -128,8 +107,8 @@ GOALS = []
 LAMPS = ('lamp', 'lamp_red', 'lamp_green', 'lamp_blue')
 
 
-def goal(lab, id, text, check=None, after=(), ask=None, answers=()):
-    GOALS.append({'lab': lab, 'id': id, 'text': text, 'check': check, 'after': list(after), 'ask': ask, 'answers': answers})
+def goal(lab, id, text, check, after=()):
+    GOALS.append({'lab': lab, 'id': id, 'text': text, 'check': check, 'after': list(after)})
 
 
 def opened(n):
@@ -214,19 +193,8 @@ def house_light(v, mem, p):
 goal(1, 'power', 'Nothing in the house works. Get the power on.', power_on)
 goal(1, 'quiet', 'Keep the house running with the generator cut off.', breaker_off, ['power'])
 goal(1, 'beacon', 'Get the plane\'s beacon light shining from the roof deck, and turn it on and off from inside the house.', beacon, ['power'])
-ONE = [['', '?'], ['0', '0'], ['1', '1']]
-goal(
-    1, 'sensor', 'Find out what the daylight sensor says.', None, ['power'],
-    [{'name': 'day', 'label': 'By day', 'type': 'select', 'options': ONE}, {'name': 'night', 'label': 'At night', 'type': 'select', 'options': ONE}],
-    [{'name': 'day', 'is': '1'}, {'name': 'night', 'is': '0'}],
-)  # fmt: skip
 goal(1, 'case1', 'There\'s a locked case by the back wall. See what\'s in it.', opened(1), ['power'])
-goal(1, 'light', 'Light the house, but only when its switch is on and it\'s dark.', house_light, ['sensor'])
-goal(
-    1, 'coal', 'Work out what the light costs in coal over 10 sols, with the generator always running and nothing else on.', None, ['light'],
-    [{'name': 'all', 'label': 'If it\'s never turned off', 'type': 'number'}, {'name': 'night', 'label': 'If it\'s on every night, and only at night', 'type': 'number'}],
-    [{'name': 'all', 'is': '15'}, {'name': 'night', 'is': '10'}],
-)  # fmt: skip
+goal(1, 'light', 'Light the house, but only when its switch is on and it\'s dark.', house_light, ['power'])
 
 
 # Lab 2
@@ -237,7 +205,7 @@ def water_runs(v, mem, p):
 
 
 goal(2, 'case2', 'There\'s a locked case in the pump room. See what\'s in it.', opened(2))
-goal(2, 'parts2', 'Make the parts on the drawings in the cellar.', tests('lab2_mux', 'lab2_demux', 'lab2_house', 'lab2_garden', 'lab2_sources', 'lab2_pump', 'lab2_valves'))
+goal(2, 'parts2', 'Make the parts in the water manual.', tests('lab2_mux', 'lab2_demux', 'lab2_house', 'lab2_garden', 'lab2_sources', 'lab2_pump', 'lab2_valves'))
 goal(2, 'whole2', 'Put them together into one controller.', tests('lab2_waterctl'), ['parts2'])
 goal(2, 'water', 'Make the tanks fill by themselves, from wherever there\'s water.', water_runs, ['whole2'])
 goal(2, 'low', 'Hang up a light that warns you when the house is about to run dry.', lambda v, mem, p: v.on('low1', *LAMPS, 'warning') and v.driven('low1'))
@@ -270,7 +238,7 @@ def station(v, mem, p):
 goal(3, 'power3', 'There\'s no power out at the weather station. Get some there.', powered((4, 59, -57)))
 goal(3, 'case3', 'There\'s a locked case at the weather station. See what\'s in it.', opened(3))
 goal(3, 'board', 'Something is missing from the back wall of the house: five plates, and nothing on them.', displays)
-goal(3, 'parts3', 'Make the parts on the drawing at the weather station.', tests('lab3_mux4', 'lab3_signmag', 'lab3_tensones', 'lab3_digit', 'lab3_label'))
+goal(3, 'parts3', 'Make the parts in the weather manual.', tests('lab3_mux4', 'lab3_signmag', 'lab3_tensones', 'lab3_digit', 'lab3_label'))
 goal(3, 'whole3', 'Put them together into one station.', tests('lab3_station'), ['parts3'])
 goal(3, 'weather', 'Read how cold it is outside, in the house and in the greenhouse, from your chair.', station, ['whole3', 'board'])
 
@@ -284,7 +252,7 @@ def dials(v, mem, p):
 goal(4, 'power4', 'There\'s no power on the terrace. Get some there.', powered((32, 61, -33)))
 goal(4, 'case4', 'There\'s a locked case on the terrace. See what\'s in it.', opened(4))
 goal(4, 'dials', 'Put up what you need to say how warm it should be, and to be warned of frost.', dials)
-goal(4, 'parts4', 'Make the parts on the drawing at the terrace.', tests('lab4_fulladder', 'lab4_adder5', 'lab4_addsub', 'lab4_house', 'lab4_greenhouse'))
+goal(4, 'parts4', 'Make the parts in the heating manual.', tests('lab4_fulladder', 'lab4_adder5', 'lab4_addsub', 'lab4_house', 'lab4_greenhouse'))
 goal(4, 'whole4', 'Put them together into one controller.', tests('lab4_heating'), ['parts4'])
 goal(4, 'heating', 'Make the house and the greenhouse keep themselves as warm as the dials say.', lambda v, mem, p: holds(v.follows('lab4_heating'), mem, 10), ['whole4', 'dials'])
 
@@ -315,7 +283,7 @@ def calling(v, mem, p):
 
 goal(5, 'power5', 'There\'s no power at the lookout. Get some there.', powered((-18, 62, -53)))
 goal(5, 'case5', 'There\'s a locked case at the lookout. See what\'s in it.', opened(5))
-goal(5, 'parts5', 'Make the parts on the drawing at the lookout.', tests('lab5_reg', 'lab5_counter', 'lab5_divider', 'lab5_shift', 'lab5_ring'))
+goal(5, 'parts5', 'Make the parts in the beacon manual.', tests('lab5_reg', 'lab5_counter', 'lab5_divider', 'lab5_shift', 'lab5_ring'))
 goal(5, 'whole5', 'Put them together into one signaller.', tests('lab5_sos'), ['parts5'])
 goal(5, 'apart', 'The switch in the house still works the beacon directly. It should only give the word.', apart)
 goal(5, 'sos', 'Make the beacon call for help all night, with nobody at the switch.', calling, ['whole5', 'apart'])
@@ -333,7 +301,7 @@ def caught(v, mem, p):
 goal(6, 'power6', 'There\'s no power in the yard. Get some there.', powered((-17, 56, -23)))
 goal(6, 'case6', 'There\'s a locked case in the yard. See what\'s in it.', opened(6))
 goal(6, 'baited', 'Get some bait into the bait box.', lambda v, mem, p: v.value('bai5') == 1)
-goal(6, 'parts6', 'Make the parts on the drawing in the yard.', tests('lab6_next', 'lab6_outputs', 'lab6_same'))
+goal(6, 'parts6', 'Make the parts in the fishing manual.', tests('lab6_next', 'lab6_outputs', 'lab6_same'))
 goal(6, 'whole6', 'Put them together into one controller.', tests('lab6_fisher'), ['parts6'])
 goal(6, 'fish', 'Catch a fish without touching the machine.', caught, ['whole6', 'baited'])
 
@@ -354,6 +322,6 @@ def digging(v, mem, p):
 
 goal(7, 'case7', 'There\'s one more locked case, up in the loft. See what\'s in it.', opened(7))
 goal(7, 'linked', 'There\'s a robot somewhere down in the cave. Get the computer talking to it.', linked)
-goal(7, 'parts7', 'Write the subroutines on the page on the back wall.', tests('lab7_colour', 'lab7_fill', 'lab7_draw', 'lab7_receive', 'lab7_keys', 'lab7_send'))
+goal(7, 'parts7', 'Write the subroutines in the computer manual.', tests('lab7_colour', 'lab7_fill', 'lab7_draw', 'lab7_receive', 'lab7_keys', 'lab7_send'))
 goal(7, 'whole7', 'Put them together into one program.', tests('lab7_robot'), ['parts7'])
 goal(7, 'dig', 'Dig some coal without leaving the house.', digging, ['whole7', 'linked'])

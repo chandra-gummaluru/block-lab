@@ -1,11 +1,13 @@
-=== by-hand | Crew notebook | The trial run
+# Fishing manual | #34503a
+
+=== 6 | The trial run
 Worked the machine by hand today, one lever at a time.
 
 Cast the line. Waited. The float dipped, but it came straight back up. Waited some more. It went under again, and this time it stayed down, so I reeled in. Halfway, the line caught on something and wouldn't come. Ran the cutter and lost the hook.
 
 I can't do this all winter. Nobody can.
 
-=== states | Machine labels | Fishing machine
+=== 6 | The states
 **FISHING MACHINE: ONE THING AT A TIME**
 
 | | | |
@@ -20,7 +22,7 @@ I can't do this all winter. Nobody can.
 
 Store and Cut take one tick each, and then it's Idle again.
 
-=== counting | Drawings: fishing | Sheet 1: counting ticks
+=== 6 | Counting ticks
 Several moves depend on how long the machine has been in its state. Call that `n`: 0 on the first tick in a state, 1 on the second, and so on. So on the 3rd tick, `n` is 2.
 
 One counter does for all of them, if it starts again whenever the state changes.
@@ -29,7 +31,7 @@ A register holds the state. From that and the inputs, one circuit works out the 
 
 *Draw the state diagram first: a circle for each state, and an arrow for every way out of it.*
 
-=== fish-parts | Drawings: fishing | Sheet 2: the parts
+=== 6 | The parts
 | Chip | In | Out |
 |---|---|---|
 | `nextstate` | `s` (3), `bai5`, `ful5`, `ice4`, `out5`, `lin5`, `flt5`, `fsh5`, `n` (4) | `next` (3) |
@@ -40,3 +42,17 @@ A register holds the state. From that and the inputs, one circuit works out the 
 - `same3`: 1 when `a` and `b` are the same.
 - `fisher`: a 3-bit register for the state, which starts at 0, a `counter4`, and the three above.
 - There is no state 7.
+
+=== 6 | The machines
+@outpost:arm
+@outpost:reel
+@outpost:chute
+@outpost:cutter
+
+=== 6 | Sensors
+@outpost:bait_box
+@outpost:fish_store
+@outpost:line_out
+@outpost:line_in
+@outpost:float_sensor
+@outpost:hook_sensor

@@ -17,7 +17,7 @@ What to do next is at the side of the screen. How is up to you.
 - Click anything with the magnifying glass, or look at it and press N, to see what it is.
 - Plug points are the plates where the cables in the walls begin and end. The breaker box in the cellar lists them all.
 - The computer has `help`.
-- Press J for your notebook. It keeps every note you've read.
+- There are manuals where you'd want them: one on power by the breaker, and one on the computer and one on the workshop over the computer. Each place where you build something later has its own.
 
 ## What you need to do
 
@@ -55,6 +55,6 @@ The Fabricator prints them from the schematics on the shelves over it. A mistake
 - [ ] the beacon light on the deck, turning on and off from a switch inside the house
 - [ ] the house running with the breaker off
 - [ ] the house light, on only when its switch is on and it's dark
-- [ ] how long your coal will last with the light on, and with it off
+- [ ] what the light would cost you in coal over 10 sols if it were never turned off, and if it were on only at night
 
 Everyone should be ready to explain what each gate does, and how you worked out which ones to use.

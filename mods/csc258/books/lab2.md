@@ -14,7 +14,7 @@ Everything you need is in the cellar and the pump room beside it. The chip teste
 
 ### Make the parts
 
-There's too much here for one big tangle of gates. The drawings on the cellar walls split it into small parts, each of them a chip. Build one on the cellar floor, make it a chip, test it upstairs, and take it down to make room for the next. Later ones are made out of earlier ones.
+There's too much here for one big tangle of gates. The water manual, on the cellar wall, splits it into small parts, each of them a chip. Build one on the cellar floor, make it a chip, test it upstairs, and take it down to make room for the next. Later ones are made out of earlier ones.
 
 What you've all agreed on, such as who gets water first, is on the wall of the pump room.
 
@@ -35,7 +35,7 @@ Beside the house tank is a plug point for a light, the other end of `low1`.
 
 ## Demo Checklist
 
-- [ ] every chip on the drawings passing its test
+- [ ] every chip in the manual passing its test
 - [ ] `waterctl` in the cellar, wired to every sensor, the pump, the valves and the warning light
 - [ ] the house tank filling from the barrel, and from the lake once the barrel is empty
 - [ ] the garden tank filling only once the house tank is OK, then the house to full, then the garden to full

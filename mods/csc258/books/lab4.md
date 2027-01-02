@@ -24,9 +24,9 @@ There's an outlet by the front door of the house and one in the stone post on th
 
 ### Make the parts
 
-The drawings on the terrace split the work into small chips. Build each one there, test it in the house, and take it down again. Every decision here is a comparison, so most of the work is one good subtractor.
+The heating manual, on the terrace, splits the work into small chips. Build each one there, test it in the house, and take it down again. Every decision here is a comparison, so most of the work is one good subtractor.
 
-The notes in the greenhouse say how it behaves and when you want it left alone.
+It also says how the greenhouse behaves, and when you want it left alone.
 
 ### Put in the controller
 
@@ -37,7 +37,7 @@ Only the last one, `heatctl`, stays.
 
 ## Demo Checklist
 
-- [ ] every chip on the drawing passing its test
+- [ ] every chip in the manual passing its test
 - [ ] `heatctl` wired to the three sensors, the three dials, the stove, the heater, the vents and the frost light
 - [ ] the stove lit when the house is colder than its dial, and off once it isn't
 - [ ] the greenhouse left alone while it's within its drift

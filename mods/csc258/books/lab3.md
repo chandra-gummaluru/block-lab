@@ -16,11 +16,11 @@ There's an outlet on the outside of the house's back wall, and one in the stone 
 
 ### Hang up the dial and the displays
 
-They go on the five plug points in a row on the back wall inside. From left to right: the dial (`sel1`), a letter for the place (`lbl1`), the minus sign (`sgn1`), the tens (`ten1`) and the ones (`one1`). The note beside them says how you'd like to read it.
+They go on the five plug points in a row on the back wall inside. From left to right: the dial (`sel1`), a letter for the place (`lbl1`), the minus sign (`sgn1`), the tens (`ten1`) and the ones (`one1`). The weather manual, at the weather station, says how you'd like to read it.
 
 ### Make the parts
 
-The drawings at the weather station split the work into small chips. Build each one in the clearing, test it in the house, and take it down again. Everything a display shows, down to which segments make a 3, is for you to work out from the drawing of the segments.
+The weather manual splits the work into small chips. Build each one in the clearing, test it in the house, and take it down again. Everything a display shows, down to which segments make a 3, is for you to work out from the picture of the segments.
 
 ### Put in the station
 
@@ -31,7 +31,7 @@ Only the last one, `station`, stays. The sensors and the dial come in on one sid
 
 ## Demo Checklist
 
-- [ ] every chip on the drawing passing its test
+- [ ] every chip in the manual passing its test
 - [ ] `station` wired to all three sensors, the dial and the four displays
 - [ ] the dial changing the reading, with o, i or G beside it
 - [ ] a reading under 10 with the tens dark, and one of 10 or more with a 1

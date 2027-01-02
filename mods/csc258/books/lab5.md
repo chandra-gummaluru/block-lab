@@ -8,7 +8,7 @@ The beacon on the deck is the only way a plane will ever know you're here. But n
 
 Unlike everything you've built so far, this has to remember where it is.
 
-Look in the loft, and at the lookout: take the path behind the house and carry on up the hill. There's no power there yet.
+Look at the lookout: take the path behind the house and carry on up the hill. There's no power there yet.
 
 ## What you need to do
 
@@ -18,7 +18,7 @@ Run power cable over the ground from the outlet on the outside of the house's ba
 
 ### Make the parts
 
-The drawings at the lookout split the work into small chips. The one that matters most is a ring of 40 bits that goes round and round, one bit for each moment of the call. Write the whole call out in 1s and 0s before you build it. What it has to say, and when, is in the note in the loft.
+The beacon manual, at the lookout, splits the work into small chips. The one that matters most is a ring of 40 bits that goes round and round, one bit for each moment of the call. Write the whole call out in 1s and 0s before you build it. What it has to say, and when, is in the manual.
 
 Leave the clock out of your chips, and give each one a `clk` pin instead. The tester works the clock itself.
 
@@ -38,7 +38,7 @@ Then turn on the switch in the house, and wait for night.
 
 ## Demo Checklist
 
-- [ ] every chip on the drawing passing its test
+- [ ] every chip in the manual passing its test
 - [ ] `sos` wired to the daylight sensor, the switch, a clock and the beacon
 - [ ] the beacon calling at night, with the right timing, over and over
 - [ ] the beacon dark by day, and while the switch is off

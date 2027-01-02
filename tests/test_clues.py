@@ -115,31 +115,42 @@ class CluesTest(unittest.TestCase):
         self.c['progress']()['labs'] = list(range(1, 8))
         self.c['set_out']()
 
-    def test_notes_come_out_with_their_lab(self):
+    def test_manuals_come_out_with_their_lab(self):
         name = lambda id: self.r.world.block_name(*self.where('notes', id))
-        self.assertEqual((name('materials'), name('morse')), ('csc258:note', 'air'))
-        at = self.where('notes', 'timing')
+        self.assertEqual((name('power'), name('beacon')), ('csc258:manual_power', 'air'))
+        at = self.where('notes', 'beacon')
         self.set(at, 'stone')
         self.every_lab()
-        self.assertEqual((name('materials'), name('morse')), ('csc258:note', 'csc258:note'))
-        self.assertTrue(self.r.world.locked(self.where('notes', 'morse')))
-        self.assertIn('timing', self.c['progress']()['found'], 'somebody has built there')
+        self.assertEqual((name('power'), name('fishing')), ('csc258:manual_power', 'csc258:manual_fishing'))
+        self.assertTrue(self.r.world.locked(self.where('notes', 'fishing')))
+        beside = self.where('notes', 'beacon')
+        self.assertNotEqual(beside, at, 'somebody has built there')
+        self.assertEqual((name('beacon'), self.r.world.block_name(*at)), ('csc258:manual_beacon', 'stone'))
+        self.c['set_out']()
+        self.assertEqual(self.where('notes', 'beacon'), beside)
         self.r.handle(self.p, {'t': 'chat', 'text': '/clues reset'})
-        self.assertEqual((name('materials'), name('morse')), ('csc258:note', 'air'))
+        self.assertEqual((name('power'), name('fishing')), ('csc258:manual_power', 'air'))
 
-    def test_every_note_can_be_found_and_read(self):
+    def test_every_manual_can_be_read(self):
         self.every_lab()
         for k, id in self.mod.data['notes'].items():
             self.use(tuple(map(int, k.split(','))))
             page = self.said('page')[-1]
             self.assertEqual(page['id'], id)
             self.assertEqual(set(page['pictures']), set(re.findall(r'\]\(([^)]+)\)', page['text'])), id)
-        self.assertEqual(set(self.c['progress']()['found']), set(self.c['notes']))
-        self.msg('notebook?')
-        self.assertEqual([l['lab'] for l in self.said('notebook')[-1]['book']], list(range(1, 8)))
-        self.msg('page?', id='basics')
-        text = self.said('page')[-1]['text']
-        self.assertTrue(all(f'Lab {n}, {t}.' in text for n, t in self.labs.LABS.items()))
+            self.assertFalse(re.search(r'^@', page['text'], re.M), id)
+            self.assertEqual('manual' in page, id not in ('box', 'plugs'))
+
+    def test_a_manual_grows_with_the_labs(self):
+        def read(id):
+            self.use(self.where('notes', id))
+            return self.said('page')[-1]['text']
+
+        self.assertTrue('help -# 1' in read('computer') and '0xFFFF0000' not in read('computer'))
+        self.assertNotIn('brk1` out', read('power'))
+        self.every_lab()
+        self.assertIn('0xFFFF0000', read('computer'))
+        self.assertIn('brk1` out', read('power'))
 
     def test_things_say_what_they_are(self):
         def ask(at, **more):
@@ -185,7 +196,7 @@ class CluesTest(unittest.TestCase):
         old = json.loads((self.tmp / 'w.json').read_text())
         d = old['modData']['csc258']
         box = self.where('notes', 'box')
-        d['notes'] = {'-2,59,-21': 'keys', ','.join(map(str, self.where('notes', 'materials'))): 'materials'}
+        d['notes'] = {'-2,59,-21': 'keys', ','.join(map(str, self.where('notes', 'power'))): 'power'}
         (self.tmp / 'w.json').write_text(json.dumps(old))
         self.start()
         w = self.r.world
@@ -217,11 +228,8 @@ class CluesTest(unittest.TestCase):
         self.p = self.r.join('Ada', self.got.append)
         self.assertEqual(given(), [])
 
-    def test_what_nobody_found_is_not_sent(self):
-        self.msg('page?', id='materials')
-        self.assertEqual(self.said('page'), [])
-        self.msg('notebook?')
-        self.assertEqual(self.said('notebook')[-1]['book'], [])
+    def test_what_opens_a_case_is_not_sent(self):
+        self.tick()
         self.assertNotIn('0010', json.dumps(self.said('goals')))
 
     def test_notes_and_cases_cannot_be_broken(self):
@@ -295,18 +303,17 @@ class CluesTest(unittest.TestCase):
 
     def test_a_groups_copy_starts_from_nothing(self):
         """Whatever staff found and opened in the template."""
-        self.use(self.where('notes', 'materials'))
+        self.use(self.where('notes', 'power'))
         at = self.open_case(1)
         self.r.save()
         self.start(group='A')
-        self.assertEqual(self.c['progress']()['found'], {})
         self.assertEqual(self.r.world.block_name(*at), 'csc258:case')
-        self.use(self.where('notes', 'materials'))
+        self.open_case(1)
         self.r.save()
         self.start(group='A')
-        self.assertEqual(set(self.c['progress']()['found']), {'materials'})
+        self.assertEqual(self.c['progress']()['open'], ['case1'])
         self.r.group = 'B'  # new teams, and this world goes with them
-        self.assertEqual(set(self.c['progress']()['found']), {'materials'})
+        self.assertEqual(self.c['progress']()['open'], ['case1'])
 
     def test_a_course_gives_out_the_labs(self):
         self.r.books.course, self.r.group = True, 'A'
@@ -331,7 +338,7 @@ class CluesTest(unittest.TestCase):
         self.use((6, 50, -28))
         self.tick(80)
         self.assertEqual(self.done(), {'power'})
-        self.assertEqual(self.goals(), ['quiet', 'beacon', 'sensor', 'case1'])
+        self.assertEqual(self.goals(), ['quiet', 'beacon', 'case1', 'light'])
         pw = self.r.mods.mods['power'].power
         pw['stored']()['7,50,-28'] = pw['BATTERY']
         self.use((6, 50, -28))
@@ -350,12 +357,6 @@ class CluesTest(unittest.TestCase):
         self.set((4, 59, -29), 'circuits:switch_on', 2 << 2)
         self.tick(60)
         self.assertIn('beacon', self.done())
-        # the sensor
-        self.msg('answer', id='sensor', values={'day': '1', 'night': '1'})
-        self.assertNotIn('sensor', self.done())
-        self.assertNotIn('light', self.goals())
-        self.msg('answer', id='sensor', values={'day': '1', 'night': '0'})
-        self.assertIn('light', self.goals())
         self.open_case(1)
         # the light: first one that forgets about the switch, then the right one
         self.load()
@@ -377,14 +378,12 @@ class CluesTest(unittest.TestCase):
         self.set((4, 58, -29), 'circuits:switch')
         self.tick(60)
         self.assertIn('light', self.done())
-        self.msg('answer', id='coal', values={'all': 15, 'night': 10})
         self.assertEqual(self.done(), {g['id'] for g in self.labs.GOALS if g['lab'] == 1})
         self.assertEqual(self.c['given'](), [1, 2])
         self.assertIn('book.csc258:labs.lab2', [m.get('item') for m in self.got if isinstance(m, dict)])
 
     def test_a_light_that_ignores_its_switch_does_not_count(self):
         self.switch_on()
-        self.msg('answer', id='sensor', values={'day': '1', 'night': '0'})
         self.load()
         self.put((4, 60, -31), 'power:light', 1 << 2)
         self.put((3, 58, -30), 'power:not')

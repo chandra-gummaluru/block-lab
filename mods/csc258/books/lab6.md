@@ -16,11 +16,11 @@ Run power cable over the ground from the outlet on the outside of the house's ba
 
 ### Draw the state diagram
 
-The machine does one thing at a time, and each of those is a *state*. The notes in the yard say what they are, and every machine and sensor will tell you its own part of the rules. Draw a circle for each state and an arrow for every way out of it. Nothing else is worth starting before that's right.
+The machine does one thing at a time, and each of those is a *state*. The fishing manual, in the yard, says what they are, and every machine and sensor will tell you its own part of the rules. Draw a circle for each state and an arrow for every way out of it. Nothing else is worth starting before that's right.
 
 ### Make the parts
 
-The drawings in the yard split the work into a few chips. Build each one there, test it in the house, and take it down again.
+The manual splits the work into a few chips. Build each one there, test it in the house, and take it down again.
 
 ### Put in the controller
 
@@ -36,7 +36,7 @@ Dig some worms for the bait box, and leave it alone.
 ## Demo Checklist
 
 - [ ] your state diagram, with every state and every way out of it
-- [ ] every chip on the drawing passing its test
+- [ ] every chip in the manual passing its test
 - [ ] `fisher` wired to every sensor, the clock, the arm, the reel, the chute, the cutter and a display
 - [ ] a whole catch, with the display showing each state
 - [ ] a nibble sending it back to waiting

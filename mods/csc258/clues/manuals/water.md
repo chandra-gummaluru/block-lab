@@ -1,4 +1,6 @@
-=== water-first | Crew notebook | Who gets water first
+# Water manual | #3d5a5c
+
+=== 2 | Who gets water first
 What we agreed:
 
 - Rain first. The lake only when the barrel is empty.
@@ -9,7 +11,7 @@ What we agreed:
 
 If the house is low or empty and there's nothing to fill it from, we want a light on `low1`, beside the tank.
 
-=== water-parts | Drawings: water | Sheet 1: the parts
+=== 2 | The parts
 | Chip | In | Out |
 |---|---|---|
 | `mux2` | `a`, `b`, `s` | `y` |
@@ -23,7 +25,7 @@ If the house is low or empty and there's nothing to fill it from, we want a ligh
 - *needs*: low or empty.
 - *ok*: there's water to be had there. The lake isn't ok while there's any in the barrel.
 
-=== water-control | Drawings: water | Sheet 2: the controller
+=== 2 | The controller
 | Chip | In | Out |
 |---|---|---|
 | `pumpctl` | `hneeds`, `hfull`, `gneeds`, `gfull`, `barrelok`, `lakeok` | `pmp1`, `low1`, `tohouse` |
@@ -34,11 +36,18 @@ If the house is low or empty and there's nothing to fill it from, we want a ligh
 
 `waterctl` is all the others, wired together. It reads 14 bits. Don't try to write out that truth table.
 
-=== coal-saving | Crew notebook | Saving coal
-The generator's fire burns half a piece every sol, even if all it does is run a few gates. The battery loses nothing. So run on the battery, and only let the generator in when it's getting low.
+=== 2 | Tanks and pipes
+@outpost:house_tank
+@outpost:garden_tank
+@outpost:rain_barrel
+@outpost:gauge
+@outpost:pump
+@outpost:valve
+@outpost:filter
+@outpost:intake
 
-`bat1` says how many bars are lit, 3 bits, 0 to 6. A 1 on `brk1` cuts the generator off.
-
-Cut it off while there are 3 bars or more. That's the chip `powerctl`, with `bat1` in and `brk1` out. Leave the lever up.
-
-*Why isn't it a 1 that joins it? Think of what every gate puts out when the power fails.*
+=== 2 | Sensors
+@outpost:sensor_mud
+@outpost:sensor_ice
+@outpost:sensor_rain
+@outpost:sensor_filter

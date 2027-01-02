@@ -5,7 +5,7 @@ commands, and panels on screen. Anything specific to one course (a robot for an 
 so the core stays the same for everyone.
 
 `mods/` has one: `csc258`, with the language programs on the computer are written in (MIPS), and the test benches for CSC258's labs, and
-a version of the labs to work out from notes, locked cases and goals (`clues.py`; see COURSE.md). Circuits, electricity, the outpost's water, sensors,
+a version of the labs to work out from manuals, locked cases and goals (`clues.py`; see COURSE.md). Circuits, electricity, the outpost's water, sensors,
 computer and Fabricator, and machines are part of BlockLab. They're in `blocklab/builtin/`, written the way a mod is, and every world has them.
 
 Mods are written in **Python** and run on the server, where the world lives. A mod can also have a small
